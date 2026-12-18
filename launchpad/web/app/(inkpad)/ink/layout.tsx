@@ -46,8 +46,6 @@ export default function InkpadLayout({ children }: { children: React.ReactNode }
       {/* Before first paint, so the page never flashes another site's colours. A fixed literal (lib/inkpad/site.ts). */}
       <script dangerouslySetInnerHTML={{ __html: INKPAD_PREPAINT }} />
       <InkpadTheme />
-      {/* the page light: three slow lights and a fine grid, behind everything (decoration, app/(inkpad)/ink/inkpad.css) */}
-      <div aria-hidden className="ink-aurora"><span /><span /><span /></div>
       <MedalDefs />
       {/* ?ref=<address> links: stored first-touch, then bound once the visitor connects (the shared referral program) */}
       {inkReferralsOn() ? <><ReferralCapture /><BindReferral /></> : null}

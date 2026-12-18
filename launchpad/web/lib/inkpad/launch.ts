@@ -15,8 +15,6 @@ export interface InkLaunchLimits {
   minVirtualBase: bigint;
   /** creator tax cap for a meme launch, bps */
   taxCapBps: number;
-  /** creator tax cap for a utility launch, bps (the pad's UTILITY_TAX_CAP; absent = the contract's constant) */
-  utilityTaxCapBps?: number;
   /** anti-snipe tax cap on a curve launch, bps, and its longest window, seconds */
   launchTaxCapBps: number;
   launchTaxMaxSec: number;
@@ -24,14 +22,9 @@ export interface InkLaunchLimits {
 export const INK_LIMITS: InkLaunchLimits = Object.freeze({
   minVirtualBase: 410_000_000_000_000_000n,
   taxCapBps: 200,
-  utilityTaxCapBps: 600,
   launchTaxCapBps: 9990,
   launchTaxMaxSec: 600,
 });
-/** The creator-tax cap this draft falls under: the pad's meme cap, or its utility cap for a utility token. */
-export function inkTaxCap(d: Pick<InkLaunchDraft, "utility">, limits: InkLaunchLimits = INK_LIMITS): number {
-  return d.utility ? Math.max(limits.taxCapBps, limits.utilityTaxCapBps ?? 600) : limits.taxCapBps;
-}
 export const INK_NAME_MAX = 64;
 export const INK_TICKER_MAX = 10;
 export const INK_DESCRIPTION_MAX = 500;
@@ -73,8 +66,6 @@ export interface InkLaunchDraft {
   marketingPct: string;
   /** the marketing wallet ("" = the creator's own wallet) */
   marketingWallet: string;
-  /** a utility token (creator tax up to the utility cap) rather than a meme; absent = meme */
-  utility?: boolean;
 }
 export const INK_DRAFT: InkLaunchDraft = Object.freeze({
   name: "", symbol: "", description: "", logo: "", website: "", twitter: "", telegram: "",
@@ -131,7 +122,7 @@ export function inkMetadataURI(d: InkLaunchDraft): string {
     const v = inkLink(k, d[k]);
     if (v) socials[k] = v;
   }
-  const meta: Record<string, unknown> = { description: d.description.trim().slice(0, INK_DESCRIPTION_MAX), sector: d.utility ? "utility" : "meme", utilityUrl: "" };
+  const meta: Record<string, unknown> = { description: d.description.trim().slice(0, INK_DESCRIPTION_MAX), sector: "meme", utilityUrl: "" };
   if (Object.keys(socials).length) meta.socials = socials;
   if (d.logo && d.logo.length <= INK_LOGO_CAP + 400 && LOGO_OK.test(d.logo)) meta.logo = d.logo;
   return `data:application/json;utf8,${JSON.stringify(meta)}`;
@@ -230,7 +221,7 @@ export function inkLaunchProblem(d: InkLaunchDraft, limits: InkLaunchLimits = IN
   if (vbProblem) return vbProblem;
   const tax = inkBps(d.taxPct);
   if (tax === null) return "The creator tax is not a valid percent.";
-  if (tax > inkTaxCap(d, limits)) return `The creator tax is at most ${inkTaxCap(d, limits) / 100}%${d.utility ? "" : " for a meme token"}.`;
+  if (tax > limits.taxCapBps) return `The creator tax is at most ${limits.taxCapBps / 100}%.`;
   const snipe = inkBps(d.antiSnipePct);
   if (snipe === null) return "The anti-snipe tax is not a valid percent.";
   if (snipe > limits.launchTaxCapBps) return `The anti-snipe tax is at most ${limits.launchTaxCapBps / 100}%.`;
@@ -319,7 +310,7 @@ export function inkLaunchCommon(d: InkLaunchDraft, limits: InkLaunchLimits = INK
       name: d.name.trim(),
       symbol: d.symbol.trim().toUpperCase(),
       metadataURI: inkMetadataURI(d),
-      category: (d.utility ? 1 : 0) as 0 | 1,
+      category: 0 as const,
       taxBps: t.taxBps,
       lpMode: EVM_LP_MODE,
       launchTaxBps: t.launchTaxBps,

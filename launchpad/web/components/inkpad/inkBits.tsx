@@ -18,9 +18,9 @@ export function InkStat({ k, v, title, big = false, className }: { k: string; v:
 /** A headline figure on the hero strip. */
 export function InkFigure({ k, v, title }: { k: string; v: React.ReactNode; title?: string }) {
   return (
-    <div className="ink-figure min-w-0 rounded-2xl border px-4 py-4" title={title}>
-      <div className="text-[11.5px] font-medium uppercase leading-4 tracking-[0.08em] text-fg/60">{k}</div>
-      <div className="ink-figure-v num mt-1.5 truncate font-display font-bold leading-tight tracking-tight text-fg">{v}</div>
+    <div className="min-w-0 rounded-2xl border border-white/[0.06] bg-white/[0.022] px-4 py-3" title={title}>
+      <div className="text-[11.5px] leading-4 text-mut">{k}</div>
+      <div className="num mt-1 truncate font-display text-[20px] font-semibold leading-tight tracking-tight text-fg">{v}</div>
     </div>
   );
 }

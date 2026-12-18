@@ -112,6 +112,7 @@ export async function ensureChain(chainId: number) {
   const a = getAccount(wagmiConfig);
   if (a.chainId !== chainId) await switchChain(wagmiConfig, { chainId });
 }
+import { settledAllowance } from "./settledAllowance";
 async function wait(chainId: number, hash: `0x${string}`) {
   return waitForTransactionReceipt(wagmiConfig, { hash, chainId });
 }
@@ -2532,7 +2533,8 @@ async function tradeApproval(guard: WalletWriteGuard, token: Address, spender: A
     const hash = await guard.run(bound => writeContract(wagmiConfig, { ...request, ...bound }));
     const receipt = await wait(chainId, hash);
     assertWriteReceipt(receipt, hash, account, token);
-    if (await allowance() !== approved) throw new Error("The token's allowance does not match the confirmed approval. Check it before retrying.");
+    // read again for a few seconds before believing a mismatch: a public node can answer from before the receipt's block
+    if (await settledAllowance(allowance, approved) !== approved) throw new Error("The token's allowance does not match the confirmed approval. Check it before retrying.");
   }
 }
 
@@ -2761,7 +2763,15 @@ async function tradeViaFeeRoute(
   const quotedAt = Date.now();
   let net: bigint;
   try {
-    net = await simulateFeeRoute(c, route, side, amt, owner, dl);
+    // The simulation runs the real call, so it needs the wrap and the approval just confirmed to be visible. A public
+    // node can still answer from the block before them (see settledAllowance), which reads as a revert: the same call
+    // is tried twice more, a moment apart, before the revert is believed.
+    net = await (async () => {
+      for (let tries = 1; ; tries++) {
+        try { return await simulateFeeRoute(c, route, side, amt, owner, dl); }
+        catch (e) { if (tries >= 3) throw e; await new Promise((r) => setTimeout(r, 700)); }
+      }
+    })();
   } catch (e: any) {
     const why = e?.shortMessage ?? e?.message ?? "the call could not be simulated";
     // A LIVE pad v3 router's inline fee legs (blocklisted recipient) - the same direct-pool offer as today.

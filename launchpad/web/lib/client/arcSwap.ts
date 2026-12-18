@@ -19,6 +19,7 @@ import { arcSwapRouterAbi } from "@/lib/generated/arcSwapRouter.abi";
 import { cappedSwapRouterAbi } from "@/lib/generated/cappedSwapRouter.abi";
 import { assertWriteReceipt, positiveUint256, walletWriteGuard } from "@/lib/client/walletWriteGuard";
 import { isRevert } from "@/lib/client/rpcErrors";
+import { settledAllowance } from "@/lib/client/settledAllowance";
 export { isRevert };
 
 const Q96 = 1n << 96n;
@@ -665,7 +666,7 @@ export async function executeSwap(
       const h = await guard.run(bound => { assertQuote(); return writeContract(wagmiConfig, { ...approval, ...bound }); });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId });
       assertWriteReceipt(receipt, h, p.owner, p.tokenIn);
-      if (await readAllowance() !== amount) throw new SwapUnavailable("The token's allowance does not match the confirmed approval. Check the approval before retrying.");
+      if (await settledAllowance(readAllowance, amount) !== amount) throw new SwapUnavailable("The token's allowance does not match the confirmed approval. Check the approval before retrying.");
     }
   }
   // Simulated first so a revert surfaces as a message instead of a failed transaction the

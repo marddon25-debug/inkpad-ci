@@ -6,7 +6,7 @@
 import { readCap } from "../capUnits";
 import { EVM_LOCK_SECONDS, EVM_LP_MODE } from "../lpPolicy";
 import {
-  INK_LIMITS, inkBasicsProblem, inkBps, inkTaxCap, inkMetadataURI, inkSharePct, inkSplitProblem, type InkLaunchDraft, type InkLaunchLimits,
+  INK_LIMITS, inkBasicsProblem, inkBps, inkMetadataURI, inkSharePct, inkSplitProblem, type InkLaunchDraft, type InkLaunchLimits,
 } from "./launch";
 
 /** A pairing coin the pad allows, with the unit its opening caps are counted in (lib/capUnits.ts). */
@@ -43,7 +43,7 @@ export function inkPoolProblem(d: InkLaunchDraft, pool: InkPoolDraft, pair: InkP
   if (!pair) return "Pick the coin to pair the token with.";
   const tax = inkBps(d.taxPct);
   if (tax === null) return "The creator tax is not a valid percent.";
-  if (tax > inkTaxCap(d, limits)) return `The creator tax is at most ${inkTaxCap(d, limits) / 100}%${d.utility ? "" : " for a meme token"}.`;
+  if (tax > limits.taxCapBps) return `The creator tax is at most ${limits.taxCapBps / 100}%.`;
   const snipe = inkBps(d.antiSnipePct);
   if (snipe === null || snipe > tax) return "A pool launch has no anti-snipe tax. Clear it, or launch on the bonding curve instead.";
   if ((d.bundle ?? []).length > 0) return "A pool launch buys for your own wallet only. Remove the bundle wallets, or launch on the bonding curve instead.";
@@ -103,7 +103,7 @@ export function inkPoolLaunchArgs(d: InkLaunchDraft, pool: InkPoolDraft, pair: I
       name: d.name.trim(),
       symbol: d.symbol.trim().toUpperCase(),
       metadataURI: inkMetadataURI(d),
-      category: (d.utility ? 1 : 0) as 0 | 1,
+      category: 0 as const,
       taxBps: t.taxBps,
       lpMode: EVM_LP_MODE,
       // never an anti-snipe tax: the venue refuses a pool launch that carries one
