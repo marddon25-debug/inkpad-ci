@@ -2,7 +2,7 @@ import "server-only";
 import { isV4Hook, v4Price, v4VenueOf } from "./padV4Venue";
 import { createPublicClient, decodeEventLog, encodeAbiParameters, getAddress, http, pad, parseAbiItem, toEventSelector, type Address, type PublicClient } from "viem";
 import { CHAINS } from "../chains";
-import { padContractSet, shownTrader } from "./padActors";
+import { buyRecipients, padContractSet, shownBuyer, shownTrader } from "./padActors";
 import { clientsFor, type ChainClients } from "./client";
 import { mapLimited } from "./cache";
 import { isRateLimitError, logGate, rateLimitBackoffMs, sharedLimiter } from "./logSweep";
@@ -1353,6 +1353,7 @@ async function decodeLogs(logs: RawLog[], routes: Map<string, Route[]>): Promise
   return out;
 }
 
+const padBuyTo = new Map<string, Map<number, string>>(); // chain:tx -> buy's logIndex -> the wallet that received it
 /** Times (exact headers for the newest blocks, interpolated between anchors for a big window) and
  *  the sender of trades whose event names a router, within a budget. */
 async function enrich(c: ChainClients, ds: Decoded[], logs: RawLog[], to: bigint, fromBudget: number): Promise<void> {
@@ -1378,9 +1379,36 @@ async function enrich(c: ChainClients, ds: Decoded[], logs: RawLog[], to: bigint
     });
   }
   const ours = padContractSet(c.cfg);
+  // A buy the pad recorded under one of its contracts belongs to the wallet the tokens went to (a bundle buys for
+  // several wallets under one signer). One receipt per such transaction; kept, a receipt never changes.
+  const curveBuysPerTx = new Map<string, number>();
+  for (const d of ds) if (d.raw.venue === "curve" && d.raw.side === "buy") curveBuysPerTx.set(d.raw.tx, (curveBuysPerTx.get(d.raw.tx) ?? 0) + 1);
+  // (a transaction with several curve buys is a launch buying for other wallets: read too)
+  const viaBuys = ds.filter((d) => d.raw.venue === "curve" && d.raw.side === "buy" && (ours.has(d.raw.trader.toLowerCase()) || (curveBuysPerTx.get(d.raw.tx) ?? 0) > 1));
+  const needRcpt = [...new Set(viaBuys.map((d) => d.raw.tx))].filter((h) => !padBuyTo.has(`${c.cfg.key}:${h}`));
+  if (needRcpt.length && needRcpt.length <= fromBudget) {
+    await mapLimited(needRcpt, 4, async (h) => {
+      try {
+        const r = await c.publicClient.getTransactionReceipt({ hash: h as `0x${string}` });
+        const mine = viaBuys.filter((d) => d.raw.tx === h);
+        const byToken = new Map<number, string>();
+        const rl = r.logs.map((l) => ({ address: l.address, topics: l.topics as readonly string[], logIndex: Number(l.logIndex) }));
+        // the token of each buy is the pad event's own first topic, read from the same receipt
+        const tokenAt = (li: number) => { const t = rl.find((l) => l.logIndex === li)?.topics[1]; return t && t.length === 66 ? "0x" + t.slice(26).toLowerCase() : ""; };
+        for (const tok of new Set(mine.map((d) => tokenAt(d.raw.li)).filter(Boolean))) {
+          const got = buyRecipients(rl, tok, mine.filter((d) => tokenAt(d.raw.li) === tok).map((d) => ({ logIndex: d.raw.li, trader: d.raw.trader })), ours);
+          for (const [li, to] of got) byToken.set(li, getAddress(to));
+        }
+        if (padBuyTo.size > 5_000) padBuyTo.clear();
+        padBuyTo.set(`${c.cfg.key}:${h}`, byToken);
+        if (!s.txFrom.has(`${c.cfg.key}:${h}`)) capSet(s.txFrom, `${c.cfg.key}:${h}`, getAddress(r.from), 20_000);
+      } catch { /* the signer stands, or "-" */ }
+    });
+  }
   for (const d of ds) {
     if (!d.needFrom) continue;
     const f = s.txFrom.get(`${c.cfg.key}:${d.raw.tx}`);
+    if (d.raw.venue === "curve" && d.raw.side === "buy") { d.raw.trader = shownBuyer(d.raw.trader, padBuyTo.get(`${c.cfg.key}:${d.raw.tx}`)?.get(d.raw.li), f, ours); continue; }
     // a curve row keeps the pad's own trader unless that is one of the pad's contracts; then the signer, never the contract
     if (d.raw.venue === "curve") d.raw.trader = shownTrader(d.raw.trader, f, ours);
     else if (f) d.raw.trader = f;

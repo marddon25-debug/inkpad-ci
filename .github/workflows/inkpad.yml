@@ -356,6 +356,7 @@ jobs:
       - name: browser e2e on the fork (pool launch for two wallets, buy, sell, every page, wallet prompts)
         working-directory: launchpad/web
         env:
+          INK_TARGET: ${{ matrix.target }}
           NEXT_PUBLIC_CHAINS: ink-mainnet
           NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
           NEXT_PUBLIC_BASE_PATH: /launchpad
@@ -442,8 +443,9 @@ jobs:
             if (!same(a, b)) console.log(`  only in always-on: ${only(a, b).join("; ") || "-"}\n  only in store-off: ${only(b, a).join("; ") || "-"}`);
             say(Math.abs(a.volume - b.volume) <= 0.001 * Math.max(a.volume, b.volume), `same summed volume (always-on ${a.volume.toPrecision(8)}, store-off ${b.volume.toPrecision(8)} base)`);
             process.exit(bad ? 1 : 0);'
+      # (fresh fork only: it deploys a trade-spamming contract from the rehearsal's build, which the live-contracts fork does not have)
       - name: tokens with 1,500 and 5,000 trades, the way Vercel serves them (store OFF) and on an always-on host (store ON)
-        if: ${{ always() }}
+        if: ${{ always() && matrix.target == 'fresh' }}
         working-directory: launchpad/web
         env:
           NEXT_PUBLIC_CHAINS: ink-mainnet

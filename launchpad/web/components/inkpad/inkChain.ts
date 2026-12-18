@@ -17,6 +17,8 @@ export const inkApi = {
   tokens: () => withBase(`/api/tokens?${q}&listed=1`),
   token: (a: string) => withBase(`/api/token/${a}?${q}`),
   trades: (a: string) => withBase(`/api/token/${a}/trades?${q}&limit=2000`),
+  // trades at or after a time, read from the chain now (never from the CDN's copy): used right after the viewer's own trade
+  tradesSince: (a: string, since: number) => withBase(`/api/token/${a}/trades?${q}&since=${Math.max(0, Math.floor(since))}&fresh=1`),
   market: (a: string) => withBase(`/api/token/${a}/market?${q}`),
 } as const;
 

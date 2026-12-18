@@ -41,12 +41,14 @@ const ABI_ROOTS = [`${process.env.RUNNER_TEMP}/padv32/rehearse-tree/launchpad-co
 const abiFile = ABI_ROOTS.filter((r) => fs.existsSync(r))
   .flatMap((r) => fs.readdirSync(r).filter((d) => d.startsWith("out")).map((d) => `${r}/${d}/Launchpad.sol/Launchpad.json`))
   .find((f) => fs.existsSync(f));
-if (!abiFile) throw new Error(`no Launchpad.json under ${ABI_ROOTS.map((r) => `${r}/out*`).join(" or ")}`);
-const padAbi = JSON.parse(fs.readFileSync(abiFile, "utf8")).abi;
+// On the fork of the LIVE contracts nothing is built, so there is no ABI file: the one read that used it (a note on
+// the launch's state) is skipped there. Every check reads balances, blocks and the pages, not this ABI.
+const padAbi = abiFile ? JSON.parse(fs.readFileSync(abiFile, "utf8")).abi : null;
 const manifest = Object.fromEntries(fs.readFileSync(`${process.env.RUNNER_TEMP}/ink-manifest.env`, "utf8").split("\n").filter((l) => l.includes("=")).map((l) => l.split("=")));
 const PAD = manifest.PAD_INK_MAINNET_launchpad;
 const bal = (token, who) => pub.readContract({ address: token, abi: erc20, functionName: "balanceOf", args: [who] });
 const graduated = async (token) => {
+  if (!padAbi) return { note: "no pad ABI in this run (live-contracts fork)" };
   try { const v = await pub.readContract({ address: PAD, abi: padAbi, functionName: "getLaunch", args: [token] }); return { graduated: v.graduated, gradV2: v.gradV2, pool: v.pool }; } catch (e) { log(`getLaunch: ${e.message.slice(0, 200)}`); return null; }
 };
 const SHIM = ({ rpc, me }) => {
@@ -331,14 +333,28 @@ async function main() {
       await brandCheck(page, "Token");
       await shot(page, "token");
       let b0 = await bal(token, ME);
+      // how long a landed trade takes to show in the Trades list: from the balance change on chain (the receipt) to
+      // the new row. Target 1-2 s; more than 3 s fails. Never before it landed: the count is read just before the trade.
+      const rows = () => page.locator('[aria-labelledby="ink-tape"] tbody tr').count();
+      const listed = async (what, before) => {
+        const t0 = Date.now();
+        const ok = await waitFor(async () => (await rows()) > before, 30_000, `${what} listed`).then(() => true, () => false);
+        const ms = Date.now() - t0;
+        speed(`trades list (${what}: landed on chain to its row shown)`, ms);
+        check(ok && ms <= 3_000, `Token page: the ${what} shows in the Trades list ${ok ? `${ms} ms after it landed` : "not within 30 s"} (limit 3,000 ms)`);
+      };
+      let rowsBefore = await rows();
       await trade("buy", "0.01");
       await waitFor(async () => (await bal(token, ME)) > b0, 120_000, "pool buy landed");
+      await listed("buy", rowsBefore);
       await landed("pool buy");
       check(true, "Token page: buy landed on chain (the token's own pool)");
       const tTape = Date.now();
       b0 = await bal(token, ME);
+      rowsBefore = await rows();
       await trade("sell", formatEther(b0 / 4n));
       await waitFor(async () => (await bal(token, ME)) < b0, 120_000, "pool sell landed");
+      await listed("sell", rowsBefore);
       await landed("pool sell");
       check(true, "Token page: sell landed on chain (the token's own pool)");
       // the launch build has orders switched off: no order tabs, no orders panel, no alert button
@@ -358,6 +374,19 @@ async function main() {
       const shownOurs = ours.filter(([, v]) => tapeText.includes(short(v)));
       check(shownOurs.length === 0, `Token page: no trade is listed under one of the pad's contracts (${ours.length} checked${shownOurs.length ? `; found ${shownOurs.map(([k]) => k).join(", ")}` : ""})`);
       check(tapeText.includes(short(ME)), "Token page: the trades are listed under the wallet that signed them");
+    });
+    // On the fork of the LIVE contracts: the owner's own launch of 18 December 2026 bought for two wallets in one
+    // transaction. Each of its two buys must be listed under the wallet that received the tokens.
+    if (process.env.INK_TARGET === "live") await section("Bundle rows", async () => {
+      const T = "0x432736fBdE322595f8CbAfa9EC4947aD96611d1B", TX = "0x4ad21531cdbb3f13a37d44c5853f75b7782489a54e471ac56903ffbe04ad00cc";
+      const want = ["0xa6274c9b22c127143b201294eddc51c344444444", "0x627674e6ac2a851710500a4e9e9c499299860c8c"];
+      const j = await (await fetch(`${BASE}/api/token/${T}/trades?chain=ink-mainnet`)).json();
+      const got = (j.trades ?? []).filter((t) => t.txHash.toLowerCase() === TX && t.side === "buy").map((t) => String(t.trader).toLowerCase());
+      check(got.length === 2 && want.every((w) => got.includes(w)), `Bundle rows: the live launch's two buys are listed under the two wallets that received them (${got.join(", ") || "none read"})`);
+      await page.goto(`${BASE}/ink/token/${T}`, { waitUntil: "networkidle" });
+      const tape = await waitFor(async () => { const t = (await page.locator('[aria-labelledby="ink-tape"]').innerText()).toLowerCase(); return t.includes("0x6276") ? t : null; }, 60_000, "second wallet in the tape").catch(() => "");
+      check(tape.includes("0x6276") && tape.includes("0xa627"), "Bundle rows: the token page lists both wallets");
+      await shot(page, "bundle-rows-live");
     });
     await section("Larger trades", async () => {
       if (!page.url().includes(`/token/${token}`)) await page.goto(`${BASE}/ink/token/${token}`, { waitUntil: "networkidle" });

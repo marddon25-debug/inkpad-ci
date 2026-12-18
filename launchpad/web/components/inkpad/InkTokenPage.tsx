@@ -7,7 +7,7 @@
 // once it is in that on-chain history; the trade box shows the viewer's own trade as a status until then.
 // Trading itself is the shared TradePanel (the same one every EVM token page of this app uses), fixed to Ink
 // by the ChainScope the INK Launcher layout provides.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import clsx from "clsx";
@@ -82,6 +82,8 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 }
 
 
+const tradeKey = (t: { txHash: string; side: string; tokenAmount: number }) => `${t.txHash.toLowerCase()}|${t.side}|${t.tokenAmount}`;
+
 export function InkTokenPage({ address }: { address: string }) {
   const { address: me } = useAccount();
   const cfg = inkChain();
@@ -91,13 +93,29 @@ export function InkTokenPage({ address }: { address: string }) {
   const tq = usePoll<{ token: TokenSummary }>(on ? inkApi.token(address) : null, { every: 10_000, persist: true });
   const token = tq.data?.token ?? null;
   const [syncing, setSyncing] = useState(false);
-  const trq = usePoll<{ trades: Trade[]; syncing?: boolean; total?: number }>(on ? inkApi.trades(address) : null, { every: syncing ? 4_000 : 12_000, persist: true });
+  const trq = usePoll<{ trades: Trade[]; syncing?: boolean; total?: number }>(on ? inkApi.trades(address) : null, { every: syncing ? 4_000 : 6_000, persist: true });
   const mq = usePoll<{ market: MarketData | null }>(on ? inkApi.market(address) : null, { every: 10_000, persist: true });
   const market = mq.data?.market ?? null;
   useEffect(() => { setSyncing(trq.data?.syncing === true); }, [trq.data?.syncing]);
 
   // landed trades only, oldest first for the chart, newest first for the tape (a fixed order inside one block)
-  const tradesAsc = useMemo(() => [...(trq.data?.trades ?? [])].filter((t) => !t.pending).sort((a, b) => a.time - b.time), [trq.data?.trades]);
+  // `landedNow`: trades read straight from the chain right after the viewer's own trade (see onTraded), merged with the
+  // polled list until that list has them too. Still landed trades only: nothing is listed before its receipt.
+  const [landedNow, setLandedNow] = useState<Trade[]>([]);
+  const tradesAsc = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Trade[] = [];
+    for (const t of [...(trq.data?.trades ?? []), ...landedNow]) {
+      if (t.pending) continue;
+      const k = tradeKey(t);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(t);
+    }
+    return out.sort((a, b) => a.time - b.time);
+  }, [trq.data?.trades, landedNow]);
+  const tradesRef = useRef<Trade[]>([]);
+  tradesRef.current = tradesAsc;
   const newest = useMemo(() => [...tradesAsc].sort((a, b) => b.time - a.time || a.txHash.localeCompare(b.txHash)).slice(0, TAPE), [tradesAsc]);
   const total = Math.max(trq.data?.total ?? 0, tradesAsc.length);
 
@@ -114,11 +132,35 @@ export function InkTokenPage({ address }: { address: string }) {
   const { refresh: refreshMarket } = mq;
   const refreshAll = useCallback(() => { refreshToken(); refreshTrades(); refreshMarket(); }, [refreshToken, refreshTrades, refreshMarket]);
   // the viewer's own trade landed (the trade box calls this after its receipt): read again now and shortly after
+  // The polled list comes through the CDN, which may hand back its copy from before the trade for a while. So the
+  // tape is also read straight from the chain, once a second, until it shows a trade the page does not have yet
+  // (at most 20 s), and that row is listed at once.
+  const burst = useRef(0);
   const onTraded = useCallback(() => {
     refreshAll();
     setTimeout(refreshAll, 1_500);
     setTimeout(refreshAll, 4_000);
-  }, [refreshAll]);
+    const run = ++burst.current;
+    const known = new Set(tradesRef.current.map(tradeKey));
+    const since = (tradesRef.current[tradesRef.current.length - 1]?.time ?? Math.floor(Date.now() / 1000)) - 5;
+    const t0 = Date.now();
+    const step = async (n: number) => {
+      if (burst.current !== run || n >= 20) return;
+      try {
+        const r = await fetch(inkApi.tradesSince(address, since), { cache: "no-store" });
+        const j = (await r.json()) as { trades?: Trade[] };
+        const fresh = (j.trades ?? []).filter((t) => !t.pending && !known.has(tradeKey(t)));
+        if (fresh.length) {
+          setLandedNow((prev) => [...prev, ...fresh].slice(-200));
+          if (typeof document !== "undefined") document.documentElement.setAttribute("data-ink-tape-lag-ms", String(Date.now() - t0));
+          refreshAll();
+          return;
+        }
+      } catch { /* the next try, and the regular poll, still run */ }
+      setTimeout(() => void step(n + 1), 1_000);
+    };
+    void step(0);
+  }, [refreshAll, address]);
 
   const symbol = token?.symbol ?? "";
   useEffect(() => {

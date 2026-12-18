@@ -1,5 +1,5 @@
 import "server-only";
-import { padContractSet, shownTrader } from "./padActors";
+import { buyRecipients, padContractSet, shownBuyer, shownTrader } from "./padActors";
 import { mergeLaunchAddresses } from "@/lib/launchAddresses";
 import dns from "node:dns/promises";
 import net from "node:net";
@@ -691,6 +691,18 @@ async function blockTime(c: ChainClients, bn: bigint): Promise<number> {
   if (blockTsCache.size > IMMUTABLE_MAX) blockTsCache.clear();
   blockTsCache.set(k, ts);
   return ts;
+}
+// A transaction's signer and its token-transfer logs, from its receipt (immutable once mined, so kept).
+const padTxFactsCache = new Map<string, { from: string; logs: { address: string; topics: readonly string[]; logIndex: number }[] }>();
+async function padTxFacts(c: ChainClients, hash: string) {
+  const k = `${c.cfg.key}:${hash.toLowerCase()}`;
+  const hit = padTxFactsCache.get(k);
+  if (hit) return hit;
+  const r = await c.publicClient.getTransactionReceipt({ hash: hash as `0x${string}` });
+  const facts = { from: getAddress(r.from), logs: r.logs.filter((l) => l.topics.length >= 3).map((l) => ({ address: l.address, topics: l.topics as readonly string[], logIndex: Number(l.logIndex) })) };
+  if (padTxFactsCache.size > 2_000) padTxFactsCache.clear();
+  padTxFactsCache.set(k, facts);
+  return facts;
 }
 async function txSender(c: ChainClients, hash: string): Promise<string> {
   const k = `${c.cfg.key}:${hash.toLowerCase()}`;
@@ -2420,15 +2432,26 @@ async function scanTrades(c: ChainClients, chainKey: string, address: string): P
     // The pad names its CALLER as the trader, and a trade sent through the fee router (every site trade on Ink) or the
     // bundler is called by that contract: such a row is shown under the wallet that signed the transaction.
     const ours = padContractSet(c.cfg);
-    const viaOurs = [...new Set((curveLogs as any[]).filter((cl) => ours.has(String(cl.args.trader).toLowerCase())).map((cl) => cl.transactionHash as string))];
+    // (also read: a transaction with several buys of this token, which is a launch buying for other wallets)
+    const buysPerTx = new Map<string, number>();
+    for (const cl of curveLogs as any[]) if (cl.args.isBuy) buysPerTx.set(cl.transactionHash, (buysPerTx.get(cl.transactionHash) ?? 0) + 1);
+    const viaOurs = [...new Set((curveLogs as any[]).filter((cl) => ours.has(String(cl.args.trader).toLowerCase()) || (buysPerTx.get(cl.transactionHash) ?? 0) > 1).map((cl) => cl.transactionHash as string))];
+    // One receipt per such transaction gives both the signer and, for a buy, the wallet the tokens went to (a bundle
+    // buys for several wallets under one signer: each row is the wallet that received it).
     const signerByTx = new Map<string, string>();
+    const buyerByLog = new Map<string, string>();
     await mapLimited(viaOurs, 8, async (h) => {
-      try { signerByTx.set(h, await txSender(c, h)); } catch { /* shown as "-", never as the contract */ }
+      try {
+        const facts = await padTxFacts(c, h);
+        signerByTx.set(h, facts.from);
+        const buys = (curveLogs as any[]).filter((cl) => cl.transactionHash === h && cl.args.isBuy).map((cl) => ({ logIndex: Number(cl.logIndex), trader: String(cl.args.trader) }));
+        for (const [li, to] of buyRecipients(facts.logs, token, buys, ours)) buyerByLog.set(`${h}:${li}`, getAddress(to));
+      } catch { /* shown as "-", never as the contract */ }
     });
     for (const cl of curveLogs as any[]) {
       const a = cl.args;
       const price = a.virtualToken > 0n ? Number((a.virtualBase * SCALE) / a.virtualToken) / baseDiv : 0;
-      trades.push({ time: Number(a.timestamp), side: a.isBuy ? "buy" : "sell", priceBase: price, baseAmount: Number(a.baseAmount) / baseDiv, tokenAmount: Number(a.tokenAmount) / 1e18, trader: shownTrader(getAddress(a.trader), signerByTx.get(cl.transactionHash), ours), txHash: cl.transactionHash, venue: "curve" });
+      trades.push({ time: Number(a.timestamp), side: a.isBuy ? "buy" : "sell", priceBase: price, baseAmount: Number(a.baseAmount) / baseDiv, tokenAmount: Number(a.tokenAmount) / 1e18, trader: a.isBuy ? shownBuyer(getAddress(a.trader), buyerByLog.get(`${cl.transactionHash}:${Number(cl.logIndex)}`), signerByTx.get(cl.transactionHash), ours) : shownTrader(getAddress(a.trader), signerByTx.get(cl.transactionHash), ours), txHash: cl.transactionHash, venue: "curve" });
     }
   }
 
