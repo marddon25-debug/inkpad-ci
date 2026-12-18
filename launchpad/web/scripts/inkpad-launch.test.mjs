@@ -229,3 +229,51 @@ test("pool launch for other wallets: one opening buy for everyone, then each wal
   assert.match(P.inkPoolProblem({ ...ok, bundle: [{ wallet: W1, amountText: "" }] }, { capText: "5000", buyText: "" }, USDC, L.INK_LIMITS, ME), /Enter a USDC amount/);
   assert.match(P.inkPoolProblem({ ...ok, bundle: [{ wallet: W1, amountText: "4000" }] }, { capText: "5000", buyText: "1000" }, USDC, L.INK_LIMITS, ME), /as large as the whole opening market cap/);
 });
+
+test("hand-over: a retry sends the fixed plan and never after tokens have left the wallet", async () => {
+  const P = await import("../lib/inkpad/pool.ts");
+  const legs = [{ wallet: "0x" + "a".repeat(40), raw: 20n }, { wallet: "0x" + "b".repeat(40), raw: 10n }];
+  const sh = P.inkPoolShares(7_000n, 40n, legs);
+  assert.deepEqual(sh.rows.map((r) => r.amount), [2_000n, 1_000n]);
+  assert.equal(sh.kept, 4_000n);
+  const plan = { received: 7_000n, rows: sh.rows, total: sh.total };
+  assert.equal(P.inkSendGuard(7_000n, plan), "", "balance as at launch: send");
+  assert.equal(P.inkSendGuard(9_000n, plan), "", "the creator bought more since: still safe to send the fixed amounts");
+  assert.match(P.inkSendGuard(4_000n, plan), /may already have landed/, "tokens left the wallet: refuse, so nobody is paid twice");
+  assert.match(P.inkSendGuard(7_000n, { received: 7_000n, rows: [], total: 0n }), /nothing to send/);
+});
+
+test("opening buy and share of supply: the two estimates agree with the pool formula and with each other", async () => {
+  const P = await import("../lib/inkpad/pool.ts");
+  const cap = 10_000n * 10n ** 6n; // $10,000 in a 6-decimal dollar coin
+  // no fee, no platform share: 30% of supply costs cap x 0.3 / 0.7
+  const plain = P.inkBuyForShare(cap, 3000, 0, 0);
+  assert.ok(plain >= 4_285_714_285n && plain <= 4_285_714_287n, String(plain));
+  // with the pad's 1% fee and the 0.3% platform share it costs a little more
+  const real = P.inkBuyForShare(cap, 3000, 100, 30);
+  assert.ok(real > plain && real < (plain * 103n) / 100n, String(real));
+  const back = P.inkShareOfBuy(cap, real, 100, 30);
+  assert.ok(Math.abs(back - 30) < 0.001, `round trip gives ${back}%`);
+  assert.equal(P.inkBuyForShare(cap, 0, 100, 30), 0n);
+  assert.equal(P.inkBuyForShare(cap, 9970, 100, 30), 0n, "the whole pool cannot be bought");
+  assert.equal(P.inkBuyForShare(0n, 3000, 100, 30), 0n);
+  assert.equal(P.inkShareOfBuy(cap, 0n, 100, 30), null);
+  assert.ok(P.inkShareOfBuy(cap, cap * 1000n, 100, 30) < 99.7, "never more than the pool holds");
+});
+
+test("pair coins: logo and dollar reference by address; dollars to coin text", async () => {
+  const C = await import("../lib/inkpad/coins.ts");
+  const WETH = "0x4200000000000000000000000000000000000006";
+  assert.equal(C.inkCoinUsdRef(WETH), "ETH");
+  assert.equal(C.inkCoinUsdRef("0x2D270e6886d130D724215A266106e6832161EAEd"), 1, "USDC, whatever the letter case");
+  assert.equal(C.inkCoinUsdRef("0xAd09Cd20e513E4d8cB78036F77Ab9AfdE8555929"), null, "kHYPE: no dollar price is assumed");
+  assert.equal(C.inkCoinUsdRef("0x" + "9".repeat(40)), null, "an unknown coin borrows nothing");
+  assert.equal(C.inkCoinLogo("0x" + "9".repeat(40)), undefined);
+  for (const a of ["0x73E0C0d45E048D25Fc26Fa3159b0aA04BfA4Db98", "0xfc421aD3C883Bf9E7C4f42dE845C4e4405799e73", "0xAd09Cd20e513E4d8cB78036F77Ab9AfdE8555929", WETH]) assert.ok(C.inkCoinLogo(a), `${a} has a logo`);
+  assert.equal(C.inkUsdToCoinText("10000", 1, 6), "10000");
+  assert.equal(C.inkUsdToCoinText("7500", 1500, 18), "5");
+  assert.equal(C.inkUsdToCoinText("1", 3, 6), "0.333333");
+  assert.equal(C.inkUsdToCoinText("", 1500, 18), "");
+  assert.equal(C.inkUsdToCoinText("abc", 1500, 18), "");
+  assert.equal(C.inkUsdToCoinText("100", 0, 18), "", "no price: nothing is converted");
+});

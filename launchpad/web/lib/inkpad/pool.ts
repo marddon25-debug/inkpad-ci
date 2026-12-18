@@ -159,3 +159,44 @@ export function inkPoolLaunchArgs(d: InkLaunchDraft, pool: InkPoolDraft, pair: I
     },
   };
 }
+
+/** What the hand-over will send, fixed once from the balance read right after the launch. A retry sends exactly
+ *  this, never a fresh split of whatever the wallet holds by then. */
+export interface InkSharePlan { received: bigint; rows: { wallet: string; amount: bigint }[]; total: bigint }
+
+/** Why a hand-over must not be sent now, or "". The creator's balance falling below what the launch bought means
+ *  tokens already left the wallet: the send may have landed, so sending again could pay the wallets twice. */
+export function inkSendGuard(balance: bigint, plan: InkSharePlan): string {
+  if (!plan.rows.length || plan.total <= 0n) return "There is nothing to send.";
+  if (balance < plan.received) return "Your wallet holds fewer of these tokens than the launch bought, so the send may already have landed. Check the wallets on the explorer; nothing was sent again.";
+  return "";
+}
+
+// ── How much of the supply an opening buy gets (an ESTIMATE, from the pool's own formula) ─────────────────────────
+// The venue opens the pool with the supply (less the platform's share) on one side, starting at the opening price
+// and running up from there. Buying a fraction g of the pool's tokens from the opening price costs
+// cap x (1 - cut) x g / (1 - g) of the pair coin, before the pad's fee on the trade. The form shows these as
+// estimates; what a launch really bought is read from the chain after it lands.
+const BPS = 10_000n;
+
+/** The pair-coin amount (raw) an opening buy needs to get `shareBps` of the TOTAL supply. 0 when not computable. */
+export function inkBuyForShare(capRaw: bigint, shareBps: number, feeBps: number, supplyCutBps: number): bigint {
+  if (capRaw <= 0n || !Number.isFinite(shareBps) || shareBps <= 0 || feeBps < 0 || feeBps >= 10_000 || supplyCutBps < 0) return 0n;
+  const f = BigInt(Math.round(shareBps));
+  const poolBps = BPS - BigInt(Math.round(supplyCutBps)); // the part of the supply that is in the pool
+  if (f >= poolBps) return 0n; // nobody can buy all of it
+  // cost = cap x f / (1 - f / pool) = cap x f x pool / (BPS x (pool - f))
+  const net = (capRaw * f * poolBps) / (BPS * (poolBps - f));
+  return (net * BPS) / (BPS - BigInt(Math.round(feeBps))) + 1n;
+}
+
+/** The share of the TOTAL supply (percent) an opening buy of `buyRaw` gets. Null when not computable. */
+export function inkShareOfBuy(capRaw: bigint, buyRaw: bigint, feeBps: number, supplyCutBps: number): number | null {
+  if (capRaw <= 0n || buyRaw <= 0n || feeBps < 0 || feeBps >= 10_000 || supplyCutBps < 0 || supplyCutBps >= 10_000) return null;
+  const net = (buyRaw * (BPS - BigInt(Math.round(feeBps)))) / BPS;
+  const poolBps = BPS - BigInt(Math.round(supplyCutBps));
+  const capPool = (capRaw * poolBps) / BPS;
+  // g = net / (capPool + net) of the pool's tokens; x pool share of the supply; in 1e-6 of the supply
+  const ppm = (net * poolBps * 100n) / (capPool + net);
+  return Number(ppm) / 10_000;
+}

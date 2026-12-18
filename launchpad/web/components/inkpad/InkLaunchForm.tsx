@@ -7,11 +7,13 @@
 // launch guard, the wrap and approval for a first buy, and the receipt. What is sent is decided by the pure
 // lib/inkpad/launch.ts (tested offline in scripts/inkpad-launch.test.mjs and driven on an Ink mainnet fork by ci/inkpad-e2e.mjs).
 // The token is shown as launched only after its transaction's receipt came back with the Launched event.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useAccount } from "wagmi";
-import { getAddress, type Address } from "viem";
+import { formatUnits, getAddress, type Address } from "viem";
 import clsx from "clsx";
+import { InkCoin } from "./InkCoin";
+import { inkCoinUsdRef, inkUsdToCoinText } from "@/lib/inkpad/coins";
 import { launchAndBuyClient, launchAndBuyV3Client, launchClient, launchCurveAndBuyClient, launchCurveClient } from "@/lib/client/exec";
 import { explainWriteError } from "@/lib/client/arcSwap";
 import { simulateBundle } from "@/lib/client/curveSim";
@@ -29,8 +31,9 @@ import {
   INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkWei,
   type InkBundleLeg, type InkLaunchDraft, inkTaxCap,
 } from "@/lib/inkpad/launch";
-import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
-import { inkDistribute } from "./inkDistribute";
+import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, inkBuyForShare, inkShareOfBuy, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
+import { inkSendShares, inkSharePlan } from "./inkDistribute";
+import type { InkSharePlan } from "@/lib/inkpad/pool";
 import { inkChain, inkTxUrl } from "./inkChain";
 import { useInkPadFacts, inkLimitsFrom } from "./useInkPad";
 
@@ -61,7 +64,7 @@ function Row({ k, v, title }: { k: string; v: React.ReactNode; title?: string })
   );
 }
 
-type Done = { token: Address; txHash: `0x${string}`; logoStripped: boolean; symbol: string; sentTo?: number; sendTx?: `0x${string}`; sendProblem?: string };
+type Done = { token: Address; txHash: `0x${string}`; logoStripped: boolean; symbol: string; sentTo?: number; sendTx?: `0x${string}`; sendProblem?: string; plan?: InkSharePlan; owner?: Address; sending?: boolean };
 
 export function InkLaunchForm() {
   const cfg = inkChain();
@@ -89,6 +92,20 @@ export function InkLaunchForm() {
   const pairs: InkPair[] = useMemo(() => (cfg ? quotesFor(cfg).map((q) => ({ address: q.address, symbol: q.symbol, decimals: q.decimals, unit: capUnitFor(cfg.key, q) })) : []), [cfg]);
   const [pairAddr, setPairAddr] = useState("");
   const pair = pairs.find((q) => q.address.toLowerCase() === pairAddr.toLowerCase()) ?? null;
+  // The opening market cap is typed in dollars wherever a dollar price is known for the pair coin (a dollar coin is
+  // about $1; WETH and kBTC use the live ETH and BTC price). What the pad receives is still an amount of the pair
+  // coin: the dollars are converted at the price shown under the field. No price read = the field is in the coin.
+  const usdRef = inkCoinUsdRef(pair?.address);
+  const refPrice = useNativeUsd(typeof usdRef === "string" ? usdRef : "ETH");
+  const pairUsd = usdRef === 1 ? 1 : typeof usdRef === "string" ? liveUsd(refPrice) : 0;
+  const [capUsd, setCapUsd] = useState("");
+  const capInUsd = !!pair && pairUsd > 0;
+  const pairDecimals = pair?.decimals ?? 18;
+  useEffect(() => {
+    if (!capInUsd) return;
+    const capText = inkUsdToCoinText(capUsd, pairUsd, pairDecimals);
+    setPool((s) => (s.capText === capText ? s : { ...s, capText }));
+  }, [capInUsd, capUsd, pairUsd, pairDecimals, pairAddr]);
 
   const me = address ?? "";
   const isPool = market === "pool";
@@ -99,6 +116,20 @@ export function InkLaunchForm() {
   // The summary's numbers come from the numbers alone, so they show while the token is still unnamed. What is sent is
   // `built`, which exists only once the whole form is valid, and its terms are these same ones (lib/inkpad/launch.ts).
   const terms = inkLaunchPreview(d, limits, me);
+  // How much of the supply the opening buy gets, and the buy a chosen share needs: estimates from the pool's own
+  // formula (lib/inkpad/pool.ts), shown only once the pad's fee and the platform's share of supply were read.
+  const feeForShare = facts.tokenFeeBps;
+  const cutForShare = facts.platformSupplyBps;
+  const shareKnown = feeForShare !== null && cutForShare !== null;
+  const sharePct = poolTerms && shareKnown ? inkShareOfBuy(poolTerms.capRaw, poolTerms.buyRaw, feeForShare as number, cutForShare as number) : null;
+  const [shareText, setShareText] = useState("");
+  const pickShare = (txt: string) => {
+    const t = txt.replace(/[^\d.]/g, "").slice(0, 6);
+    setShareText(t);
+    if (!poolTerms || !pair || !shareKnown) return;
+    const raw = inkBuyForShare(poolTerms.capRaw, Number(t) * 100, feeForShare as number, cutForShare as number);
+    if (raw > 0n) setPool((s) => ({ ...s, buyText: formatUnits(raw, pair.decimals) }));
+  };
   // the tax and its split, from whichever market is picked
   const split = isPool ? poolTerms : terms;
   const vbTyped = inkWei(d.startText);
@@ -144,11 +175,14 @@ export function InkLaunchForm() {
         const legs = poolBuilt.terms.legs;
         if (!legs.length) { setDone(done0); return; }
         // the launch has landed and bought for everyone; now hand each wallet its share (shown only after its receipt)
+        const owner = getAddress(address);
+        let plan: InkSharePlan | undefined;
         try {
-          const s = await inkDistribute(cfg.chainId, getAddress(address), r.token, poolBuilt.terms.ownRaw, legs);
+          plan = await inkSharePlan(cfg.chainId, owner, r.token, poolBuilt.terms.ownRaw, legs);
+          const s = await inkSendShares(cfg.chainId, owner, r.token, plan);
           setDone({ ...done0, sentTo: s.wallets, sendTx: s.txHash });
         } catch (e) {
-          setDone({ ...done0, sendProblem: `${explainWriteError(e, cfg.key)} The tokens for the other wallets are in your wallet; send them from the Multisender page.` });
+          setDone({ ...done0, plan, owner, sendProblem: `${explainWriteError(e, cfg.key)} The tokens for the other wallets are still in your wallet.` });
         }
         return;
       }
@@ -171,6 +205,19 @@ export function InkLaunchForm() {
 
   if (!cfg) return null;
 
+  // the hand-over again after a rejected or failed step: the same fixed plan, guarded against a second send
+  const resend = async () => {
+    if (!cfg || !done?.plan || !done.owner || done.sending) return;
+    const d = done;
+    setDone({ ...d, sending: true });
+    try {
+      const s = await inkSendShares(cfg.chainId, d.owner as Address, d.token, d.plan as InkSharePlan);
+      setDone({ ...d, sending: false, sendProblem: undefined, plan: undefined, sentTo: s.wallets, sendTx: s.txHash });
+    } catch (e) {
+      setDone({ ...d, sending: false, sendProblem: `${explainWriteError(e, cfg.key)} The tokens for the other wallets are still in your wallet.` });
+    }
+  };
+
   if (done) {
     const href = inkTokenHref(done.token);
     const tx = inkTxUrl(cfg, done.txHash);
@@ -181,6 +228,14 @@ export function InkLaunchForm() {
         <p className="num break-all text-[13px] text-mut">{done.token}</p>
         {done.sentTo ? <p className="text-[13px] text-fg/90" data-ink-sent>Sent to {done.sentTo} other {done.sentTo === 1 ? "wallet" : "wallets"}.</p> : null}
         {done.sendProblem ? <p className="text-[12.5px] text-[#f2c94c]" role="alert" data-ink-send-problem>{done.sendProblem}</p> : null}
+        {done.sendProblem && done.plan && done.owner ? (
+          <div className="space-y-2">
+            <button type="button" disabled={done.sending} onClick={() => void resend()} className="btn-primary min-h-[44px] px-5 text-[14px]" data-ink-send-retry>
+              {done.sending ? "Confirm in your wallet" : `Send to the ${done.plan.rows.length} ${done.plan.rows.length === 1 ? "wallet" : "wallets"} now`}
+            </button>
+            <p className="text-[11.5px] leading-relaxed text-mut">Sends each wallet the share fixed at launch. It will not send twice: if tokens have already left your wallet it stops and says so. You can also send them from the Multisender page.</p>
+          </div>
+        ) : done.sendProblem ? <p className="text-[11.5px] leading-relaxed text-mut">Send them from the Multisender page.</p> : null}
         {done.logoStripped && <p className="text-[12.5px] text-[#f2c94c]">The logo was too large for the launch transaction and was left out. A token&apos;s details cannot be changed after launch.</p>}
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           {href && <Link href={href} prefetch={false} className="btn-primary min-h-[44px] px-5 text-[14px]">Open its page</Link>}
@@ -229,8 +284,8 @@ export function InkLaunchForm() {
           <label className="block"><span className={LABEL}>Description <span className="font-normal text-mut">(optional)</span></span>
             <textarea className="input mt-1 h-20 w-full text-sm" maxLength={INK_DESCRIPTION_MAX} value={d.description} onChange={(e) => set("description", e.target.value)} />
           </label>
-          <details className="group">
-            <summary className="tap inline-flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-semibold text-acc [&::-webkit-details-marker]:hidden">Links <span className="font-normal text-mut">(optional)</span></summary>
+          <details className="group" open>
+            <summary className="tap inline-flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-semibold text-acc [&::-webkit-details-marker]:hidden">Links <span className="font-normal text-mut">(at least one)</span></summary>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="block min-w-0"><span className={LABEL}>Website</span><input className="input mt-1 w-full" inputMode="url" autoComplete="off" spellCheck={false} maxLength={200} value={d.website} onChange={(e) => set("website", e.target.value)} placeholder="example.com" /></label>
               <label className="block min-w-0"><span className={LABEL}>X</span><input className="input mt-1 w-full" autoComplete="off" spellCheck={false} maxLength={200} value={d.twitter} onChange={(e) => set("twitter", e.target.value)} placeholder="@handle" /></label>
@@ -245,21 +300,46 @@ export function InkLaunchForm() {
             <Head n={2} title="Pair and opening price" />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <label className="block"><span className={LABEL}>Pair with</span>
-                <select className="input mt-1 w-full" value={pairAddr} onChange={(e) => { setPairAddr(e.target.value); setPool(INK_POOL_DRAFT); }} data-ink-pair>
-                  <option value="">Pick a coin</option>
-                  {pairs.map((q) => <option key={q.address} value={q.address}>{q.symbol}</option>)}
-                </select>
+                <span className="relative mt-1 block">
+                  {pair ? <InkCoin address={pair.address} symbol={pair.symbol} size={20} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" /> : null}
+                  <select className={clsx("input w-full", pair && "!pl-10")} value={pairAddr} onChange={(e) => { setPairAddr(e.target.value); setPool(INK_POOL_DRAFT); }} data-ink-pair>
+                    <option value="">Pick a coin</option>
+                    {pairs.map((q) => <option key={q.address} value={q.address}>{q.symbol}</option>)}
+                  </select>
+                </span>
                 <span className={clsx(HINT, "block")}>The coin your token trades against, and the coin taxes on sells are paid in.</span>
               </label>
-              <label className="block"><span className={LABEL}>Opening market cap{pair ? ` (${pair.symbol})` : ""}</span>
-                <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.capText} onChange={(e) => setPool((s) => ({ ...s, capText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-cap />
-                <span className={clsx(HINT, "block")}>{poolTerms ? `Opens at ${formatCap(poolTerms.capRaw, poolTerms.pair)}${poolTerms.capRounded ? ", the nearest step the pad allows" : ""}.` : "The value of the whole supply at the first trade."}</span>
+              <label className="block"><span className={LABEL}>Opening market cap{capInUsd ? " (USD)" : pair ? ` (${pair.symbol})` : ""}</span>
+                {capInUsd ? (
+                  <span className="relative mt-1 block">
+                    <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] text-mut">$</span>
+                    <input className="input w-full !pl-7" inputMode="decimal" autoComplete="off" value={capUsd} onChange={(e) => setCapUsd(e.target.value.replace(/[^\d.]/g, "").slice(0, 16))} placeholder="0" data-ink-cap data-ink-cap-unit="usd" />
+                  </span>
+                ) : (
+                  <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.capText} onChange={(e) => setPool((s) => ({ ...s, capText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-cap data-ink-cap-unit="coin" />
+                )}
+                <span className={clsx(HINT, "block")}>
+                  {poolTerms ? `Opens at ${formatCap(poolTerms.capRaw, poolTerms.pair)}${poolTerms.capRounded ? ", the nearest step the pad allows" : ""}${capInUsd && pair ? `, at ${usdRef === 1 ? "about $1" : fmtUsdCompact(pairUsd)} per ${pair.symbol}` : ""}.`
+                    : capInUsd ? "The value of the whole supply at the first trade, in dollars."
+                    : pair && usdRef !== 1 ? `No dollar price was read for ${pair.symbol}, so this is in ${pair.symbol}.` : "The value of the whole supply at the first trade."}
+                </span>
               </label>
               <label className="block"><span className={LABEL}>Buy some yourself{pair ? ` (${pair.symbol})` : ""}</span>
                 <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.buyText} onChange={(e) => setPool((s) => ({ ...s, buyText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-pool-buy />
                 <span className={clsx(HINT, "block")}>Optional. Bought in the same transaction as the launch, so nobody can buy before you.</span>
               </label>
             </div>
+            {pair && poolTerms && shareKnown ? (
+              <div className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3" data-ink-share>
+                <label className="block"><span className={LABEL}>Or buy a share of the supply (%)</span>
+                  <input className="input mt-1 w-28" inputMode="decimal" autoComplete="off" value={shareText} onChange={(e) => pickShare(e.target.value)} placeholder="0" data-ink-share-pct />
+                </label>
+                <p className={clsx(HINT, "min-w-0 flex-1 basis-56")}>
+                  {sharePct !== null ? <>Your opening buy gets about <span className="num font-semibold text-fg">{sharePct.toFixed(sharePct < 10 ? 2 : 1)}%</span> of the supply. </> : null}
+                  Fills in the amount above. An estimate from the pool&apos;s formula: the more of the supply you buy, the more each further percent costs. What you really received is read from the chain after the launch lands. Send it on to other wallets from the Multisender page.
+                </p>
+              </div>
+            ) : null}
             <p className={HINT}>
               The whole supply goes into the token&apos;s own {venue} pool. You add no {pair ? pair.symbol : "coins"} to open it.
             </p>
@@ -280,7 +360,7 @@ export function InkLaunchForm() {
                   </div>
                 ))}
                 {d.bundle.length < INK_POOL_WALLETS_MAX && (
-                  <button type="button" onClick={() => set("bundle", [...d.bundle, { wallet: "", amountText: "" }])} className="btn-ghost min-h-[40px] !px-4 !text-[13px] [@media(pointer:coarse)]:min-h-[44px]">Add a wallet</button>
+                  <button type="button" disabled={d.bundle.length >= INK_POOL_WALLETS_MAX} onClick={() => set("bundle", [...d.bundle, { wallet: "", amountText: "" }])} className="btn-ghost min-h-[40px] !px-4 !text-[13px] [@media(pointer:coarse)]:min-h-[44px]">Add a wallet</button>
                 )}
                 <p className={HINT}>
                   Three confirmations in your wallet: 1. the launch, which buys for every wallet at once, so nobody can buy before them; 2. an approval; 3. the send. The tokens are bought by your wallet and each wallet receives its share from your wallet, which anyone can see on chain.
@@ -416,8 +496,9 @@ export function InkLaunchForm() {
             <Row k="Network" v={INKPAD.chainLabel} />
             {isPool ? (<>
               <Row k="Pair" v={pair ? pair.symbol : "-"} />
-              <Row k="Opens at" v={poolTerms ? formatCap(poolTerms.capRaw, poolTerms.pair) : "-"} title="Market cap at the first trade" />
+              <Row k="Opens at" v={poolTerms ? (pairUsd > 0 ? `${fmtUsdCompact((Number(poolTerms.capRaw) / 10 ** poolTerms.pair.decimals) * pairUsd)} (${formatCap(poolTerms.capRaw, poolTerms.pair)})` : formatCap(poolTerms.capRaw, poolTerms.pair)) : "-"} title="Market cap at the first trade: the amount of the pair coin the pool opens at, and its dollar value at the price read now" />
               <Row k="Your first buy" v={poolTerms ? (poolTerms.ownRaw > 0n ? formatCap(poolTerms.ownRaw, poolTerms.pair) : "None") : "-"} />
+              {sharePct !== null ? <Row k="Supply the opening buy gets" v={`About ${sharePct.toFixed(sharePct < 10 ? 2 : 1)}%`} title="An estimate from the pool's formula, for the whole opening buy (yours and the other wallets'). The real amount is read from the chain after the launch lands" /> : null}
               {poolTerms && poolTerms.legs.length > 0 && <Row k={`For ${poolTerms.legs.length} other ${poolTerms.legs.length === 1 ? "wallet" : "wallets"}`} v={formatCap(poolTerms.buyRaw - poolTerms.ownRaw, poolTerms.pair)} />}
             </>) : (<>
             <Row k="Opens at" v={terms ? withUsd(terms.virtualBase) : "-"} title="Market cap at the first trade" />

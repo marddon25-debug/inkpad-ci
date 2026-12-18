@@ -69,3 +69,12 @@ export function InkProgress({ pct, label, symbol }: { pct: number; label: string
     </span>
   );
 }
+
+/** A percent move as a small chip: green up, red down. Null prints nothing. */
+export function InkChange({ pct, title, className }: { pct: number | null; title?: string; className?: string }) {
+  if (pct === null || !Number.isFinite(pct)) return null;
+  const flat = Math.abs(pct) < 0.05;
+  const up = pct >= 0;
+  const text = `${up ? "+" : "-"}${Math.abs(pct) >= 1000 ? Math.round(Math.abs(pct)).toLocaleString("en-US") : Math.abs(pct).toFixed(Math.abs(pct) >= 100 ? 0 : 1)}%`;
+  return <span title={title} className={clsx("num inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11.5px] font-semibold leading-4", flat ? "bg-white/[0.06] text-mut" : up ? "bg-up/10 text-up" : "bg-down/10 text-down", className)}>{flat ? "0%" : text}</span>;
+}

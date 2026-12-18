@@ -15,7 +15,7 @@ import { usePoll } from "@/lib/client/poll";
 import { useChartRate } from "@/lib/client/useChartRate";
 import { fromPadTrades } from "@/lib/chartAdapters";
 import { Avatar, Skeleton } from "@/components/ui";
-import { ArrowLeft, Check, Copy, ExternalLink } from "@/components/icons";
+import { ArrowLeft, Check, Copy, ExternalLink, Globe, Telegram, XLogo } from "@/components/icons";
 import type { TokenSummary } from "@/components/TokenCard";
 import type { Trade } from "@/lib/server/read";
 import type { MarketData } from "@/lib/server/marketdata";
@@ -29,10 +29,11 @@ import { LIVE_ORDERS_ENABLED } from "@/lib/live/flag";
 import { useAccount } from "wagmi";
 import { type Address } from "viem";
 import { INKPAD } from "@/lib/inkpad/site";
-import { inkProgressPct } from "@/lib/inkpad/board";
+import { inkProgressPct, inkWindows } from "@/lib/inkpad/board";
 import { inkAddressUrl, inkApi, inkChain, inkTxUrl } from "./inkChain";
 import { setInkpadTitle } from "./InkpadTheme";
-import { InkChip, InkProgress } from "./inkBits";
+import { InkChange, InkChip, InkProgress } from "./inkBits";
+import { InkCoin } from "./InkCoin";
 
 const TokenChart = dynamic(() => import("@/components/TokenChart").then((m) => m.TokenChart), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full rounded-2xl" /> });
 const TokenOrdersPanel = dynamic(() => import("@/components/account/MyOrders").then((m) => m.TokenOrdersPanel), { ssr: false });
@@ -45,12 +46,14 @@ const TAPE = 60;
 
 function Figure({ k, v, title }: { k: string; v: React.ReactNode; title?: string }) {
   return (
-    <div className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.022] px-3.5 py-2.5" title={title}>
-      <div className="text-[11px] leading-4 text-mut">{k}</div>
-      <div className="num mt-0.5 truncate text-[15px] font-semibold leading-5 text-fg">{v}</div>
-    </div>
+    <span className="inline-flex min-w-0 items-baseline gap-1.5 whitespace-nowrap" title={title}>
+      <span className="text-[12px] text-mut">{k}</span>{" "}
+      <span className="num text-[13.5px] font-semibold text-fg">{v}</span>
+    </span>
   );
 }
+
+const ICON_BTN = "inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 text-[12px] text-mut transition-colors hover:border-white/[0.2] hover:text-fg [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11";
 
 function Fact({ k, children }: { k: string; children: React.ReactNode }) {
   return (
@@ -123,6 +126,15 @@ export function InkTokenPage({ address }: { address: string }) {
     return () => setInkpadTitle("");
   }, [symbol]);
 
+  // "now" for the look-back windows: set after mount, then every 30 s
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    setNow(Math.floor(Date.now() / 1000));
+    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  const windows = useMemo(() => (now > 0 && trq.data ? inkWindows(tradesAsc, now) : null), [tradesAsc, now, trq.data]);
+
   const [copied, setCopied] = useState(false);
   const copy = () => {
     void navigator.clipboard?.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1_500); }, () => {});
@@ -157,37 +169,70 @@ export function InkTokenPage({ address }: { address: string }) {
   const creatorUrl = inkAddressUrl(cfg, token.creator);
   const links = (["website", "twitter", "telegram"] as const).map((k) => ({ k, url: token.socials?.[k] })).filter((l): l is { k: "website" | "twitter" | "telegram"; url: string } => typeof l.url === "string" && /^https?:\/\//i.test(l.url));
   const linkName = { website: "Website", twitter: "X", telegram: "Telegram" } as const;
+  // 24 h price move: from the landed trades, the same source as the windows below; nothing when none landed in 24 h
+  const change24 = windows?.find((w) => w.k === "24H")?.changePct ?? null;
 
   return (
-    <div className="space-y-5" data-ink-token={token.address}>
+    <div className="space-y-4" data-ink-token={token.address}>
       <Back />
 
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <Avatar address={token.address} symbol={token.symbol} logo={token.logo} size={56} />
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-[22px] font-bold leading-tight tracking-tight text-fg sm:text-[26px]">{token.name || "-"}</h1>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-[13px] text-mut">
-            <bdi dir="ltr" className="num font-semibold text-fg/90">${token.symbol || "-"}</bdi>
-            {token.quoteSymbol ? <span>/ {token.quoteSymbol}</span> : null}
-            <InkChip tone={onCurve ? "acc" : "up"}>{onCurve ? "Curve" : token.mode === "CURVE" ? "Graduated" : "Pool"}</InkChip>
-            {token.currentTaxBps > 0 && <InkChip tone={token.currentTaxBps > token.taxBps ? "warn" : "mut"} title="The token's own tax on a trade right now, read from the token">Tax {fmtBps(token.currentTaxBps)}</InkChip>}
+      <header className="ink-panel rounded-[22px] p-4 sm:p-5">
+        <div className="flex items-start gap-3.5">
+          <Avatar address={token.address} symbol={token.symbol} logo={token.logo} size={52} />
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+              <h1 className="max-w-full truncate font-display text-[20px] font-bold leading-tight tracking-tight text-fg sm:text-[22px]">{token.name || "-"}</h1>
+              <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-mut">
+                <bdi dir="ltr" className="num">${token.symbol || "-"}</bdi>
+                {token.quoteSymbol ? <span className="inline-flex items-center gap-1">/ <InkCoin address={token.quote} symbol={token.quoteSymbol} size={14} /> {token.quoteSymbol}</span> : null}
+                {onCurve && <InkChip tone="acc">Curve</InkChip>}
+                {token.currentTaxBps > 0 && <InkChip tone={token.currentTaxBps > token.taxBps ? "warn" : "mut"} title="The token's own tax on a trade right now, read from the token">Tax {fmtBps(token.currentTaxBps)}</InkChip>}
+              </span>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <button type="button" onClick={copy} className={ICON_BTN} aria-label="Copy the token address">
+                {copied ? <Check size={14} /> : <Copy size={14} />}<span className="num">{copied ? "Copied" : shortAddr(token.address)}</span>
+              </button>
+              {explorer && <a href={explorer} target="_blank" rel="noopener noreferrer" className={ICON_BTN} aria-label="View on the explorer" title="Explorer"><ExternalLink size={14} /></a>}
+              {links.map((l) => (
+                <a key={l.k} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" className={ICON_BTN} aria-label={linkName[l.k]} title={`${linkName[l.k]} (set by the token's creator)`}>
+                  {l.k === "website" ? <Globe size={14} /> : l.k === "twitter" ? <XLogo size={13} /> : <Telegram size={14} />}
+                </a>
+              ))}
+            </div>
+          </div>
+          <div className="shrink-0 text-right">
+            <div className="num font-display text-[22px] font-bold leading-none tracking-tight text-acc sm:text-[30px]" title={price.title || "Price"} data-ink-price>{price.text}</div>
+            {change24 !== null ? <div className="mt-1.5 flex items-center justify-end gap-1.5 text-[11.5px] text-mut"><InkChange pct={change24} className="!bg-transparent !px-0" /> 24h</div> : null}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <button type="button" onClick={copy} className="btn-ghost min-h-[40px] gap-1.5 px-3 text-[12.5px]" aria-label="Copy the token address">
-            {copied ? <Check size={14} /> : <Copy size={14} />}<span className="num">{copied ? "Copied" : shortAddr(token.address)}</span>
-          </button>
-          {explorer && <a href={explorer} target="_blank" rel="noopener noreferrer" className="btn-ghost min-h-[40px] gap-1.5 px-3 text-[12.5px]" aria-label="View on the explorer"><ExternalLink size={14} /><span className="hidden sm:inline">Explorer</span></a>}
+        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-white/[0.07] pt-3.5" data-ink-figures>
+          <Figure k="Market cap" v={cap.text} title={cap.title} />
+          <Figure k="Liquidity" v={liq ? liq.text : "-"} title={liq?.title} />
+          <Figure k="Volume 24h" v={vol ? vol.text : "-"} title={vol?.title} />
+          <Figure k="Holders" v={holders} />
+          <Figure k="Trades" v={trq.data ? fmtCompact(total) : "-"} title="Landed trades in this token's history" />
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6" data-ink-figures>
-        <Figure k="Price" v={price.text} title={price.title} />
-        <Figure k="Market cap" v={cap.text} title={cap.title} />
-        <Figure k="Liquidity" v={liq ? liq.text : "-"} title={liq?.title} />
-        <Figure k="Volume 24h" v={vol ? vol.text : "-"} title={vol?.title} />
-        <Figure k="Holders" v={holders} />
-        <Figure k="Trades" v={trq.data ? fmtCompact(total) : "-"} title="Landed trades in this token's history" />
+      {/* buys against sells among the landed trades, per look-back window */}
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" data-ink-windows>
+        {(windows ?? ["5M", "1H", "6H", "24H"].map((k) => ({ k, buys: 0, sells: 0, changePct: null as number | null }))).map((w) => {
+          const { buys, sells } = w;
+          const n = buys + sells;
+          return (
+            <div key={w.k} className="ink-card min-w-0 rounded-xl px-3 py-2.5">
+              <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-mut">
+                <span>{w.k}</span>
+                {w.changePct !== null ? <InkChange pct={w.changePct} className="!bg-transparent !px-0 !py-0" /> : <span className="num">-</span>}
+              </div>
+              <div className="mt-2 flex h-1 overflow-hidden rounded-full bg-white/[0.07]" aria-hidden>
+                {n > 0 && <><span className="h-full bg-up" style={{ width: `${(buys / n) * 100}%` }} /><span className="h-full bg-down" style={{ width: `${(sells / n) * 100}%` }} /></>}
+              </div>
+              <div className="num mt-1.5 flex items-center justify-between gap-2 text-[11px] leading-4"><span className="text-up">{windows ? buys : "-"} buys</span><span className="text-down">{windows ? sells : "-"} sells</span></div>
+            </div>
+          );
+        })}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -260,16 +305,11 @@ export function InkTokenPage({ address }: { address: string }) {
             </dl>
           </section>
 
-          {(token.description || links.length > 0) && (
+          {token.description && (
             <section className="card space-y-3 p-5" aria-label="About">
               <h2 className="text-[15px] font-semibold text-fg">About</h2>
               {token.description ? <p className="whitespace-pre-line break-words text-[13px] leading-relaxed text-mut">{token.description}</p> : null}
-              {links.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {links.map((l) => <a key={l.k} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="btn-ghost min-h-[36px] gap-1.5 px-3 text-[12.5px]"><ExternalLink size={13} />{linkName[l.k]}</a>)}
-                </div>
-              )}
-              <p className="text-[11.5px] leading-relaxed text-mut/80">Written by the token&apos;s creator. {INKPAD.name} does not check it.</p>
+              <p className="text-[11.5px] leading-relaxed text-mut/80">Written by the token&apos;s creator, like the links above. {INKPAD.name} does not check it.</p>
             </section>
           )}
         </aside>

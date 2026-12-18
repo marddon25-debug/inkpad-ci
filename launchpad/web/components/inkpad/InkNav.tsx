@@ -11,8 +11,8 @@ import { InkMark, InkName } from "./InkBrand";
 export function InkNav() {
   const active = inkActiveTab(usePathname());
   return (
-    <header className="ink-header sticky top-0 z-40 border-b border-white/[0.07]" data-ink-nav>
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-3 sm:px-4">
+    <header className="ink-header" data-ink-nav>
+      <div className="flex h-14 items-center gap-2 px-2.5 sm:gap-3 sm:px-3.5">
         <Link href={INKPAD.home} prefetch={false} aria-label={`${INKPAD.name} home`} className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-lg">
           <InkMark size={30} />
           <InkName />

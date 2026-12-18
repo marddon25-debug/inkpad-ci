@@ -51,7 +51,7 @@ export default function InkDocsPage() {
       <section className="space-y-3">
         <h2 className={H2}>The pool</h2>
         <p className={P}>
-          Every token trades on its own Uniswap v4 pool on {INKPAD.chainLabel}. The pool&apos;s own fee is 0%. A trade pays the platform fee and the token&apos;s creator tax, both in the table below and both taken by the pad&apos;s contract on the pool.
+          Every token trades on its own Uniswap v4 pool on {INKPAD.chainLabel}. The pool&apos;s own fee is 0%. A trade pays the platform fee in the table below and the token&apos;s creator tax where one is set, both taken by the pad&apos;s contract on the pool. A trade made on this site also pays a 0.3% site fee through the site&apos;s fee router (read from that contract on 18 December 2026). The trade box lists each fee before you sign.
         </p>
       </section>
 

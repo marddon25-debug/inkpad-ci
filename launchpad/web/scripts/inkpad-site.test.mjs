@@ -87,6 +87,28 @@ test("board: search, order, progress", () => {
   assert.equal(B.inkProgressPct(rows[1]), null);
 });
 
+test("board: change and trade windows come from recorded prices and landed trades only", () => {
+  assert.equal(B.inkChangePct([]), null);
+  assert.equal(B.inkChangePct([5]), null);
+  assert.equal(B.inkChangePct([0, NaN]), null);
+  assert.equal(B.inkChangePct([2, 3]), 50);
+  assert.equal(B.inkChangePct([4, 9, 2]), -50);
+  assert.ok(!B.INK_SORTS.some((s) => /graduat/i.test(s.label)), "no graduation order on a pool-only pad");
+  const now = 100_000;
+  const t = (ago, side, base, tok) => ({ time: now - ago, side, baseAmount: base, tokenAmount: tok });
+  const trades = [t(90_000, "buy", 1, 100), t(7_000, "buy", 2, 100), t(1_800, "sell", 3, 100), t(60, "buy", 6, 100)];
+  const w = Object.fromEntries(B.inkWindows(trades, now).map((x) => [x.k, x]));
+  assert.deepEqual([w["5M"].buys, w["5M"].sells], [1, 0]);
+  assert.equal(Math.round(w["5M"].changePct), 100, "5M: against the last price before the window (0.03 to 0.06)");
+  assert.deepEqual([w["1H"].buys, w["1H"].sells], [1, 1]);
+  assert.equal(Math.round(w["1H"].changePct), 200, "1H: 0.02 to 0.06");
+  assert.deepEqual([w["24H"].buys, w["24H"].sells], [2, 1]);
+  assert.equal(Math.round(w["24H"].changePct), 500, "24H: 0.01 to 0.06");
+  const quiet = B.inkWindows([t(90_000, "buy", 1, 100)], now);
+  assert.ok(quiet.every((x) => x.buys === 0 && x.sells === 0 && x.changePct === null), "no trade in a window: no figure");
+  assert.ok(B.inkWindows([], now).every((x) => x.changePct === null));
+});
+
 test("portfolio: what did not read is '-', never 0; tokens largest value first", () => {
   const v = P.inkPortfolioRows({
     address: "0x", ethBalance: 1.5, wethBalance: 0.5, more: 2,

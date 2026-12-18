@@ -7,7 +7,6 @@ export const INK_SORTS: readonly { k: InkSort; label: string }[] = [
   { k: "new", label: "New" },
   { k: "top", label: "Top" },
   { k: "volume", label: "Trending" },
-  { k: "progress", label: "Near graduation" },
 ];
 
 export interface InkRow {
@@ -103,4 +102,29 @@ export function inkSparkPath(pts: readonly number[] | null | undefined, w: numbe
   const r = (n: number) => Math.round(n * 100) / 100;
   const line = p.map((v, i) => `${i ? "L" : "M"}${r(x(i))} ${r(y(v))}`).join("");
   return { line, area: `${line}L${r(w)} ${r(h)}L0 ${r(h)}Z`, up: p[p.length - 1] >= p[0] };
+}
+
+/** A token's change over the prices recorded for its card line (oldest first), in percent. Null when fewer than two
+ *  usable prices were recorded: the page prints nothing then, never a made-up 0%. */
+export function inkChangePct(pts: readonly number[] | null | undefined): number | null {
+  const v = (pts ?? []).filter((n) => typeof n === "number" && Number.isFinite(n) && n > 0);
+  if (v.length < 2) return null;
+  return ((v[v.length - 1] - v[0]) / v[0]) * 100;
+}
+
+/** Buys, sells and the price move of landed trades inside each look-back window. `trades` is oldest first.
+ *  The move compares the last price at or before the window's start (else the window's first trade) with the
+ *  newest price; null when the window holds no trade. */
+export interface InkWindow { k: string; buys: number; sells: number; changePct: number | null }
+export function inkWindows(trades: readonly { time: number; side: string; baseAmount: number; tokenAmount: number }[], now: number): InkWindow[] {
+  const px = (t: { baseAmount: number; tokenAmount: number }) => (t.tokenAmount > 0 && t.baseAmount > 0 ? t.baseAmount / t.tokenAmount : 0);
+  const last = [...trades].reverse().find((t) => px(t) > 0);
+  return ([["5M", 300], ["1H", 3600], ["6H", 21600], ["24H", 86400]] as const).map(([k, sec]) => {
+    const from = now - sec;
+    const inWin = trades.filter((t) => t.time >= from && t.time <= now + 60);
+    const before = [...trades].reverse().find((t) => t.time < from && px(t) > 0);
+    const first = before ?? inWin.find((t) => px(t) > 0);
+    const changePct = inWin.length > 0 && first && last ? ((px(last) - px(first)) / px(first)) * 100 : null;
+    return { k, buys: inWin.filter((t) => t.side === "buy").length, sells: inWin.filter((t) => t.side !== "buy").length, changePct };
+  });
 }
