@@ -123,17 +123,17 @@ export function InkDiscover() {
 
   return (
     <div className="space-y-6 md:space-y-10" data-ink-discover>
-      <section className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-white/[0.022] px-5 py-7 sm:px-8 sm:py-9">
-        <span aria-hidden className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-acc/[0.12] blur-3xl" />
+      <section className="ink-hero relative overflow-hidden rounded-3xl border px-5 py-8 sm:px-10 sm:py-12">
+        <div aria-hidden className="ink-rings"><span /><span /><span /></div>
         <div className="relative max-w-2xl">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-acc">The {INKPAD.chainLabel} launchpad</p>
-          <h1 className="mt-3 font-display text-[28px] font-bold leading-[1.1] tracking-tight text-fg sm:text-[38px]">{INKPAD.tagline}</h1>
-          <p className="mt-3 text-[14px] leading-relaxed text-mut sm:text-[15px]">
+          <p className="ink-eyebrow text-[11.5px] font-semibold uppercase tracking-[0.14em]">Live on {INKPAD.chainLabel}</p>
+          <h1 className="ink-hero-title mt-4 font-display font-bold text-fg">{INKPAD.tagline}</h1>
+          <p className="mt-4 text-[15px] leading-relaxed text-fg/75 sm:text-[17px]">
             One transaction creates the token and opens its market on a bonding curve. When the curve fills, the market moves to {venue} and the liquidity is locked for 90 days.
           </p>
-          <div className="mt-5 flex flex-wrap items-center gap-2.5">
-            <Link href="/ink/launch" prefetch={false} className="btn-primary min-h-[44px] px-5 text-[14px]"><Rocket size={16} /> Launch a token</Link>
-            <Link href="/ink/docs" prefetch={false} className="btn-ghost min-h-[44px] px-5 text-[14px]">How it works</Link>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Link href="/ink/launch" prefetch={false} className="btn-primary min-h-[50px] px-6 text-[15px] font-semibold"><Rocket size={17} /> Launch a token</Link>
+            <Link href="/ink/docs" prefetch={false} className="btn-ghost min-h-[50px] px-6 text-[15px]">How it works</Link>
           </div>
         </div>
         {/* The pad's own terms, read from the contract. No platform-wide totals here (launch counts, summed volume):
@@ -179,10 +179,10 @@ export function InkDiscover() {
             ? <div className={clsx("grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4", INK_GRID_GAP)}>{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[332px] rounded-2xl" />)}</div>
             : <div className="space-y-2">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-[64px] rounded-xl" />)}</div>
         ) : list.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/[0.1] px-6 py-12 text-center" data-ink-empty>
+          <div className="ink-empty rounded-2xl px-6 py-14 text-center" data-ink-empty>
             {tokens && tokens.length === 0 ? (
               <>
-                <p className="text-[16px] font-semibold text-fg">No token has launched on {INKPAD.name} yet.</p>
+                <p className="font-display text-[20px] font-semibold text-fg sm:text-[24px]">No token has launched on {INKPAD.name} yet.</p>
                 <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-mut">The pad is live on {INKPAD.chainLabel}. The first launch will appear here as soon as its transaction lands.</p>
                 <Link href="/ink/launch" prefetch={false} className="btn-primary mt-5 min-h-[44px] px-5 text-[14px]"><Rocket size={16} /> Launch the first token</Link>
               </>

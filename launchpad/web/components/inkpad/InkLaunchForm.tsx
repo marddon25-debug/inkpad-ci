@@ -28,14 +28,14 @@ import { Check, ImagePlus } from "@/components/icons";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import {
   INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkWei,
-  type InkBundleLeg, type InkLaunchDraft,
+  type InkBundleLeg, type InkLaunchDraft, inkTaxCap,
 } from "@/lib/inkpad/launch";
 import { INK_POOL_DRAFT, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
 import { inkChain, inkTxUrl } from "./inkChain";
 import { useInkPadFacts, inkLimitsFrom } from "./useInkPad";
 
 const SECTION = "card space-y-4 p-5";
-const STEP = "grid h-6 w-6 shrink-0 place-items-center rounded-full bg-acc/15 text-[12px] font-bold text-acc";
+const STEP = "ink-step grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12.5px] font-bold";
 const LABEL = "block text-[12.5px] font-medium text-fg/90";
 const HINT = "mt-1 text-[11.5px] leading-relaxed text-mut";
 
@@ -46,7 +46,7 @@ function Head({ n, title, note }: { n: number; title: string; note?: string }) {
   return (
     <div className="flex items-center gap-2.5">
       <span className={STEP} aria-hidden>{n}</span>
-      <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
+      <h2 className="font-display text-[17px] font-semibold text-fg">{title}</h2>
       {note && <span className="text-[12px] text-mut">{note}</span>}
     </div>
   );
@@ -332,12 +332,25 @@ export function InkLaunchForm() {
         </section>
         </>)}
 
-        <details className="card p-5" data-ink-advanced>
-          <summary className="tap cursor-pointer list-none text-[15px] font-semibold text-fg [&::-webkit-details-marker]:hidden">Advanced <span className="ml-1 text-[12px] font-normal text-mut">creator tax, bot protection, holder rewards</span></summary>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <section className={SECTION} aria-label="Taxes and rewards" data-ink-advanced>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className={STEP} aria-hidden>%</span>
+            <h2 className="text-[15px] font-semibold text-fg">Taxes and rewards</h2>
+            <span className="text-[12px] text-mut">optional</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Token type" data-ink-type>
+            {([[false, "Meme", `Creator tax up to ${limits.taxCapBps / 100}%`], [true, "Utility", `Creator tax up to ${inkTaxCap({ utility: true }, limits) / 100}%`]] as const).map(([u, title, note]) => (
+              <button key={title} type="button" role="radio" aria-checked={!!d.utility === u} onClick={() => { set("utility", u); setError(""); }}
+                className={clsx("ink-choice min-h-[44px] rounded-xl border px-3 py-2.5 text-left transition", !!d.utility === u ? "border-acc/60 bg-acc/[0.07]" : "border-white/[0.08] hover:border-white/15")}>
+                <span className="block text-[13.5px] font-semibold text-fg">{title}</span>
+                <span className="block text-[12px] text-mut">{note}</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="block"><span className={LABEL}>Creator tax (%)</span>
               <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.taxPct} onChange={(e) => set("taxPct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
-              <span className={clsx(HINT, "block")}>Up to {limits.taxCapBps / 100}%, on every buy and sell. {inkCreatorTaxNote(facts.creatorTaxPlatformBps)}</span>
+              <span className={clsx(HINT, "block")}>Up to {inkTaxCap(d, limits) / 100}%, on every buy and sell. {inkCreatorTaxNote(facts.creatorTaxPlatformBps)}</span>
             </label>
             {!isPool && (<>
             <label className="block"><span className={LABEL}>Anti-snipe tax (%)</span>
@@ -368,7 +381,7 @@ export function InkLaunchForm() {
               </label>
             </div>
           </div>
-        </details>
+        </section>
       </div>
 
       <aside className="lg:sticky lg:top-20 lg:self-start" aria-label="Launch summary">
