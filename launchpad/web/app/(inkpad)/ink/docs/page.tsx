@@ -20,7 +20,7 @@ export default function InkDocsPage() {
   const c = (cfg?.contracts ?? {}) as Record<string, string | undefined>;
   const contracts: [string, string | undefined, string][] = [
     ["Launchpad", c.launchpad, "Creates tokens, runs the bonding curve, takes the trade fee"],
-    ["Pool venue", c.router, "Opens each token's Uniswap v4 pool when its curve fills, holds the locked liquidity, and trades it"],
+    ["Pool venue", c.router, "Opens each token's Uniswap v4 pool when its curve fills, holds its liquidity, and trades it"],
     ["Fee router", c.padFeeRouter, "Adds the app fee to a trade made here"],
     ["Bundler", c.bundler, "Buys for several wallets in the launch transaction"],
     ["WETH", c.weth, "The asset every curve is priced in"],
@@ -52,7 +52,7 @@ export default function InkDocsPage() {
       <section className="space-y-3">
         <h2 className={H2}>Graduation</h2>
         <p className={P}>
-          When the curve has raised four times its starting liquidity (8 ETH on the standard curve), it is full. The ETH it raised and the tokens set aside for the pool become the token&apos;s own Uniswap v4 pool on {INKPAD.chainLabel}. The pool&apos;s own fee is 0%: the only fees on a trade are the platform fee and the creator tax in the table below, taken by the pad&apos;s contract on the pool, whichever app or router the trade comes through. The liquidity is held by the pad&apos;s venue contract and cannot be withdrawn by anyone for 90 days. After that the platform can withdraw all of it, both the ETH side and the token side; a pool whose liquidity was withdrawn has nothing left to trade against unless liquidity is added again.
+          When the curve has raised four times its starting liquidity (8 ETH on the standard curve), it is full. The ETH it raised and the tokens set aside for the pool become the token&apos;s own Uniswap v4 pool on {INKPAD.chainLabel}. The pool&apos;s own fee is 0%: the only fees on a trade are the platform fee and the creator tax in the table below, taken by the pad&apos;s contract on the pool, whichever app or router the trade comes through.
         </p>
       </section>
 

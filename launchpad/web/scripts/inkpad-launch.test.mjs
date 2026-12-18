@@ -32,6 +32,20 @@ test("links: completed when bare, refused when another scheme", () => {
   assert.equal(L.inkLink("website", ""), "");
 });
 
+test("token type: a meme keeps the 2% creator tax cap, a utility token may go to the pad's 6%", () => {
+  assert.equal(L.inkTaxCap({}), 200);
+  assert.equal(L.inkTaxCap({ utility: true }), 600);
+  assert.equal(L.inkTaxCap({ utility: true }, { ...L.INK_LIMITS, utilityTaxCapBps: 400 }), 400);
+  assert.match(L.inkLaunchProblem({ ...ok, taxPct: "6" }), /at most 2% for a meme token/);
+  assert.equal(L.inkLaunchProblem({ ...ok, utility: true, taxPct: "6" }), "");
+  assert.match(L.inkLaunchProblem({ ...ok, utility: true, taxPct: "6.01" }), /at most 6%/);
+  assert.equal(L.inkLaunchCommon(ok).common.category, 0);
+  assert.equal(L.inkLaunchCommon({ ...ok, utility: true, taxPct: "6" }).common.category, 1);
+  assert.equal(L.inkLaunchCommon({ ...ok, utility: true, taxPct: "6" }).common.taxBps, 600);
+  assert.match(decodeURIComponent(L.inkMetadataURI({ ...ok, utility: true })), /"sector":"utility"/);
+  assert.match(decodeURIComponent(L.inkMetadataURI(ok)), /"sector":"meme"/);
+});
+
 test("Ink's limits: floor 0.41 ETH, creator tax 2%, anti-snipe up to 99.9% for at most 10 minutes", () => {
   assert.equal(L.INK_LIMITS.minVirtualBase, 41n * E / 100n);
   assert.equal(L.INK_LIMITS.taxCapBps, 200);

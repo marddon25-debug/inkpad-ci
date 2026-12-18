@@ -92,6 +92,19 @@ jobs:
           NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
           NODE_OPTIONS: --max-old-space-size=6144
         run: npx next build 2>&1 | tail -60
+      - name: the built site carries no trace of the old brand name (chunks, pages, public files)
+        working-directory: launchpad/web
+        run: |
+          # The source scan cannot see a word a bundler assembles from pieces, so the BUILT output is scanned too:
+          # every file the site serves (.next/static, .next/server, public), binary files included, any letter case.
+          N="arc""pad"
+          HITS=$(grep -rail "$N" .next/static .next/server public 2>/dev/null | head -20 || true)
+          if [ -n "$HITS" ]; then
+            echo "FAIL the old name is in the built site:"; echo "$HITS"
+            for f in $(echo "$HITS" | head -5); do grep -aoi ".\{60\}$N.\{60\}" "$f" | head -2 | sed "s/$N/<old name>/Ig"; done
+            exit 1
+          fi
+          echo "PASS built site: $(find .next/static .next/server public -type f | wc -l) files scanned, the old name is in none"
 
   wallet:
     runs-on: ubuntu-latest

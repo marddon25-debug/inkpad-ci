@@ -21,14 +21,13 @@ import type { Trade } from "@/lib/server/read";
 import type { MarketData } from "@/lib/server/marketdata";
 import { isUnread, UNREAD_HOLDERS, UNREAD_LIQUIDITY, UNREAD_QUOTE_USD, UNREAD_TRADES, type WithUnread } from "@/lib/unread";
 import { readUsd } from "@/lib/usd";
-import { tokenLpLine } from "@/lib/lpPolicy";
 import { fmtAmount, fmtBps, fmtCompact, fmtDate, shortAddr, timeAgo } from "@/lib/format";
 import { quotesFor, v2DexName } from "@/lib/chains";
-import { inkLockLine, inkPoolVenue } from "@/lib/inkpad/venue";
+import { inkPoolVenue } from "@/lib/inkpad/venue";
 import { useInkPadFacts } from "./useInkPad";
 import { LIVE_ORDERS_ENABLED } from "@/lib/live/flag";
-import { useAccount, useReadContract } from "wagmi";
-import { parseAbi, type Address } from "viem";
+import { useAccount } from "wagmi";
+import { type Address } from "viem";
 import { INKPAD } from "@/lib/inkpad/site";
 import { inkProgressPct } from "@/lib/inkpad/board";
 import { inkAddressUrl, inkApi, inkChain, inkTxUrl } from "./inkChain";
@@ -79,7 +78,6 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-const VENUE_LOCK_ABI = parseAbi(["function unlockTimeOf(address token) view returns (uint64)"]);
 
 export function InkTokenPage({ address }: { address: string }) {
   const { address: me } = useAccount();
@@ -87,11 +85,6 @@ export function InkTokenPage({ address }: { address: string }) {
   const { facts } = useInkPadFacts();
   const ok = ADDR.test(address);
   const on = !!cfg && ok;
-  // the pool's own unlock time, from the venue that holds its liquidity (0 while the token is still on its curve)
-  const { data: poolUnlock } = useReadContract({
-    chainId: cfg?.chainId, address: cfg?.contracts.router as Address | undefined, abi: VENUE_LOCK_ABI, functionName: "unlockTimeOf", args: [address as Address],
-    query: { enabled: on && facts.v4Venue === true && ADDR.test(cfg?.contracts.router ?? ""), staleTime: 300_000 },
-  });
   const tq = usePoll<{ token: TokenSummary }>(on ? inkApi.token(address) : null, { every: 10_000, persist: true });
   const token = tq.data?.token ?? null;
   const [syncing, setSyncing] = useState(false);
@@ -160,9 +153,6 @@ export function InkTokenPage({ address }: { address: string }) {
   const vol = market ? readUsd({ data: market, usd: market.volume24hUsd, base: market.volume24hBase, quoteSymbol: token.quoteSymbol, rate: market.quoteUsd, source: UNREAD_TRADES, pendingText: "-" }) : null;
   const holders = market && !isUnread(market, UNREAD_HOLDERS) && market.holders > 0 ? fmtCompact(market.holders) : "-";
   const tradeValue = (base: number) => readUsd({ ...usdArgs, usd: base * qUsd, base }).text;
-  const lpLine = inkLockLine({ v4: facts.v4Venue, onCurve, date: typeof poolUnlock === "bigint" && poolUnlock > 0n ? fmtDate(Number(poolUnlock)) : undefined }) ?? (onCurve
-    ? "Locked for 90 days when the curve graduates"
-    : tokenLpLine({ onCurve: false, lpMode: token.lpMode, lpPlatformHeld: token.lpPlatformHeld, unlockTime: token.lockUnlockTime, lockDate: token.lockUnlockTime > 0 ? fmtDate(token.lockUnlockTime) : undefined }) ?? (token.lpMode === "burn" ? "LP burned" : "-"));
   const explorer = inkAddressUrl(cfg, token.address);
   const creatorUrl = inkAddressUrl(cfg, token.creator);
   const links = (["website", "twitter", "telegram"] as const).map((k) => ({ k, url: token.socials?.[k] })).filter((l): l is { k: "website" | "twitter" | "telegram"; url: string } => typeof l.url === "string" && /^https?:\/\//i.test(l.url));
@@ -232,7 +222,7 @@ export function InkTokenPage({ address }: { address: string }) {
                           <td className={clsx("font-semibold", t.side === "buy" ? "text-up" : "text-down")}>{t.side === "buy" ? "Buy" : "Sell"}</td>
                           <td className="num text-fg/90">{fmtAmount(t.tokenAmount)}</td>
                           <td className="num text-fg/90">{tradeValue(t.baseAmount)}</td>
-                          <td className="num">{who ? <a href={who} target="_blank" rel="noopener noreferrer" className="text-mut hover:text-acc">{shortAddr(t.trader)}</a> : <span className="text-mut">{shortAddr(t.trader)}</span>}</td>
+                          <td className="num">{who ? <a href={who} target="_blank" rel="noopener noreferrer" className="text-mut hover:text-acc">{shortAddr(t.trader)}</a> : <span className="text-mut">{shortAddr(t.trader) || "-"}</span>}</td>
                           <td className="text-right">{tx ? <a href={tx} target="_blank" rel="noopener noreferrer" aria-label="View the transaction" className="inline-flex text-mut hover:text-acc"><ExternalLink size={13} /></a> : "-"}</td>
                         </tr>
                       );
@@ -264,7 +254,6 @@ export function InkTokenPage({ address }: { address: string }) {
               ? <InkProgress pct={pct} label={`${pct}%`} symbol={token.symbol} />
               : <p className="text-[13px] text-fg/90">Trading on {venue}.</p>}
             <dl className="space-y-2.5">
-              <Fact k="Liquidity">{lpLine}</Fact>
               <Fact k="Creator tax">{fmtBps(token.taxBps)}</Fact>
               <Fact k="Creator">{creatorUrl ? <a href={creatorUrl} target="_blank" rel="noopener noreferrer" className="hover:text-acc">{shortAddr(token.creator)}</a> : shortAddr(token.creator) || "-"}</Fact>
               <Fact k="Launched">{token.createdAt > 0 ? fmtDate(token.createdAt, { time: true }) : "-"}</Fact>

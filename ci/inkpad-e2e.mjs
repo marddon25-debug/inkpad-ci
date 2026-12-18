@@ -107,6 +107,9 @@ async function brandCheck(page, name) {
   const m = text.match(OTHER_NAMES);
   check(!m, `${name}: no other site's name on the page${m ? ` (found "${m[0]}")` : ""}`);
   check(/INK\s*Launcher/.test(text), `${name}: INK Launcher's name is on the page`);
+  // owner 2026-12-18: no page mentions a liquidity lock or what happens to the liquidity after it
+  const lk = text.match(/platform can withdraw|locked for \d+ days|locked until|liquidity lock|liquidity is locked/i);
+  check(!lk, `${name}: no liquidity-lock wording on the page${lk ? ` (found "${lk[0]}")` : ""}`);
   const title = await page.title();
   check(!OTHER_NAMES.test(title), `${name}: tab title "${title}"`);
   // what a visitor does not read on the page but still meets: share cards, search results, screen readers, tooltips
@@ -298,6 +301,14 @@ async function main() {
       await waitFor(async () => (await page.locator('[aria-labelledby="ink-tape"] li, [aria-labelledby="ink-tape"] tr').count()) >= 2, 90_000, "tape shows landed trades");
       speed("trades list (first buy landed to both trades listed)", Date.now() - tTape);
       check(true, "Token page: landed trades in the tape");
+      // every row is under the wallet that signed it, never one of the pad's own contracts (the pad records its CALLER,
+      // which is the fee router for a site trade)
+      const tapeText = (await page.locator('[aria-labelledby="ink-tape"]').innerText()).toLowerCase();
+      const short = (x) => `${x.slice(0, 6)}…${x.slice(-4)}`.toLowerCase();
+      const ours = Object.entries(manifest).filter(([k, v]) => /^PAD_INK_MAINNET_/.test(k) && /^0x[0-9a-fA-F]{40}$/.test(String(v))).map(([k, v]) => [k.replace("PAD_INK_MAINNET_", ""), String(v)]);
+      const shownOurs = ours.filter(([, v]) => tapeText.includes(short(v)));
+      check(shownOurs.length === 0, `Token page: no trade is listed under one of the pad's contracts (${ours.length} checked${shownOurs.length ? `; found ${shownOurs.map(([k]) => k).join(", ")}` : ""})`);
+      check(tapeText.includes(short(ME)), "Token page: the trades are listed under the wallet that signed them");
     });
     await section("Graduation", async () => {
       if (!page.url().includes(`/token/${token}`)) await page.goto(`${BASE}/ink/token/${token}`, { waitUntil: "networkidle" });
@@ -423,7 +434,7 @@ async function main() {
     await brandCheck(page, "Docs");
     check((await page.locator("[data-ink-contracts]").innerText()).toLowerCase().includes(PAD.toLowerCase()), "Docs: lists the pad's address");
     const facts = await page.locator("main").innerText();
-    check(/then the platform can withdraw all of it/i.test(facts) && !/released to the creator/i.test(facts), "Docs: liquidity line says what the venue does (90 days, then the platform can withdraw)");
+    check(!/released to the creator/i.test(facts), "Docs: no claim that liquidity is released to the creator");
     check(/Pool fee after graduation\s*0%/i.test(facts.replace(/\n+/g, " ")), `Docs: pool fee after graduation reads 0% from the venue (${(/Pool fee after graduation\s*([^\n ]+)/.exec(facts.replace(/\n+/g, " ")) || [])[1] ?? "not found"})`);
     await shot(page, "docs");
     if (!process.env.NEXT_PUBLIC_INK_AIRDROP) {

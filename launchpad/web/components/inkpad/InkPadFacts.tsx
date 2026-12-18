@@ -1,8 +1,7 @@
 "use client";
 import { formatWei } from "@/lib/curveCustom";
-import { lpLineFor } from "@/lib/lpPolicy";
 import { fmtBps } from "@/lib/format";
-import { inkPoolFeeText, inkLpAfterLine } from "@/lib/inkpad/venue";
+import { inkPoolFeeText } from "@/lib/inkpad/venue";
 import { useInkPadFacts } from "./useInkPad";
 
 const ethOf = (w: bigint | null) => (w === null ? "-" : `${formatWei(w)} ETH`);
@@ -20,9 +19,7 @@ export function InkPadFactsTable() {
     ["Creator tax, at most", fmtBps(f.taxCapBps)],
     ["Anti-snipe tax on a curve, at most", f.launchTaxCapBps === null || f.launchTaxMaxSec === null ? "-" : `${fmtBps(f.launchTaxCapBps)} for up to ${Math.floor(f.launchTaxMaxSec / 60)} minutes`],
     ["Platform share of each new token's supply", fmtBps(f.platformSupplyBps)],
-    ["Liquidity lock", f.minLockSec === null ? "-" : `${Math.floor(f.minLockSec / 86400)} days`],
     ["Platform share of creator tax", f.creatorTaxPlatformBps === null ? "-" : `${fmtBps(f.creatorTaxPlatformBps)} now, at most 50%`],
-    ["Liquidity", inkLpAfterLine(f.v4Venue, f.lpAfter ? lpLineFor(f.lpAfter) : null) ?? "-"],
   ];
   return (
     <dl className="divide-y divide-white/[0.06]" data-ink-facts>

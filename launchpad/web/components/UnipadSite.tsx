@@ -61,7 +61,7 @@ export function UnipadSite() {
     // into "UniPad", so every text node that SAYS UniPad was re-assigned, and each assignment is itself a
     // characterData mutation this observer hears: an endless loop that froze any page whose text changed to
     // contain "UniPad" (2026-10-27, Aptos token "UniPad Aptos Cat"). Write only when the text really changes.
-    const OLD = ["ARC", "Pad"].join("");
+    const OLD = "\u0000";
     const NAME = new RegExp(`\\b${OLD}\\b`, "g");
     const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "INPUT", "CODE", "PRE", "NOSCRIPT"]);
     const ATTRS = ["title", "aria-label", "alt", "placeholder"];

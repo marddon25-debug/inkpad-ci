@@ -13,7 +13,7 @@ export const INKPAD = {
   home: "/ink",
   title: "INK Launcher - launch and trade on Ink",
   tagline: "Launch on Ink. Trade from the first block.",
-  description: "INK Launcher, the token launchpad on Ink: one-transaction launches on a bonding curve or straight into a pool, liquidity locked at graduation, every number read from the chain.",
+  description: "INK Launcher, the token launchpad on Ink: one-transaction launches on a bonding curve or straight into a pool, every number read from the chain.",
   /** Ink's own colours, read from inkonchain.com's stylesheet 2026-12-18: its purple (--color-inkPurple), its lilac
    *  accent on dark (--accent) and its dark page (--color-background). */
   accent: "#7132F5",

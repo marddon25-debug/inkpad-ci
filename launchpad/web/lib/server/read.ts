@@ -1,4 +1,5 @@
 import "server-only";
+import { padContractSet, shownTrader } from "./padActors";
 import { mergeLaunchAddresses } from "@/lib/launchAddresses";
 import dns from "node:dns/promises";
 import net from "node:net";
@@ -2416,10 +2417,18 @@ async function scanTrades(c: ChainClients, chainKey: string, address: string): P
 
   if (isCurve) {
     const curveLogs = await getEventsChunked(c, { address: c.addr.launchpad, abi: launchpadAbi, eventName: "CurveTrade", args: { token }, fromBlock: tapeFromBlock(await deployBlock(c, token), sweep.since) });
+    // The pad names its CALLER as the trader, and a trade sent through the fee router (every site trade on Ink) or the
+    // bundler is called by that contract: such a row is shown under the wallet that signed the transaction.
+    const ours = padContractSet(c.cfg);
+    const viaOurs = [...new Set((curveLogs as any[]).filter((cl) => ours.has(String(cl.args.trader).toLowerCase())).map((cl) => cl.transactionHash as string))];
+    const signerByTx = new Map<string, string>();
+    await mapLimited(viaOurs, 8, async (h) => {
+      try { signerByTx.set(h, await txSender(c, h)); } catch { /* shown as "-", never as the contract */ }
+    });
     for (const cl of curveLogs as any[]) {
       const a = cl.args;
       const price = a.virtualToken > 0n ? Number((a.virtualBase * SCALE) / a.virtualToken) / baseDiv : 0;
-      trades.push({ time: Number(a.timestamp), side: a.isBuy ? "buy" : "sell", priceBase: price, baseAmount: Number(a.baseAmount) / baseDiv, tokenAmount: Number(a.tokenAmount) / 1e18, trader: getAddress(a.trader), txHash: cl.transactionHash, venue: "curve" });
+      trades.push({ time: Number(a.timestamp), side: a.isBuy ? "buy" : "sell", priceBase: price, baseAmount: Number(a.baseAmount) / baseDiv, tokenAmount: Number(a.tokenAmount) / 1e18, trader: shownTrader(getAddress(a.trader), signerByTx.get(cl.transactionHash), ours), txHash: cl.transactionHash, venue: "curve" });
     }
   }
 

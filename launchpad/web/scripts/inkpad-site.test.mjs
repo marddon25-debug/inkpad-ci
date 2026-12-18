@@ -174,22 +174,14 @@ test("the pool venue and its fee are worded from chain readings only", async () 
 
 test("liquidity and creator-tax lines say what the contracts do (review P1 to P4)", async () => {
   const V = await import("../lib/inkpad/venue.ts");
-  // PadV4Venue.unlockLiquidity pays the platform the whole position: never "released to the creator", never just "held"
-  assert.equal(V.inkLockLine({ v4: true, onCurve: false, date: "Mar 18, 2027" }), "Locked until Mar 18, 2027, then the platform can withdraw all of it");
-  assert.equal(V.inkLockLine({ v4: true, onCurve: false }), "Locked for 90 days, then the platform can withdraw all of it");
-  assert.match(V.inkLockLine({ v4: true, onCurve: true }), /when the curve graduates, then the platform can withdraw all of it$/);
-  assert.equal(V.inkLockLine({ v4: false, onCurve: false }), null);
-  assert.equal(V.inkLockLine({ v4: null, onCurve: false }), null);
-  assert.equal(V.inkLpAfterLine(true, "LP locked 90 days, then released to the creator"), V.INK_LP_AFTER_PLATFORM);
-  assert.equal(V.inkLpAfterLine(false, "x"), "x");
-  assert.equal(V.inkLpAfterLine(null, null), null);
+  // owner 2026-12-18: the pages say nothing about a liquidity lock or what happens after it; the lines are gone
+  for (const gone of ["inkLockLine", "inkLpAfterLine", "INK_LP_AFTER_PLATFORM"]) assert.equal(V[gone], undefined);
   // the platform's share of creator tax is stated, with the figure only when it was read
   assert.equal(V.inkCreatorTaxNote(0), "Paid to you. The platform can take a share of it (none of it now), at most half.");
   assert.equal(V.inkCreatorTaxNote(2500), "Paid to you. The platform can take a share of it (25% of it now), at most half.");
   assert.equal(V.inkCreatorTaxNote(null), "Paid to you. The platform can take a share of it, at most half.");
   const page = src("components/inkpad/InkTokenPage.tsx");
-  assert.match(page, /inkLockLine\(\{ v4: facts\.v4Venue, onCurve/);
-  assert.match(page, /function unlockTimeOf\(address token\) view returns \(uint64\)/);
+  assert.doesNotMatch(page, /Liquidity">|unlockTimeOf|Locked for|platform can withdraw/);
   const form = src("components/inkpad/InkLaunchForm.tsx");
   assert.match(form, /inkCreatorTaxNote\(facts\.creatorTaxPlatformBps\)/);
   assert.doesNotMatch(form, /paid to you\./);
@@ -197,8 +189,8 @@ test("liquidity and creator-tax lines say what the contracts do (review P1 to P4
   const hook = src("components/inkpad/useInkPad.ts");
   assert.match(hook, /minLockSec: venue\.v4 === true \? 90 \* 86_400/);
   assert.match(hook, /function platformShareBps\(\) view returns \(uint16\)/);
-  for (const f of ["components/inkpad/InkLaunchForm.tsx", "components/inkpad/InkPadFacts.tsx", "app/(inkpad)/ink/docs/page.tsx"]) {
-    assert.doesNotMatch(src(f), /released to the creator|held by the platform/i, f);
+  for (const f of ["components/inkpad/InkLaunchForm.tsx", "components/inkpad/InkPadFacts.tsx", "components/inkpad/InkDiscover.tsx", "components/inkpad/InkTokenPage.tsx", "app/(inkpad)/ink/docs/page.tsx", "app/(inkpad)/ink/launch/page.tsx", "lib/inkpad/site.ts", "lib/inkpad/venue.ts"]) {
+    assert.doesNotMatch(src(f), /released to the creator|held by the platform|platform can withdraw|locked for \d+ days|Locked until|Liquidity lock|liquidity is locked|liquidity locked/i, f);
   }
 });
 

@@ -81,7 +81,9 @@ export function decodeLogs<S>(logs: RawLog[], routes: Map<string, Route<S>[]>): 
         if (t0 === SEL.curve) {
           const a = decodeEventLog({ abi: [EV_CURVE], data: l.data, topics: l.topics as [`0x${string}`, ...`0x${string}`[]] }).args as unknown as { trader: string; isBuy: boolean; baseAmount: bigint; tokenAmount: bigint; virtualBase: bigint; virtualToken: bigint; timestamp: bigint };
           const price = a.virtualToken > 0n ? Number((a.virtualBase * 10n ** 18n) / a.virtualToken) / 10 ** leg.qdec : 0;
-          out.push({ st, needFrom: false, raw: { ...base, time: Number(a.timestamp), side: a.isBuy ? "buy" : "sell", priceQuote: price, quoteAmount: num(a.baseAmount, leg.qdec), tokenAmount: num(a.tokenAmount, 18), trader: getAddress(a.trader), venue: "curve" } });
+          // needFrom: the pad names its caller, which is the fee router or the bundler for a trade sent through one; the
+          // indexer swaps in the signer only for such a row (padActors.ts)
+          out.push({ st, needFrom: true, raw: { ...base, time: Number(a.timestamp), side: a.isBuy ? "buy" : "sell", priceQuote: price, quoteAmount: num(a.baseAmount, leg.qdec), tokenAmount: num(a.tokenAmount, 18), trader: getAddress(a.trader), venue: "curve" } });
         } else if (t0 === SEL.v2) {
           const a = decodeEventLog({ abi: [EV_V2], data: l.data, topics: l.topics as [`0x${string}`, ...`0x${string}`[]] }).args as unknown as { amount0In: bigint; amount1In: bigint; amount0Out: bigint; amount1Out: bigint; to: string };
           const tIn = leg.t0 ? a.amount0In : a.amount1In, tOut = leg.t0 ? a.amount0Out : a.amount1Out;

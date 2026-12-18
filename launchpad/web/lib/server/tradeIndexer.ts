@@ -2,6 +2,7 @@ import "server-only";
 import { isV4Hook, v4Price, v4VenueOf } from "./padV4Venue";
 import { createPublicClient, decodeEventLog, encodeAbiParameters, getAddress, http, pad, parseAbiItem, toEventSelector, type Address, type PublicClient } from "viem";
 import { CHAINS } from "../chains";
+import { padContractSet, shownTrader } from "./padActors";
 import { clientsFor, type ChainClients } from "./client";
 import { mapLimited } from "./cache";
 import { isRateLimitError, logGate, rateLimitBackoffMs, sharedLimiter } from "./logSweep";
@@ -1365,7 +1366,8 @@ async function enrich(c: ChainClients, ds: Decoded[], logs: RawLog[], to: bigint
     const clock = missing.length ? await blockClock(c.publicClient, missing, to, c.cfg.key) : null;
     for (const d of need) d.raw.time = inLog.get(d.raw.block) ?? clock!(BigInt(d.raw.block));
   }
-  const txs = [...new Set(ds.filter((d) => d.needFrom).map((d) => d.raw.tx))];
+  const oursNeed = padContractSet(c.cfg);
+  const txs = [...new Set(ds.filter((d) => d.needFrom && (d.raw.venue !== "curve" || oursNeed.has(d.raw.trader.toLowerCase()))).map((d) => d.raw.tx))];
   const unknown = txs.filter((h) => !s.txFrom.has(`${c.cfg.key}:${h}`));
   if (unknown.length && unknown.length <= fromBudget) {
     await mapLimited(unknown, 4, async (h) => {
@@ -1375,10 +1377,13 @@ async function enrich(c: ChainClients, ds: Decoded[], logs: RawLog[], to: bigint
       } catch { /* the event's own address stays */ }
     });
   }
+  const ours = padContractSet(c.cfg);
   for (const d of ds) {
     if (!d.needFrom) continue;
     const f = s.txFrom.get(`${c.cfg.key}:${d.raw.tx}`);
-    if (f) d.raw.trader = f;
+    // a curve row keeps the pad's own trader unless that is one of the pad's contracts; then the signer, never the contract
+    if (d.raw.venue === "curve") d.raw.trader = shownTrader(d.raw.trader, f, ours);
+    else if (f) d.raw.trader = f;
   }
 }
 
