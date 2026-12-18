@@ -1,0 +1,41 @@
+# pad v3.2 owner-decisions rehearsal 2026-10-17 (deploy.sh MODE=rehearse on anvil forks, from a snapshot copy; commit 3c0d73d + smoke fixes)
+# chain | graduation venue | Launchpad CREATE gas | smoke scripts | 1% cut held then released at graduation (wei) | app fee on a GRAD_BASE_TARGET/16 curve buy via PadFeeRouter (30 bps) | v4 direct launch paid 1% at once | 90-day lock
+robinhood | v4 | LaunchpadCREATE 10726521 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009584
+bsc-mainnet | v4 | LaunchpadCREATE 10721574 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009236
+monad-mainnet | v4 | LaunchpadCREATE 10718648 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009294
+base-mainnet | v4 | LaunchpadCREATE 10718299 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009335
+arbitrum-one | v4 | LaunchpadCREATE 10726664 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009401
+op-mainnet | v4 | LaunchpadCREATE 10718299 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009450
+polygon-mainnet | v4 | LaunchpadCREATE 10716581 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009239
+avalanche-mainnet | v4 | LaunchpadCREATE 10718636 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009285
+plasma-mainnet | v2 | LaunchpadCREATE 10718697 | smokes 9 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 0 | v2 LP locked 90 days, beneficiary 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+hyperevm-mainnet | v4 | LaunchpadCREATE 10718480 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009863
+ink-mainnet | v4 | LaunchpadCREATE 10716356 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009954
+unichain-mainnet | v4 | LaunchpadCREATE 10716164 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800010017
+worldchain-mainnet | v4 | LaunchpadCREATE 10718299 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009242
+xlayer-mainnet | v4 | LaunchpadCREATE 10718685 | smokes 10 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 1 | v4 lock until 1800009327
+mantle-mainnet | v2 | LaunchpadCREATE 10716701 | smokes 9 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 0 | v2 LP locked 90 days, beneficiary 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+berachain-mainnet | v2 | LaunchpadCREATE 10716431 | smokes 9 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 0 | v2 LP locked 90 days, beneficiary 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+flare-mainnet | v2 | LaunchpadCREATE 10718849 | smokes 9 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 0 | v2 LP locked 90 days, beneficiary 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+sei-mainnet | v2 | LaunchpadCREATE 10718527 | smokes 9 | cut 10000000000000000000000000 | appfee 1500000000000000 | direct1% 0 | v2 LP locked 90 days, beneficiary 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+# ALL 18 CHAINS: CHAIN DONE + SMOKE PASS
+# funding (funding.py --report at the same minute's gas prices): need before (2026-10-15 v3.1 tables) -> after (this run)
+robinhood            0.001012 -> 0.001167 ETH  (+0.000155)
+bsc-mainnet          0.002209 -> 0.002596 BNB  (+0.000387)
+monad-mainnet        5.789851 -> 6.815448 MON  (+1.025597)
+base-mainnet         0.000264 -> 0.000311 ETH  (+0.000047)
+arbitrum-one         0.000942 -> 0.001120 ETH  (+0.000178)
+op-mainnet           0.000049 -> 0.000058 ETH  (+0.000009)
+polygon-mainnet      14.461461 -> 17.156622 POL  (+2.695161)
+avalanche-mainnet    0.233649 -> 0.279893 AVAX  (+0.046244)
+plasma-mainnet       0.000057 -> 0.000578 XPL  (+0.000521)
+hyperevm-mainnet     0.004656 -> 0.006112 HYPE  (+0.001456)
+ink-mainnet          0.000048 -> 0.000057 ETH  (+0.000009)
+unichain-mainnet     0.000071 -> 0.000084 ETH  (+0.000013)
+worldchain-mainnet   0.000072 -> 0.000085 ETH  (+0.000013)
+xlayer-mainnet       0.000932 -> 0.001106 OKB  (+0.000174)
+mantle-mainnet       2.273527 -> 2.632616 MNT  (+0.359089)
+berachain-mainnet    0.961673 -> 1.114015 BERA  (+0.152342)
+flare-mainnet        29.395598 -> 34.063649 FLR  (+4.668051)
+sei-mainnet          2.484043 -> 2.879032 SEI  (+0.394989)
+# total still needed: about $13.36 -> $15.86 (+$2.50) at floors.py prices

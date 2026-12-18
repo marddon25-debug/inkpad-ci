@@ -1,0 +1,21 @@
+{
+  "name": "error_uppercase_hex",
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getAccount",
+    "params": {
+      "address": "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32602,
+      "message": "Invalid params",
+      "data": "character 0 after 0x is not a lowercase hex digit at line 1 column 80"
+    }
+  }
+}

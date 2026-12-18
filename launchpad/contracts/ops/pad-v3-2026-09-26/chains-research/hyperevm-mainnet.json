@@ -1,0 +1,628 @@
+{
+ "chainId": 999,
+ "key": "hyperevm-mainnet",
+ "label": "HyperEVM (Hyperliquid)",
+ "rpc": [
+  {
+   "url": "https://rpc.hyperliquid.xyz/evm",
+   "chainIdOk": true,
+   "chainIdResult": 999,
+   "getLogs2000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "note": "Official. eth_getLogs max 1,000 blocks ('query exceeds max block range 1000'; the docs still say 50). Latest-state only (no historical eth_call). 120 rapid calls all answered 200. No websocket."
+  },
+  {
+   "url": "https://rpc.purroofgroup.com",
+   "chainIdOk": true,
+   "chainIdResult": 999,
+   "getLogs2000": "OK 5483 logs 1079ms",
+   "getLogs5000": "OK 13844 logs 902ms",
+   "getLogs10000": "OK 25221 logs 1108ms",
+   "note": "Community RPC: 2k/5k/10k getLogs all OK (used for the log scans in this report)."
+  },
+  {
+   "url": "https://rpc.hyperlend.finance",
+   "chainIdOk": true,
+   "chainIdResult": 999,
+   "getLogs2000": "OK 5763 logs 1230ms",
+   "getLogs5000": "OK 13927 logs 2528ms",
+   "getLogs10000": "ERR 429 {\"code\":-32005,\"message\":\"rate-limit exceeded: 3 upstream rate limited, 1 upstream skipped\"}",
+   "note": "2k and 5k getLogs OK, 10k hit 'upstream rate limited'; flaky."
+  },
+  {
+   "url": "https://rpc.hypurrscan.io",
+   "chainIdOk": true,
+   "chainIdResult": 999,
+   "getLogs2000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "note": "getLogs max 1,000 blocks."
+  },
+  {
+   "url": "https://hyperliquid-rpc.publicnode.com",
+   "chainIdOk": true,
+   "chainIdResult": 999,
+   "getLogs2000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "note": "getLogs max 1,000 blocks."
+  },
+  {
+   "url": "https://hyperliquid-json-rpc.stakely.io",
+   "chainIdOk": true,
+   "chainIdResult": 999,
+   "getLogs2000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32602,\"message\":\"query exceeds max block range 1000\"}",
+   "note": "getLogs max 1,000 blocks."
+  },
+  {
+   "url": "https://999.rpc.thirdweb.com",
+   "chainIdOk": true,
+   "chainIdResult": 999,
+   "getLogs2000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "note": "getLogs max 1,000 blocks."
+  },
+  {
+   "url": "https://hyperliquid.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 999,
+   "getLogs2000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs5000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs10000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "note": "Free tier refuses 2k getLogs with the misleading 'over 10000 blocks' message."
+  }
+ ],
+ "explorer": "https://hyperevmscan.io",
+ "blockscout": null,
+ "blockscoutNote": "No Blockscout found (hyperevm.blockscout.com and hyperliquid.cloud.blockscout.com 404; hyperscan.com is a redirect loop). hyperevmscan.io is Etherscan-built (keyed API); purrsec.com is another explorer. Routescan does NOT support chain 999. For log sweeps use rpc.purroofgroup.com (10k windows) or the official RPC in 1,000-block steps.",
+ "geckoTerminal": "hyperevm",
+ "dexscreener": "hyperevm",
+ "v3": {
+  "protocol": "Project X (Uniswap v3 fork)",
+  "factory": "0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072",
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "tickSpacing500": 10,
+  "tickSpacing100": 1,
+  "owner": "0x153242182AcDF6B93eC0D2911734633A6C8442B8",
+  "factoryCodeBytes": 24123,
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "poolInitCodeHashIsUniswapCanonical": false,
+  "referencePool": {
+   "pair": "0x5555555555555555555555555555555555555555/0xb88339CB7199b77E23DB6E890353E22632Ba630f",
+   "fee": 3000,
+   "pool": "0x422e586C906eb241f784B4F5a633c2C7e59A2F54",
+   "poolFactory": "0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072",
+   "liquidity": "6908088090507678008"
+  },
+  "periphery": {
+   "NonfungiblePositionManager": "0xeaD19AE861c29bBb2101E834922B2FEee69B9091",
+   "SwapRouter": "0x1ebdfc75ffe3ba3de61e7138a3e8706ac841af9b"
+  },
+  "peripheryFactoryCheck": {
+   "NonfungiblePositionManager": true,
+   "SwapRouter": true
+  },
+  "source": "No official Uniswap deployment on HyperEVM (chain 999 absent from developers.uniswap.org/deployments.json). Project X is the deepest v3 venue (GeckoTerminal dex 'project-x', DexScreener 'prjx': USDC/WHYPE 0.05% ~$14.9M). Factory derived on chain from GT-listed Project X pools (pool.factory()), confirmed by Project X's NonfungiblePositionManager 'PRJX V3 Positions NFT-V1' 0xeaD19AE8…9091 (factory() = this) and labelled 'PRJX V3 factory … Uniswap V3-fork factory on HyperEVM' in third-party PerpMe docs (perpme.fun/docs).",
+  "poolInitCodeHash": "0x7ef2b01a451cbf890790278981756372e549443802ece149dc0b592cbc114ee9",
+  "poolInitCodeHashNote": "Recovered from the PUSH32 constants of Project X's NPM and proven by CREATE2-deriving the live WHYPE/USDC 0.05% pool 0x6c9A…9285 from (factory, salt, hash). Pool bytecode differs from Uniswap's (21,636 vs 22,142 bytes) but every external-call selector is identical (PUSH4 set diff vs canonical pool is empty).",
+  "hyperswapV3": {
+   "protocol": "HyperSwap v3",
+   "factory": "0xB1c0fa0B789320044A6F623cFe5eBda9562602E3",
+   "poolInitCodeHash": "0xe3572921be1688dba92df30c6781b8770499ff274d20ae9b325f4242634774fb",
+   "verdict": "NOT usable with the current Launchpad: tick spacings match (3000->60, 10000->200) but its pools call hyperswapV3MintCallback (0xf24aceb7) / hyperswapV3SwapCallback (0xfa85398b) / hyperswapV3FlashCallback (0xbe4c43fb) instead of the Uniswap names (PUSH4 diff vs the canonical pool: d3487997/fa461e33/e9cbafb0 absent). Launchpad.sol implements only uniswapV3MintCallback + pancakeV3MintCallback, so pool.mint() would revert. Addresses per docs.hyperswap.exchange (Contracts > Hyper EVM > V3)."
+  }
+ },
+ "weth": {
+  "address": "0x5555555555555555555555555555555555555555",
+  "name": "Wrapped HYPE",
+  "symbol": "WHYPE",
+  "decimals": 18,
+  "totalSupply": "3225442041548444351516695",
+  "depositSimulation": "OK: eth_call deposit() with value 1e15 (state-override balance) did not revert"
+ },
+ "v2": {
+  "protocol": "Project X v2 (Uniswap v2 fork)",
+  "factory": "0xb0D032B6cC82e37488497781338f359cE8CC40e0",
+  "router": "0xb929e50f930841414c398e653b89638516094d09",
+  "allPairs": 69,
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": 996999,
+  "swapFee": "0.30% (router math)",
+  "pairInitCodeHashIsUniswapCanonical": false,
+  "factoryINIT_CODE_PAIR_HASH": "0xa4a14c2c36fcd8c46950ad1e64e408bff7f60ed24b6be6875ae1d3b5c52e35b9",
+  "feeTo": "0x153242182AcDF6B93eC0D2911734633A6C8442B8",
+  "routerHasFoTSwaps": true,
+  "referencePairs": [
+   {
+    "pair": "0x5555555555555555555555555555555555555555/0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb",
+    "address": "0x8b87761771519e29bDE8f75746514c1A8F2C3C83",
+    "reserves": [
+     "2472925136829129698",
+     "226679072",
+     1790521296
+    ]
+   }
+  ],
+  "source": "Project X v2: factory from GT 'project-x-v2' pairs (pair.factory()); router 0xb929…4d09 found on chain as a Swap-event sender, then verified: factory()=factory, WETH()=WHYPE, getAmountOut 0.30%, FoT swap selectors present. No official doc citation found for the router.",
+  "faithfulness": "Faithful Uniswap-v2 ABI fork (standard UniswapV2Pair selector set incl. price0/1CumulativeLast; Router02 selectors incl. FoT swaps; 0.30%), own init hash 0xa4a1…35b9. THIN: 69 pairs, negligible liquidity (WHYPE/USDT0 pair ~$450). Router address has no official doc citation (found on chain). The deep v2 venue (HyperSwap) is NOT faithful - see v2Alternatives."
+ },
+ "v2Alternatives": [
+  {
+   "protocol": "HyperSwap v2 (Camelot-v2-style fork) - NOT a faithful Uniswap v2",
+   "factory": "0x724412C00059bf7d6ee7d4a1d0D5cd4de3ea1C48",
+   "router": "0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A",
+   "allPairs": 3281,
+   "note": "Addresses per docs.hyperswap.exchange (Contracts > Hyper EVM > V2; init hash 0xc83d9df1…66e9 matches on chain). router.factory()/WETH() match, and it holds most HyperEVM v2 liquidity (e.g. JOFF/WHYPE $808k), BUT: router has NO getAmountOut(uint,uint,uint) (reverts - our V2DividendRouter constructor probes exactly that) and no standard FoT swap selectors (only referrer-arg variants 0xb4822be3/0x52aa4c22/0xac3893ba); pairs are Camelot-style: getReserves() returns (r0, r1, fee0=300, fee1=300), per-direction fees settable by feePercentOwner up to MAX_FEE_PERCENT 2000/100000 (2%), and a stable-swap switch (setStableSwap) with pairTypeImmutable=false. CurveGraduator's createPair/mint/getReserves path would work mechanically, but the venue's owner can re-price graduated pairs."
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0x5555555555555555555555555555555555555555",
+   "symbol": "WHYPE",
+   "decimals": 18,
+   "name": "Wrapped HYPE",
+   "priceUsd": 91.3,
+   "pool": "0x6c9a33e3b592c0d65b3ba59355d5be0d38259285",
+   "poolName": "USDC / WHYPE 0.05%",
+   "dex": "project-x",
+   "liquidityUsd": 14918672,
+   "poolVolume24hUsd": 20889992,
+   "tokenTotalReserveUsd": 39553600,
+   "poolCodeBytes": 21636
+  },
+  {
+   "address": "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USDC",
+   "priceUsd": 1.0002807692,
+   "pool": "0x6c9a33e3b592c0d65b3ba59355d5be0d38259285",
+   "poolName": "USDC / WHYPE 0.05%",
+   "dex": "project-x",
+   "liquidityUsd": 14918672,
+   "poolVolume24hUsd": 20889992,
+   "tokenTotalReserveUsd": 21879218,
+   "poolCodeBytes": 21636
+  },
+  {
+   "address": "0x9FDBdA0A5e284c32744D2f17Ee5c74B284993463",
+   "symbol": "UBTC",
+   "decimals": 8,
+   "name": "Unit Bitcoin",
+   "priceUsd": 84663.9324730487,
+   "pool": "0x0d6ecb912b6ee160e95bc198b618acc1bcb92525",
+   "poolName": "UBTC / WHYPE 0.3%",
+   "dex": "project-x",
+   "liquidityUsd": 6878550,
+   "poolVolume24hUsd": 1198531,
+   "tokenTotalReserveUsd": 8442334,
+   "poolCodeBytes": 21636
+  },
+  {
+   "address": "0xfD739d4e423301CE9385c1fb8850539D657C296D",
+   "symbol": "kHYPE",
+   "decimals": 18,
+   "name": "Kinetiq Staked HYPE",
+   "priceUsd": 93.3304405741,
+   "pool": "0xa83d60b1a9ca6dd1d0d2d9275c700114f2f3a8d6",
+   "poolName": "kHYPE / WHYPE 0.01%",
+   "dex": "nest",
+   "liquidityUsd": 5498322,
+   "poolVolume24hUsd": 1197554,
+   "tokenTotalReserveUsd": 3361123,
+   "poolCodeBytes": 21063
+  },
+  {
+   "address": "0xBe6727B535545C67d5cAa73dEa54865B92CF7907",
+   "symbol": "UETH",
+   "decimals": 18,
+   "name": "Unit Ethereum",
+   "priceUsd": 2692.1157609839,
+   "pool": "0xaf80230eb13222db743c21762f65a046bb5f5437",
+   "poolName": "UETH / WHYPE 0.3%",
+   "dex": "project-x",
+   "liquidityUsd": 1993251,
+   "poolVolume24hUsd": 350174,
+   "tokenTotalReserveUsd": 2814719,
+   "poolCodeBytes": 21636
+  },
+  {
+   "address": "0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb",
+   "symbol": "USD₮0",
+   "decimals": 6,
+   "name": "USD₮0",
+   "priceUsd": 1.00032570519124,
+   "pool": "0x613bc619741354a6171692b04228c9640373e54b",
+   "poolName": "USDC / USD₮0 0.002%",
+   "dex": "nest",
+   "liquidityUsd": 594532,
+   "poolVolume24hUsd": 834953,
+   "tokenTotalReserveUsd": 2759901,
+   "poolCodeBytes": 21063
+  },
+  {
+   "address": "0x27eC642013bcB3D80CA3706599D3cdA04F6f4452",
+   "symbol": "UPUMP",
+   "decimals": 6,
+   "name": "Unit Pump",
+   "priceUsd": 0.004834628185,
+   "pool": "0x78cc152a531dbde2f3fe7001ad659fa120fa893b",
+   "poolName": "UPUMP / WHYPE 0.3%",
+   "dex": "project-x",
+   "liquidityUsd": 745317,
+   "poolVolume24hUsd": 790445,
+   "tokenTotalReserveUsd": 664624,
+   "poolCodeBytes": 21636
+  },
+  {
+   "address": "0x068f321Fa8Fb9f0D135f290Ef6a3e2813e1c8A29",
+   "symbol": "USOL",
+   "decimals": 9,
+   "name": "Unit Solana",
+   "priceUsd": 121.8463945151,
+   "pool": "0xc477f349f2912e034eac45bc41ec1f643580db2e",
+   "poolName": "USOL / WHYPE 0.3%",
+   "dex": "project-x",
+   "liquidityUsd": 531036,
+   "poolVolume24hUsd": 154426,
+   "tokenTotalReserveUsd": 348022,
+   "poolCodeBytes": 21636
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "address": "0x02c6a2fA58cC01A18B8D9E00eA48d65E4dF26c70",
+   "symbol": "feUSD",
+   "reason": "best pool ~$5.7k"
+  },
+  {
+   "address": "0xb50A96253aBDF803D85efcDce07Ad8becBc52BD5",
+   "symbol": "USDHL",
+   "reason": "best pool ~$36k"
+  },
+  {
+   "address": "0x94e8396e0869c9F2200760aF0621aFd240E1CF38",
+   "symbol": "wstHYPE",
+   "reason": "best pool ~$7k"
+  },
+  {
+   "address": "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34",
+   "symbol": "USDe",
+   "reason": "best pool ~$14k"
+  },
+  {
+   "address": "0x111111a1a0667d36bD57c0A9f569b98057111111",
+   "symbol": "USDH",
+   "reason": "best pool ~$3k"
+  }
+ ],
+ "quotesMethod": "Candidates from GeckoTerminal /networks/{slug}/tokens/multi (ranked by total_reserve_in_usd) then /networks/{slug}/tokens/{address}/pools; symbol/decimals from on-chain symbol()/decimals(); pool = largest-reserve pool (preferring ones with >= $1k 24h volume) against another listed quote whose implied token price is within 3% of GeckoTerminal's token price; wrapped native first, rest by token total reserve. Prices are GeckoTerminal (off-chain) at generation time.",
+ "chainState": {
+  "key": "hyperevm-mainnet",
+  "rpc": "https://rpc.hyperliquid.xyz/evm",
+  "measuredAt": "2026-09-27T15:59:38.452Z",
+  "blockNumber": 47039392,
+  "blockTimestamp": 1790524777,
+  "blockTimeISO": "2026-09-27T15:59:37.000Z",
+  "blockGasLimit": 3000000,
+  "baseFeePerGasGwei": 0.1,
+  "gasPriceGwei": 0.1,
+  "maxPriorityFeePerGasGwei": 0,
+  "gasPriceWei": "100000000",
+  "bigBlockGasPriceGwei": 0.1
+ },
+ "recommended": {
+  "rpcUrl": "https://rpc.hyperliquid.xyz/evm",
+  "logRpcUrl": "https://rpc.purroofgroup.com",
+  "logStep": 9000,
+  "note": "If logs must stay on the official RPC use logStep 999 (a 1,000-block inclusive window is accepted; 2,000 is refused). The official RPC also started answering 'rate limited' after ~200 calls in this session.",
+  "fromBlock": 47039392,
+  "fromBlockNote": "head at generation time - set to the deploy block once deployed"
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "clz_osaka": false,
+  "clzResult": "ERR {\"code\":-32003,\"message\":\"EVM error: NotActivated\"}",
+  "eip1559": true,
+  "feeHistory": "baseFeePerGas[5] first=100000000 wei; gasUsedRatio=[0.12514866666666666,0.19563566666666668,0.5798786666666667,0.5386746666666666]"
+ },
+ "gotchas": [
+  "DUAL BLOCKS: small blocks every 1 s with a 3,000,000 gas limit, big blocks every 60 s with a 30,000,000 gas limit (docs + measured header gasLimits 3M / 30M; in a 301-block sample: 296 small, 5 big). eth_estimateGas is capped at 30,000,000.",
+  "EVERY LAUNCH TX NEEDS A BIG BLOCK: measured Project X createPool txs use 5.26-5.92M gas (all landed in 30M-gas big blocks) and HyperSwap v2 createPair alone uses 3.53-3.54M gas. A v3 pool deploy cannot fit in a 3M small block at all (~21.6 KB of pool code). So the account that SIGNS the launch (and the graduation) must have usingBigBlocks=true and waits up to ~60 s for inclusion. For end-user-signed launches that means every creator must toggle big blocks (and be a HyperCore user) or launches must go through an operator/relayer account. This is the main product blocker on HyperEVM.",
+  "HOW TO ENABLE BIG BLOCKS (per address): POST https://api.hyperliquid.xyz/exchange with {\"action\":{\"type\":\"evmUserModify\",\"usingBigBlocks\":true},\"nonce\":<ms timestamp>,\"signature\":<sig>,\"vaultAddress\":null}. The signature is a HyperCore L1-action signature by the SAME key as the EVM deployer: hash = keccak256(msgpack(action) ++ nonce as 8-byte big-endian ++ 0x00 [no vault]); sign EIP-712 domain {name:'Exchange', version:'1', chainId:1337, verifyingContract:0x000…000}, primaryType Agent {source:'a' (mainnet), connectionId: hash}. Python SDK: Exchange(wallet, MAINNET_API_URL).use_big_blocks(True). Prerequisite: the address must already be a HyperCore user ('Like any action, this requires an existing Core user to send' - fund it with a Core asset such as USDC, or send a little HYPE from the EVM to 0x2222222222222222222222222222222222222222, which credits the same address on Core). Check with JSON-RPC eth_usingBigBlocks(address) -> true; price with eth_bigBlockGasPrice. The flag is sticky at the HyperCore user level: send usingBigBlocks:false afterwards or every later tx from that address waits for a big block.",
+  "forge default --gas-estimate-multiplier 130: a 23.1M+ estimate becomes a >30M gas limit that no block can ever include; cap each tx at <= 30,000,000 (and remember the tx then only lands in the next big block).",
+  "Mempool is on-chain state: only the next 8 nonces per address are accepted; pending txs are pruned after 1 day. Big-block and small-block mempools are independent.",
+  "EIP-1559 on (Cancun without blobs): base fee 0.1 gwei measured; priority fees are BURNED too and eth_maxPriorityFeePerGas returns 0. eth_gasPrice = next small block's base fee; eth_bigBlockGasPrice = next big block's.",
+  "PUSH0, MCOPY, TSTORE execute; CLZ -> 'NotActivated'. EIP-170 24,576 enforced.",
+  "Official RPC: getLogs <= 1,000 blocks, only latest state (no historical eth_call/getBalance), IP rate limit shared with the Hyperliquid API.",
+  "HyperSwap v3 (second-biggest v3) uses renamed callbacks - see hyperswapV3 below; only Project X is a drop-in.",
+  "USDT0 and WHYPE addresses: USDT0 0xB8CE…bb is the SAME address as on Plasma; WHYPE is the 0x5555…5555 predeploy."
+ ],
+ "evidence": [
+  {
+   "label": "eth_chainId",
+   "cmd": "cast chain-id --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "999"
+  },
+  {
+   "label": "head block",
+   "cmd": "cast block-number --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "47038963"
+  },
+  {
+   "label": "eth_gasPrice (wei)",
+   "cmd": "cast gas-price --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "100000000"
+  },
+  {
+   "label": "v3 factory codesize",
+   "cmd": "cast codesize 0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072 --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "24123"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "60"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "200"
+  },
+  {
+   "label": "v3 factory owner()",
+   "cmd": "cast call 0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072 'owner()(address)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0x153242182AcDF6B93eC0D2911734633A6C8442B8"
+  },
+  {
+   "label": "v3 getPool(wrappedNative, USD-stable, 3000)",
+   "cmd": "cast call 0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072 'getPool(address,address,uint24)(address)' 0x5555555555555555555555555555555555555555 0xb88339CB7199b77E23DB6E890353E22632Ba630f 3000 --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0x422e586C906eb241f784B4F5a633c2C7e59A2F54"
+  },
+  {
+   "label": "wrapped native name()",
+   "cmd": "cast call 0x5555555555555555555555555555555555555555 'name()(string)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "\"Wrapped HYPE\""
+  },
+  {
+   "label": "wrapped native symbol()",
+   "cmd": "cast call 0x5555555555555555555555555555555555555555 'symbol()(string)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "\"WHYPE\""
+  },
+  {
+   "label": "wrapped native decimals()",
+   "cmd": "cast call 0x5555555555555555555555555555555555555555 'decimals()(uint8)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "18"
+  },
+  {
+   "label": "v2 router factory()",
+   "cmd": "cast call 0xb929e50f930841414c398e653b89638516094d09 'factory()(address)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0xb0D032B6cC82e37488497781338f359cE8CC40e0"
+  },
+  {
+   "label": "v2 router WETH()",
+   "cmd": "cast call 0xb929e50f930841414c398e653b89638516094d09 'WETH()(address)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0x5555555555555555555555555555555555555555"
+  },
+  {
+   "label": "v2 factory allPairsLength()",
+   "cmd": "cast call 0xb0D032B6cC82e37488497781338f359cE8CC40e0 'allPairsLength()(uint256)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "69"
+  },
+  {
+   "label": "v2 router getAmountOut(1e6,1e18,1e18) (996999 = 0.30% fee)",
+   "cmd": "cast call 0xb929e50f930841414c398e653b89638516094d09 'getAmountOut(uint256,uint256,uint256)(uint256)' 1000000 1000000000000000000 1000000000000000000 --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "996999 [9.969e5]"
+  },
+  {
+   "label": "HyperSwap v3 factory feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0xB1c0fa0B789320044A6F623cFe5eBda9562602E3 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "60"
+  },
+  {
+   "label": "HyperSwap v2 router factory()",
+   "cmd": "cast call 0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A 'factory()(address)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0x724412C00059bf7d6ee7d4a1d0D5cd4de3ea1C48"
+  },
+  {
+   "label": "HyperSwap v2 router WETH()",
+   "cmd": "cast call 0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A 'WETH()(address)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0x5555555555555555555555555555555555555555"
+  },
+  {
+   "label": "HyperSwap v2 router getAmountOut(1e6,1e18,1e18) (Uniswap Router01 fn; absent => reverts)",
+   "cmd": "cast call 0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A 'getAmountOut(uint256,uint256,uint256)(uint256)' 1000000 1000000000000000000 1000000000000000000 --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "ERROR: Error: server returned an error response: error code 3: execution reverted"
+  },
+  {
+   "label": "HyperSwap v2 factory allPairsLength()",
+   "cmd": "cast call 0x724412C00059bf7d6ee7d4a1d0D5cd4de3ea1C48 'allPairsLength()(uint256)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "3281"
+  },
+  {
+   "label": "HyperSwap v2 pair getReserves() 3rd/4th words are fee percents (Camelot-style), not a timestamp",
+   "cmd": "cast call 0x3212945CaAeeB8b9294FFF87b191F8DF7c7E8641 'getReserves()(uint112,uint112,uint16,uint16)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "14283091235813002 [1.428e16]\n1313976 [1.313e6]\n300\n300"
+  },
+  {
+   "label": "HyperSwap v2 pair MAX_FEE_PERCENT()/FEE_DENOMINATOR()=100000",
+   "cmd": "cast call 0x3212945CaAeeB8b9294FFF87b191F8DF7c7E8641 'MAX_FEE_PERCENT()(uint256)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "2000"
+  },
+  {
+   "label": "Project X NPM factory() (PRJX V3 Positions NFT-V1)",
+   "cmd": "cast call 0xeaD19AE861c29bBb2101E834922B2FEee69B9091 'factory()(address)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072"
+  },
+  {
+   "label": "Project X NPM WETH9()",
+   "cmd": "cast call 0xeaD19AE861c29bBb2101E834922B2FEee69B9091 'WETH9()(address)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0x5555555555555555555555555555555555555555"
+  },
+  {
+   "label": "eth_bigBlockGasPrice",
+   "cmd": "cast rpc eth_bigBlockGasPrice --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "\"0x5f5e100\""
+  },
+  {
+   "label": "eth_usingBigBlocks(0x…dEaD) (documented custom method)",
+   "cmd": "cast rpc eth_usingBigBlocks 0x000000000000000000000000000000000000dEaD --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "false"
+  },
+  {
+   "label": "token 0xb88339CB7199b77E23DB6E890353E22632Ba630f symbol()",
+   "cmd": "cast call 0xb88339CB7199b77E23DB6E890353E22632Ba630f 'symbol()(string)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "\"USDC\""
+  },
+  {
+   "label": "token 0xb88339CB7199b77E23DB6E890353E22632Ba630f decimals()",
+   "cmd": "cast call 0xb88339CB7199b77E23DB6E890353E22632Ba630f 'decimals()(uint8)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "6"
+  },
+  {
+   "label": "token 0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb symbol()",
+   "cmd": "cast call 0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb 'symbol()(string)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "\"USD₮0\""
+  },
+  {
+   "label": "token 0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb decimals()",
+   "cmd": "cast call 0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb 'decimals()(uint8)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "6"
+  },
+  {
+   "label": "token 0x9FDBdA0A5e284c32744D2f17Ee5c74B284993463 symbol()",
+   "cmd": "cast call 0x9FDBdA0A5e284c32744D2f17Ee5c74B284993463 'symbol()(string)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "\"UBTC\""
+  },
+  {
+   "label": "token 0x9FDBdA0A5e284c32744D2f17Ee5c74B284993463 decimals()",
+   "cmd": "cast call 0x9FDBdA0A5e284c32744D2f17Ee5c74B284993463 'decimals()(uint8)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "8"
+  },
+  {
+   "label": "token 0xfD739d4e423301CE9385c1fb8850539D657C296D symbol()",
+   "cmd": "cast call 0xfD739d4e423301CE9385c1fb8850539D657C296D 'symbol()(string)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "\"kHYPE\""
+  },
+  {
+   "label": "token 0xfD739d4e423301CE9385c1fb8850539D657C296D decimals()",
+   "cmd": "cast call 0xfD739d4e423301CE9385c1fb8850539D657C296D 'decimals()(uint8)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "18"
+  },
+  {
+   "label": "token 0xBe6727B535545C67d5cAa73dEa54865B92CF7907 symbol()",
+   "cmd": "cast call 0xBe6727B535545C67d5cAa73dEa54865B92CF7907 'symbol()(string)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "\"UETH\""
+  },
+  {
+   "label": "token 0xBe6727B535545C67d5cAa73dEa54865B92CF7907 decimals()",
+   "cmd": "cast call 0xBe6727B535545C67d5cAa73dEa54865B92CF7907 'decimals()(uint8)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "18"
+  },
+  {
+   "label": "token 0x27eC642013bcB3D80CA3706599D3cdA04F6f4452 symbol()",
+   "cmd": "cast call 0x27eC642013bcB3D80CA3706599D3cdA04F6f4452 'symbol()(string)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "\"UPUMP\""
+  },
+  {
+   "label": "token 0x27eC642013bcB3D80CA3706599D3cdA04F6f4452 decimals()",
+   "cmd": "cast call 0x27eC642013bcB3D80CA3706599D3cdA04F6f4452 'decimals()(uint8)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "6"
+  },
+  {
+   "label": "token 0x068f321Fa8Fb9f0D135f290Ef6a3e2813e1c8A29 symbol()",
+   "cmd": "cast call 0x068f321Fa8Fb9f0D135f290Ef6a3e2813e1c8A29 'symbol()(string)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "\"USOL\""
+  },
+  {
+   "label": "token 0x068f321Fa8Fb9f0D135f290Ef6a3e2813e1c8A29 decimals()",
+   "cmd": "cast call 0x068f321Fa8Fb9f0D135f290Ef6a3e2813e1c8A29 'decimals()(uint8)' --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "9"
+  }
+ ],
+ "derivedEvidence": [
+  {
+   "label": "v3 pool 0x6c9A33E3b592C0d65B3Ba59355d5Be0d38259285 fee 500: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072",
+    "create2WithUniswapInitHash": "0x8317f1DA1ed6b663ef3a927F45975E68a30BEd50",
+    "initCodeHashIsUniswapCanonical": false,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "v3 pool 0x422e586C906eb241f784B4F5a633c2C7e59A2F54 fee 3000: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072",
+    "create2WithUniswapInitHash": "0x34619413f537FE288A8fb10af1F500F156319095",
+    "initCodeHashIsUniswapCanonical": false,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "eth_call CREATE simulation: PUSH0 (EIP-3855, shanghai)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x5f5f5260205ff3\"}' latest --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "label": "eth_call CREATE simulation: MCOPY (EIP-5656, cancun)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60205f5f5e60205ff3\"}' latest --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "label": "eth_call CREATE simulation: TSTORE/TLOAD (EIP-1153, cancun)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60015f5d5f5c5f5260205ff3\"}' latest --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000001"
+  },
+  {
+   "label": "eth_call CREATE simulation: CLZ (EIP-7939, osaka)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60011e5f5260205ff3\"}' latest --rpc-url https://rpc.hyperliquid.xyz/evm",
+   "out": "ERR {\"code\":-32003,\"message\":\"EVM error: NotActivated\"}"
+  },
+  {
+   "label": "estimateGas ~12M-gas create (loop 460000)",
+   "rpc": "https://rpc.hyperliquid.xyz/evm",
+   "out": "12109727 gas"
+  },
+  {
+   "label": "estimateGas ~17M-gas create (loop 651800) > 2^24",
+   "rpc": "https://rpc.hyperliquid.xyz/evm",
+   "out": "17136105 gas"
+  },
+  {
+   "label": "estimateGas ~20M-gas create (loop 767200)",
+   "rpc": "https://rpc.hyperliquid.xyz/evm",
+   "out": "20160318 gas"
+  },
+  {
+   "label": "estimateGas ~26M-gas create (loop 998000)",
+   "rpc": "https://rpc.hyperliquid.xyz/evm",
+   "out": "26208743 gas"
+  },
+  {
+   "label": "per-tx gas cap probes (gascap.mjs, loop-burning CREATE via eth_estimateGas)",
+   "out": "== arbitrum https://arb1.arbitrum.io/rpc\ntarget ~16.7M (loop 640260): 16868693 gas\ntarget ~16.8M (loop 644106): 16969483 gas\ntarget ~31.0M (loop 1190260): 31282185 gas\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\n== op https://optimism-rpc.publicnode.com\ntarget ~16.7M (loop 640260): 16777216 gas\ntarget ~16.8M (loop 644106): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~31.0M (loop 1190260): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\n== polygon https://polygon-bor-rpc.publicnode.com\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\n== hyperevm https://rpc.hyperliquid.xyz/evm\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\n== plasma https://rpc.plasma.to\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\n== avalanche publicnode\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~45.0M (loop 1728722): 45358299 gas\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\ntarget ~79.0M (loop 3036414): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\n== polygon tenderly (2nd RPC)\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~34.0M (loop 1305645): ERR {\"code\":3,\"message\":\"gas required exceeds allowance (33554432)\"}\n== op mainnet.optimism.io (2nd RPC)\ntarget ~16.7M (loop 640260): 16777216 gas\ntarget ~16.8M (loop 644106): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\n"
+  }
+ ],
+ "generatedAt": "2026-09-27T15:59:38.452Z"
+}

@@ -1,0 +1,589 @@
+{
+ "chainId": 9745,
+ "key": "plasma-mainnet",
+ "label": "Plasma",
+ "rpc": [
+  {
+   "url": "https://rpc.plasma.to",
+   "chainIdOk": true,
+   "chainIdResult": 9745,
+   "getLogs2000": "OK 0 logs 147ms",
+   "getLogs5000": "OK 0 logs 146ms",
+   "getLogs10000": "OK 0 logs 152ms",
+   "note": "Official; 10k-block getLogs OK. Rate limit measured: 25 requests/second per IP (headers x-ratelimit-limit: 25, 25;w=1) - a 120-request burst at concurrency 12 got 25x200 then 95x429. Docs: 'Rate limited and not for production systems'."
+  },
+  {
+   "url": "https://plasma.gateway.tenderly.co",
+   "chainIdOk": true,
+   "chainIdResult": 9745,
+   "getLogs2000": "OK 0 logs 126ms",
+   "getLogs5000": "OK 0 logs 185ms",
+   "getLogs10000": "OK 0 logs 146ms",
+   "note": "10k getLogs OK (debug_traceTransaction was rate-limited)."
+  },
+  {
+   "url": "https://9745.rpc.thirdweb.com",
+   "chainIdOk": true,
+   "chainIdResult": 9745,
+   "getLogs2000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "note": "getLogs max 1,000 blocks."
+  },
+  {
+   "url": "https://plasma.drpc.org",
+   "chainIdOk": false,
+   "chainIdResult": "ERR 400 {\"message\":\"chain is not available on free plan, please upgrade to paid plan\",\"code\":35}",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "note": "'chain is not available on free plan'."
+  },
+  {
+   "url": "https://plasma-rpc.publicnode.com",
+   "chainIdOk": false,
+   "chainIdResult": "ERR 404 ",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "note": "404 - does not exist."
+  },
+  {
+   "url": "https://rpc.ankr.com/plasma",
+   "chainIdOk": false,
+   "chainIdResult": "ERR 403 \"message: API key is not allowed to access blockchain, json-rpc code: -32052, rest code: 403\"",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "note": "403 without an API key."
+  }
+ ],
+ "explorer": "https://plasmascan.to",
+ "blockscout": null,
+ "blockscoutNote": "No Blockscout (plasma.blockscout.com / plasma.cloud.blockscout.com 404). plasmascan.to is Etherscan-built per Plasma docs (Cloudflare 403s curl). Keyless full-history logs DO exist via Routescan's Etherscan-compatible API https://api.routescan.io/v2/network/mainnet/evm/9745/etherscan/api (module=logs&action=getLogs from block 0 answered; it also serves verified source, e.g. DyorRouterV2).",
+ "geckoTerminal": "plasma",
+ "dexscreener": "plasma",
+ "v3": {
+  "protocol": "Uniswap v3 (deployed by Oku/GFX Labs; listed in Plasma docs)",
+  "factory": "0xcb2436774C3e191c85056d248EF4260ce5f27A9D",
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "tickSpacing500": 10,
+  "tickSpacing100": 1,
+  "owner": "0xA9d71E1dd7ca26F26e656E66d6AA81ed7f745bf0",
+  "factoryCodeBytes": 24535,
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "poolInitCodeHashIsUniswapCanonical": true,
+  "referencePool": {
+   "pair": "0x6100E367285b01F48D07953803A2d8dCA5D19873/0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb",
+   "fee": 3000,
+   "pool": "0x8603C67B7Cc056ef6981a9C709854c53b699Fa66",
+   "poolFactory": "0xcb2436774C3e191c85056d248EF4260ce5f27A9D",
+   "liquidity": "2502178438894687658"
+  },
+  "periphery": {
+   "NonfungiblePositionManager": "0x743E03cceB4af2efA3CC76838f6E8B50B63F184c",
+   "QuoterV2": "0xaa52bB8110fE38D0d2d2AF0B85C3A3eE622CA455",
+   "SwapRouter02": "0x807F4E281B7A3B324825C64ca53c69F0b418dE40"
+  },
+  "peripheryFactoryCheck": {
+   "NonfungiblePositionManager": true,
+   "QuoterV2": true,
+   "SwapRouter02": true
+  },
+  "source": "Plasma docs 'Ecosystem Contracts > Uniswap V3' (plasma.org/docs/plasma-chain/network-information/ecosystem-contracts: v3CoreFactoryAddress 0xcb24…7A9D, swapRouter02 0x807F…dE40, NPM 0x743E…184c, quoterV2 0xaa52…A455, plus Oku's LimitOrderRegistry) - an Oku/GFX-deployed canonical Uniswap v3 (GeckoTerminal dex 'oku-trade-plasma', DexScreener 'oku'). Not listed in Uniswap Labs' deployments.json. Verified on chain; pools derive from Uniswap's canonical init hash.",
+  "poolInitCodeHash": "0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54"
+ },
+ "weth": {
+  "address": "0x6100E367285b01F48D07953803A2d8dCA5D19873",
+  "name": "Wrapped XPL",
+  "symbol": "WXPL",
+  "decimals": 18,
+  "totalSupply": "233777437764185886819637424",
+  "depositSimulation": "OK: eth_call deposit() with value 1e15 (state-override balance) did not revert"
+ },
+ "v2": {
+  "protocol": "DYORSwap v2 (Uniswap v2 fork)",
+  "factory": "0xA9F2c3E18E22F19E6c2ceF49A88c79bcE5b482Ac",
+  "router": "0xfc9869ef6e04e8dcf09234ad0bc48a6f78a493cc",
+  "allPairs": 11623,
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": 996999,
+  "swapFee": "0.30% (router math)",
+  "pairInitCodeHashIsUniswapCanonical": false,
+  "factoryINIT_CODE_PAIR_HASH": "0x9a3bc671dfd6b951bc65dcd3b8b075ca91b062e698d49353b81f50fa82700166",
+  "feeTo": "0x53869f1eF0e4F2A4b831231aDfA967F7625CB719",
+  "routerHasFoTSwaps": true,
+  "referencePairs": [
+   {
+    "pair": "0x6100E367285b01F48D07953803A2d8dCA5D19873/0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb",
+    "address": "0x00CD31d00f49e68482dC8a50Cbd3F64c46ECBBc8",
+    "reserves": [
+     "280008224885838412651",
+     "29074946",
+     1790522811
+    ]
+   },
+   {
+    "pair": "0x6100E367285b01F48D07953803A2d8dCA5D19873/0x92A01Ab7317Ac318b39b00EB6704ba56F0245D7a",
+    "address": "0x638f567d445E60E1aC1AfD369f53176FE9D5F93D",
+    "reserves": [
+     "222818504031491858305428",
+     "57613541400961080661844235",
+     1790523503
+    ]
+   }
+  ],
+  "source": "No Uniswap v2 (canonical factory address has no code; the official SwapRouter02.factoryV2() = 0). DYORSwap v2 found via GeckoTerminal 'dyorswap-plasma' pairs -> pair.factory(); router found by tracing a PairCreated tx (the token contract called router.WETH()/factory()); router source verified on Routescan as 'DyorRouterV2' (solc 0.6.6), pair 'DyorPair' (solc 0.5.16, PancakeSwap-derived).",
+  "faithfulness": "Uniswap-v2-ABI fork derived from PancakeSwap (DyorPair / DyorRouterV2, verified source on Routescan) - NOT Uniswap: pair K-check fee 0.25% while router quotes 0.30%, Pancake-style 8/25 protocol fee to feeTo (set), feeCurrency/singleCurrencyFeeTo extensions, own init hash 0x9a3b…0166. THIN: largest pair ~$51k, WXPL/USDT0 pair ~$58. There is NO Uniswap v2 on Plasma."
+ },
+ "v2Alternatives": [
+  {
+   "protocol": "GorillionsSwap",
+   "factory": "0x70265A5056e7E385111087418E855Ce5299b4a64",
+   "router": null,
+   "allPairs": 183,
+   "note": "v2-style factory, ~$2k total liquidity; router not identified; no WXPL/USDT0 pair."
+  },
+  {
+   "protocol": "Lithos / Ionex / Fuseon",
+   "factory": null,
+   "router": null,
+   "allPairs": null,
+   "note": "Their pairs revert on factory() (Solidly-style / non-v2 pairs) - not v2-compatible."
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0x6100E367285b01F48D07953803A2d8dCA5D19873",
+   "symbol": "WXPL",
+   "decimals": 18,
+   "name": "Wrapped XPL",
+   "priceUsd": 0.104975,
+   "pool": "0x8603c67b7cc056ef6981a9c709854c53b699fa66",
+   "poolName": "USDT0 / WXPL 0.3%",
+   "dex": "oku-trade-plasma",
+   "liquidityUsd": 2957385,
+   "poolVolume24hUsd": 389793,
+   "tokenTotalReserveUsd": 3184962,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb",
+   "symbol": "USDT0",
+   "decimals": 6,
+   "name": "USDT0",
+   "priceUsd": 0.9981033510859,
+   "pool": "0x080574d224e960c272e005aa03efbe793f317640",
+   "poolName": "GHO / USDT0",
+   "dex": "fluid-plasma",
+   "liquidityUsd": 9651703,
+   "poolVolume24hUsd": 31505,
+   "tokenTotalReserveUsd": 42763804,
+   "poolCodeBytes": 21776
+  },
+  {
+   "address": "0x0B2b2B2076d95dda7817e785989fE353fe955ef9",
+   "symbol": "sUSDai",
+   "decimals": 18,
+   "name": "Staked USDai",
+   "priceUsd": 1.1122282486,
+   "pool": "0x36a905dcd12c0201f884fafda71e63e9547975da",
+   "poolName": "sUSDai / USDT0",
+   "dex": "fluid-plasma",
+   "liquidityUsd": 41579576,
+   "poolVolume24hUsd": 15,
+   "tokenTotalReserveUsd": 9805732,
+   "note": "pool has real reserves but only $15 24h volume (idle/'smart-collateral' liquidity)",
+   "poolCodeBytes": 21776
+  },
+  {
+   "address": "0xb77E872A68C62CfC0dFb02C067Ecc3DA23B4bbf3",
+   "symbol": "GHO",
+   "decimals": 18,
+   "name": "Gho Token",
+   "priceUsd": 0.9974741505,
+   "pool": "0x080574d224e960c272e005aa03efbe793f317640",
+   "poolName": "GHO / USDT0",
+   "dex": "fluid-plasma",
+   "liquidityUsd": 9651703,
+   "poolVolume24hUsd": 31505,
+   "tokenTotalReserveUsd": 6379224,
+   "poolCodeBytes": 21776
+  },
+  {
+   "address": "0x2d661C89D812261039AF9764eceaAee884f5F67F",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USDC",
+   "priceUsd": 0.9979254154,
+   "pool": "0x56cf5fc8a6d04f52df99752eed255ee8a64504de",
+   "poolName": "USDC / USDT0 0.01%",
+   "dex": "oku-trade-plasma",
+   "liquidityUsd": 2390981,
+   "poolVolume24hUsd": 55351,
+   "tokenTotalReserveUsd": 996548,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34",
+   "symbol": "USDe",
+   "decimals": 18,
+   "name": "USDe",
+   "priceUsd": 0.9960817498,
+   "pool": "0x667701e51b4d1ca244f17c78f7ab8744b4c99f9b",
+   "poolName": "USDe / USDT0",
+   "dex": "fluid-plasma",
+   "liquidityUsd": 710861,
+   "poolVolume24hUsd": 6,
+   "tokenTotalReserveUsd": 733823,
+   "note": "pool has real reserves but only $6 24h volume (idle/'smart-collateral' liquidity)",
+   "poolCodeBytes": 21776
+  },
+  {
+   "address": "0x6695c0f8706C5ACe3Bdf8995073179cCA47926dc",
+   "symbol": "yzUSD",
+   "decimals": 18,
+   "name": "Yuzu USD",
+   "priceUsd": 0.9966845343,
+   "pool": "0x085bad2c28bdd4a40396072d3eb2636bf7afa39c",
+   "poolName": "yzUSD / USDT0",
+   "dex": "curve-plasma",
+   "liquidityUsd": 757018,
+   "poolVolume24hUsd": 43763,
+   "tokenTotalReserveUsd": 479827,
+   "poolCodeBytes": 23635
+  },
+  {
+   "address": "0x211Cc4DD073734dA055fbF44a2b4667d5E5fE5d2",
+   "symbol": "sUSDe",
+   "decimals": 18,
+   "name": "Staked USDe",
+   "priceUsd": 1.244629853,
+   "pool": "0x1e8d78e9b3f0152d54d32904b7933f1cfe439df1",
+   "poolName": "sUSDe / USDT0",
+   "dex": "curve-plasma",
+   "liquidityUsd": 688867,
+   "poolVolume24hUsd": 3794,
+   "tokenTotalReserveUsd": 375023,
+   "poolCodeBytes": 23635
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "address": "0x1B64B9025EEbb9A6239575dF9Ea4b9Ac46D4d193",
+   "symbol": "XAUt0",
+   "reason": "token reserve ~$40k (pool $79k) and GeckoTerminal price ~$2,125/oz is far off spot gold - thin/stale"
+  },
+  {
+   "address": "0xA3D68b74bF0528fdD07263c60d6488749044914b",
+   "symbol": "weETH",
+   "reason": "only ~$21k of weETH in pools (its $428k Fluid pool is mostly WETH, $0 24h volume)"
+  },
+  {
+   "address": "0x9895D81bB462A195b4922ED7De0e3ACD007c32CB",
+   "symbol": "WETH",
+   "reason": "no price-consistent pool >= $50k against another listed quote asset (best: USDT0 / WETH 0.3% oku-trade-plasma $11706)"
+  }
+ ],
+ "quotesMethod": "Candidates from GeckoTerminal /networks/{slug}/tokens/multi (ranked by total_reserve_in_usd) then /networks/{slug}/tokens/{address}/pools; symbol/decimals from on-chain symbol()/decimals(); pool = largest-reserve pool (preferring ones with >= $1k 24h volume) against another listed quote whose implied token price is within 3% of GeckoTerminal's token price; wrapped native first, rest by token total reserve. Prices are GeckoTerminal (off-chain) at generation time.",
+ "chainState": {
+  "key": "plasma-mainnet",
+  "rpc": "https://rpc.plasma.to",
+  "measuredAt": "2026-09-27T15:59:37.945Z",
+  "blockNumber": 33583826,
+  "blockTimestamp": 1790524777,
+  "blockTimeISO": "2026-09-27T15:59:37.000Z",
+  "blockGasLimit": 36000000,
+  "baseFeePerGasGwei": 8e-9,
+  "gasPriceGwei": 0.00900318,
+  "maxPriorityFeePerGasGwei": 0.009003172,
+  "gasPriceWei": "9003180"
+ },
+ "recommended": {
+  "rpcUrl": "https://rpc.plasma.to",
+  "logRpcUrl": "https://rpc.plasma.to",
+  "logStep": 9000,
+  "note": "25 req/s per IP; keep sweeps paced (or use Routescan's keyless getLogs API).",
+  "fromBlock": 33583826,
+  "fromBlockNote": "head at generation time - set to the deploy block once deployed"
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "clz_osaka": false,
+  "clzResult": "ERR {\"code\":-32003,\"message\":\"EVM error: NotActivated\"}",
+  "eip1559": true,
+  "feeHistory": "baseFeePerGas[5] first=8 wei; gasUsedRatio=[0.12666291666666665,0.19767058333333334,0.04113130555555555,0.046967055555555554]"
+ },
+ "gotchas": [
+  "The recorded 'no v2 venue' is only half right: there is no UNISWAP v2 (verified again: SwapRouter02.factoryV2() = 0, canonical v2 factory address has no code), but DYORSwap is a live Uniswap-v2-ABI fork (11,623 pairs) whose router passes router.factory()==factory and router.WETH()==WXPL. It is thin (largest pair ~$51k; its WXPL/USDT0 pair holds ~$58) and modified: router quotes 0.30% (9970/10000) while the pair's K check only enforces 0.25% (25/10000), Pancake-style protocol fee (8/25 of sqrt-k growth to feeTo, feeTo is set), plus feeCurrency/singleCurrencyFeeTo extensions; init hash 0x9a3bc671…0166. Usable for curve graduation only after a code review of DyorPair; otherwise keep noV2.",
+  "Public RPC rate limit: 25 req/s per IP (HTTP 429 beyond). Pace deploy scripts and indexers or use a partner RPC (QuickNode/Alchemy/Tenderly/Chainstack per docs).",
+  "Block gas limit 36,000,000 = the per-tx ceiling (estimateGas: 'gas required exceeds: 36000000'); 25M x 1.3 = 32.5M still fits.",
+  "Fees: base fee 8 wei, eth_gasPrice ~0.009 gwei (EIP-1559 supported per docs and feeHistory). Gas token is XPL (WXPL wraps it).",
+  "PUSH0, MCOPY, TSTORE execute; CLZ -> 'NotActivated' (compile <= prague). EIP-170 24,576 enforced.",
+  "USDT0 0xB8CE…bb is the same address as on HyperEVM. Native Circle USDC exists here (0x2d66…F67F, listed on developers.circle.com) even though the chain is Tether-aligned.",
+  "No Blockscout; use Routescan's keyless API for full-history logs, or rpc.plasma.to in 10k-block steps."
+ ],
+ "evidence": [
+  {
+   "label": "eth_chainId",
+   "cmd": "cast chain-id --rpc-url https://rpc.plasma.to",
+   "out": "9745"
+  },
+  {
+   "label": "head block",
+   "cmd": "cast block-number --rpc-url https://rpc.plasma.to",
+   "out": "33583405"
+  },
+  {
+   "label": "eth_gasPrice (wei)",
+   "cmd": "cast gas-price --rpc-url https://rpc.plasma.to",
+   "out": "9003180"
+  },
+  {
+   "label": "v3 factory codesize",
+   "cmd": "cast codesize 0xcb2436774C3e191c85056d248EF4260ce5f27A9D --rpc-url https://rpc.plasma.to",
+   "out": "24535"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0xcb2436774C3e191c85056d248EF4260ce5f27A9D 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://rpc.plasma.to",
+   "out": "60"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0xcb2436774C3e191c85056d248EF4260ce5f27A9D 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://rpc.plasma.to",
+   "out": "200"
+  },
+  {
+   "label": "v3 factory owner()",
+   "cmd": "cast call 0xcb2436774C3e191c85056d248EF4260ce5f27A9D 'owner()(address)' --rpc-url https://rpc.plasma.to",
+   "out": "0xA9d71E1dd7ca26F26e656E66d6AA81ed7f745bf0"
+  },
+  {
+   "label": "v3 getPool(wrappedNative, USD-stable, 3000)",
+   "cmd": "cast call 0xcb2436774C3e191c85056d248EF4260ce5f27A9D 'getPool(address,address,uint24)(address)' 0x6100E367285b01F48D07953803A2d8dCA5D19873 0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb 3000 --rpc-url https://rpc.plasma.to",
+   "out": "0x8603C67B7Cc056ef6981a9C709854c53b699Fa66"
+  },
+  {
+   "label": "wrapped native name()",
+   "cmd": "cast call 0x6100E367285b01F48D07953803A2d8dCA5D19873 'name()(string)' --rpc-url https://rpc.plasma.to",
+   "out": "\"Wrapped XPL\""
+  },
+  {
+   "label": "wrapped native symbol()",
+   "cmd": "cast call 0x6100E367285b01F48D07953803A2d8dCA5D19873 'symbol()(string)' --rpc-url https://rpc.plasma.to",
+   "out": "\"WXPL\""
+  },
+  {
+   "label": "wrapped native decimals()",
+   "cmd": "cast call 0x6100E367285b01F48D07953803A2d8dCA5D19873 'decimals()(uint8)' --rpc-url https://rpc.plasma.to",
+   "out": "18"
+  },
+  {
+   "label": "v2 router factory()",
+   "cmd": "cast call 0xfc9869ef6e04e8dcf09234ad0bc48a6f78a493cc 'factory()(address)' --rpc-url https://rpc.plasma.to",
+   "out": "0xA9F2c3E18E22F19E6c2ceF49A88c79bcE5b482Ac"
+  },
+  {
+   "label": "v2 router WETH()",
+   "cmd": "cast call 0xfc9869ef6e04e8dcf09234ad0bc48a6f78a493cc 'WETH()(address)' --rpc-url https://rpc.plasma.to",
+   "out": "0x6100E367285b01F48D07953803A2d8dCA5D19873"
+  },
+  {
+   "label": "v2 factory allPairsLength()",
+   "cmd": "cast call 0xA9F2c3E18E22F19E6c2ceF49A88c79bcE5b482Ac 'allPairsLength()(uint256)' --rpc-url https://rpc.plasma.to",
+   "out": "11623 [1.162e4]"
+  },
+  {
+   "label": "v2 router getAmountOut(1e6,1e18,1e18) (996999 = 0.30% fee)",
+   "cmd": "cast call 0xfc9869ef6e04e8dcf09234ad0bc48a6f78a493cc 'getAmountOut(uint256,uint256,uint256)(uint256)' 1000000 1000000000000000000 1000000000000000000 --rpc-url https://rpc.plasma.to",
+   "out": "996999 [9.969e5]"
+  },
+  {
+   "label": "Uniswap SwapRouter02 (Plasma docs) factory()",
+   "cmd": "cast call 0x807F4E281B7A3B324825C64ca53c69F0b418dE40 'factory()(address)' --rpc-url https://rpc.plasma.to",
+   "out": "0xcb2436774C3e191c85056d248EF4260ce5f27A9D"
+  },
+  {
+   "label": "Uniswap SwapRouter02 (Plasma docs) WETH9()",
+   "cmd": "cast call 0x807F4E281B7A3B324825C64ca53c69F0b418dE40 'WETH9()(address)' --rpc-url https://rpc.plasma.to",
+   "out": "0x6100E367285b01F48D07953803A2d8dCA5D19873"
+  },
+  {
+   "label": "Uniswap SwapRouter02 factoryV2() (0 = no Uniswap v2 wired)",
+   "cmd": "cast call 0x807F4E281B7A3B324825C64ca53c69F0b418dE40 'factoryV2()(address)' --rpc-url https://rpc.plasma.to",
+   "out": "0x0000000000000000000000000000000000000000"
+  },
+  {
+   "label": "canonical Uniswap v2 factory address has no code on Plasma",
+   "cmd": "cast codesize 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f --rpc-url https://rpc.plasma.to",
+   "out": "0"
+  },
+  {
+   "label": "DYORSwap factory INIT_CODE_PAIR_HASH()",
+   "cmd": "cast call 0xA9F2c3E18E22F19E6c2ceF49A88c79bcE5b482Ac 'INIT_CODE_PAIR_HASH()(bytes32)' --rpc-url https://rpc.plasma.to",
+   "out": "0x9a3bc671dfd6b951bc65dcd3b8b075ca91b062e698d49353b81f50fa82700166"
+  },
+  {
+   "label": "token 0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb symbol()",
+   "cmd": "cast call 0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb 'symbol()(string)' --rpc-url https://rpc.plasma.to",
+   "out": "\"USDT0\""
+  },
+  {
+   "label": "token 0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb decimals()",
+   "cmd": "cast call 0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb 'decimals()(uint8)' --rpc-url https://rpc.plasma.to",
+   "out": "6"
+  },
+  {
+   "label": "token 0x2d661C89D812261039AF9764eceaAee884f5F67F symbol()",
+   "cmd": "cast call 0x2d661C89D812261039AF9764eceaAee884f5F67F 'symbol()(string)' --rpc-url https://rpc.plasma.to",
+   "out": "\"USDC\""
+  },
+  {
+   "label": "token 0x2d661C89D812261039AF9764eceaAee884f5F67F decimals()",
+   "cmd": "cast call 0x2d661C89D812261039AF9764eceaAee884f5F67F 'decimals()(uint8)' --rpc-url https://rpc.plasma.to",
+   "out": "6"
+  },
+  {
+   "label": "token 0x0B2b2B2076d95dda7817e785989fE353fe955ef9 symbol()",
+   "cmd": "cast call 0x0B2b2B2076d95dda7817e785989fE353fe955ef9 'symbol()(string)' --rpc-url https://rpc.plasma.to",
+   "out": "\"sUSDai\""
+  },
+  {
+   "label": "token 0x0B2b2B2076d95dda7817e785989fE353fe955ef9 decimals()",
+   "cmd": "cast call 0x0B2b2B2076d95dda7817e785989fE353fe955ef9 'decimals()(uint8)' --rpc-url https://rpc.plasma.to",
+   "out": "18"
+  },
+  {
+   "label": "token 0xb77E872A68C62CfC0dFb02C067Ecc3DA23B4bbf3 symbol()",
+   "cmd": "cast call 0xb77E872A68C62CfC0dFb02C067Ecc3DA23B4bbf3 'symbol()(string)' --rpc-url https://rpc.plasma.to",
+   "out": "\"GHO\""
+  },
+  {
+   "label": "token 0xb77E872A68C62CfC0dFb02C067Ecc3DA23B4bbf3 decimals()",
+   "cmd": "cast call 0xb77E872A68C62CfC0dFb02C067Ecc3DA23B4bbf3 'decimals()(uint8)' --rpc-url https://rpc.plasma.to",
+   "out": "18"
+  },
+  {
+   "label": "token 0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34 symbol()",
+   "cmd": "cast call 0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34 'symbol()(string)' --rpc-url https://rpc.plasma.to",
+   "out": "\"USDe\""
+  },
+  {
+   "label": "token 0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34 decimals()",
+   "cmd": "cast call 0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34 'decimals()(uint8)' --rpc-url https://rpc.plasma.to",
+   "out": "18"
+  },
+  {
+   "label": "token 0x6695c0f8706C5ACe3Bdf8995073179cCA47926dc symbol()",
+   "cmd": "cast call 0x6695c0f8706C5ACe3Bdf8995073179cCA47926dc 'symbol()(string)' --rpc-url https://rpc.plasma.to",
+   "out": "\"yzUSD\""
+  },
+  {
+   "label": "token 0x6695c0f8706C5ACe3Bdf8995073179cCA47926dc decimals()",
+   "cmd": "cast call 0x6695c0f8706C5ACe3Bdf8995073179cCA47926dc 'decimals()(uint8)' --rpc-url https://rpc.plasma.to",
+   "out": "18"
+  },
+  {
+   "label": "token 0x211Cc4DD073734dA055fbF44a2b4667d5E5fE5d2 symbol()",
+   "cmd": "cast call 0x211Cc4DD073734dA055fbF44a2b4667d5E5fE5d2 'symbol()(string)' --rpc-url https://rpc.plasma.to",
+   "out": "\"sUSDe\""
+  },
+  {
+   "label": "token 0x211Cc4DD073734dA055fbF44a2b4667d5E5fE5d2 decimals()",
+   "cmd": "cast call 0x211Cc4DD073734dA055fbF44a2b4667d5E5fE5d2 'decimals()(uint8)' --rpc-url https://rpc.plasma.to",
+   "out": "18"
+  },
+  {
+   "label": "token 0x9895D81bB462A195b4922ED7De0e3ACD007c32CB symbol()",
+   "cmd": "cast call 0x9895D81bB462A195b4922ED7De0e3ACD007c32CB 'symbol()(string)' --rpc-url https://rpc.plasma.to",
+   "out": "\"WETH\""
+  },
+  {
+   "label": "token 0x9895D81bB462A195b4922ED7De0e3ACD007c32CB decimals()",
+   "cmd": "cast call 0x9895D81bB462A195b4922ED7De0e3ACD007c32CB 'decimals()(uint8)' --rpc-url https://rpc.plasma.to",
+   "out": "18"
+  }
+ ],
+ "derivedEvidence": [
+  {
+   "label": "v3 pool 0x8603C67B7Cc056ef6981a9C709854c53b699Fa66 fee 3000: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0xcb2436774C3e191c85056d248EF4260ce5f27A9D",
+    "create2WithUniswapInitHash": "0x8603C67B7Cc056ef6981a9C709854c53b699Fa66",
+    "initCodeHashIsUniswapCanonical": true,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "v3 pool 0x2A4a9A6c89F2de942C8e2938C1d8495495720A17 fee 500: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0xcb2436774C3e191c85056d248EF4260ce5f27A9D",
+    "create2WithUniswapInitHash": "0x2A4a9A6c89F2de942C8e2938C1d8495495720A17",
+    "initCodeHashIsUniswapCanonical": true,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "eth_call CREATE simulation: PUSH0 (EIP-3855, shanghai)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x5f5f5260205ff3\"}' latest --rpc-url https://rpc.plasma.to",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "label": "eth_call CREATE simulation: MCOPY (EIP-5656, cancun)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60205f5f5e60205ff3\"}' latest --rpc-url https://rpc.plasma.to",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "label": "eth_call CREATE simulation: TSTORE/TLOAD (EIP-1153, cancun)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60015f5d5f5c5f5260205ff3\"}' latest --rpc-url https://rpc.plasma.to",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000001"
+  },
+  {
+   "label": "eth_call CREATE simulation: CLZ (EIP-7939, osaka)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60011e5f5260205ff3\"}' latest --rpc-url https://rpc.plasma.to",
+   "out": "ERR {\"code\":-32003,\"message\":\"EVM error: NotActivated\"}"
+  },
+  {
+   "label": "estimateGas ~12M-gas create (loop 460000)",
+   "rpc": "https://rpc.plasma.to",
+   "out": "12109727 gas"
+  },
+  {
+   "label": "estimateGas ~17M-gas create (loop 651800) > 2^24",
+   "rpc": "https://rpc.plasma.to",
+   "out": "17136105 gas"
+  },
+  {
+   "label": "estimateGas ~20M-gas create (loop 767200)",
+   "rpc": "https://rpc.plasma.to",
+   "out": "20160318 gas"
+  },
+  {
+   "label": "estimateGas ~26M-gas create (loop 998000)",
+   "rpc": "https://rpc.plasma.to",
+   "out": "26208743 gas"
+  },
+  {
+   "label": "per-tx gas cap probes (gascap.mjs, loop-burning CREATE via eth_estimateGas)",
+   "out": "== arbitrum https://arb1.arbitrum.io/rpc\ntarget ~16.7M (loop 640260): 16868693 gas\ntarget ~16.8M (loop 644106): 16969483 gas\ntarget ~31.0M (loop 1190260): 31282185 gas\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\n== op https://optimism-rpc.publicnode.com\ntarget ~16.7M (loop 640260): 16777216 gas\ntarget ~16.8M (loop 644106): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~31.0M (loop 1190260): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\n== polygon https://polygon-bor-rpc.publicnode.com\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\n== hyperevm https://rpc.hyperliquid.xyz/evm\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\n== plasma https://rpc.plasma.to\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\n== avalanche publicnode\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~45.0M (loop 1728722): 45358299 gas\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\ntarget ~79.0M (loop 3036414): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\n== polygon tenderly (2nd RPC)\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~34.0M (loop 1305645): ERR {\"code\":3,\"message\":\"gas required exceeds allowance (33554432)\"}\n== op mainnet.optimism.io (2nd RPC)\ntarget ~16.7M (loop 640260): 16777216 gas\ntarget ~16.8M (loop 644106): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\n"
+  }
+ ],
+ "generatedAt": "2026-09-27T15:59:37.945Z"
+}

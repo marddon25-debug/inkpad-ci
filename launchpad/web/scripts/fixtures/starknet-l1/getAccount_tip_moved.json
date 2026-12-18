@@ -1,0 +1,27 @@
+{
+  "name": "getAccount_tip_moved",
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getAccount",
+    "params": {
+      "address": "0x81b275f75f4dbe6613f1b885222caede9b6bdae18b8f4b468e6c359623ed2332",
+      "at": "0xf1661b67b0b96a6263022838c57b4a0fa57192ea70fcce84e83205d0adc4e705"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": 20,
+      "message": "TIP_MOVED",
+      "data": {
+        "tip": {
+          "hash": "0x24eb3ebd98ac14248801ad1cc3e264808dcf3e36fe2470362732dcf780d9b16b",
+          "height": 15
+        }
+      }
+    }
+  }
+}

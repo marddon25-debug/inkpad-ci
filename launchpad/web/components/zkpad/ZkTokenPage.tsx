@@ -1,0 +1,259 @@
+"use client";
+// A ZKPad token page: header, the figures, the chart, the trade box, the landed trades and the launch's own terms.
+//
+// Every number is one the app's own readers took from ZKsync Era: the token summary (/api/token/<a>), its landed
+// trades (/api/token/<a>/trades: the pad's curve events and the pool's swaps) and its market figures
+// (/api/token/<a>/market). A figure that did not read prints as "-". A trade appears in the chart and the tape only
+// once it is in that on-chain history; the trade box shows the viewer's own trade as a status until then.
+// Trading itself is the shared TradePanel (the same one every EVM token page of this app uses), fixed to ZKsync Era
+// by the ChainScope the ZKPad layout provides.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import clsx from "clsx";
+import { usePoll } from "@/lib/client/poll";
+import { useChartRate } from "@/lib/client/useChartRate";
+import { fromPadTrades } from "@/lib/chartAdapters";
+import { Avatar, Skeleton } from "@/components/ui";
+import { ArrowLeft, Check, Copy, ExternalLink } from "@/components/icons";
+import type { TokenSummary } from "@/components/TokenCard";
+import type { Trade } from "@/lib/server/read";
+import type { MarketData } from "@/lib/server/marketdata";
+import { isUnread, UNREAD_HOLDERS, UNREAD_LIQUIDITY, UNREAD_QUOTE_USD, UNREAD_TRADES, type WithUnread } from "@/lib/unread";
+import { readUsd } from "@/lib/usd";
+import { tokenLpLine } from "@/lib/lpPolicy";
+import { fmtAmount, fmtBps, fmtCompact, fmtDate, shortAddr, timeAgo } from "@/lib/format";
+import { v2DexName } from "@/lib/chains";
+import { ZKPAD } from "@/lib/zkpad/site";
+import { zkProgressPct } from "@/lib/zkpad/board";
+import { zkAddressUrl, zkApi, zkChain, zkTxUrl } from "./zkChain";
+import { setZkpadTitle } from "./ZkpadTheme";
+import { ZkChip, ZkProgress } from "./zkBits";
+
+const TokenChart = dynamic(() => import("@/components/TokenChart").then((m) => m.TokenChart), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full rounded-2xl" /> });
+const TradePanel = dynamic(() => import("@/components/TradePanel").then((m) => m.TradePanel), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full rounded-2xl" /> });
+
+const ADDR = /^0x[0-9a-fA-F]{40}$/;
+const TAPE = 60;
+
+function Figure({ k, v, title }: { k: string; v: React.ReactNode; title?: string }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.022] px-3.5 py-2.5" title={title}>
+      <div className="text-[11px] leading-4 text-mut">{k}</div>
+      <div className="num mt-0.5 truncate text-[15px] font-semibold leading-5 text-fg">{v}</div>
+    </div>
+  );
+}
+
+function Fact({ k, children }: { k: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-[13px]">
+      <dt className="shrink-0 text-mut">{k}</dt>
+      <dd className="num min-w-0 truncate text-right font-medium text-fg">{children}</dd>
+    </div>
+  );
+}
+
+function Back() {
+  return <Link href={ZKPAD.home} prefetch={false} className="tap inline-flex items-center gap-1.5 text-[13px] font-semibold text-mut hover:text-fg"><ArrowLeft size={14} /> All tokens</Link>;
+}
+
+function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-4">
+      <Back />
+      <div className="card mx-auto max-w-xl p-6 text-center" role="status">
+        <p className="text-[15px] font-semibold text-fg">{title}</p>
+        <p className="mt-2 text-[13px] leading-relaxed text-mut">{children}</p>
+      </div>
+    </div>
+  );
+}
+
+export function ZkTokenPage({ address }: { address: string }) {
+  const cfg = zkChain();
+  const ok = ADDR.test(address);
+  const on = !!cfg && ok;
+  const tq = usePoll<{ token: TokenSummary }>(on ? zkApi.token(address) : null, { every: 10_000, persist: true });
+  const token = tq.data?.token ?? null;
+  const [syncing, setSyncing] = useState(false);
+  const trq = usePoll<{ trades: Trade[]; syncing?: boolean; total?: number }>(on ? zkApi.trades(address) : null, { every: syncing ? 4_000 : 12_000, persist: true });
+  const mq = usePoll<{ market: MarketData | null }>(on ? zkApi.market(address) : null, { every: 10_000, persist: true });
+  const market = mq.data?.market ?? null;
+  useEffect(() => { setSyncing(trq.data?.syncing === true); }, [trq.data?.syncing]);
+
+  // landed trades only, oldest first for the chart, newest first for the tape (a fixed order inside one block)
+  const tradesAsc = useMemo(() => [...(trq.data?.trades ?? [])].filter((t) => !t.pending).sort((a, b) => a.time - b.time), [trq.data?.trades]);
+  const newest = useMemo(() => [...tradesAsc].sort((a, b) => b.time - a.time || a.txHash.localeCompare(b.txHash)).slice(0, TAPE), [tradesAsc]);
+  const total = Math.max(trq.data?.total ?? 0, tradesAsc.length);
+
+  // USD: the quote asset's USD price as the payload that carries it read it; unread = figures stay in the quote asset
+  const qUsd = market?.quoteUsd ?? (token && token.priceBase > 0 ? token.priceUsd / token.priceBase : 0);
+  const usdRef: WithUnread | null = market ?? token;
+  const qUsdRead = qUsd > 0 && !isUnread(usdRef, UNREAD_QUOTE_USD);
+  const chartQUsd = useChartRate(qUsdRead ? qUsd : 0, `${ZKPAD.chainKey}:${address}`);
+  const chartUsd = chartQUsd > 0;
+  const chartTrades = useMemo(() => fromPadTrades(tradesAsc, chartUsd ? chartQUsd : 1, chartQUsd), [tradesAsc, chartUsd, chartQUsd]);
+
+  const { refresh: refreshToken } = tq;
+  const { refresh: refreshTrades } = trq;
+  const { refresh: refreshMarket } = mq;
+  const refreshAll = useCallback(() => { refreshToken(); refreshTrades(); refreshMarket(); }, [refreshToken, refreshTrades, refreshMarket]);
+  // the viewer's own trade landed (the trade box calls this after its receipt): read again now and shortly after
+  const onTraded = useCallback(() => {
+    refreshAll();
+    setTimeout(refreshAll, 1_500);
+    setTimeout(refreshAll, 4_000);
+  }, [refreshAll]);
+
+  const symbol = token?.symbol ?? "";
+  useEffect(() => {
+    if (symbol) setZkpadTitle(`$${symbol} on ${ZKPAD.name}`);
+    return () => setZkpadTitle("");
+  }, [symbol]);
+
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1_500); }, () => {});
+  };
+
+  if (!cfg) return null;
+  if (!ok) return <Notice title="That is not a token address.">A {ZKPAD.chainLabel} token address is 0x followed by 40 characters.</Notice>;
+  if (!token) {
+    if (tq.error === "not found") return <Notice title={`This token was not launched on ${ZKPAD.name}.`}>{ZKPAD.name} lists the tokens launched through its own pad on {ZKPAD.chainLabel}. Check the address, or look for the token on the Discover page.</Notice>;
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <Back />
+        {tq.error ? <p role="alert" className="text-[12.5px] text-mut">Could not read this token from {ZKPAD.chainLabel} just now. Retrying.</p> : null}
+        <Skeleton className="h-[72px] w-full rounded-2xl" />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]"><Skeleton className="h-[460px] rounded-2xl" /><Skeleton className="h-[460px] rounded-2xl" /></div>
+      </div>
+    );
+  }
+
+  const onCurve = token.mode === "CURVE" && !token.graduated;
+  const venue = token.mode === "CURVE" ? `${v2DexName(cfg)} v2` : "Uniswap v3";
+  const pct = zkProgressPct(token);
+  const usdArgs = { data: usdRef, quoteSymbol: token.quoteSymbol, rate: qUsd, pendingText: "-" };
+  const price = readUsd({ ...usdArgs, usd: token.priceBase * qUsd, base: token.priceBase, kind: "price" });
+  const cap = readUsd({ ...usdArgs, usd: token.mcapBase * qUsd, base: token.mcapBase });
+  const liq = market ? readUsd({ data: market, usd: market.liquidityUsd, base: market.liquidityBase, quoteSymbol: token.quoteSymbol, rate: market.quoteUsd, source: UNREAD_LIQUIDITY, pendingText: "-" }) : null;
+  const vol = market ? readUsd({ data: market, usd: market.volume24hUsd, base: market.volume24hBase, quoteSymbol: token.quoteSymbol, rate: market.quoteUsd, source: UNREAD_TRADES, pendingText: "-" }) : null;
+  const holders = market && !isUnread(market, UNREAD_HOLDERS) && market.holders > 0 ? fmtCompact(market.holders) : "-";
+  const tradeValue = (base: number) => readUsd({ ...usdArgs, usd: base * qUsd, base }).text;
+  const lpLine = onCurve
+    ? "Locked for 90 days when the curve graduates"
+    : tokenLpLine({ onCurve: false, lpMode: token.lpMode, lpPlatformHeld: token.lpPlatformHeld, unlockTime: token.lockUnlockTime, lockDate: token.lockUnlockTime > 0 ? fmtDate(token.lockUnlockTime) : undefined }) ?? (token.lpMode === "burn" ? "LP burned" : "-");
+  const explorer = zkAddressUrl(cfg, token.address);
+  const creatorUrl = zkAddressUrl(cfg, token.creator);
+  const links = (["website", "twitter", "telegram"] as const).map((k) => ({ k, url: token.socials?.[k] })).filter((l): l is { k: "website" | "twitter" | "telegram"; url: string } => typeof l.url === "string" && /^https?:\/\//i.test(l.url));
+  const linkName = { website: "Website", twitter: "X", telegram: "Telegram" } as const;
+
+  return (
+    <div className="space-y-5" data-zk-token={token.address}>
+      <Back />
+
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <Avatar address={token.address} symbol={token.symbol} logo={token.logo} size={56} />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-display text-[22px] font-bold leading-tight tracking-tight text-fg sm:text-[26px]">{token.name || "-"}</h1>
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-[13px] text-mut">
+            <bdi dir="ltr" className="num font-semibold text-fg/90">${token.symbol || "-"}</bdi>
+            {token.quoteSymbol ? <span>/ {token.quoteSymbol}</span> : null}
+            <ZkChip tone={onCurve ? "acc" : "up"}>{onCurve ? "Curve" : token.mode === "CURVE" ? "Graduated" : "Pool"}</ZkChip>
+            {token.currentTaxBps > 0 && <ZkChip tone={token.currentTaxBps > token.taxBps ? "warn" : "mut"} title="The token's own tax on a trade right now, read from the token">Tax {fmtBps(token.currentTaxBps)}</ZkChip>}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" onClick={copy} className="btn-ghost min-h-[40px] gap-1.5 px-3 text-[12.5px]" aria-label="Copy the token address">
+            {copied ? <Check size={14} /> : <Copy size={14} />}<span className="num">{copied ? "Copied" : shortAddr(token.address)}</span>
+          </button>
+          {explorer && <a href={explorer} target="_blank" rel="noopener noreferrer" className="btn-ghost min-h-[40px] gap-1.5 px-3 text-[12.5px]" aria-label="View on the explorer"><ExternalLink size={14} /><span className="hidden sm:inline">Explorer</span></a>}
+        </div>
+      </header>
+
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6" data-zk-figures>
+        <Figure k="Price" v={price.text} title={price.title} />
+        <Figure k="Market cap" v={cap.text} title={cap.title} />
+        <Figure k="Liquidity" v={liq ? liq.text : "-"} title={liq?.title} />
+        <Figure k="Volume 24h" v={vol ? vol.text : "-"} title={vol?.title} />
+        <Figure k="Holders" v={holders} />
+        <Figure k="Trades" v={trq.data ? fmtCompact(total) : "-"} title="Landed trades in this token's history" />
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0 space-y-5">
+          <section className="card overflow-hidden p-2 sm:p-3" aria-label="Price chart">
+            <TokenChart trades={chartTrades} usd={chartUsd} chainId={cfg.chainId} pool={token.pool} token={token.address} hasPool={!onCurve}
+              spotUsd={chartUsd ? token.priceBase * chartQUsd : 0} spotBase={token.priceBase} creator={token.creator} supply={1_000_000_000}
+              quote={chartUsd && token.quoteSymbol ? { symbol: token.quoteSymbol, usd: chartQUsd } : null}
+              padCandles={{ chain: ZKPAD.chainKey, k: chartUsd ? chartQUsd : 1 }} />
+          </section>
+
+          <section className="card p-4 sm:p-5" aria-labelledby="zk-tape">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="zk-tape" className="text-[15px] font-semibold text-fg">Trades</h2>
+              <span className="num text-[12px] text-mut">{trq.data ? `${fmtCompact(total)} landed` : "-"}{syncing ? " · reading history" : ""}</span>
+            </div>
+            {!trq.data ? (
+              trq.error ? <p role="alert" className="mt-4 text-[13px] text-mut">The trade history could not be read just now. Retrying.</p> : <div className="mt-4 space-y-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-9 rounded-lg" />)}</div>
+            ) : newest.length === 0 ? (
+              <p className="mt-4 text-[13px] text-mut">No trade has landed yet.</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[520px] text-[13px]">
+                  <thead className="text-left text-[11px] text-mut"><tr><th className="py-1.5 font-medium">Time</th><th className="font-medium">Side</th><th className="font-medium">{token.symbol}</th><th className="font-medium">Value</th><th className="font-medium">Wallet</th><th className="text-right font-medium">Tx</th></tr></thead>
+                  <tbody>
+                    {newest.map((t, i) => {
+                      const tx = zkTxUrl(cfg, t.txHash);
+                      const who = zkAddressUrl(cfg, t.trader);
+                      return (
+                        <tr key={`${t.txHash}:${i}`} className="border-t border-white/[0.06]">
+                          <td className="num py-2 text-mut">{timeAgo(t.time) || "-"}</td>
+                          <td className={clsx("font-semibold", t.side === "buy" ? "text-up" : "text-down")}>{t.side === "buy" ? "Buy" : "Sell"}</td>
+                          <td className="num text-fg/90">{fmtAmount(t.tokenAmount)}</td>
+                          <td className="num text-fg/90">{tradeValue(t.baseAmount)}</td>
+                          <td className="num">{who ? <a href={who} target="_blank" rel="noopener noreferrer" className="text-mut hover:text-acc">{shortAddr(t.trader)}</a> : <span className="text-mut">{shortAddr(t.trader)}</span>}</td>
+                          <td className="text-right">{tx ? <a href={tx} target="_blank" rel="noopener noreferrer" aria-label="View the transaction" className="inline-flex text-mut hover:text-acc"><ExternalLink size={13} /></a> : "-"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <aside className="min-w-0 space-y-5">
+          <div className="trade-panel"><TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={token.priceBase} taxBps={token.taxBps} onDone={onTraded} quick={false} orders={false} antiSnipe={token.antiSnipeQuote} /></div>
+
+          <section className="card space-y-3.5 p-5" aria-label="Market">
+            {pct !== null
+              ? <ZkProgress pct={pct} label={`${pct}%`} symbol={token.symbol} />
+              : <p className="text-[13px] text-fg/90">Trading on {venue}.</p>}
+            <dl className="space-y-2.5">
+              <Fact k="Liquidity">{lpLine}</Fact>
+              <Fact k="Creator tax">{fmtBps(token.taxBps)}</Fact>
+              <Fact k="Creator">{creatorUrl ? <a href={creatorUrl} target="_blank" rel="noopener noreferrer" className="hover:text-acc">{shortAddr(token.creator)}</a> : shortAddr(token.creator) || "-"}</Fact>
+              <Fact k="Launched">{token.createdAt > 0 ? fmtDate(token.createdAt, { time: true }) : "-"}</Fact>
+            </dl>
+          </section>
+
+          {(token.description || links.length > 0) && (
+            <section className="card space-y-3 p-5" aria-label="About">
+              <h2 className="text-[15px] font-semibold text-fg">About</h2>
+              {token.description ? <p className="whitespace-pre-line break-words text-[13px] leading-relaxed text-mut">{token.description}</p> : null}
+              {links.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {links.map((l) => <a key={l.k} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="btn-ghost min-h-[36px] gap-1.5 px-3 text-[12.5px]"><ExternalLink size={13} />{linkName[l.k]}</a>)}
+                </div>
+              )}
+              <p className="text-[11.5px] leading-relaxed text-mut/80">Written by the token&apos;s creator. {ZKPAD.name} does not check it.</p>
+            </section>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

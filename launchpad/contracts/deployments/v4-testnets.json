@@ -1,0 +1,64 @@
+{
+  "note": "Uniswap v4 (TaxHook) venue - TESTNETS ONLY. Mainnet stays audit-gated per V4_HOOK_FROZEN.md.",
+  "deployedAt": "2026-08-22",
+  "reviewedAt": "2026-09-04",
+  "regressionOnly": true,
+  "deployer": "0xC80f546912cB17f3C3bCDB4DA0dc6358e498FC72 (throwaway testnet key)",
+  "script": "script-v4/DeployV4.s.sol (FOUNDRY_PROFILE=v4)",
+  "platformFeeBps": 100,
+  "chains": {
+    "base-sepolia": {
+      "chainId": 84532,
+      "poolManager": "0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408",
+      "positionManager": "0x4B2C77d209D3405F41a037Ec6c77F7F5b8e2ca80",
+      "v4Launcher": "0xC5B4242759A79FC5F48e41C54ed5df6B46da819F",
+      "taxHook": "0xf59cE10600d5a3fee177Bec9cb32D57c485940c4",
+      "v4Locker": "0x66C1dB9B4449c49eD7B9A69E72607f386D172298",
+      "launchTokenFactory": "0xB0fDBDF7597523C713E663aE4f5F29234b371a75",
+      "hookLow14Bits": 196,
+      "flagsOk": true
+    },
+    "ethereum-sepolia": {
+      "chainId": 11155111,
+      "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+      "positionManager": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+      "v4Launcher": "0xeBB82600b014a163742d52C3424BB3E212aEaeb6",
+      "taxHook": "0x39fBAdDb71828BAD5D5189aB9B52932F0f6d40c4",
+      "v4Locker": "0x2eCC5e15a9b4bE5E4e100f6f39E6EBDf648CFe40",
+      "launchTokenFactory": "0x4D50dcDB5e8acaa871A44a5B5E75F855f4225f46",
+      "hookLow14Bits": 196,
+      "flagsOk": true
+    },
+    "unichain-sepolia": {
+      "chainId": 1301,
+      "poolManager": "0x00B036B58a818B1BC34d502D3fE730Db729e62AC",
+      "positionManager": "0xf969Aee60879C54bAAed9F3eD26147Db216Fd664",
+      "v4Launcher": "0x395ad8acFf2b896A4F8303DD6A53e4Eb6261ed7C",
+      "taxHook": "0x4fe056f74C28A889520b86ADDa00eb512b9C80C4",
+      "v4Locker": "0x050198094E2B14B01394C219f4c1708AB0209414",
+      "launchTokenFactory": "0x09a77210FF0B6936B2eF250146786092521e4bec",
+      "hookLow14Bits": 196,
+      "flagsOk": true
+    },
+    "arbitrum-sepolia": {
+      "chainId": 421614,
+      "poolManager": "0xFB3e0C6F74eB1a21CC1Da29aeC80D2Dfe6C9a317",
+      "positionManager": "0xAc631556d3d4019C95769033B5E719dD77124BAc",
+      "v4Launcher": "0xa8B373fC2221C1389a666076Ce8bDbFB588152f2",
+      "taxHook": "0x8371a5c52764520ED86e14c0B4e4E25f6F67C0C4",
+      "v4Locker": "0x9466ADF144476199562188363Ad98533e6033197",
+      "launchTokenFactory": "0x07e43507B8d88f2ab2bb0E985a5F8b20D5f20462",
+      "hookLow14Bits": 196,
+      "flagsOk": true
+    }
+  },
+  "quotes": "WETH + USDC + USDT allow-listed on all four",
+  "verified": "hook.flagsOk() true on all four; launcher.hook()/locker() read back correct; 72/72 v4 tests green at deploy",
+  "registryNote": "The rendered official Uniswap v4 deployments page still lists the PoolManager/PositionManager used by the Unichain Sepolia launcher. The machine-readable deployments.json feed currently lists a newer pair. Do not silently retarget the existing immutable launcher; re-review and redeploy if Uniswap deprecates the rendered-page pair.",
+  "notAvailable": {
+    "op-sepolia": "Uniswap has not deployed v4 on Optimism Sepolia (absent from the official deployments page; candidate addresses hold no code).",
+    "robinhood-testnet": "No canonical Uniswap v4 deployment is published for chain 46630.",
+    "ethereum / base / bsc / monad / robinhood mainnets": "Canonical Uniswap v4 deployments exist, but every 0xVault mainnet launcher is audit-gated and undeployed; see V4_HOOK_FROZEN.md.",
+    "plasma / stable mainnets": "No canonical Uniswap v4 deployment is published for these chain IDs."
+  }
+}

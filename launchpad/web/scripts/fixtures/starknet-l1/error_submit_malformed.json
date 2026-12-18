@@ -1,0 +1,23 @@
+{
+  "name": "error_submit_malformed",
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_submitTransaction",
+    "params": {
+      "transaction": "0x00"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": 1,
+      "message": "MALFORMED_TRANSACTION",
+      "data": {
+        "reason": "input ended: needed 32 bytes, 1 left"
+      }
+    }
+  }
+}

@@ -1,0 +1,397 @@
+{
+ "chainId": 5000,
+ "key": "mantle-mainnet",
+ "label": "Mantle",
+ "rpc": [
+  {
+   "url": "https://rpc.mantle.xyz",
+   "chainIdOk": true,
+   "chainIdResult": 5000,
+   "head": 101980870,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "OK 0 logs",
+   "getLogs5000": "OK 0 logs",
+   "getLogs10000": "OK 0 logs"
+  },
+  {
+   "url": "https://mantle-rpc.publicnode.com",
+   "chainIdOk": true,
+   "chainIdResult": 5000,
+   "head": 101980872,
+   "history1000": "{'code': -32000, 'message': 'historical state c0a2234b4c8dda24aa5f40d328ad660f12505f8706daeb90fa3d7548bb0004bf is not av",
+   "history10000": "{'code': -32000, 'message': 'historical state 266964818b18403aa20c6194faf3367b001facfb437e1b3415f15f1d30e49fd7 is not av",
+   "history100000": "{'code': -32000, 'message': 'historical state 586b3c1c140d938ffb1a0e5267fae34e8283561908aeb6c9c4d84f69b885df76 is not av",
+   "getLogs2000": "OK 0 logs",
+   "getLogs5000": "OK 0 logs",
+   "getLogs10000": "OK 0 logs"
+  },
+  {
+   "url": "https://mantle.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 5000,
+   "head": 101980874,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl",
+   "getLogs5000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl",
+   "getLogs10000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl"
+  },
+  {
+   "url": "https://rpc.ankr.com/mantle",
+   "chainIdOk": false,
+   "chainIdResult": "{'http': 403, 'body': '{\"error\":\"message: API key is not allowed to access blockchain, json-rpc code: -32052, rest code: 403\"}'}"
+  }
+ ],
+ "explorer": "https://mantlescan.xyz",
+ "blockscout": "https://explorer.mantle.xyz",
+ "blockscoutNote": null,
+ "geckoTerminal": "mantle",
+ "dexscreener": "mantle",
+ "v3": {
+  "factory": "0x0d922Fb1Bc191F64970ac40376643808b4B74Df9",
+  "factoryCodeBytes": 24535,
+  "tickSpacing100": 1,
+  "tickSpacing500": 10,
+  "tickSpacing2500": 0,
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "owner": "0x9b7aC6735b23578E81260acD34E3668D0cc6000A",
+  "protocol": "Uniswap v3 deployed by Oku (GFX Labs), canonical bytecode - the same arrangement as on Plasma",
+  "source": "GeckoTerminal dex oku-trade-mantle pools name this factory (pool.factory()); factory runtime is Uniswap's 24,535-byte v3 factory; pools carry the standard uniswapV3 callbacks. Not in Uniswap Labs' deployments json (no 5000.json).",
+  "referencePool": {
+   "pair": "0x78c1b0C915c4FAA5FffA6CAbf0219DA63d7f4cb8/0x09Bc4E0D864854c6aFB6eB9A9cdF58aC190D0dF9",
+   "fee": 3000,
+   "pool": "0x086F766b336DFB0f705Dc030dB01993b22D81266",
+   "poolFactory": "0x0d922Fb1Bc191F64970ac40376643808b4B74Df9",
+   "liquidity": "684467771586688",
+   "poolCodeBytes": 22142,
+   "slot0": "109021879777112818032848004272266957 [1.09e35]\n282708 [2.827e5]\n0\n1\n1\n0\ntrue",
+   "callbacks": {
+    "uniswapV3MintCallback": true,
+    "uniswapV3SwapCallback": true,
+    "uniswapV3FlashCallback": true,
+    "pancakeV3MintCallback": false,
+    "pancakeV3SwapCallback": false,
+    "algebraMintCallback": false,
+    "algebraSwapCallback": false
+   }
+  },
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "swapCallback": "uniswapV3SwapCallback(int256,int256,bytes) 0xfa461e33",
+  "poolInitCodeHashIsUniswapCanonical": true,
+  "peripheryCheck": {}
+ },
+ "weth": {
+  "address": "0x78c1b0C915c4FAA5FffA6CAbf0219DA63d7f4cb8",
+  "symbol": "WMNT",
+  "decimals": 18,
+  "name": "Wrapped Mantle",
+  "codeBytes": 3320,
+  "depositSimulation": "OK (eth_call deposit() value 1e15, state-override balance)"
+ },
+ "v2": {
+  "factory": "0x5bEf015CA9424A7C07B68490616a4C1F094BEdEc",
+  "router": "0xeaEE7EE68874218c3558b40063c42B82D3E7232a",
+  "allPairs": "230",
+  "routerFactoryMatches": true,
+  "routerWETHMatches": false,
+  "routerGetAmountOut_1e6_1e18_1e18": "996999",
+  "routerHasFoTSwaps": true,
+  "feeTo": "0x0318394084c5da8C35A6a2D274518a4a1Eb89eef",
+  "protocol": "Merchant Moe v2 (MoeFactory / MoeRouter; Uniswap-v2 ABI fork, Mantle's main DEX)",
+  "faithfulness": "Uniswap-v2 ABI (getPair/createPair/allPairsLength; pairs answer factory/token0/token1/getReserves/mint/kLast/price*CumulativeLast; router answers getAmountOut 0.30%, getAmountsOut and the fee-on-transfer swaps). Differences: pairs are 95-byte clones (clones-with-immutable-args over implementation 0x08477e01...), so the pair init hash is not Uniswap's (nothing here computes it), and the router names the wrapped native wNative() instead of WETH() (WETH() reverts) - the app never calls WETH().",
+  "source": "GeckoTerminal dex merchant-moe-mantle pools name this factory; router.factory() = factory, router.wNative() = WMNT (measured 2026-10-15).",
+  "referencePairs": [
+   {
+    "pair": "0x4E7685Df06201521F35A182467FeEFe02C53d847",
+    "token0": "0x201EBa5CC46D216Ce6DC03F6a759e8E766e956aE",
+    "token1": "0x78c1b0C915c4FAA5FffA6CAbf0219DA63d7f4cb8",
+    "reserves": "246182898 [2.461e8]\n469699813817298111239 [4.696e20]\n1792086592 [1.792e9]",
+    "factoryOfPair": "0x5bEf015CA9424A7C07B68490616a4C1F094BEdEc",
+    "canonicalDerived": "0xE980D41C62E05A7D686262F0E29dfDdd4620daf4",
+    "isCanonical": false
+   }
+  ],
+  "pairInitCodeHashIsUniswapCanonical": false,
+  "pairCodeBytes": 95,
+  "swapFee": "0.30%"
+ },
+ "v2Alternatives": [
+  {
+   "protocol": "FusionX v2",
+   "factory": "0xE5020961fA51ffd3662CDf307dEf18F9a87Cce7c",
+   "router": "0xDd0840118bF9CCCc6d67b2944ddDfbdb995955FD",
+   "note": "faithful Uniswap-v2 fork (8.8 KB pairs, WETH() = WMNT) but 0.20% fee and ~$700 of depth; Merchant Moe is the chain's main v2 venue."
+  }
+ ],
+ "v3Alternatives": [
+  {
+   "protocol": "Agni Finance (deepest v3 on Mantle, USDT0/WMNT 0.25% ~$3.3M)",
+   "factory": "0x25780dc8Fc3cfBD75F33bFDAB65e969b603b2035",
+   "verdict": "NOT usable: pools call agniMintCallback (0xb6d9b37f) - selector found in pool 0x8fb1...9a71 bytecode, none of the pad's callbacks are - and the factory enables 2500 but not 3000."
+  },
+  {
+   "protocol": "FusionX v3",
+   "factory": "0x530d2766D1988CC1c000C8b7d00334c14B69AD71",
+   "verdict": "NOT usable: fusionXV3MintCallback (0x3ad7cae0)."
+  },
+  {
+   "protocol": "Butter",
+   "factory": "0xEECa0a86431A7B42ca2Ee5F479832c3D4a4c2644",
+   "verdict": "NOT usable: butterMintCallback (0xf32c4d3d)."
+  },
+  {
+   "protocol": "Cleopatra (Ramses-style CL)",
+   "factory": "0xAAA32926fcE6bE95ea2c51cB4Fcb60836D320C42",
+   "verdict": "NOT usable: none of the pad's callback selectors in its pools."
+  },
+  {
+   "protocol": "Crust v2 (CL)",
+   "factory": "0xEaD128BDF9Cff441eF401Ec8D18a96b4A2d25252",
+   "verdict": "standard uniswapV3 callbacks but ~$300 of depth; Oku chosen (canonical Uniswap bytecode)."
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0x78c1b0C915c4FAA5FffA6CAbf0219DA63d7f4cb8",
+   "symbol": "WMNT",
+   "decimals": 18,
+   "name": "Wrapped Mantle",
+   "codeBytes": 3320,
+   "priceUsd": 0.531429,
+   "tokenTotalReserveUsd": 4989629.264560175,
+   "pool": "0xc0729cde19741de280b230d650f0fdad2ad79d09",
+   "poolName": "USDT0 / WMNT",
+   "dex": "merchant-moe-liquidity-book-mantle",
+   "liquidityUsd": 4377650.0399
+  },
+  {
+   "address": "0x09Bc4E0D864854c6aFB6eB9A9cdF58aC190D0dF9",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USD Coin",
+   "codeBytes": 1757,
+   "priceUsd": 1.0015253546,
+   "tokenTotalReserveUsd": 2685804.6246111887,
+   "pool": "0xbcf99c834e65e8a58090e20edc058279317865bd",
+   "poolName": "USDC / USDe 0.01%",
+   "dex": "agni-finance",
+   "liquidityUsd": 1461971.4731
+  },
+  {
+   "address": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+   "symbol": "USDT0",
+   "decimals": 6,
+   "name": "USDT0",
+   "codeBytes": 2227,
+   "priceUsd": 1.0009280113,
+   "tokenTotalReserveUsd": 14405631.594860068,
+   "pool": "0xa7c728c4be834ddaf5c49ee4ced678d8aff49de6",
+   "poolName": "USDT0 / WETH 0.3%",
+   "dex": "fluxion",
+   "liquidityUsd": 5000690.8726
+  },
+  {
+   "address": "0x201EBa5CC46D216Ce6DC03F6a759e8E766e956aE",
+   "symbol": "USDT",
+   "decimals": 6,
+   "name": "Tether USD",
+   "codeBytes": 3527,
+   "priceUsd": 1.0088984779,
+   "tokenTotalReserveUsd": 1728254.7938895854,
+   "pool": "0x36a7aff497eef6a9cd7d0e7bc243793fcb3e57e2",
+   "poolName": "USDe / USDT 0.01%",
+   "dex": "agni-finance",
+   "liquidityUsd": 1545906.2374
+  },
+  {
+   "address": "0xdEAddEaDdeadDEadDEADDEAddEADDEAddead1111",
+   "symbol": "WETH",
+   "decimals": 18,
+   "name": "Ether",
+   "codeBytes": 5484,
+   "priceUsd": 2441.8053376955,
+   "tokenTotalReserveUsd": 2677296.4963481943,
+   "pool": "0xa7c728c4be834ddaf5c49ee4ced678d8aff49de6",
+   "poolName": "USDT0 / WETH 0.3%",
+   "dex": "fluxion",
+   "liquidityUsd": 4957647.6571
+  },
+  {
+   "address": "0xcDA86A272531e8640cD7F1a92c01839911B90bb0",
+   "symbol": "mETH",
+   "decimals": 18,
+   "name": "mETH",
+   "codeBytes": 2882,
+   "priceUsd": 2717.003265312,
+   "tokenTotalReserveUsd": 1652453.3129946808,
+   "pool": "0x3b6c029e6409f2868769871f9ed6825b15bdca15",
+   "poolName": "mETH / WETH",
+   "dex": "merchant-moe-liquidity-book-mantle",
+   "liquidityUsd": 3103690.2773
+  },
+  {
+   "address": "0xC96dE26018A54D51c097160568752c4E3BD6C364",
+   "symbol": "FBTC",
+   "decimals": 8,
+   "name": "Fire Bitcoin",
+   "codeBytes": 10234,
+   "priceUsd": 82432.9571182574,
+   "tokenTotalReserveUsd": 879907.600868647,
+   "pool": "0x9608fecddbeea59cff57f61353f6654962500566",
+   "poolName": "USDT0 / FBTC 0.25%",
+   "dex": "agni-finance",
+   "liquidityUsd": 3799867.672
+  },
+  {
+   "address": "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34",
+   "symbol": "USDe",
+   "decimals": 18,
+   "name": "USDe",
+   "codeBytes": 13886,
+   "priceUsd": 1.0305659261,
+   "tokenTotalReserveUsd": 5234674.885422938,
+   "pool": "0x5a59359a1ad9b0a59aa70145dfeceb6d9ee07253",
+   "poolName": "AUSD / USDe",
+   "dex": "merchant-moe-liquidity-book-mantle",
+   "liquidityUsd": 6395632.2492
+  },
+  {
+   "address": "0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a",
+   "symbol": "AUSD",
+   "decimals": 6,
+   "name": "AUSD",
+   "codeBytes": 5937,
+   "priceUsd": 1.0093017671,
+   "tokenTotalReserveUsd": 4806487.702467989,
+   "pool": "0x5a59359a1ad9b0a59aa70145dfeceb6d9ee07253",
+   "poolName": "AUSD / USDe",
+   "dex": "merchant-moe-liquidity-book-mantle",
+   "liquidityUsd": 6395632.2492
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "symbol": "wHOODx / wCRCLx (xStocks)",
+   "reason": "corporate-action multiplier tokens, not plain ERC-20s"
+  },
+  {
+   "symbol": "cmETH",
+   "reason": "~$28k of pools"
+  },
+  {
+   "symbol": "BSB/ELSA/KII",
+   "reason": "small caps, not pairing assets"
+  }
+ ],
+ "quotesMethod": "Candidates = the tokens with the most total reserve on GeckoTerminal (tokens/multi over the top pools); symbol/decimals read on chain; price + best pool from GeckoTerminal at generation time; wrapped native first. Non-standard tokens excluded (quotesExcluded).",
+ "chainState": {
+  "blockNumber": 101980875,
+  "blockTimestamp": 1792092062,
+  "blockGasLimit": 60000000,
+  "blockGasUsed": 57487,
+  "baseFeePerGasGwei": 50.0,
+  "gasPriceGwei": 50.0001,
+  "gasPriceWei": "50000100000",
+  "maxPriorityFeePerGasGwei": 0.0001,
+  "blockTimeSec": 2.0,
+  "measuredAt": "2026-10-15T19:21:06Z"
+ },
+ "recommended": {
+  "rpcUrl": "https://rpc.mantle.xyz",
+  "logRpcUrl": "https://rpc.mantle.xyz",
+  "logStep": 9000,
+  "note": "The official Geth RPC keeps state 100k+ blocks back and answers 10k-block getLogs; publicnode prunes historical state; drpc's free tier refuses 2k-block getLogs."
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "loopEstimate": "{'code': -32000, 'message': 'gas required exceeds allowance (60000000)'}",
+  "estimate_at_2p24": "0xd227",
+  "estimate_at_2p24_plus1": "0xd227"
+ },
+ "gotchas": [
+  "Deepest v3 venues are unusable: Agni (agniMintCallback 0xb6d9b37f, and no 0.3% tier), FusionX v3 (fusionXV3MintCallback), Butter (butterMintCallback), Cleopatra (none of the pad's callbacks). The pad goes on Oku's canonical Uniswap v3 (0x0d92...4Df9, standard callbacks, 0.3% tier spacing 60) - thin: launches seed their own single-sided pools, so depth elsewhere does not matter for V3LP, but the swap layer has little to route through.",
+  "Merchant Moe v2 pairs are 95-byte clones (immutable-args) of an implementation; getPair/createPair/mint/getReserves are standard. MoeRouter names the wrapped native wNative() (WETH() reverts): the app's v2 path never calls WETH().",
+  "Gas: MNT at ~50 gwei, eth_estimateGas NOT inflated (Arsia): the Launchpad CREATE estimates 8,507,257 on the real chain vs 8.44M on anvil. L1 fee via GasPriceOracle.getL1FeeUpperBound (MNT wei, tokenRatio 4628): ~0.00003 MNT for the whole deploy's bytes.",
+  "No 2^24 per-tx cap: an unbounded estimate runs to the 60M block gas limit.",
+  "USDT0 0x779D...3736 is the same address as on Stable and X Layer; WETH on Mantle is 0xdEAd...1111 (OP-style bridged ETH, 18 dp)."
+ ],
+ "evidence": [
+  {
+   "label": "feeAmountTickSpacing(100)",
+   "cmd": "cast call 0x0d922Fb1Bc191F64970ac40376643808b4B74Df9 'feeAmountTickSpacing(uint24)(int24)' 100 --rpc-url https://rpc.mantle.xyz",
+   "out": "1"
+  },
+  {
+   "label": "feeAmountTickSpacing(500)",
+   "cmd": "cast call 0x0d922Fb1Bc191F64970ac40376643808b4B74Df9 'feeAmountTickSpacing(uint24)(int24)' 500 --rpc-url https://rpc.mantle.xyz",
+   "out": "10"
+  },
+  {
+   "label": "feeAmountTickSpacing(2500)",
+   "cmd": "cast call 0x0d922Fb1Bc191F64970ac40376643808b4B74Df9 'feeAmountTickSpacing(uint24)(int24)' 2500 --rpc-url https://rpc.mantle.xyz",
+   "out": "0"
+  },
+  {
+   "label": "feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0x0d922Fb1Bc191F64970ac40376643808b4B74Df9 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://rpc.mantle.xyz",
+   "out": "60"
+  },
+  {
+   "label": "feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0x0d922Fb1Bc191F64970ac40376643808b4B74Df9 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://rpc.mantle.xyz",
+   "out": "200"
+  },
+  {
+   "label": "getPool(0x78c1b0C915c4FAA5FffA6CAbf0219DA63d7f4cb8,0x09Bc4E0D864854c6aFB6eB9A9cdF58aC190D0dF9,3000)",
+   "cmd": "cast call 0x0d922Fb1Bc191F64970ac40376643808b4B74Df9 'getPool(address,address,uint24)(address)' 0x78c1b0C915c4FAA5FffA6CAbf0219DA63d7f4cb8 0x09Bc4E0D864854c6aFB6eB9A9cdF58aC190D0dF9 3000 --rpc-url https://rpc.mantle.xyz",
+   "out": "0x086F766b336DFB0f705Dc030dB01993b22D81266"
+  },
+  {
+   "label": "pool.factory()",
+   "cmd": "cast call 0x086F766b336DFB0f705Dc030dB01993b22D81266 'factory()(address)'  --rpc-url https://rpc.mantle.xyz",
+   "out": "0x0d922Fb1Bc191F64970ac40376643808b4B74Df9"
+  },
+  {
+   "label": "pool.slot0() 7 fields",
+   "cmd": "cast call 0x086F766b336DFB0f705Dc030dB01993b22D81266 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)'  --rpc-url https://rpc.mantle.xyz",
+   "out": "109021879777112818032848004272266957 [1.09e35]\n282708 [2.827e5]\n0\n1\n1\n0\ntrue"
+  },
+  {
+   "label": "v2 allPairsLength",
+   "cmd": "cast call 0x5bEf015CA9424A7C07B68490616a4C1F094BEdEc 'allPairsLength()(uint256)'  --rpc-url https://rpc.mantle.xyz",
+   "out": "230"
+  },
+  {
+   "label": "router.factory()",
+   "cmd": "cast call 0xeaEE7EE68874218c3558b40063c42B82D3E7232a 'factory()(address)'  --rpc-url https://rpc.mantle.xyz",
+   "out": "0x5bEf015CA9424A7C07B68490616a4C1F094BEdEc"
+  },
+  {
+   "label": "router.WETH()",
+   "cmd": "cast call 0xeaEE7EE68874218c3558b40063c42B82D3E7232a 'WETH()(address)'  --rpc-url https://rpc.mantle.xyz",
+   "out": "ERR Error: server returned an error response: error code 3: execution reverted, data: \"0x\""
+  }
+ ],
+ "forkSource": "https://rpc.mantle.xyz",
+ "liveRpc": "https://rpc.mantle.xyz",
+ "altRpc": "https://mantle.drpc.org",
+ "sourcify": {
+  "supported": true,
+  "evidence": "sourcify.dev/server/chains -> {name:'Mantle Mainnet', chainId:5000, supported:True}"
+ },
+ "multicall3": true,
+ "perTxGasCap": null,
+ "nativeSymbol": "MNT",
+ "nativePriceUsd": 0.531429,
+ "usdtChoice": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+ "gasModel": "Mantle v2 (OP-Stack derived, Arsia active: GasPriceOracle v1.1.0 isArsia()=true), MNT gas at ~50 gwei base fee, 2 s blocks, 60M block gas, no per-tx cap; estimateGas is plain EVM gas (Launchpad CREATE 8.51M real vs 8.44M fork); L1 fee in MNT from the oracle (getL1FeeUpperBound) is negligible (~3e13 wei for 122 KB).",
+ "color": "#008F6A",
+ "logoNote": "https://www.mantle.xyz/brand-kit (green #008F6A wordmark)",
+ "generatedAt": "2026-10-15T19:26:21Z"
+}

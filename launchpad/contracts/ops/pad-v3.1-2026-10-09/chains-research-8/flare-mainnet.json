@@ -1,0 +1,342 @@
+{
+ "chainId": 14,
+ "key": "flare-mainnet",
+ "label": "Flare",
+ "rpc": [
+  {
+   "url": "https://flare-api.flare.network/ext/C/rpc",
+   "chainIdOk": true,
+   "chainIdResult": 14,
+   "head": 72191787,
+   "history1000": "{'code': -32000, 'message': 'missing trie node 8925b6d9ce789321f7f22509c257dffab1e7e3e2301384593ef8b54ee62a50ee (path ) ",
+   "history10000": "{'code': -32000, 'message': 'missing trie node 2466b5388ad462e7ca065b6557c37d1ca7a63275434fadfb51178674dc595df7 (path ) ",
+   "history100000": "{'code': -32000, 'message': 'missing trie node fcc96785e7b3280baa50c8e685e55d34b33776783fb2d53cc2b6bb627cc2a7a3 (path ) ",
+   "getLogs2000": "{'code': -32000, 'message': 'requested too many blocks from 72189787 to 72191787, maximum is set to 30'}",
+   "getLogs5000": "{'code': -32000, 'message': 'requested too many blocks from 72186787 to 72191787, maximum is set to 30'}",
+   "getLogs10000": "{'code': -32000, 'message': 'requested too many blocks from 72181787 to 72191787, maximum is set to 30'}"
+  },
+  {
+   "url": "https://flare.rpc.thirdweb.com",
+   "chainIdOk": true,
+   "chainIdResult": 14,
+   "head": 72191793,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "{'code': -32005, 'message': 'Log response size exceeded. Maximum allowed number of requested blocks is 1000'}",
+   "getLogs5000": "{'code': -32005, 'message': 'Log response size exceeded. Maximum allowed number of requested blocks is 1000'}",
+   "getLogs10000": "{'code': -32005, 'message': 'Log response size exceeded. Maximum allowed number of requested blocks is 1000'}"
+  },
+  {
+   "url": "https://flare.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 14,
+   "head": 72191799,
+   "history1000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"Unknown state. First available state is 72191794\",\"co",
+   "history10000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"Unknown state. First available state is 72191795\",\"co",
+   "history100000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"Unknown state. First available state is 72191795\",\"co",
+   "getLogs2000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl",
+   "getLogs5000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl",
+   "getLogs10000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl"
+  },
+  {
+   "url": "https://rpc.ankr.com/flare",
+   "chainIdOk": true,
+   "chainIdResult": 14,
+   "head": 72191804,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "OK 0 logs",
+   "getLogs5000": "OK 0 logs",
+   "getLogs10000": "OK 0 logs"
+  },
+  {
+   "url": "https://flare-evm-rpc.publicnode.com",
+   "chainIdOk": false,
+   "chainIdResult": "{'http': 404, 'body': ''}"
+  }
+ ],
+ "explorer": "https://flarescan.com",
+ "blockscout": "https://flare-explorer.flare.network",
+ "blockscoutNote": null,
+ "geckoTerminal": "flare",
+ "dexscreener": "flare",
+ "v3": {
+  "factory": "0x8A2578d23d4C532cC9A98FaD91C0523f5efDE652",
+  "factoryCodeBytes": 24576,
+  "tickSpacing100": 1,
+  "tickSpacing500": 10,
+  "tickSpacing2500": 0,
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "owner": "0xC4E793690aF58F54C467122f94c288BCFBE74Ec1",
+  "protocol": "SparkDEX v3.1 (Uniswap v3 fork, standard uniswapV3 callbacks)",
+  "source": "GeckoTerminal dex sparkdex-v3-1 pools name this factory (pool.factory()); pools carry the standard uniswapV3 mint/swap/flash selectors.",
+  "referencePool": {
+   "pair": "0x1D80c49BbBCd1C0911346656B529DF9E5c2F783d/0xe7cd86e13AC4309349F30B3435a9d337750fC82D",
+   "fee": 3000,
+   "pool": "0x2860DB7a2B33B79e59Ea450Ff43B2dC673A22D3d",
+   "poolFactory": "0x8A2578d23d4C532cC9A98FaD91C0523f5efDE652",
+   "liquidity": "71523643523604505",
+   "poolCodeBytes": 22355,
+   "slot0": "6480022311484643319032 [6.48e21]\n-326399 [-3.263e5]\n152\n300\n300\n68\ntrue",
+   "callbacks": {
+    "uniswapV3MintCallback": true,
+    "uniswapV3SwapCallback": true,
+    "uniswapV3FlashCallback": true,
+    "pancakeV3MintCallback": false,
+    "pancakeV3SwapCallback": false,
+    "algebraMintCallback": false,
+    "algebraSwapCallback": false
+   }
+  },
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "swapCallback": "uniswapV3SwapCallback(int256,int256,bytes) 0xfa461e33",
+  "poolInitCodeHashIsUniswapCanonical": false,
+  "peripheryCheck": {}
+ },
+ "weth": {
+  "address": "0x1D80c49BbBCd1C0911346656B529DF9E5c2F783d",
+  "symbol": "WFLR",
+  "decimals": 18,
+  "name": "Wrapped Flare",
+  "codeBytes": 21012,
+  "depositSimulation": "OK (eth_call deposit() value 1e15, state-override balance)"
+ },
+ "v2": {
+  "factory": "0x16b619B04c961E8f4F06C10B42FDAbb328980A89",
+  "router": "0x4a1E5A90e9943467FAd1acea1E7F0e5e88472a1e",
+  "allPairs": "101",
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": "996999",
+  "routerHasFoTSwaps": true,
+  "feeTo": "0x0000000000000000000000000000000000000000",
+  "referencePairs": [
+   {
+    "pair": "0xB36d0Bd222493741565b5a121e48E3634c6d31DA",
+    "token0": "0x1D80c49BbBCd1C0911346656B529DF9E5c2F783d",
+    "token1": "0xe7cd86e13AC4309349F30B3435a9d337750fC82D",
+    "reserves": "2978051216072424993620 [2.978e21]\n19937166 [1.993e7]\n1792088887 [1.792e9]",
+    "factoryOfPair": "0x16b619B04c961E8f4F06C10B42FDAbb328980A89",
+    "canonicalDerived": "0x4eb26d77104F8cCFBD125DD1B6e51407811BE539",
+    "isCanonical": false
+   }
+  ],
+  "pairInitCodeHashIsUniswapCanonical": false,
+  "swapFee": "0.30%",
+  "protocol": "SparkDEX v2 (faithful Uniswap-v2 fork)",
+  "source": "GeckoTerminal dex sparkdex-v2 pools (pair.factory()); router.factory() and router.WETH() = WFLR read on chain; FoT swap selector 0x5c11d795 present.",
+  "faithfulness": "Uniswap v2 Router02 ABI incl. swapExactTokensForTokensSupportingFeeOnTransferTokens and WETH(); 0.30%. Thin (101 pairs), which does not matter for graduation: a graduating curve seeds its own fresh pair."
+ },
+ "v2Alternatives": [
+  {
+   "protocol": "BlazeSwap (deepest v2 on Flare: 1,918 pairs, USD₮0/WFLR ~$96k)",
+   "factory": "0x440602f459D7Dd500a74528003e6A20A46d6e2A6",
+   "router": "0xe3A1b355ca63abCBC9589334B5e609583C7BAa06",
+   "note": "NOT chosen: its router has NO fee-on-transfer swap (selector 0x5c11d795 absent from its 19,190-byte runtime) and names WFLR wNat(); graduated curve tokens are fee-on-transfer on their v2 pair, so the app could not route a sell through it."
+  },
+  {
+   "protocol": "Enosys v2",
+   "factory": "0x28b70f6Ed97429E40FE9a9CD3EB8E86BCBA11dd4",
+   "note": "thinner (~$22k)"
+  }
+ ],
+ "v3Alternatives": [
+  {
+   "protocol": "Enosys v3 (deepest v3 on Flare, FXRP/WFLR 0.3% ~$1M)",
+   "factory": "0x17AA157AC8C54034381b840Cb8f6bf7Fc355f0de",
+   "verdict": "NOT usable: its pools carry none of the pad's callback selectors (no uniswapV3/pancakeV3 mint or swap callback in the pool bytecode: a renamed callback)."
+  },
+  {
+   "protocol": "SparkDEX v3 (older)",
+   "factory": "0xb3fB4f96175f6f9D716c17744e5A6d4BA9da8176",
+   "verdict": "standard callbacks but thin (~$2k); v3.1 is where SparkDEX's liquidity moved."
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0x1D80c49BbBCd1C0911346656B529DF9E5c2F783d",
+   "symbol": "WFLR",
+   "decimals": 18,
+   "name": "Wrapped Flare",
+   "codeBytes": 21012,
+   "priceUsd": 0.00670921,
+   "tokenTotalReserveUsd": 4545967.859641449,
+   "pool": "0x19228319d394d871e78e428286418c5df3b9d857",
+   "poolName": "USD₮0 / WFLR 0.05%",
+   "dex": "sparkdex-v4",
+   "liquidityUsd": 1419294.3478
+  },
+  {
+   "address": "0xe7cd86e13AC4309349F30B3435a9d337750fC82D",
+   "symbol": "USD₮0",
+   "decimals": 6,
+   "name": "USD₮0",
+   "codeBytes": 2227,
+   "priceUsd": 1.0006456289,
+   "tokenTotalReserveUsd": 6294405.655291473,
+   "pool": "0x0b40111b4cf6dd1001f36f9c631956fefa56bc3b",
+   "poolName": "USD₮0 / USDC.e 0.01%",
+   "dex": "sparkdex-v3-1",
+   "liquidityUsd": 3426141.1785
+  },
+  {
+   "address": "0xFbDa5F676cB37624f28265A144A48B0d6e87d3b6",
+   "symbol": "USDC.e",
+   "decimals": 6,
+   "name": "Bridged USDC (Stargate)",
+   "codeBytes": 1892,
+   "priceUsd": 1.00195364,
+   "tokenTotalReserveUsd": 1990948.0627385473,
+   "pool": "0x0b40111b4cf6dd1001f36f9c631956fefa56bc3b",
+   "poolName": "USD₮0 / USDC.e 0.01%",
+   "dex": "sparkdex-v3-1",
+   "liquidityUsd": 3426141.1785
+  },
+  {
+   "address": "0xAd552A648C74D49E10027AB8a618A3ad4901c5bE",
+   "symbol": "FXRP",
+   "decimals": 6,
+   "name": "FXRP",
+   "codeBytes": 177,
+   "priceUsd": 1.3414876477,
+   "tokenTotalReserveUsd": 6376548.102914378,
+   "pool": "0x2a91d9296ee2fe4139b49c7071b2f29f59a9f9ae",
+   "poolName": "stXRP / FXRP 0.05%",
+   "dex": "sparkdex-v4",
+   "liquidityUsd": 6994707.6301
+  },
+  {
+   "address": "0x1502FA4be69d526124D453619276FacCab275d3D",
+   "symbol": "WETH",
+   "decimals": 18,
+   "name": "WETH",
+   "codeBytes": 4126,
+   "priceUsd": 2458.2251374413,
+   "tokenTotalReserveUsd": 212258.73771852747,
+   "pool": "0xf02dbd2a21d8e6fe48a51ed51ddc0d4621db45d0",
+   "poolName": "WETH / FXRP 0.3%",
+   "dex": "sparkdex-v3-1",
+   "liquidityUsd": 496348.375596492
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "symbol": "CDP",
+   "reason": "protocol stablecoin with < $1.1M across pools; not a pairing asset"
+  },
+  {
+   "symbol": "APS/HLN",
+   "reason": "protocol tokens"
+  }
+ ],
+ "quotesMethod": "Candidates = the tokens with the most total reserve on GeckoTerminal (tokens/multi over the top pools); symbol/decimals read on chain; price + best pool from GeckoTerminal at generation time; wrapped native first. Non-standard tokens excluded (quotesExcluded).",
+ "chainState": {
+  "blockNumber": 72191811,
+  "blockTimestamp": 1792093060,
+  "blockGasLimit": 28000000,
+  "blockGasUsed": 62004,
+  "baseFeePerGasGwei": 500.0,
+  "gasPriceGwei": 650.0,
+  "gasPriceWei": "650000000000",
+  "maxPriorityFeePerGasGwei": 150.0,
+  "blockTimeSec": 1.085,
+  "measuredAt": "2026-10-15T19:37:42Z"
+ },
+ "recommended": {
+  "rpcUrl": "https://flare-api.flare.network/ext/C/rpc",
+  "logRpcUrl": "https://rpc.ankr.com/flare",
+  "logStep": 9000,
+  "note": "the official endpoint prunes state ('missing trie node' 1,000 blocks back) and is fine for head reads; Ankr's keyless Flare endpoint keeps 500k+ blocks of state and serves 10k-block getLogs; thirdweb caps getLogs at 1,000 blocks; drpc keeps no state."
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "loopEstimate": "{'code': -32000, 'message': 'gas required exceeds allowance (28000000)'}",
+  "estimate_at_2p24": "0xd227",
+  "estimate_at_2p24_plus1": "0xd227"
+ },
+ "gotchas": [
+  "The official RPC keeps almost no state history (missing trie node at head-1000): anvil forks read Ankr's keyless endpoint.",
+  "Enosys v3 (the deepest v3, FXRP pools ~$1M) is NOT usable: its pools carry none of the pad's callback selectors. SparkDEX v3.1 (standard uniswapV3 callbacks, 0.3% tier) is the venue.",
+  "USDC on Flare is USDC.e (Stargate, 0xFbDa...d3b6, 6 dp); USD₮0 0xe7cd...C82D.",
+  "Default curve (2 WFLR virtual base) is worth ~$0.01: the default curve is 'too cheap' here exactly as on Monad/Polygon; custom curves (floor 150,000 WFLR) are the curve product.",
+  "Curves graduate into SparkDEX v2 (faithful Uniswap v2 fork with the FoT swaps), not BlazeSwap: BlazeSwap's router has no swapExactTokensForTokensSupportingFeeOnTransferTokens, and graduated tokens are fee-on-transfer on their pair."
+ ],
+ "evidence": [
+  {
+   "label": "feeAmountTickSpacing(100)",
+   "cmd": "cast call 0x8A2578d23d4C532cC9A98FaD91C0523f5efDE652 'feeAmountTickSpacing(uint24)(int24)' 100 --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "1"
+  },
+  {
+   "label": "feeAmountTickSpacing(500)",
+   "cmd": "cast call 0x8A2578d23d4C532cC9A98FaD91C0523f5efDE652 'feeAmountTickSpacing(uint24)(int24)' 500 --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "10"
+  },
+  {
+   "label": "feeAmountTickSpacing(2500)",
+   "cmd": "cast call 0x8A2578d23d4C532cC9A98FaD91C0523f5efDE652 'feeAmountTickSpacing(uint24)(int24)' 2500 --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "0"
+  },
+  {
+   "label": "feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0x8A2578d23d4C532cC9A98FaD91C0523f5efDE652 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "60"
+  },
+  {
+   "label": "feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0x8A2578d23d4C532cC9A98FaD91C0523f5efDE652 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "200"
+  },
+  {
+   "label": "getPool(0x1D80c49BbBCd1C0911346656B529DF9E5c2F783d,0xe7cd86e13AC4309349F30B3435a9d337750fC82D,3000)",
+   "cmd": "cast call 0x8A2578d23d4C532cC9A98FaD91C0523f5efDE652 'getPool(address,address,uint24)(address)' 0x1D80c49BbBCd1C0911346656B529DF9E5c2F783d 0xe7cd86e13AC4309349F30B3435a9d337750fC82D 3000 --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "0x2860DB7a2B33B79e59Ea450Ff43B2dC673A22D3d"
+  },
+  {
+   "label": "pool.factory()",
+   "cmd": "cast call 0x2860DB7a2B33B79e59Ea450Ff43B2dC673A22D3d 'factory()(address)'  --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "0x8A2578d23d4C532cC9A98FaD91C0523f5efDE652"
+  },
+  {
+   "label": "pool.slot0() 7 fields",
+   "cmd": "cast call 0x2860DB7a2B33B79e59Ea450Ff43B2dC673A22D3d 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)'  --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "6480022311484643319032 [6.48e21]\n-326399 [-3.263e5]\n152\n300\n300\n68\ntrue"
+  },
+  {
+   "label": "v2 allPairsLength",
+   "cmd": "cast call 0x440602f459D7Dd500a74528003e6A20A46d6e2A6 'allPairsLength()(uint256)'  --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "1918"
+  },
+  {
+   "label": "router.factory()",
+   "cmd": "cast call 0xe3A1b355ca63abCBC9589334B5e609583C7BAa06 'factory()(address)'  --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "0x440602f459D7Dd500a74528003e6A20A46d6e2A6"
+  },
+  {
+   "label": "router.WETH()",
+   "cmd": "cast call 0xe3A1b355ca63abCBC9589334B5e609583C7BAa06 'WETH()(address)'  --rpc-url https://flare-api.flare.network/ext/C/rpc",
+   "out": "ERR Error: server returned an error response: error code -32000: execution reverted"
+  }
+ ],
+ "forkSource": "https://rpc.ankr.com/flare",
+ "liveRpc": "https://flare-api.flare.network/ext/C/rpc",
+ "altRpc": "https://flare.rpc.thirdweb.com",
+ "sourcify": {
+  "supported": true,
+  "evidence": "sourcify.dev/server/chains -> {name:'Flare Mainnet', chainId:14, supported:True}"
+ },
+ "multicall3": true,
+ "perTxGasCap": null,
+ "nativeSymbol": "FLR",
+ "nativePriceUsd": 0.00670921,
+ "usdtChoice": "0xe7cd86e13AC4309349F30B3435a9d337750fC82D",
+ "gasModel": "Flare C-chain (coreth/Avalanche-style), FLR gas: base fee 500 gwei (dynamic, measured flat), eth_feeHistory median tip 1,000 gwei but eth_gasPrice 650 gwei, ~1.1 s blocks, 28M block gas, no per-tx cap (an unbounded estimate runs to 28M). FLR at ~$0.0067 makes even 650 gwei cheap (~17 FLR for the whole deploy).",
+ "color": "#E62058",
+ "logoNote": "https://flare.network/media-kit (pink/red #E62058 mark)",
+ "generatedAt": "2026-10-15T19:39:40Z"
+}

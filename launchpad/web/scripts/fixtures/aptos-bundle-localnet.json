@@ -1,0 +1,151 @@
+{
+  "capturedFrom": "aptos localnet (gas schedule == mainnet), contracts/aptos/pad_launch_v3 2026-10-15",
+  "cases": [
+    {
+      "label": "curve, anti-snipe premium payer",
+      "market_state": [
+        false,
+        "550000000000",
+        "1073000000000000",
+        "0",
+        "793100000000000",
+        "0",
+        "0",
+        "0",
+        "1000000000000000"
+      ],
+      "market_params": [
+        "0x220107ea91acbfbab10d496ebf560324dc91458472aa19adda4daba75585c166",
+        "4",
+        "550000000000",
+        "1073000000000000",
+        "793100000000000",
+        "206900000000000",
+        "16000000000",
+        "2000",
+        "0",
+        "100"
+      ],
+      "buy_terms": [
+        "2500",
+        true,
+        "18446744073709551615"
+      ],
+      "octas": [
+        "300000000",
+        "7000000000",
+        "33333333",
+        "1200000000",
+        "500000000"
+      ],
+      "bundle_buy_events": [
+        {
+          "recipient": "0x72cf80065b759f0e458fbe9bf5fe751be0da48200634b1a079b68bad463dfa14",
+          "native_amount": "300000000",
+          "token_amount": "434389072425"
+        },
+        {
+          "recipient": "0xc98a7055fdb9d7130c4d2415e4603534f3be362a1e9dcc0a36766f33fc9ca0d4",
+          "native_amount": "7000000000",
+          "token_amount": "10036832043477"
+        },
+        {
+          "recipient": "0x2c393d347b77acca960e09e00314af58561f995dd883e06794ed0412ba34d02d",
+          "native_amount": "33333333",
+          "token_amount": "47345076857"
+        },
+        {
+          "recipient": "0x9a9346591eb663f60aa54d5442082f77d1b7ff9a0ecfe08900fdd562e1ada8c8",
+          "native_amount": "1200000000",
+          "token_amount": "1701617291571"
+        },
+        {
+          "recipient": "0x8ae9b41536ea84f70a562b727792ff32eb798ef4b1665ab016f557a3490fbbbe",
+          "native_amount": "500000000",
+          "token_amount": "707399637569"
+        }
+      ],
+      "trade_premiums": [
+        "74250000",
+        "1732500000",
+        "8250000",
+        "297000000",
+        "123750000"
+      ],
+      "graduated_after": false
+    },
+    {
+      "label": "legs crossing graduation into the pool (floor curve)",
+      "market_state": [
+        false,
+        "125000000000",
+        "1073000000000000",
+        "0",
+        "793100000000000",
+        "0",
+        "0",
+        "0",
+        "1000000000000000"
+      ],
+      "market_params": [
+        "0x220107ea91acbfbab10d496ebf560324dc91458472aa19adda4daba75585c166",
+        "5",
+        "125000000000",
+        "1073000000000000",
+        "793100000000000",
+        "206900000000000",
+        "16000000000",
+        "2000",
+        "0",
+        "100"
+      ],
+      "buy_terms": [
+        "0",
+        true,
+        "18446744073709551615"
+      ],
+      "octas": [
+        "100000000000",
+        "200000000000",
+        "90000000000",
+        "700000000",
+        "1234567"
+      ],
+      "bundle_buy_events": [
+        {
+          "recipient": "0x508c9d13ca530370e974aca43543eee00f8837ce595b10c93f8687e3d9c8b9b",
+          "native_amount": "100000000000",
+          "token_amount": "474227678571428"
+        },
+        {
+          "recipient": "0x8d63a4466e781fa51386b4126fb3a14db8702e0ff3222f8bb20ae43fa1aa5d06",
+          "native_amount": "200000000000",
+          "token_amount": "280940567874069"
+        },
+        {
+          "recipient": "0xfe8944ead561507c53bf4b12007ada92ad59a095451cee3398e7e8e6ab540f04",
+          "native_amount": "57766662698",
+          "token_amount": "37931753554503"
+        },
+        {
+          "recipient": "0xa6bdc0ef9d028c88240a2445d209808ceeca905e2e0afb230639fc9e2e4c6c10",
+          "native_amount": "700000000",
+          "token_amount": "403961775702"
+        },
+        {
+          "recipient": "0x665e70c6b5d0dfe5f0da9cb8ce60f5c1243cb7da8a79babc906daefcb72e402a",
+          "native_amount": "1234567",
+          "token_amount": "710994414"
+        }
+      ],
+      "trade_premiums": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "graduated_after": true
+    }
+  ]
+}

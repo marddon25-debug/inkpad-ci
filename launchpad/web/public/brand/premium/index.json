@@ -1,0 +1,64 @@
+{
+  "marks": [
+    {
+      "key": "wheel",
+      "title": "Vault wheel",
+      "note": "Rim is the 0, four spokes the x. Hinges make it a door, not a cross-out."
+    },
+    {
+      "key": "aperture",
+      "title": "Aperture",
+      "note": "Solid disc, x cut clean out. The boldest read at 16px in the set."
+    },
+    {
+      "key": "monogram",
+      "title": "Monogram",
+      "note": "The literal glyphs. The x is drawn 8% lighter so it matches the 0 optically."
+    },
+    {
+      "key": "seal",
+      "title": "Seal",
+      "note": "Milled coin edge. Nothing else in the set carries this much authority."
+    },
+    {
+      "key": "dial",
+      "title": "Dial",
+      "note": "Combination dial. The ticks do the vault-telling so the x stays clean."
+    },
+    {
+      "key": "hex",
+      "title": "Hex core",
+      "note": "Hexadecimal, stated plainly. The flattest, most systematic silhouette."
+    },
+    {
+      "key": "shield",
+      "title": "Shield",
+      "note": "Protection first. Reads instantly at avatar size, no explanation needed."
+    },
+    {
+      "key": "spark",
+      "title": "Spark",
+      "note": "Four-point star. The sharpest, most energetic x — best fit for .fun."
+    }
+  ],
+  "palettes": [
+    {
+      "key": "signal",
+      "label": "Signal",
+      "a": "#3D7BF7",
+      "b": "#22D3EE"
+    },
+    {
+      "key": "bullion",
+      "label": "Bullion",
+      "a": "#F6D68A",
+      "b": "#C8912A"
+    },
+    {
+      "key": "obsidian",
+      "label": "Obsidian",
+      "a": "#20202C",
+      "b": "#0B0B12"
+    }
+  ]
+}

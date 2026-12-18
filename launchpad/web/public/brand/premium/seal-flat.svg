@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="2" x2="60" y2="62"><stop offset="0" stop-color="#3D7BF7"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs>
+<path fill-rule="evenodd" fill="url(#g)" d="M55 32L52.09 28.46L53.61 24.13L49.67 21.8L49.62 17.22L45.11 16.37L43.5 12.08L38.98 12.83L35.99 9.35L32 11.6L28.01 9.35L25.02 12.83L20.5 12.08L18.89 16.37L14.38 17.22L14.33 21.8L10.39 24.13L11.91 28.46L9 32L11.91 35.54L10.39 39.87L14.33 42.2L14.38 46.78L18.89 47.63L20.5 51.92L25.02 51.17L28.01 54.65L32 52.4L35.99 54.65L38.98 51.17L43.5 51.92L45.11 47.63L49.62 46.78L49.67 42.2L53.61 39.87L52.09 35.54ZM48.8 32A16.8 16.8 0 1 0 15.2 32A16.8 16.8 0 1 0 48.8 32Z"/>
+       <path d="M24.22 39.78L39.78 24.22M39.78 39.78L24.22 24.22" stroke="url(#g)" stroke-width="6.4" stroke-linecap="round"/>
+</svg>

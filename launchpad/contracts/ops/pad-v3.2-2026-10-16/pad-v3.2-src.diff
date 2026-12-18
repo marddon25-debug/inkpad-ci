@@ -1,0 +1,1120 @@
+# pad v3.2 (2026-10-16) vs pad v3.1 src at 2721321: the on-chain platform fee on every route.
+# Tron/zkSync ports: the v2-levy path needs Launchpad + LaunchToken + LaunchBundler + LaunchTokenDeployer + CurveGraduator + DeployMainnet;
+# src/v4/PadFeeHook.sol + PadV4Venue.sol + script/DeployV4Venue.s.sol are the Uniswap-v4 path only (not needed where v4 does not exist).
+diff --git a/script/DeployMainnet.s.sol b/script/DeployMainnet.s.sol
+index bc4bb40..a6fe5d4 100644
+--- a/script/DeployMainnet.s.sol
++++ b/script/DeployMainnet.s.sol
+@@ -257,14 +257,26 @@ contract DeployMainnet is Script {
+         // trap: it moves the CURVE rate and leaves every v3 POOL trade paying 1% for ever,
+         // unfixable without deploying a second router. There is no post-hoc fix; there is only
+         // this line. It is asserted against the router's own snapshot after both are built.
+-        uint256 tradeFeeBps = vm.envOr("TRADE_FEE_BPS", uint256(10)); // 0.1% platform cut
++        //
++        // PAD v3.2 (2026-10-16): this is now the PER-LAUNCH PLATFORM RATE new launches are stamped
++        // with - curve AND v2 pair, one number, 0..6% - and the pad admin can move it between
++        // launches (`setTokenFeeBps`) while each launch can only ever be LOWERED. 1% default.
++        // The router snapshot above still applies to v3 pools, which a v3.2 pad never opens.
++        uint256 tradeFeeBps = vm.envOr("TRADE_FEE_BPS", uint256(100)); // 1% platform fee per launch
++        // PAD v3.2: refuse V3LP and the v3 curve venue (a v3 pool cannot charge a sell on any
++        // route). Requires the v2 graduation venue. PAD_V32=false rebuilds the v3.1 behaviour.
++        bool v32 = vm.envOr("PAD_V32", true);
++        // PAD v3.2 on a Uniswap-v4 chain: the venue (script/DeployV4Venue.s.sol, run next) becomes the
++        // router + graduator. This script still switches V3LP's v3 path OFF, so until the venue is wired
++        // the pad refuses every V3LP launch and every curve launch (no venue) - nothing can leak.
++        bool v4Venue = vm.envOr("PAD_V4_VENUE", false);
+         uint256 creationFee = vm.envOr("CREATION_FEE", uint256(0)); // free launches
+         uint256 creatorLpFeeBps = vm.envOr("CREATOR_LP_FEE_BPS", uint256(5000)); // 50% of LP fees to creator
+         // 100, not 300. `Launchpad.MAX_TRADE_FEE_BPS` was tightened to 100 (1%) and its
+         // constructor reverts `BadFee()` above it, so a 300 guard here was a script check that
+         // had stopped checking anything: it waved 101-300 through into a constructor revert,
+         // which reads as "the deploy is broken" rather than "your fee is too high".
+-        require(tradeFeeBps <= 100, "TRADE_FEE_BPS above the Launchpad cap of 100 bps (1%)");
++        require(tradeFeeBps <= 600, "TRADE_FEE_BPS above the Launchpad cap of 600 bps (6%)");
+         require(creatorLpFeeBps <= 10000, "CREATOR_LP_FEE_BPS above 100%");
+         // ── THE CUSTOM-CURVE FLOOR, PER CHAIN, AND IMMUTABLE ─────────────────────────
+         // `Launchpad.MIN_CURVE_VIRTUAL_BASE`: the least starting virtual base a creator may pick
+@@ -310,7 +322,9 @@ contract DeployMainnet is Script {
+         require(router.platformRecipient() == feeRecipient, "router snapshotted the wrong fee recipient");
+         // Wired in the SAME broadcast as the launchpad: a launchpad with no router taxes
+         // every sell through the tax path and there is no window in which that is live.
+-        pad.setRouter(address(router));
++        // v3.2: NOT wired. The router is v3-only, a v3.2 pad opens no v3 pool, and a wired
++        // router is tax-exempt on every token - an exemption with nothing left to protect.
++        if (!v32) pad.setRouter(address(router));
+         presaleVault = new PresaleVault(address(pad));
+         // The platform receiver powers' community pools are clones of this (pad v3.1 2026-10-15):
+         // wired once, in the same broadcast, so `setCommunity` works from the first launch.
+@@ -357,6 +371,11 @@ contract DeployMainnet is Script {
+             graduator = new CurveGraduator(address(pad), v2Factory, GRAD_LP_SUPPLY, platformMultisig);
+             pad.setGraduator(address(graduator));
+         }
++        if (v32) {
++            if (v4Venue) require(address(graduator) == address(0), "PAD_V4_VENUE: leave V2_FACTORY unset (the v4 venue graduates)");
++            else require(address(graduator) != address(0), "PAD_V32 needs V2_FACTORY: the v2 pair is the fee-enforcing venue");
++            pad.setV3lpOff();
++        }
+ 
+         vm.stopBroadcast();
+ 
+@@ -371,7 +390,9 @@ contract DeployMainnet is Script {
+         require(
+             IUniswapV3Factory(factory).feeAmountTickSpacing(pad.FEE_TIER()) != 0, "fee tier not enabled for FEE_TIER"
+         );
+-        require(pad.router() == address(router), "router not wired");
++        require(pad.router() == (v32 ? address(0) : address(router)), "router wiring is not what PAD_V32 asks for");
++        require(pad.v3lpOff() == v32, "V3LP switch is not what PAD_V32 asks for");
++        require(pad.tokenFeeBps() == uint16(tradeFeeBps), "pad did not take the per-launch platform rate");
+         require(address(pad.locker()) != address(0), "locker missing");
+         require(pad.admin() == deployer, "admin is not the deployer - handover assumptions broken");
+         TimelockLocker lock = pad.locker();
+@@ -570,6 +591,8 @@ contract DeployMainnet is Script {
+         j = string.concat(j, '  "proposedOwner": "', vm.toString(platformMultisig), '",\n');
+         j = string.concat(j, '  "feeRecipient": "', vm.toString(pad.feeRecipient()), '",\n');
+         j = string.concat(j, '  "tradeFeeBps": ', vm.toString(uint256(router.platformFeeBps())), ",\n");
++        j = string.concat(j, '  "platformFeeBps": ', vm.toString(uint256(pad.tokenFeeBps())), ",\n");
++        j = string.concat(j, '  "v3lpOff": ', pad.v3lpOff() ? "true" : "false", ",\n");
+         j = string.concat(j, '  "creationFee": "', vm.toString(pad.creationFee()), '",\n');
+         j = string.concat(j, '  "creatorLpFeeBps": ', vm.toString(uint256(pad.locker().creatorFeeBps())), ",\n");
+         j = string.concat(
+diff --git a/src/LaunchBundler.sol b/src/LaunchBundler.sol
+index 1a9a466..1c57a55 100644
+--- a/src/LaunchBundler.sol
++++ b/src/LaunchBundler.sol
+@@ -252,6 +252,14 @@ contract LaunchBundler is ReentrancyGuard {
+             }
+             (, uint256 target) = ILaunchpadCurveView(address(pad)).curveOf(token);
+             uint256 f = ILaunchpadCurveView(address(pad)).tradeFeeBps();
++            // pad v3.2 charges the launch's OWN rate (`LaunchToken.platformFeeBps`, lower-only),
++            // which can sit below the pad's default. The clamp only has to stay UNDER the target,
++            // and an under-estimated fee only ever shrinks `amt`, so take the smaller of the two.
++            (bool okF, bytes memory fb) = token.staticcall(abi.encodeWithSignature("platformFeeBps()"));
++            if (okF && fb.length >= 32) {
++                uint256 tf = abi.decode(fb, (uint256));
++                if (tf < f) f = tf;
++            }
+             uint256 effIn = total - (total * f) / 10000;
+             if (target > realBase && realBase + effIn >= target) {
+                 uint256 need = target - realBase; // effIn that would graduate it
+diff --git a/src/LaunchToken.sol b/src/LaunchToken.sol
+index 54a48bb..89bc2e3 100644
+--- a/src/LaunchToken.sol
++++ b/src/LaunchToken.sol
+@@ -5,6 +5,7 @@ import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+ 
+ interface IPadLocker {
+     function locker() external view returns (address);
++    function admin() external view returns (address);
+ }
+ 
+ interface IDividendSink {
+@@ -110,9 +111,10 @@ contract LaunchToken is ERC20 {
+     /// `totalSupply()`. Read the guard there before changing the sentence above.
+     address public platformRecipient;
+     /// @notice The platform's cut of EVERY taxed leg, in bps of that leg. Per-token and
+-    /// FROZEN: `setPolicy` is one-shot (`platformRecipient != 0` is the flag) and there is no
+-    /// other writer, so a pad that later changes its own default moves the fee for FUTURE
+-    /// launches only and no existing holder is ever surprised. `Launchpad._deployToken`
++    /// FROZEN UPWARD: `setPolicy` is one-shot (`platformRecipient != 0` is the flag) and the
++    /// only other writer is `lowerPlatformFee`, which can only lower it, so a pad that later
++    /// changes its own default moves the fee for FUTURE launches only and no existing holder
++    /// is ever surprised by a raise. `Launchpad._deployToken`
+     /// asserts the value landed, so a fee that silently failed to arm is not a thing that can
+     /// happen on the real path.
+     uint16 public platformFeeBps;
+@@ -128,7 +130,12 @@ contract LaunchToken is ERC20 {
+     /// the sell-cap fence is in `V2LaunchToken`'s constructor: the guarantee a trader gets
+     /// should be a property of the bytecode they are charged by, not of the policy of whoever
+     /// deployed it.
+-    uint16 public constant MAX_PLATFORM_FEE_BPS = 200; // 2%
++    ///
++    /// 6% since pad v3.2 (2026-10-16, "it needs to be up to 6%"): the platform fee is a
++    /// per-launch rate stamped here at birth, 0..6%, and `lowerPlatformFee` can only ever walk
++    /// it DOWN. The same number is the CURVE fee (`Launchpad` reads it at trade time), so one
++    /// slot is the whole of the platform's per-trade claim on this token, in every stage.
++    uint16 public constant MAX_PLATFORM_FEE_BPS = 600; // 6%
+ 
+     /// @notice The platform's share of the ANTI-SNIPE PREMIUM, in bps OF THAT PREMIUM.
+     ///
+@@ -394,6 +401,19 @@ contract LaunchToken is ERC20 {
+         limitExempt[platformRecipient_] = true;
+     }
+ 
++    /// @notice LOWER this token's platform fee (pad v3.2). Never raises it: a rate a trader
++    /// bought under is the most they can ever be charged, on the curve and on the venue alike.
++    /// Only the launchpad's admin (the platform owner), and only strictly downward, so a script
++    /// that thinks it lowered the fee and did not finds out. Touches nothing but this one slot -
++    /// no balance, no LP, no reserve can move through it.
++    function lowerPlatformFee(uint16 v) external {
++        if (msg.sender != IPadLocker(launchpad).admin()) revert NotLaunchpad();
++        uint16 old = platformFeeBps;
++        if (v >= old) revert FeeCap();
++        platformFeeBps = v;
++        emit PlatformFeeLowered(old, v);
++    }
++
+     /// @notice Arm the per-transaction SELL cap and the per-WALLET cap. ONE-SHOT, and only
+     /// while no venue has been open for a whole block - see `LimitsLate`. Every bound is
+     /// enforced here rather than in the launcher, so it holds for every `LaunchToken` in
+@@ -529,6 +549,7 @@ contract LaunchToken is ERC20 {
+     /// Touches nothing but the tax destination: no balance, no pool, no rate, no exemption of a
+     /// trader.
+     event TaxReceiverSet(address oldReceiver, address newReceiver);
++    event PlatformFeeLowered(uint16 oldBps, uint16 newBps);
+ 
+     function setTaxReceiver(address r, bool isPool) external {
+         if (msg.sender != IPadLocker(launchpad).locker()) revert NotLaunchpad();
+diff --git a/src/Launchpad.sol b/src/Launchpad.sol
+index 990e14a..64980d0 100644
+--- a/src/Launchpad.sol
++++ b/src/Launchpad.sol
+@@ -21,6 +21,9 @@ interface ILaunchRouterBuy {
+     function buy(address token, uint256 baseIn, uint256 minTokensOut, address to, uint256 deadline)
+         external
+         returns (uint256 tokensOut);
++    /// pad v3.2: on a Uniswap-v4 chain the router IS the PadV4Venue, which opens direct launches.
++    function openDirect(address token, address quote, uint256 quoteAmt) external returns (address marker);
++    function poolManager() external view returns (address);
+ }
+ 
+ interface IVaultFactory {
+@@ -306,34 +309,21 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+     /// integration (PresaleVault included) is byte-for-byte unchanged.
+     uint256 public immutable MIN_CURVE_VIRTUAL_BASE;
+ 
+-    /// @notice Hard ceiling on the curve trade fee, for the life of the pad. 1% - the rate the
+-    /// pad shipped with - so the number a launch was opened under is also the highest it can
+-    /// ever be, and `setTradeFeeBps` can only walk it DOWN from wherever it starts.
+-    uint16 public constant MAX_TRADE_FEE_BPS = 100;
+-    /// @notice Ceiling on the TOKEN-LEVEL platform fee stamped into each new launch. Mirrors
+-    /// `V2Launcher.MAX_PLATFORM_FEE_BPS` and `LaunchToken.MAX_PLATFORM_FEE_BPS`, which is where
+-    /// it is also enforced - the token is the authority, this is the early, named failure.
+-    uint16 public constant MAX_TOKEN_FEE_BPS = 200;
+-    /// @notice The token-level platform fee this pad ships with: 0.1%.
+-    uint16 public constant DEFAULT_TOKEN_FEE_BPS = 10;
++    /// @notice Hard ceiling on the platform fee, curve AND venue, for the life of the pad: 6%
++    /// (pad v3.2, 2026-10-16). Mirrors `LaunchToken.MAX_PLATFORM_FEE_BPS`, which is where it is
++    /// also enforced - the token is the authority, this is the early, named failure.
++    uint16 public constant MAX_TRADE_FEE_BPS = 600;
++    uint16 public constant MAX_TOKEN_FEE_BPS = 600;
+     /// @notice Ceiling on the buy-COUNT anti-snipe window, in buys.
+     uint32 public constant MAX_LAUNCH_COUNT = 500;
+ 
+-    /// @notice The fee charged on CURVE trades, in bps of the base leg.
+-    ///
+-    /// ── SETTABLE, AND ONLY DOWNWARD ─────────────────────────────────────────────────────
+-    /// It applies to LIVE trades on curves that are already open, so a raise would move the
+-    /// fee under a launch whose buyers are mid-flight and whose creator quoted the old number.
+-    /// `setTradeFeeBps` therefore reverts on anything that is not strictly lower, which makes
+-    /// the value at deployment a permanent ceiling and every later change a one-way ratchet in
+-    /// the trader's favour. That is a different rule from `tokenFeeBps` below, and deliberately
+-    /// so: this one is read at trade time, that one is stamped into a token at launch.
+-    uint16 public tradeFeeBps;
+-
+-    /// @notice The TOKEN-LEVEL platform fee stamped into every new `LaunchToken`, in bps of
+-    /// each taxed leg. 0.1%, and this is the fee that survives graduation: it rides the token's
+-    /// own transfer hook, so a trade routed through PancakeSwap's router, an aggregator, or a
+-    /// raw pair call pays it exactly like a trade through `LaunchRouter` does.
++    /// @notice PAD v3.2: ONE PLATFORM FEE PER LAUNCH, IN EVERY STAGE. The rate stamped into
++    /// every new `LaunchToken` (`setPolicy`), in bps, 0..6%. The CURVE charges the token's own
++    /// `platformFeeBps()` at trade time and the graduated v2 pair charges the same slot on the
++    /// token's transfer hook, so a trade through our app, the DEX router, an aggregator or a
++    /// raw pair call pays the same platform rate. Per launch it can only go DOWN, and only by
++    /// the admin (`LaunchToken.lowerPlatformFee`); there is no pad-level fee read at trade time
++    /// any more, so nothing here can move the fee under a live launch.
+     ///
+     /// ── SETTABLE IN BOTH DIRECTIONS, WITHIN `MAX_TOKEN_FEE_BPS`, AND THAT IS SAFE ───────
+     /// Because it is not read at trade time. `_deployToken` copies it into the token with
+@@ -361,6 +351,8 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+     PoolSnapper public immutable snapper;
+ 
+     address public admin; // can set the router
++    /// pad v3.2: V3LP launches and the v3 curve venue are refused (see `setV3lpOff`).
++    bool public v3lpOff;
+     address public router; // exempted from token tax so v3 sells don't break
+     /// The v2 graduation venue, or zero for the v3 one. See `setGraduator`.
+     address public graduator;
+@@ -433,9 +425,8 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+         {
+             revert Cfg();
+         }
+-        // Tightened from 1000 (10%). The curve fee can only ever be walked DOWN from here
+-        // (`setTradeFeeBps`), so whatever a deploy passes is this pad's all-time high, and
+-        // 10% was never a number anybody intended to be able to reach.
++        // pad v3.2: `tradeFeeBps_` is the platform rate the first launches are stamped with
++        // (curve and venue alike), 0..6%.
+         if (!(tradeFeeBps_ <= MAX_TRADE_FEE_BPS)) revert BadFee();
+         // THE CUSTOM-CURVE FLOOR. Required non-zero (the deploy scripts take it from a required
+         // env var with no default), and at least 1 gwei: below ~1.1e7 wei of graduation target
+@@ -496,11 +487,7 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+         factory = f;
+         base = IERC20(base_);
+         feeRecipient = feeRecipient_;
+-        tradeFeeBps = tradeFeeBps_;
+-        // Not a constructor argument, so no deploy script has to learn one and no environment
+-        // can ship the wrong number: every pad is born charging 0.1% on the token, and moving
+-        // it is an explicit admin call that only reaches launches that do not exist yet.
+-        tokenFeeBps = DEFAULT_TOKEN_FEE_BPS;
++        tokenFeeBps = tradeFeeBps_;
+         creationFee = creationFee_;
+         vaultFactory = vaultFactory_;
+         snapper = new PoolSnapper();
+@@ -526,20 +513,19 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+         router = r;
+     }
+ 
+-    /// @notice Lower the CURVE trade fee. There is no raising it.
+-    ///
+-    /// @dev A raise would land on curves that are ALREADY TRADING - `buy` and `sell` read this
+-    /// slot at trade time - so it would change the deal under a launch whose creator published
+-    /// one number and whose buyers signed for another. Refusing anything that is not strictly
+-    /// lower makes the value set at deployment a permanent ceiling and every later move a
+-    /// one-way ratchet the trader can verify from a single chain read plus the constructor.
+-    ///
+-    /// Equality reverts too, rather than being a silent no-op, so a script that thinks it
+-    /// lowered the fee and did not finds out.
+-    function setTradeFeeBps(uint16 v) external {
++    /// @notice The platform rate a launch opened NOW is stamped with (kept under its v3.1 name
++    /// for `LaunchRouter`, `PresaleVault` and the bundler). Not read at trade time.
++    function tradeFeeBps() external view returns (uint16) {
++        return tokenFeeBps;
++    }
++
++    /// @notice PAD v3.2: switch the V3LP mode (and the v3 curve venue) OFF, for good. A
++    /// Uniswap-v3 pool cannot charge the platform fee on a SELL on any route (the pool reverts
++    /// on a short-paid input), so a v3.2 pad refuses every launch whose pool stage would leak
++    /// it. One-way: there is no switching it back on.
++    function setV3lpOff() external {
+         if (!(msg.sender == admin)) revert NotAdmin();
+-        if (!(v < tradeFeeBps)) revert BadFee();
+-        tradeFeeBps = v;
++        v3lpOff = true;
+     }
+ 
+     /// @notice Set the TOKEN-LEVEL platform fee that future launches are stamped with.
+@@ -1031,6 +1017,8 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+         // A non-18-dp base pad is V3LP-only - see BASE_IS_18. Refused HERE rather than
+         // deeper in, so a curve launch on such a pad fails before anything is minted.
+         if (!(p.mode == Mode.V3LP || BASE_IS_18)) revert Base18();
++        // v3.2: V3LP only where the router is a v4 venue (it opens the pool with the fee hook)
++        if (p.mode == Mode.V3LP && v3lpOff && router == address(0)) revert NotCurve();
+         if (!(p.taxBps <= taxCap(p.category))) revert TaxCap();
+         if (!(p.launchTaxBps <= MAX_LAUNCH_TAX)) revert LtMax();
+         if (!(p.launchTaxBps == 0 || p.launchTaxBps >= p.taxBps)) revert LtBase();
+@@ -1072,7 +1060,7 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+         allTokens.push(token);
+ 
+         if (p.mode == Mode.V3LP) {
+-            if (p.lpMode == LpMode.LOCK) L.unlockTime = uint64(block.timestamp + L.lockDuration);
++            if (p.lpMode == LpMode.LOCK && !v3lpOff) L.unlockTime = uint64(block.timestamp + L.lockDuration);
+             (L.pool, L.tickLower, L.tickUpper) = _setupV3LP(token, p.lpMode, quote, L.unlockTime);
+         } else {
+             // curve holds the whole supply; nothing trades on the DEX until graduation
+@@ -1119,6 +1107,7 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+                 bool t0 = token < address(base);
+                 L.gradSqrt = snapper.encodeSqrtPrice(t0 ? target : GRAD_LP_SUPPLY, t0 ? GRAD_LP_SUPPLY : target);
+             } else {
++                if (v3lpOff) revert NotCurve(); // v3.2: no v3 venue, the sell side would leak
+                 (L.pool, L.gradSqrt) =
+                     snapper.openPool(address(factory), token, address(base), FEE_TIER, target, GRAD_LP_SUPPLY);
+                 isOurPool[L.pool] = true;
+@@ -1150,6 +1139,8 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+             // has excluded it from the start and says so in the same words; this was an
+             // omission on the mirrored path, not a different design.
+             v.setExcluded(feeRecipient, true);
++            // v3.2 v4 venue: the PoolManager holds the pool's tokens and must not earn dividends
++            if (v3lpOff && router != address(0)) v.setExcluded(ILaunchRouterBuy(router).poolManager(), true);
+         }
+ 
+         _emitLaunched(token, p.mode, L.pool, p.name, p.symbol, p.metadataURI);
+@@ -1238,6 +1229,15 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+     /// @dev Seed the whole supply single-sided, then lock or burn the LP and set
+     /// the taxed pair so buys off the pool are taxed.
+     function _setupV3LP(address token, LpMode lpMode, address quote, uint64 unlockTime) internal returns (address pool, int24 tl, int24 tu) {
++        if (v3lpOff) {
++            // v3.2 on a Uniswap-v4 chain: the venue opens the pool WITH the fee hook and owns the
++            // position forever; the returned marker (the hook) never moves the token.
++            address r = router;
++            IERC20(token).safeTransfer(r, TOTAL_SUPPLY);
++            pool = ILaunchRouterBuy(r).openDirect(token, quote, _openQuote(quote, _pendingMcap));
++            LaunchToken(token).setPair(pool);
++            return (pool, 0, 0);
++        }
+         pool = _createInitPool(token, quote, _pendingMcap);
+         address rec = lpMode == LpMode.LOCK ? address(locker) : DEAD;
+         // Seed whatever supply the pad still holds. An untampered launch holds the whole
+@@ -1259,14 +1259,19 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+     /// only the nominal start price, which the range sits entirely to one side of.
+     /// @param mcapUnits opening fully-diluted cap in opening-cap units of `quote` (see
+     ///        `mcapUnitOf`: one whole unit unless the admin set another); 0 = DEFAULT_OPEN_MCAP.
+-    function _createInitPool(address token, address quote, uint256 mcapUnits) internal returns (address pool) {
++    /// The opening fully-diluted value, in raw `quote`, for a cap of `mcapUnits` (0 = default).
++    function _openQuote(address quote, uint256 mcapUnits) internal view returns (uint256) {
+         uint256 m = mcapUnits == 0 ? DEFAULT_OPEN_MCAP : mcapUnits;
+         if (!(m >= MIN_OPEN_MCAP && m <= MAX_OPEN_MCAP)) revert BadMcap();
++        return m * mcapUnitOf(quote);
++    }
++
++    function _createInitPool(address token, address quote, uint256 mcapUnits) internal returns (address pool) {
+         // Price the pool as a RATIO OF RAW AMOUNTS: `m` cap units of raw quote against the entire
+         // supply. That is decimal-correct for any quote by construction - the unit is raw, and the
+         // token side is the real 1e27 - so a 6-dp USDC pair and an 18-dp WETH pair open where
+         // their units say rather than 1e12 apart.
+-        uint256 quoteAmt = m * mcapUnitOf(quote);
++        uint256 quoteAmt = _openQuote(quote, mcapUnits);
+         (address preferred, uint160 target) =
+             snapper.openPool(address(factory), token, quote, FEE_TIER, quoteAmt, TOTAL_SUPPLY);
+         // four.meme class (audit A-1): the token address is deterministic, so anyone can
+@@ -1344,7 +1349,9 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+         bool openingBundle
+     ) internal returns (uint256 tokensOut) {
+         base.safeTransferFrom(payer, address(this), baseIn);
+-        uint256 fee = (baseIn * tradeFeeBps) / 10000;
++        // pad v3.2: the launch's OWN platform rate, read off its token (lower-only, <= 6%).
++        uint256 feeBps = _pfee(token);
++        uint256 fee = (baseIn * feeBps) / 10000;
+         uint256 effIn = baseIn - fee;
+         uint256 usedIn;
+         (tokensOut, usedIn) = _curveBuy(L, effIn); // updates reserves, applies supply cap
+@@ -1371,7 +1378,7 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+         // fee charged on that unspent portion.
+         if (usedIn < effIn) {
+             uint256 unused = effIn - usedIn;
+-            uint256 refundFee = tradeFeeBps == 0 ? 0 : (unused * tradeFeeBps) / (10000 - tradeFeeBps);
++            uint256 refundFee = feeBps == 0 ? 0 : (unused * feeBps) / (10000 - feeBps);
+             if (refundFee > fee) refundFee = fee;
+             fee -= refundFee;
+             base.safeTransfer(payer, unused + refundFee);
+@@ -1401,7 +1408,7 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+         if (!(tokensIn > 0)) revert Zero();
+ 
+         uint256 grossOut = _curveSell(L, tokensIn); // updates reserves
+-        uint256 fee = (grossOut * tradeFeeBps) / 10000;
++        uint256 fee = (grossOut * _pfee(token)) / 10000;
+         // Creator tax on the GROSS output, mirroring the buy side (which taxes the full
+         // tokensOut) - so the creator tax is symmetric across buys and sells at a given rate.
+         uint256 effTaxS = _effectiveTax(L);
+@@ -1422,6 +1429,11 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+         _emitCurve(token, false, baseOut, tokensIn, L);
+     }
+ 
++    /// @dev The launch's own platform rate (pad v3.2), one call site so it is one copy of code.
++    function _pfee(address token) private view returns (uint256) {
++        return LaunchToken(token).platformFeeBps();
++    }
++
+     /// @dev Returns the tokens bought AND the base actually consumed (`usedIn`,
+     /// which is < effIn only when the buy is clamped at the remaining supply).
+     function _curveBuy(Launch storage L, uint256 effIn) internal returns (uint256 tokensOut, uint256 usedIn) {
+@@ -1477,7 +1489,8 @@ contract Launchpad is ReentrancyGuard, IUniswapV3MintCallback {
+         // Hoisted so BOTH venues start the lock timer at the same instant, which is the moment
+         // the LP actually exists. Non-zero here means exactly "LOCK", which is how the v2 path
+         // spells the disposition to the graduator in one argument.
+-        if (L.lpMode == LpMode.LOCK) L.unlockTime = uint64(block.timestamp + L.lockDuration);
++        // v3.2 (`v3lpOff`): no unlock time at all - the graduator burns the LP (locked forever).
++        if (L.lpMode == LpMode.LOCK && !v3lpOff) L.unlockTime = uint64(block.timestamp + L.lockDuration);
+         // The venue this launch OPENED on, never the one wired right now.
+         address v2 = L.gradVenue;
+         if (v2 != address(0)) return _graduateV2(token, L, v2, baseForLp);
+--- a/src/lib/LaunchTokenDeployer.sol
++++ b/src/lib/LaunchTokenDeployer.sol
+@@ -142,7 +142,14 @@
+         // later. Same guard, same reasoning, as V2Launcher's PlatformSliceMismatch check.
+         if (!(t.platformFeeBps() == tokenFeeBps && t.platformRecipient() == feeRecipient)) revert Cfg();
+         t.setExempt(locker, true); // fee collection must not be taxed
+-        if (router != address(0)) t.setExempt(router, true); // keeps v3 sells exact
++        if (router != address(0)) {
++            t.setExempt(router, true); // keeps v3 sells exact
++            // pad v3.2 on a Uniswap-v4 chain the router is the PadV4Venue: its PoolManager holds
++            // every v4 pool's tokens, so a wallet cap must never apply to it (a sell would revert).
++            // A STATICCALL: a v3 LaunchRouter has no poolManager() and is left as it was.
++            (bool ok, bytes memory r) = router.staticcall(abi.encodeWithSignature("poolManager()"));
++            if (ok && r.length >= 32) t.setLimitExempt(abi.decode(r, (address)), true);
++        }
+         // CAP-EXEMPT ONLY, never tax-exempt: the snapper is handed up to SNAP_CAP_TOKENS
+         // (0.6% of supply) to walk a graduation venue onto its deterministic price, which is
+         // more than any sane wallet cap, but it trades against the pool and must pay the levy
+--- a/src/CurveGraduator.sol
++++ b/src/CurveGraduator.sol
+@@ -607,6 +607,13 @@
+ 
+     /// @dev The migration itself. External only so `graduate` can wrap it in a revert frame;
+     /// self-only so that is the only way in.
++    /// @notice True on a pad v3.2 (`v3lpOff()`): graduation LP is burned, never locked-then-released.
++    /// A STATICCALL so a v3/v3.1 pad, which has no such function, reads as false.
++    function _lpForever() internal view returns (bool) {
++        (bool ok, bytes memory r) = pad.staticcall(abi.encodeWithSignature("v3lpOff()"));
++        return ok && r.length >= 32 && abi.decode(r, (bool));
++    }
++
+     function migrate(address token, address pair, uint160 gradSqrt, address creator, uint64 unlockTime)
+         external
+         returns (uint256 quoteUsed, uint256 tokenUsed)
+@@ -653,7 +660,12 @@
+         // locker a number that includes that dust would make its custody check fail.
+         uint256 lp = IV2Pair(pair).balanceOf(address(this));
+         if (lp == 0) revert NoLiquidity();
+-        if (unlockTime == 0) {
++        // PAD v3.2: LIQUIDITY IS LOCKED FOREVER, whatever lock mode the creator picked. A v3.2 pad
++        // (`v3lpOff()`) graduates every curve into a pair whose platform fee is charged on every
++        // route, and the spec's rule is that this liquidity can never be withdrawn by anybody - so
++        // the LP goes to 0x…dEaD, which has no unlock path at all. A v3/v3.1 pad has no
++        // `v3lpOff()` (or answers false) and keeps its old LOCK behaviour unchanged.
++        if (unlockTime == 0 || _lpForever()) {
+             // 0x…dEaD. No key, so the LP - and on v2 the accrued swap fees with it, since a
+             // v2 pair retains fees INSIDE the reserves - is beyond everyone including us.
+             IERC20(pair).safeTransfer(DEAD, lp);
+--- /dev/null
++++ b/src/v4/PadFeeHook.sol
+@@ -0,0 +1,187 @@
++// SPDX-License-Identifier: MIT
++pragma solidity 0.8.26;
++
++import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
++import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
++import {PoolKey} from "v4-core/src/types/PoolKey.sol";
++import {PoolId} from "v4-core/src/types/PoolId.sol";
++import {Currency} from "v4-core/src/types/Currency.sol";
++import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
++import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/src/types/BeforeSwapDelta.sol";
++import {SwapParams, ModifyLiquidityParams} from "v4-core/src/types/PoolOperation.sol";
++
++/// The three reads this hook makes of a launch's token. All three are STATIC for the token's life
++/// except `platformFeeBps`, which can only ever be LOWERED (LaunchToken.lowerPlatformFee).
++interface IPadFeeToken {
++    function platformFeeBps() external view returns (uint16);
++    function baseTaxBps() external view returns (uint16);
++    function treasury() external view returns (address);
++}
++
++/// @title PadFeeHook - pad v3.2's Uniswap v4 hook: the platform fee (and the creator's steady tax) on
++/// EVERY swap of a launch's pool, on any route.
++///
++/// WHY A HOOK (2026-10-16, measured): on a v4 pool the fee is part of the pool, so a trade through our
++/// app, Uniswap's Universal Router, KyberSwap or any aggregator that reaches the pool pays it, and the
++/// token stays a plain ERC-20 (no fee-on-transfer, so no aggregator mis-quotes a "tax token").
++///
++/// STATIC BY DESIGN. The fee is `token.platformFeeBps() + token.baseTaxBps()` of the swap's unspecified
++/// amount, nothing else: no anti-snipe decay, no max-buy, no time or volume axis. A fee an outside
++/// quoter can compute from two numbers is a fee KyberSwap's generic v4-fee model quotes correctly, which
++/// is what keeps aggregator volume (the anti-snipe machinery stays on the bonding curve). The platform
++/// part can only go DOWN (the token refuses a raise, hard cap 6%); the creator part is immutable.
++///
++/// WHERE THE FEE GOES. Platform -> `platform` (the pad's immutable fee recipient). Creator -> the
++/// token's CURRENT `treasury()` (the creator, its RewardsVault, or the community pool the platform
++/// owner's receiver powers installed). Quote-currency cuts are `take`n straight to the recipient when
++/// the PoolManager holds the asset; everything else (any LAUNCH-TOKEN cut, whose transfer could meet a
++/// wallet cap, and a quote cut on a pool too cold to pay in kind) is escrowed here as an ERC-6909 claim
++/// and paid out as the real asset by the permissionless `redeemEscrow`. A swap can therefore never
++/// revert because of who the recipient is.
++///
++/// WHO CAN USE IT. Only the venue (PadV4Venue) can initialize a pool with this hook
++/// (`beforeInitialize`), and only for a token it registered first, so no one can open a look-alike pool
++/// on our hook or pre-initialize a launch's pool at a hostile price. It holds no LP and has no function
++/// that touches liquidity: the fee path cannot move LP or reserves.
++contract PadFeeHook is IHooks {
++    uint256 internal constant BPS = 10_000;
++
++    IPoolManager public immutable poolManager;
++    address public immutable venue;
++    address public immutable platform;
++
++    /// BEFORE_INITIALIZE (1<<13) | AFTER_SWAP (1<<6) | AFTER_SWAP_RETURNS_DELTA (1<<2)
++    uint160 public constant REQUIRED_FLAGS = uint160((1 << 13) | (1 << 6) | (1 << 2));
++
++    /// The launch token of each pool this hook serves (registered by the venue before initialize).
++    mapping(PoolId => address) public tokenOf;
++    /// recipient => ERC-6909 currency id => amount held here on its behalf.
++    mapping(address => mapping(uint256 => uint256)) public escrowedOf;
++    uint256 private _unlocking;
++
++    event FeeTaken(PoolId indexed id, address indexed token, Currency currency, uint256 toPlatform, uint256 toCreator);
++    event FeeEscrowed(Currency currency, address indexed to, uint256 amount);
++    event EscrowRedeemed(Currency currency, address indexed to, uint256 amount);
++
++    error NotPoolManager();
++    error NotVenue();
++    error AlreadyRegistered();
++    error HookNotEnabled();
++    error NothingEscrowed();
++    error NotUnlocking();
++    error NativeNotSupported();
++
++    constructor(IPoolManager pm_, address venue_, address platform_) {
++        poolManager = pm_;
++        venue = venue_;
++        platform = platform_;
++    }
++
++    modifier onlyPoolManager() {
++        if (msg.sender != address(poolManager)) revert NotPoolManager();
++        _;
++    }
++
++    /// Self-check: a deployment whose address does not carry REQUIRED_FLAGS is unusable.
++    function flagsOk() external view returns (bool) {
++        return (uint160(address(this)) & uint160((1 << 14) - 1)) == REQUIRED_FLAGS;
++    }
++
++    /// @notice Bind `key`'s pool to `token`. Venue-only, once per pool, ERC-20 currencies only.
++    function register(PoolKey calldata key, address token) external {
++        if (msg.sender != venue) revert NotVenue();
++        if (Currency.unwrap(key.currency0) == address(0)) revert NativeNotSupported();
++        PoolId id = key.toId();
++        if (tokenOf[id] != address(0)) revert AlreadyRegistered();
++        tokenOf[id] = token;
++    }
++
++    /// @notice The fee a swap of `token`'s pool pays right now, in bps of the unspecified amount.
++    function feeBpsOf(address token) public view returns (uint256 platformBps, uint256 creatorBps) {
++        platformBps = IPadFeeToken(token).platformFeeBps();
++        creatorBps = IPadFeeToken(token).baseTaxBps();
++    }
++
++    // ── hook callbacks ────────────────────────────────────────────────────────────────
++
++    function beforeInitialize(address sender, PoolKey calldata key, uint160) external view override onlyPoolManager returns (bytes4) {
++        if (sender != venue || tokenOf[key.toId()] == address(0)) revert NotVenue();
++        return IHooks.beforeInitialize.selector;
++    }
++
++    function afterSwap(address, PoolKey calldata key, SwapParams calldata params, BalanceDelta delta, bytes calldata)
++        external
++        override
++        onlyPoolManager
++        returns (bytes4, int128)
++    {
++        PoolId id = key.toId();
++        address token = tokenOf[id];
++        // exact-input -> unspecified is the OUTPUT side; exact-output -> the INPUT side.
++        bool exactInput = params.amountSpecified < 0;
++        (Currency unspecified, int128 amt) = exactInput
++            ? (params.zeroForOne ? key.currency1 : key.currency0, params.zeroForOne ? delta.amount1() : delta.amount0())
++            : (params.zeroForOne ? key.currency0 : key.currency1, params.zeroForOne ? delta.amount0() : delta.amount1());
++        uint256 gross = uint256(int256(amt > 0 ? amt : -amt));
++        if (gross == 0) return (IHooks.afterSwap.selector, 0);
++        (uint256 pBps, uint256 cBps) = feeBpsOf(token);
++        uint256 toPlatform = (gross * pBps) / BPS;
++        uint256 toCreator = (gross * cBps) / BPS;
++        uint256 total = toPlatform + toCreator;
++        if (total == 0) return (IHooks.afterSwap.selector, 0);
++
++        bool isToken = Currency.unwrap(unspecified) == token;
++        bool inKind = !isToken && unspecified.balanceOf(address(poolManager)) >= total;
++        if (toPlatform > 0) _payOut(unspecified, platform, toPlatform, inKind);
++        if (toCreator > 0) _payOut(unspecified, IPadFeeToken(token).treasury(), toCreator, inKind);
++        emit FeeTaken(id, token, unspecified, toPlatform, toCreator);
++        // The swapper bears `total` (less out on exact-input, more in on exact-output); the pool's
++        // own balances are exact.
++        return (IHooks.afterSwap.selector, int128(int256(total)));
++    }
++
++    function _payOut(Currency c, address to, uint256 amount, bool inKind) private {
++        if (inKind) {
++            poolManager.take(c, to, amount);
++            return;
++        }
++        poolManager.mint(address(this), c.toId(), amount);
++        escrowedOf[to][c.toId()] += amount;
++        emit FeeEscrowed(c, to, amount);
++    }
++
++    /// @notice Pay out everything held here for `to` in `currency`, as the real ERC-20. Permissionless;
++    /// it can only ever pay the address the entry names. Reverts (retry later) only if the PoolManager
++    /// does not yet physically hold the currency, or if `to` is a wallet-capped holder of the launch
++    /// token during its cap window - neither ever blocks a swap.
++    function redeemEscrow(Currency currency, address to) external returns (uint256 amount) {
++        uint256 cid = currency.toId();
++        amount = escrowedOf[to][cid];
++        if (amount == 0) revert NothingEscrowed();
++        escrowedOf[to][cid] = 0;
++        _unlocking = 1;
++        poolManager.unlock(abi.encode(Currency.unwrap(currency), to, amount));
++        _unlocking = 0;
++        emit EscrowRedeemed(currency, to, amount);
++    }
++
++    function unlockCallback(bytes calldata data) external returns (bytes memory) {
++        if (msg.sender != address(poolManager)) revert NotPoolManager();
++        if (_unlocking == 0) revert NotUnlocking();
++        (address currency, address to, uint256 amount) = abi.decode(data, (address, address, uint256));
++        Currency c = Currency.wrap(currency);
++        poolManager.burn(address(this), c.toId(), amount);
++        poolManager.take(c, to, amount);
++        return "";
++    }
++
++    // ── IHooks surface we deliberately do NOT use (the address carries none of these bits) ──
++    function afterInitialize(address, PoolKey calldata, uint160, int24) external pure override returns (bytes4) { revert HookNotEnabled(); }
++    function beforeAddLiquidity(address, PoolKey calldata, ModifyLiquidityParams calldata, bytes calldata) external pure override returns (bytes4) { revert HookNotEnabled(); }
++    function afterAddLiquidity(address, PoolKey calldata, ModifyLiquidityParams calldata, BalanceDelta, BalanceDelta, bytes calldata) external pure override returns (bytes4, BalanceDelta) { revert HookNotEnabled(); }
++    function beforeRemoveLiquidity(address, PoolKey calldata, ModifyLiquidityParams calldata, bytes calldata) external pure override returns (bytes4) { revert HookNotEnabled(); }
++    function afterRemoveLiquidity(address, PoolKey calldata, ModifyLiquidityParams calldata, BalanceDelta, BalanceDelta, bytes calldata) external pure override returns (bytes4, BalanceDelta) { revert HookNotEnabled(); }
++    function beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata) external pure override returns (bytes4, BeforeSwapDelta, uint24) { revert HookNotEnabled(); }
++    function beforeDonate(address, PoolKey calldata, uint256, uint256, bytes calldata) external pure override returns (bytes4) { revert HookNotEnabled(); }
++    function afterDonate(address, PoolKey calldata, uint256, uint256, bytes calldata) external pure override returns (bytes4) { revert HookNotEnabled(); }
++}
+--- /dev/null
++++ b/src/v4/PadV4Venue.sol
+@@ -0,0 +1,338 @@
++// SPDX-License-Identifier: MIT
++pragma solidity 0.8.26;
++
++import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
++import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
++import {IUnlockCallback} from "v4-core/src/interfaces/callback/IUnlockCallback.sol";
++import {PoolKey} from "v4-core/src/types/PoolKey.sol";
++import {Currency} from "v4-core/src/types/Currency.sol";
++import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
++import {SwapParams, ModifyLiquidityParams} from "v4-core/src/types/PoolOperation.sol";
++import {TickMath} from "v4-core/src/libraries/TickMath.sol";
++import {LiquidityAmounts} from "v4-periphery/src/libraries/LiquidityAmounts.sol";
++import {PadFeeHook} from "./PadFeeHook.sol";
++
++interface IVenuePad {
++    function base() external view returns (address);
++    function snapper() external view returns (address);
++    function feeRecipient() external view returns (address);
++}
++
++interface IVenueEncoder {
++    function encodeSqrtPrice(uint256 reserve1, uint256 reserve0) external pure returns (uint160);
++}
++
++interface IVenueToken {
++    function transfer(address to, uint256 v) external returns (bool);
++    function transferFrom(address from, address to, uint256 v) external returns (bool);
++    function balanceOf(address a) external view returns (uint256);
++    function launchTaxBps() external view returns (uint16);
++    function baseTaxBps() external view returns (uint16);
++    function allowlistUntil() external view returns (uint64);
++}
++
++/// @title PadV4Venue - pad v3.2's Uniswap v4 venue: where curves GRADUATE and where DIRECT launches
++/// open, on chains with Uniswap v4. Every pool it opens carries `PadFeeHook`, so the launch's platform
++/// fee (and creator tax) is charged by the pool itself on every route.
++///
++/// Wired into the Launchpad TWICE, through interfaces the pad already speaks, so the pad needed no new
++/// venue code: as its GRADUATOR (`claimPair` / `graduate` - the CurveGraduator interface) and as its
++/// ROUTER (`buy` / `quoteFor` - the LaunchRouter interface, used by the pad's atomic opening buy and by
++/// the LaunchBundler), plus `openDirect`, which the v3.2 pad calls instead of opening a v3 pool.
++///
++/// LIQUIDITY IS LOCKED FOREVER. Every position is owned by THIS contract, and this contract has no code
++/// path that removes liquidity (no negative liquidityDelta is ever built). There is no owner, no admin
++/// and no upgrade: after the one-shot `setHook`, nothing about it can be changed by anyone.
++///
++/// THE TOKEN IS A PLAIN ERC-20 HERE. The pad marks the launch's venue as the HOOK's address (it is
++/// returned as the "pair"), an address that never sends or receives the token, so the token's own
++/// transfer levy never fires on this venue; the hook is the only thing that charges.
++contract PadV4Venue is IUnlockCallback {
++    int24 public constant TICK_SPACING = 60;
++    uint24 public constant LP_FEE = 0; // the hook's fee is the whole fee; no LP fee on top
++    uint256 public constant TOTAL_SUPPLY = 1_000_000_000 ether;
++    address internal constant DEAD = 0x000000000000000000000000000000000000dEaD;
++
++    address public immutable pad;
++    IPoolManager public immutable poolManager;
++    address public immutable quote; // the pad's base: what curves graduate against
++    address public immutable deployer;
++    IVenueEncoder internal immutable encoder;
++    PadFeeHook public hook;
++
++    mapping(address => PoolKey) internal _keys;
++    mapping(address => address) public quoteOf; // token => its pool's quote asset (0 = not ours)
++
++    uint256 private _locked;
++
++    event Opened(address indexed token, bytes32 indexed poolId, uint160 sqrtPriceX96, uint128 liquidity);
++    event Graduated(address indexed token, bytes32 indexed poolId, uint256 quoteUsed, uint256 tokenUsed, uint128 liquidity);
++    event Swapped(address indexed token, address indexed to, bool isBuy, uint256 amountIn, uint256 amountOut);
++
++    error NotPad();
++    error NotSelf();
++    error NotPoolManager();
++    error HookSet();
++    error BadHook();
++    error Expired();
++    error Slippage();
++    error Locked();
++    error NotOurs();
++    error NoAntiSnipeOnV4();
++    error NoAllowlistOnV4();
++    error TransferFailed();
++
++    constructor(address pad_, IPoolManager pm_) {
++        pad = pad_;
++        poolManager = pm_;
++        quote = IVenuePad(pad_).base();
++        encoder = IVenueEncoder(IVenuePad(pad_).snapper());
++        deployer = msg.sender;
++    }
++
++    /// @notice One-shot: bind the hook (mined to carry PadFeeHook.REQUIRED_FLAGS, built for this venue).
++    function setHook(PadFeeHook h) external {
++        if (msg.sender != deployer || address(hook) != address(0)) revert HookSet();
++        if (h.venue() != address(this) || address(h.poolManager()) != address(poolManager) || !h.flagsOk()) revert BadHook();
++        if (h.platform() != IVenuePad(pad).feeRecipient()) revert BadHook();
++        hook = h;
++    }
++
++    modifier onlyPad() {
++        if (msg.sender != pad) revert NotPad();
++        _;
++    }
++
++    modifier lock() {
++        if (_locked != 0) revert Locked();
++        _locked = 1;
++        _;
++        _locked = 0;
++    }
++
++    // ═════════════════════════════ views ═════════════════════════════
++
++    function keyOf(address token) public view returns (PoolKey memory) {
++        if (quoteOf[token] == address(0)) revert NotOurs();
++        return _keys[token];
++    }
++
++    /// LaunchRouter interface: the asset a buy of `token` is paid in.
++    function quoteFor(address token) external view returns (address) {
++        return quoteOf[token];
++    }
++
++    /// CurveGraduator interface: v4 is initialized at the exact price, so every ratio agrees.
++    function agreesWithRatio(uint256, uint256) external pure returns (bool) {
++        return true;
++    }
++
++    // ═════════════════════════ graduation (the pad's graduator) ═════════════════════════
++
++    /// Register the launch's pool at launch time and name the venue marker (the hook). Nobody can
++    /// open this pool before graduation: the hook lets only this contract initialize it.
++    function claimPair(address token) external onlyPad returns (address) {
++        _register(token, quote);
++        return address(hook);
++    }
++
++    /// Both legs are already here (the pad pushed them). Open the pool at the curve's graduation price
++    /// and lock all of it full-range, forever. On ANY failure both legs go back to the pad untouched
++    /// and the pad defers graduation, exactly like CurveGraduator.
++    function graduate(address token, address, uint160 gradSqrt, address, uint64)
++        external
++        onlyPad
++        returns (bool ok, uint256 quoteUsed, uint256 tokenUsed)
++    {
++        try this.migrate(token, gradSqrt) returns (uint256 q, uint256 t) {
++            return (true, q, t);
++        } catch {
++            uint256 bt = IVenueToken(token).balanceOf(address(this));
++            if (bt > 0) _send(token, pad, bt);
++            uint256 bq = IVenueToken(quote).balanceOf(address(this));
++            if (bq > 0) _send(quote, pad, bq);
++        }
++    }
++
++    function migrate(address token, uint160 gradSqrt) external returns (uint256 quoteUsed, uint256 tokenUsed) {
++        if (msg.sender != address(this)) revert NotSelf();
++        PoolKey memory key = keyOf(token);
++        poolManager.initialize(key, gradSqrt);
++        uint256 bt = IVenueToken(token).balanceOf(address(this));
++        uint256 bq = IVenueToken(quote).balanceOf(address(this));
++        bool t0 = Currency.unwrap(key.currency0) == token;
++        int24 lo = TickMath.minUsableTick(TICK_SPACING);
++        int24 hi = TickMath.maxUsableTick(TICK_SPACING);
++        uint128 liq = LiquidityAmounts.getLiquidityForAmounts(
++            gradSqrt, TickMath.getSqrtPriceAtTick(lo), TickMath.getSqrtPriceAtTick(hi), t0 ? bt : bq, t0 ? bq : bt
++        );
++        (uint256 a0, uint256 a1) = _addLiquidity(key, lo, hi, liq);
++        (tokenUsed, quoteUsed) = t0 ? (a0, a1) : (a1, a0);
++        // dust the exact price could not fit: tokens burned, quote to the platform (as CurveGraduator)
++        uint256 lt = IVenueToken(token).balanceOf(address(this));
++        if (lt > 0) _send(token, DEAD, lt);
++        uint256 lq = IVenueToken(quote).balanceOf(address(this));
++        if (lq > 0) _send(quote, IVenuePad(pad).feeRecipient(), lq);
++        emit Graduated(token, _id(key), quoteUsed, tokenUsed, liq);
++    }
++
++    // ═════════════════════════ direct launch (the pad's V3LP mode, on v4) ═════════════════════════
++
++    /// The pad pushed the whole supply here; open `token`/`quoteAsset` at a fully diluted value of
++    /// `quoteAmt` (raw quote units for TOTAL_SUPPLY) and lock it all single-sided, forever. The opening
++    /// price lands on the tick-spacing grid at or just under the requested cap (<= one 0.6% step).
++    /// Refuses the token-side mechanics a static hook cannot honour (anti-snipe decay, allowlist).
++    function openDirect(address token, address quoteAsset, uint256 quoteAmt) external onlyPad returns (address) {
++        if (IVenueToken(token).launchTaxBps() > IVenueToken(token).baseTaxBps()) revert NoAntiSnipeOnV4();
++        if (IVenueToken(token).allowlistUntil() != 0) revert NoAllowlistOnV4();
++        _register(token, quoteAsset);
++        PoolKey memory key = _keys[token];
++        bool t0 = Currency.unwrap(key.currency0) == token;
++        uint160 target = t0 ? encoder.encodeSqrtPrice(quoteAmt, TOTAL_SUPPLY) : encoder.encodeSqrtPrice(TOTAL_SUPPLY, quoteAmt);
++        int24 tick = TickMath.getTickAtSqrtPrice(target);
++        int24 lo;
++        int24 hi;
++        if (t0) {
++            // token is currency0: price = quote per token; token-only liquidity sits ABOVE the price
++            lo = _alignDown(tick);
++            hi = TickMath.maxUsableTick(TICK_SPACING);
++        } else {
++            // token is currency1: price = tokens per quote; token-only liquidity sits BELOW the price
++            lo = TickMath.minUsableTick(TICK_SPACING);
++            hi = _alignUp(tick);
++        }
++        uint160 sp = TickMath.getSqrtPriceAtTick(t0 ? lo : hi);
++        poolManager.initialize(key, sp);
++        uint256 bt = IVenueToken(token).balanceOf(address(this));
++        uint128 liq = t0
++            ? LiquidityAmounts.getLiquidityForAmount0(sp, TickMath.getSqrtPriceAtTick(hi), bt)
++            : LiquidityAmounts.getLiquidityForAmount1(TickMath.getSqrtPriceAtTick(lo), sp, bt);
++        _addLiquidity(key, lo, hi, liq);
++        uint256 left = IVenueToken(token).balanceOf(address(this));
++        if (left > 0) _send(token, DEAD, left); // rounding dust, burned
++        emit Opened(token, _id(key), sp, liq);
++        return address(hook);
++    }
++
++    // ═════════════════════════ trading (the pad's / bundler's router, and our app's) ═════════════════════════
++
++    /// Exact-input buy: pull `amountIn` of the pool's quote from the caller, send the bought tokens
++    /// (net of the hook's fee) to `to`. Any input the pool could not absorb is refunded.
++    function buy(address token, uint256 amountIn, uint256 minOut, address to, uint256 deadline)
++        external
++        lock
++        returns (uint256 out)
++    {
++        address q = quoteOf[token];
++        if (q == address(0)) revert NotOurs();
++        out = _swapExactIn(token, q, token, amountIn, minOut, to, deadline);
++    }
++
++    /// Exact-input sell: pull `amountIn` tokens from the caller, send the quote (net of the fee) to `to`.
++    function sell(address token, uint256 amountIn, uint256 minOut, address to, uint256 deadline)
++        external
++        lock
++        returns (uint256 out)
++    {
++        address q = quoteOf[token];
++        if (q == address(0)) revert NotOurs();
++        out = _swapExactIn(token, token, q, amountIn, minOut, to, deadline);
++    }
++
++    function _swapExactIn(address token, address tin, address tout, uint256 amountIn, uint256 minOut, address to, uint256 deadline)
++        internal
++        returns (uint256 out)
++    {
++        if (block.timestamp > deadline) revert Expired();
++        (bool ok, bytes memory rr) =
++            tin.call(abi.encodeWithSelector(IVenueToken.transferFrom.selector, msg.sender, address(this), amountIn));
++        if (!ok || (rr.length != 0 && !abi.decode(rr, (bool)))) revert TransferFailed();
++        PoolKey memory key = _keys[token];
++        bool zeroForOne = Currency.unwrap(key.currency0) == tin;
++        bytes memory r = poolManager.unlock(abi.encode(uint8(2), abi.encode(key, zeroForOne, amountIn, tin, tout, to)));
++        uint256 paid;
++        (paid, out) = abi.decode(r, (uint256, uint256));
++        if (out < minOut) revert Slippage();
++        if (paid < amountIn) _send(tin, msg.sender, amountIn - paid);
++        emit Swapped(token, to, tout == token, paid, out);
++    }
++
++    // ═════════════════════════ PoolManager plumbing ═════════════════════════
++
++    function unlockCallback(bytes calldata data) external returns (bytes memory) {
++        if (msg.sender != address(poolManager)) revert NotPoolManager();
++        (uint8 op, bytes memory args) = abi.decode(data, (uint8, bytes));
++        if (op == 1) {
++            (PoolKey memory key, int24 lo, int24 hi, uint128 liq) = abi.decode(args, (PoolKey, int24, int24, uint128));
++            (BalanceDelta d,) = poolManager.modifyLiquidity(
++                key, ModifyLiquidityParams({tickLower: lo, tickUpper: hi, liquidityDelta: int256(uint256(liq)), salt: 0}), ""
++            );
++            uint256 a0 = d.amount0() < 0 ? uint256(int256(-d.amount0())) : 0;
++            uint256 a1 = d.amount1() < 0 ? uint256(int256(-d.amount1())) : 0;
++            if (a0 > 0) _settle(key.currency0, a0);
++            if (a1 > 0) _settle(key.currency1, a1);
++            return abi.encode(a0, a1);
++        }
++        (PoolKey memory k, bool zeroForOne, uint256 amountIn, address tin, address tout, address to) =
++            abi.decode(args, (PoolKey, bool, uint256, address, address, address));
++        BalanceDelta sd = poolManager.swap(
++            k,
++            SwapParams({
++                zeroForOne: zeroForOne,
++                amountSpecified: -int256(amountIn),
++                sqrtPriceLimitX96: zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1
++            }),
++            ""
++        );
++        (int128 dIn, int128 dOut) = zeroForOne ? (sd.amount0(), sd.amount1()) : (sd.amount1(), sd.amount0());
++        uint256 paid = uint256(int256(-dIn));
++        uint256 out = uint256(int256(dOut));
++        _settle(Currency.wrap(tin), paid);
++        if (out > 0) poolManager.take(Currency.wrap(tout), to, out);
++        return abi.encode(paid, out);
++    }
++
++    function _register(address token, address q) internal {
++        (address c0, address c1) = token < q ? (token, q) : (q, token);
++        PoolKey memory key = PoolKey({
++            currency0: Currency.wrap(c0),
++            currency1: Currency.wrap(c1),
++            fee: LP_FEE,
++            tickSpacing: TICK_SPACING,
++            hooks: IHooks(address(hook))
++        });
++        _keys[token] = key;
++        quoteOf[token] = q;
++        hook.register(key, token);
++    }
++
++    function _addLiquidity(PoolKey memory key, int24 lo, int24 hi, uint128 liq) internal returns (uint256 a0, uint256 a1) {
++        bytes memory r = poolManager.unlock(abi.encode(uint8(1), abi.encode(key, lo, hi, liq)));
++        (a0, a1) = abi.decode(r, (uint256, uint256));
++    }
++
++    function _settle(Currency c, uint256 amount) internal {
++        poolManager.sync(c);
++        _send(Currency.unwrap(c), address(poolManager), amount);
++        poolManager.settle();
++    }
++
++    function _send(address t, address to, uint256 amount) internal {
++        (bool ok, bytes memory r) = t.call(abi.encodeWithSelector(IVenueToken.transfer.selector, to, amount));
++        if (!ok || (r.length != 0 && !abi.decode(r, (bool)))) revert TransferFailed();
++    }
++
++    function _id(PoolKey memory key) internal pure returns (bytes32) {
++        return keccak256(abi.encode(key));
++    }
++
++    function _alignDown(int24 t) internal pure returns (int24) {
++        int24 r = t % TICK_SPACING;
++        return r < 0 ? t - r - TICK_SPACING : t - r;
++    }
++
++    function _alignUp(int24 t) internal pure returns (int24) {
++        int24 d = _alignDown(t);
++        return d == t ? t : d + TICK_SPACING;
++    }
++}
+--- /dev/null
++++ b/script/DeployV4Venue.s.sol
+@@ -0,0 +1,63 @@
++// SPDX-License-Identifier: MIT
++pragma solidity ^0.8.20;
++
++import "forge-std/Script.sol";
++import {PadV4Venue} from "../src/v4/PadV4Venue.sol";
++import {PadFeeHook} from "../src/v4/PadFeeHook.sol";
++import {HookMiner} from "../src/v4/HookMiner.sol";
++import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
++
++interface IPadV32 {
++    function admin() external view returns (address);
++    function feeRecipient() external view returns (address);
++    function v3lpOff() external view returns (bool);
++    function router() external view returns (address);
++    function graduator() external view returns (address);
++    function setRouter(address r) external;
++    function setGraduator(address g) external;
++    function setV3lpOff() external;
++}
++
++/// @notice PAD v3.2 on a Uniswap-v4 chain, step 2 (after DeployMainnet with PAD_V32 + PAD_V4_VENUE):
++/// deploy PadV4Venue for the pad, CREATE2-mine and deploy its PadFeeHook (flags 0x2044) through the
++/// deterministic deployer, bind them, and wire the venue as the pad's ROUTER (direct launches + the
++/// opening buy + the bundler) and GRADUATOR (curve graduations). Compile/run with FOUNDRY_PROFILE=execnew
++/// (cancun execution; every pad contract byte-identical to `out/`, the venue + hook are the bytes the fork
++/// tests run).
++///
++/// env: PRIVATE_KEY (or an unlocked --sender), PAD, POOL_MANAGER (the chain's Uniswap v4 PoolManager).
++contract DeployV4Venue is Script {
++    address constant CREATE2 = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
++    uint160 constant FLAGS = uint160((1 << 13) | (1 << 6) | (1 << 2));
++
++    function run() external returns (address venue, address hook) {
++        IPadV32 pad = IPadV32(vm.envAddress("PAD"));
++        IPoolManager pm = IPoolManager(vm.envAddress("POOL_MANAGER"));
++        require(address(pm).code.length > 0, "POOL_MANAGER holds no code on this chain");
++        require(CREATE2.code.length > 0, "no deterministic CREATE2 deployer on this chain");
++        require(pad.v3lpOff(), "pad is not a v3.2 pad (v3lpOff not set by DeployMainnet)");
++        require(pad.router() == address(0) && pad.graduator() == address(0), "pad already wired");
++        uint256 pk = vm.envOr("PRIVATE_KEY", uint256(0));
++        if (pk != 0) vm.startBroadcast(pk);
++        else vm.startBroadcast();
++        PadV4Venue v = new PadV4Venue(address(pad), pm);
++        bytes memory creation =
++            abi.encodePacked(type(PadFeeHook).creationCode, abi.encode(address(pm), address(v), pad.feeRecipient()));
++        (address predicted, bytes32 salt) = HookMiner.find(CREATE2, FLAGS, creation);
++        (bool ok,) = CREATE2.call(abi.encodePacked(salt, creation));
++        require(ok && predicted.code.length > 0, "hook CREATE2 failed");
++        v.setHook(PadFeeHook(predicted));
++        pad.setRouter(address(v));
++        pad.setGraduator(address(v));
++        vm.stopBroadcast();
++        venue = address(v);
++        hook = predicted;
++        // post-conditions
++        require(PadFeeHook(predicted).flagsOk(), "hook flags");
++        require(PadFeeHook(predicted).venue() == venue && PadFeeHook(predicted).platform() == pad.feeRecipient(), "hook wiring");
++        require(address(v.hook()) == predicted && v.pad() == address(pad), "venue wiring");
++        require(pad.router() == venue && pad.graduator() == venue, "pad wiring");
++        console2.log("PadV4Venue", venue);
++        console2.log("PadFeeHook", predicted);
++    }
++}
+--- /dev/null
++++ b/script/DeployCanonicalV2.s.sol
+@@ -0,0 +1,54 @@
++// SPDX-License-Identifier: MIT
++pragma solidity ^0.8.20;
++
++import "forge-std/Script.sol";
++
++/// @notice PAD v3.2 on a chain with NO Uniswap-v2 venue (Plasma): deploy the CANONICAL Uniswap v2
++/// factory + Router02, byte-for-byte the creation code Uniswap deployed on Ethereum mainnet
++/// (txs 0xc31d7e7e…8396 and 0x4fc1580e…bcd0, constructor args stripped; stored under
++/// test/fixtures/univ2). Unmodified audited code, the standard v2 interface every aggregator
++/// already speaks, pair init-code hash 0x96e8ac42…845f.
++///
++/// `feeToSetter` is 0x…dEaD, so the v2 protocol-fee switch can never be turned on: nobody, us
++/// included, holds any power over the factory or its pairs.
++///
++/// env: PRIVATE_KEY (or --sender with an unlocked account on a fork), WRAPPED_NATIVE.
++contract DeployCanonicalV2 is Script {
++    address constant DEAD = 0x000000000000000000000000000000000000dEaD;
++    bytes32 constant PAIR_INIT_HASH = 0x96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f;
++
++    function run() external returns (address factory, address router) {
++        address wnative = vm.envAddress("WRAPPED_NATIVE");
++        require(wnative.code.length > 0, "WRAPPED_NATIVE holds no code");
++        bytes memory fc = vm.parseBytes(vm.readFile("test/fixtures/univ2/factory.creation.hex"));
++        bytes memory rc = vm.parseBytes(vm.readFile("test/fixtures/univ2/router02.creation.hex"));
++        uint256 pk = vm.envOr("PRIVATE_KEY", uint256(0));
++        if (pk != 0) vm.startBroadcast(pk);
++        else vm.startBroadcast();
++        bytes memory fInit = abi.encodePacked(fc, abi.encode(DEAD));
++        assembly {
++            factory := create(0, add(fInit, 0x20), mload(fInit))
++        }
++        require(factory != address(0), "factory create failed");
++        bytes memory rInit = abi.encodePacked(rc, abi.encode(factory, wnative));
++        assembly {
++            router := create(0, add(rInit, 0x20), mload(rInit))
++        }
++        require(router != address(0), "router create failed");
++        vm.stopBroadcast();
++        // post-conditions: the canonical runtime, the dead setter, the router's wiring
++        require(
++            keccak256(factory.code) == 0xbab145d02e7005f0d84c6c1639d39b799b0ea16df99ebbdaf5a14d9da820b4e0,
++            "factory runtime is not Uniswap's"
++        );
++        (bool ok, bytes memory r) = factory.staticcall(abi.encodeWithSignature("feeToSetter()"));
++        require(ok && abi.decode(r, (address)) == DEAD, "feeToSetter is not dead");
++        (ok, r) = router.staticcall(abi.encodeWithSignature("factory()"));
++        require(ok && abi.decode(r, (address)) == factory, "router names another factory");
++        (ok, r) = router.staticcall(abi.encodeWithSignature("WETH()"));
++        require(ok && abi.decode(r, (address)) == wnative, "router names another wrapped native");
++        console2.log("UniswapV2Factory (canonical)", factory);
++        console2.log("UniswapV2Router02 (canonical)", router);
++        console2.logBytes32(PAIR_INIT_HASH);
++    }
++}

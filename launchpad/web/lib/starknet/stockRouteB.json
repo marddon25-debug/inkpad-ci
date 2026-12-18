@@ -1,0 +1,158 @@
+{
+  "_note": "STARKPad stock route B deployed addresses (launchpad/docs/STOCK_ROUTE_B_DEPLOY.md writes them). null = not deployed: route B stays off.",
+  "_zeroFeeHook": "Starknet ZeroFeeHook from sn-deploy-plan.mjs (sn-plan.json zeroFeeHook, deployed by sn-01-zerofeehook.toml). Every sale names it with hook_metadata Some(empty); never the mailbox default hook 0x03de4fa3...988869 (10.178 STRK).",
+  "route": "0xa2E8647205A0A2123B514202F398E88A99E5970a",
+  "buyImpl": "0x6cDE9A0FD9dC830721334F4145dFD2a8e423228c",
+  "sellImpl": "0x71F64c214Fbb4b771B89A37609e6c40E88362004",
+  "homeImpl": "0xE8a6fE43Fd411703aB82B6F15899Dfb47c5BF14E",
+  "ism": "0xc6435FBbF42BDCcB171060Dbb5943Bbb9d469Bac",
+  "lsDepository": "0xE226E4825CB215aBaFAd98fdd400583eAb6a594f",
+  "usdg": {
+    "router": "0xc72dBBf060c272A142a0cD1c72e4dF96b06d4437",
+    "sToken": "0x1e5fa1d797493fc96f295ec87f51ea9c9556f8843993140bed92cd682e1f16c"
+  },
+  "zeroFeeHook": "0x5fff4befb9fe2bd7ca428778118fa438156890b9e68cba28db2ab7561fa688d",
+  "snIsmValidators": null,
+  "keeperFee": {
+    "buy": "250000",
+    "sell": "100000"
+  },
+  "_feeBps": "Only the fallback shown before the route's own feeBps() is read: every quote and order uses the chain's number (routeb-go.mjs web-config writes it).",
+  "feeBps": 50,
+  "venues": {
+    "kyber": 1
+  },
+  "_keeperRelay": "Audit round 3 R3-2: the keeper's RhKeeperRelay (deploy kit step 9b) and its one operator (the keeper key's address). null = no relay. routeb-go.mjs web-config reads both from the chain: the relay must be a keeper of this route, its operator set must be exactly this address, and the operator must not be the owner, guardian or pauser.",
+  "keeperRelay": "0x3D84b3585756F287AD545b4D1DC7105E23314Aa2",
+  "keeperRelayOperator": "0x801811317ab1D41AAB0B10a96F1B4157a378977F",
+  "stocks": {
+    "AAPL": {
+      "token": "0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9",
+      "router": "0x8E3340962818f0d3802b2C75087cA9158bbE3542",
+      "sToken": "0x4967b1f386225a88606086a74324a0638fdbfcb6dd1313972f6f74d9ea3e014",
+      "name": "S-Apple",
+      "symbol": "S-AAPL",
+      "decimals": 18
+    },
+    "COIN": {
+      "token": "0x6330D8C3178a418788dF01a47479c0ce7CCF450b",
+      "router": "0xAF235AAfa88BdC85fEf9c392d7795371c97FF64B",
+      "sToken": "0x4caf5f1849d96bcb4ae3b6324f60ce3cabd58f2ba715b1b8fbce2de054cc975",
+      "name": "S-Coinbase",
+      "symbol": "S-COIN",
+      "decimals": 18
+    },
+    "COST": {
+      "token": "0x4EA005168D7F09a7A0Ba9D1DEf21a479950E44C2",
+      "router": "0x2dAC0c599F4ac9423025C572F9be668610C76Ef1",
+      "sToken": "0x2d8b6487b75f267a3064bfb35f5b8988b9f4ee93626353a6f351e25d3460acd",
+      "name": "S-Costco",
+      "symbol": "S-COST",
+      "decimals": 18
+    },
+    "CRCL": {
+      "token": "0xdF0992E440dD0be65BD8439b609d6D4366bf1CB5",
+      "router": "0x9647A2dcA7DbAe61D16E18A536e5232127d12ddD",
+      "sToken": "0x6d2345a3e26ff0c58b3eb9db44d5c2b995272ac961ffa6d9933a135934516be",
+      "name": "S-Circle Internet Group",
+      "symbol": "S-CRCL",
+      "decimals": 18
+    },
+    "GOOGL": {
+      "token": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+      "router": "0x8D1b6Dd0207dea60229d80d905F165EceB5CAe58",
+      "sToken": "0x1441ad6acdcefdb6ce77f877b27291a8e288cd27024eabb2abb3e4392db1f7b",
+      "name": "S-Alphabet Class A",
+      "symbol": "S-GOOGL",
+      "decimals": 18
+    },
+    "META": {
+      "token": "0xc0D6457C16Cc70d6790Dd43521C899C87ce02f35",
+      "router": "0x470e717c123a4Ed477E110b61e0747c8Cfa2e5B2",
+      "sToken": "0x445eef6ce81640e99ff9ddce6b72ec8aec32d0fe0875f625ba809c700120238",
+      "name": "S-Meta Platforms",
+      "symbol": "S-META",
+      "decimals": 18
+    },
+    "MSFT": {
+      "token": "0xe93237C50D904957Cf27E7B1133b510C669c2e74",
+      "router": "0x268E3C1c69BCfF6a1384E1a3a7B94e26e98A0FBb",
+      "sToken": "0x5eecca97010869b65b7dc901979ffa5dc0af99ae5e056c046cb20e213e518f",
+      "name": "S-Microsoft",
+      "symbol": "S-MSFT",
+      "decimals": 18
+    },
+    "MSTR": {
+      "token": "0xec262a75e413fAfD0dF80480274532C79D42da09",
+      "router": "0xC5CC9d6323994141eFEb7fA6e9122123286C73E3",
+      "sToken": "0x4c62a01b4842a02b94c3d5be44024c92449612daf7366024ff3f83f36889acf",
+      "name": "S-Strategy Inc.",
+      "symbol": "S-MSTR",
+      "decimals": 18
+    },
+    "MU": {
+      "token": "0xfF080c8ce2E5feadaCa0Da81314Ae59D232d4afD",
+      "router": "0x3Dd2FD2afA7C626C126B67e523fa1Ba6f13791dE",
+      "sToken": "0x18d3663a419dd157f127fcd77d9d2ab3236b6a477416dbbb47076e383fbce06",
+      "name": "S-Micron Technology",
+      "symbol": "S-MU",
+      "decimals": 18
+    },
+    "NVDA": {
+      "token": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+      "router": "0xeAFAD43F02460DCd4Fbe232325c8E9eE29F32Bc7",
+      "sToken": "0x28b6ef8c5ee080ca50cfa6db0c308975fa3ae3fe8c96d4293085d770ee21080",
+      "name": "S-NVIDIA",
+      "symbol": "S-NVDA",
+      "decimals": 18
+    },
+    "PLTR": {
+      "token": "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A",
+      "router": "0x0eDA7337C5Ece5adb22a8BB74c08a2FB242D53F1",
+      "sToken": "0x6d2712ae9cabe272789540395651391187123829aa026d31ce54520b1bd5310",
+      "name": "S-Palantir Technologies",
+      "symbol": "S-PLTR",
+      "decimals": 18
+    },
+    "QQQ": {
+      "token": "0xD5f3879160bc7c32ebb4dC785F8a4F505888de68",
+      "router": "0x05f0262E554CF696B9f9A1404Eb9B1813863eeb5",
+      "sToken": "0x549867a89cabca1ad8a6f673d440b0a1947a04662c574ce7eeb053ba231e706",
+      "name": "S-Invesco QQQ",
+      "symbol": "S-QQQ",
+      "decimals": 18
+    },
+    "SGOV": {
+      "token": "0x92FD66527192E3e61d4DDd13322Aa222DE86F9B5",
+      "router": "0xd3eb30D7a04F57a924777a61470396bEa3bE19C0",
+      "sToken": "0x4918be08e94ac606e6825cb5fef9a4dc02d70019f553443d0fb1fba7dafcf3f",
+      "name": "S-iShares 0-3 Month Treasury Bond",
+      "symbol": "S-SGOV",
+      "decimals": 18
+    },
+    "SPY": {
+      "token": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+      "router": "0xA0B457d5ABadDed565e3abAeF744aa5e29B353bc",
+      "sToken": "0x45b51313bf6b92ed09a939ebfe1885b0481b8b891a40cda932afd7512ab5dde",
+      "name": "S-SPDR S&P 500 ETF Trust",
+      "symbol": "S-SPY",
+      "decimals": 18
+    },
+    "TSLA": {
+      "token": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+      "router": "0x927CB3dE6462f7b588403ca47cF37389AF40801f",
+      "sToken": "0x75176ed4ae5585e0cba8e2a19bd059a3ef2b4b2a440c3c4056011f13a88a5a2",
+      "name": "S-Tesla",
+      "symbol": "S-TSLA",
+      "decimals": 18
+    },
+    "TSM": {
+      "token": "0x58FfE4a942d3885bAa22D7520691F611EF09e7AA",
+      "router": "0x0e1fe02066D8aCb67eD39dDFF356D8Ee3175d5D5",
+      "sToken": "0x672de836cc76264c7e42a9925da8517413aee3ad9751e56aa6ec814e1510843",
+      "name": "S-Taiwan Semiconductor Manufacturing",
+      "symbol": "S-TSM",
+      "decimals": 18
+    }
+  }
+}

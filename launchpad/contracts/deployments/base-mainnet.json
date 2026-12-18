@@ -1,0 +1,25 @@
+{
+  "chainId": 8453,
+  "key": "base-mainnet",
+  "rpcUrl": "https://mainnet.base.org",
+  "baseSymbol": "WETH",
+  "baseDecimals": 18,
+  "fromBlock": 50307312,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0x33128a8fC17869897dcE68Ed026d694621f6FDfD",
+    "weth": "0x4200000000000000000000000000000000000006",
+    "launchpad": "0xD12334077e0f44EF4A467794AaC1cf38312E7e67",
+    "locker": "0xC9e083c5A850BAFC55596ABE56C65088f16b1f63",
+    "presaleVault": "0xD920a16306B13b6C745B0bb61bDd24f3956305F2",
+    "curveGraduator": "0x8eaC78660fdb4CAdDaDbf1e8655c45fb0b6A4e15",
+    "curveV2Locker": "0x96610D8564705e9771482F3f5BAF40000f001fD3",
+    "router": "0x3307a16F44176e66D6f54288bf0B676d77DcA450"
+  },
+  "quotes": [
+    { "address": "0x4200000000000000000000000000000000000006", "symbol": "WETH", "decimals": 18 },
+    { "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "symbol": "USDC", "decimals": 6 },
+    { "address": "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2", "symbol": "USDT", "decimals": 6 }
+  ],
+  "demoTokens": []
+}

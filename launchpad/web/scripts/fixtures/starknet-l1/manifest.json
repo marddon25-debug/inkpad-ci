@@ -1,0 +1,50 @@
+{
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "rpc": "http://127.0.0.1:9545/v0",
+  "starknet_l1": {
+    "commit": "3de81e730c7a78e5ec18a605cc8b45ff1ed952b2",
+    "ref": "3de81e730c7a78e5ec18a605cc8b45ff1ed952b2"
+  },
+  "devnet": {
+    "script": "scripts/devnet.sh 3",
+    "producers": 3,
+    "miners": 1,
+    "wallet": true,
+    "difficulty": "30000000",
+    "block_interval_secs": "10"
+  },
+  "files": [
+    "batch_tip_network.json",
+    "blocks_recent.json",
+    "error_bad_block_id.json",
+    "error_positional_params.json",
+    "error_short_hex.json",
+    "error_submit_malformed.json",
+    "error_unknown_method.json",
+    "error_unknown_param.json",
+    "error_uppercase_hex.json",
+    "getAccount_missing.json",
+    "getAccount_pinned_tip.json",
+    "getAccount_recipient.json",
+    "getAccount_reward.json",
+    "getAccount_sender.json",
+    "getAccount_tip_moved.json",
+    "getAccount_with_pool_tx.json",
+    "getBlock_by_hash.json",
+    "getBlock_by_height.json",
+    "getBlock_genesis.json",
+    "getBlock_height_ahead.json",
+    "getBlock_latest.json",
+    "getBlock_latest_bodies.json",
+    "getBlock_unknown_hash.json",
+    "getBlock_with_txs.json",
+    "getBlock_with_txs_hashes_only.json",
+    "getNetwork.json",
+    "getTip.json",
+    "getTransactionStatus_included.json",
+    "getTransactionStatus_pool.json",
+    "getTransactionStatus_tip_moved.json",
+    "getTransactionStatus_unknown.json",
+    "health.json"
+  ]
+}

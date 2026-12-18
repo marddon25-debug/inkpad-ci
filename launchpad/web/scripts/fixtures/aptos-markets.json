@@ -1,0 +1,158 @@
+{
+  "capturedAt": "2026-09-26T18:06:50.413Z",
+  "network": "devnet",
+  "module": "0x7536092fa71f1e6b3c49818793d0f6c7db024883e519d9e77d1dfcff6b4ef233",
+  "config": {
+    "admin": "0x7536092fa71f1e6b3c49818793d0f6c7db024883e519d9e77d1dfcff6b4ef233",
+    "create_fee": "1000000",
+    "creator_share_bps": "2000",
+    "curve_supply": "100000000000000",
+    "decimals": 6,
+    "design_graduation_native": "100000000",
+    "design_pool_tokens": "30000000000000",
+    "fee_bps": "100",
+    "graduation_fee": "10000000",
+    "max_fee_bps": "500",
+    "native_decimals": 8,
+    "paused": false,
+    "pending_admin": {
+      "vec": []
+    },
+    "pool_supply": "900000000000000",
+    "registry": "0xe0d03c47f731589e2408d4971e3fe76105b39457cbeb5be23da9215a28c0985e",
+    "token_count": "2",
+    "total_supply": "1000000000000000",
+    "treasury": "0x430763f78b15103a2e79cc4e25bcc5f9527c1f8b21c4ad74e1f121cd9492d365",
+    "virtual_native": "50000000",
+    "virtual_token": "150000000000000"
+  },
+  "markets": [
+    {
+      "burned": "0",
+      "created_at": "1790445987",
+      "creator": "0x7536092fa71f1e6b3c49818793d0f6c7db024883e519d9e77d1dfcff6b4ef233",
+      "creator_share_bps": "2000",
+      "curve_supply": "100000000000000",
+      "decimals": 6,
+      "fee_bps": "100",
+      "graduated": false,
+      "graduation_fee": "10000000",
+      "icon_uri": "https://0xvault.dev/launchpad/icon.svg",
+      "index": "1",
+      "name": "Pad Parity Cat",
+      "native_balance": "1980000",
+      "native_store": "0xfa4ede582ad2cb07e38d49efaf2a42382be7a54806ef6f5a75eaa80ee6caadc8",
+      "native_to_graduate": "99010103",
+      "phase": 0,
+      "pool_native": "0",
+      "pool_supply": "900000000000000",
+      "pool_tokens": "0",
+      "progress_bps": "571",
+      "project_uri": "",
+      "real_n": "1980000",
+      "real_t": "94286263947673",
+      "reserve_native": "51980000",
+      "reserve_token": "144286263947673",
+      "sold": "5713736052327",
+      "supply": "1000000000000000",
+      "symbol": "PCAT",
+      "token": "0x67996723cbd3d18e969559d15d8f7c0613d512a01fd114872176cac32a539f36",
+      "token_balance": "994286263947673",
+      "token_store": "0x6cd7dea18fbc16216df0d487ecde9e0e99a48114fa4d6c5c458b5cb0ddcf168e",
+      "trades": "1",
+      "v_n": "51980000",
+      "v_t": "144286263947673",
+      "virtual_native": "50000000",
+      "virtual_token": "150000000000000",
+      "volume_native": "2000000"
+    },
+    {
+      "burned": "869999999733334",
+      "created_at": "1790445345",
+      "creator": "0x7536092fa71f1e6b3c49818793d0f6c7db024883e519d9e77d1dfcff6b4ef233",
+      "creator_share_bps": "2000",
+      "curve_supply": "100000000000000",
+      "decimals": 6,
+      "fee_bps": "100",
+      "graduated": true,
+      "graduation_fee": "10000000",
+      "icon_uri": "https://pad.fun/icons/dcat.png",
+      "index": "0",
+      "name": "Pad Devnet Cat",
+      "native_balance": "40405645",
+      "native_store": "0xee2048143ed658b389e43d67ea9a321d8ba0663b466eb39e750f9efddff7eac2",
+      "native_to_graduate": "0",
+      "phase": 1,
+      "pool_native": "40405645",
+      "pool_supply": "900000000000000",
+      "pool_tokens": "66822350322472",
+      "progress_bps": "10000",
+      "project_uri": "https://pad.fun",
+      "real_n": "100000002",
+      "real_t": "0",
+      "reserve_native": "40405645",
+      "reserve_token": "66822350322472",
+      "sold": "100000000000000",
+      "supply": "130000000266666",
+      "symbol": "DCAT",
+      "token": "0xc45d5e01129d2e70014ed748a6d8f3681f19bdf3f21a9f53868b64ed0f5e3cf",
+      "token_balance": "66822350322472",
+      "token_store": "0x1ec7e5c387e716f473395bb1a6cd37c6cde2a2dd982b5249d168bcd7feb2adfd",
+      "trades": "7",
+      "v_n": "150000002",
+      "v_t": "50000000000000",
+      "virtual_native": "50000000",
+      "virtual_token": "150000000000000",
+      "volume_native": "196334526"
+    }
+  ],
+  "curveBuyQuotes": {
+    "token": "0x67996723cbd3d18e969559d15d8f7c0613d512a01fd114872176cac32a539f36",
+    "v_n": "51980000",
+    "v_t": "144286263947673",
+    "real_t": "94286263947673",
+    "fee_bps": "100",
+    "quotes": [
+      {
+        "gross": "1",
+        "error": "Move abort in 0x7536092fa71f1e6b3c49818793d0f6c7db024883e519d9e77d1dfcff6b4ef233::launchpad: E_ZERO_OUTPUT(0x10005): Tra"
+      },
+      {
+        "gross": "999",
+        "tokensOut": "2745217391",
+        "fee": "10",
+        "nativeUsed": "999"
+      },
+      {
+        "gross": "1000000",
+        "tokensOut": "2696684940687",
+        "fee": "10000",
+        "nativeUsed": "1000000"
+      },
+      {
+        "gross": "12345678",
+        "tokensOut": "27467875375102",
+        "fee": "123457",
+        "nativeUsed": "12345678"
+      },
+      {
+        "gross": "99010102",
+        "tokensOut": "94286263947672",
+        "fee": "990102",
+        "nativeUsed": "99010102"
+      },
+      {
+        "gross": "99010103",
+        "tokensOut": "94286263947673",
+        "fee": "990102",
+        "nativeUsed": "99010103"
+      },
+      {
+        "gross": "104010103",
+        "tokensOut": "94286263947673",
+        "fee": "990102",
+        "nativeUsed": "99010103"
+      }
+    ]
+  }
+}

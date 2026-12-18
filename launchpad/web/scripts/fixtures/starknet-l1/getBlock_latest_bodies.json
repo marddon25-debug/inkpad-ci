@@ -1,0 +1,76 @@
+{
+  "name": "getBlock_latest_bodies",
+  "recorded_at": "2026-12-10T00:29:33Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getBlock",
+    "params": {
+      "block_id": "latest",
+      "bodies": true
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "hash": "0x24eb3ebd98ac14248801ad1cc3e264808dcf3e36fe2470362732dcf780d9b16b",
+      "height": 15,
+      "parent_hash": "0x9ef12b5ceb5766f4bf189978a7c90a2ec33a555374e273596bc5039190ced468",
+      "timestamp": 1796862570,
+      "gas": 159144,
+      "base_price": "1",
+      "reward_address": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "tx_list_commitment": "0xc1afcaac16af0d49554dfbc67965d79e8a65299101d1d44187522066bfd21cc6",
+      "tx_hashes": [
+        "0xb2962fee65f4bedae8f5187328afb0237bb1ad1633bcc1d57aa6214cfc027f32",
+        "0xfdaf025bda0b3147a408e399b7a91481dab708ee369fad3fb69cf40fc112d76d",
+        "0xd3eb1e17de8e255cfb2d627d1962c9904e31c505928074008c17599aab03862a"
+      ],
+      "transactions": [
+        {
+          "hash": "0xb2962fee65f4bedae8f5187328afb0237bb1ad1633bcc1d57aa6214cfc027f32",
+          "sender": "0x81b275f75f4dbe6613f1b885222caede9b6bdae18b8f4b468e6c359623ed2332",
+          "nonce": 0,
+          "price": "21",
+          "priority": "19",
+          "transfers": [
+            {
+              "recipient": "0x016c005859616ac8c41a695abaefca05edb8e847f848e8e7edf8107214837025",
+              "amount": "81"
+            }
+          ],
+          "definition": null
+        },
+        {
+          "hash": "0xfdaf025bda0b3147a408e399b7a91481dab708ee369fad3fb69cf40fc112d76d",
+          "sender": "0xfc5c4e7742539fcf027d997da0613496388b0eb9d64938577b8653062fecb741",
+          "nonce": 0,
+          "price": "18",
+          "priority": "16",
+          "transfers": [
+            {
+              "recipient": "0xe74343905a8121ddd8b39b3bb10f2219fbeb837442163f32e8e8de1ac299df3d",
+              "amount": "90"
+            }
+          ],
+          "definition": null
+        },
+        {
+          "hash": "0xd3eb1e17de8e255cfb2d627d1962c9904e31c505928074008c17599aab03862a",
+          "sender": "0xa3fbb615a701e0dbf61e26fec2bc90d8d85b59f5e59939cf4b93f3eec0d813f1",
+          "nonce": 0,
+          "price": "7",
+          "priority": "5",
+          "transfers": [
+            {
+              "recipient": "0xb195aae0113d2612614d3940eb91f5a5ad3c0dd8057fe53f782aafa1a1eaf1c1",
+              "amount": "13"
+            }
+          ],
+          "definition": null
+        }
+      ]
+    }
+  }
+}

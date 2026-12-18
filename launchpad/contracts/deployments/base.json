@@ -1,0 +1,28 @@
+{
+  "chainId": 8453,
+  "key": "base",
+  "rpcUrl": "http://127.0.0.1:8545",
+  "baseSymbol": "WETH",
+  "baseDecimals": 18,
+  "fromBlock": 48883116,
+  "feeTier": 10000,
+  "contracts": {
+    "factory": "0x33128a8fC17869897dcE68Ed026d694621f6FDfD",
+    "weth": "0x4200000000000000000000000000000000000006",
+    "launchpad": "0x02827a276587B906a4DDb2C4863C9EbD6Abf302D",
+    "locker": "0xd5a7373214426f7eF18666a65c66dC614E1767ce",
+    "router": "0xa8aFD5166Ee3413C62d0B56ABFd319506532ECbE"
+  },
+  "quotes": [
+    { "address": "0x4200000000000000000000000000000000000006", "symbol": "WETH", "decimals": 18 },
+    { "address": "0xC13a433922280A2F87444471B35f129Af423F5B8", "symbol": "USDC", "decimals": 6 },
+    { "address": "0x754F468b2d2cf62752af581D1b76a72a0ad30195", "symbol": "USDT", "decimals": 6 }
+  ],
+  "demoTokens": [
+    "0x0E2c0e50E67B96C9C401C94e111a3DBD00DEB5d1",
+    "0x4E1139145d70b47C7472DdEcB96EB62457E3abA0",
+    "0xa4C61afeef34b3dA1C7BbBC5AbdF23e76fcE8b7a",
+    "0x2991cb65368c12d8f313580Ab05F0C8D50274890",
+    "0xb152C45CF4c7BFbFa62547026850820cF96bA9be"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "chainId": 56,
+  "key": "bsc",
+  "rpcUrl": "http://127.0.0.1:8673",
+  "baseSymbol": "WBNB",
+  "baseDecimals": 18,
+  "fromBlock": 113801963,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0xdB1d10011AD0Ff90774D0C6Bb92e5C5c8b4461F7",
+    "weth": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+    "launchpad": "0xd06c3380030A6a0c796E403e51Cf8436867F8637",
+    "locker": "0x46dc98003E17Bd0073FB4C89F2d6Fa9BED074398",
+    "presaleVault": "0xf5ca7286B033a8B301d18F3F0e3bc514398a82B5",
+    "router": "0x51A5BDcC178e235cecDF1311B4B3e16d766ba53b"
+  },
+  "quotes": [
+    { "address": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", "symbol": "WBNB", "decimals": 18 }
+  ],
+  "demoTokens": []
+}

@@ -1,0 +1,14 @@
+[package]
+name = "nearfix"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Golden vectors for scripts/near-pad.test.mjs, computed by the NEAR pad's own crate.
+# Run: CARGO_TARGET_DIR=<tmp> cargo run --release > ../fixtures.json
+[dependencies]
+pad_common = { path = "../../../../../contracts/near/pad_launch/common" }
+near-sdk = { version = "=5.29.1", features = ["non-contract-usage"] }
+serde_json = "1"
+
+[workspace]

@@ -1,0 +1,48 @@
+import { cachedGET } from "@/lib/server/routeCache";
+import { isUnlisted } from "@/lib/unlistedTokens";
+import { hiddenFromFeeds } from "@/lib/feedHidden";
+import { NextResponse } from "next/server";
+import { listTokens } from "@/lib/server/read";
+import { isMoveChain, listMoveStrict } from "@/lib/server/moveRead";
+import { apiFail, callerIp } from "@/lib/server/apiError";
+import { rateLimit } from "@/lib/server/comments";
+import { DEFAULT_CHAIN } from "@/lib/chains";
+import { withReadDeadline } from "@/lib/readDeadline";
+import { cdnHeaders } from "@/lib/server/cdnCache";
+import { aptosResetState } from "@/lib/server/aptos/resetState";
+
+export const dynamic = "force-dynamic";
+// CACHE DIRECTIVE, NOT A PREFERENCE. `dynamic = "force-dynamic"` sets `forceDynamic` and
+// nothing else, leaving `store.revalidate = false`, under which Next FILES EVERY fetch this
+// route makes - JSON-RPC POSTs included - in the on-disk Data Cache at `revalidate: 31536000`.
+// This is the one directive that turns that off for the whole request. See lib/server/client.ts.
+export const fetchCache = "force-no-store";
+
+async function getUncached(req: Request) {
+  const chain = new URL(req.url).searchParams.get("chain") ?? DEFAULT_CHAIN;
+  // ?listed=1: a LISTING (chain page, terminal, scan, swap): the owner's own tokens are hidden from feeds for now
+  // (lib/feedHidden.ts). Without it (owner page, LP fees, locks, DAO…) every token, as before.
+  const listed = new URL(req.url).searchParams.get("listed") === "1";
+  if (!rateLimit(`tokens:${callerIp(req)}`, 90, 60_000)) {
+    return NextResponse.json({ error: "Too many requests." }, { status: 429 });
+  }
+  const t0 = Date.now();
+  try {
+    // Unlisted by the owner (2026-10-17; its token page answers not found, app/api/token/[address]): off the feed too.
+    const tokens = (await withReadDeadline(isMoveChain(chain) ? listMoveStrict(chain) : listTokens(chain)))
+      .filter((t) => !isUnlisted(chain, t.address) && !(listed && hiddenFromFeeds(chain, t.address, t.creator)));
+    // Server-Timing surfaces the scan cost in DevTools' network panel, so a regression in
+    // the feed's RPC budget shows up as a number instead of "the page feels slow".
+    return NextResponse.json({ tokens }, { headers: { ...cdnHeaders(15, 120), "server-timing": `feed;dur=${Date.now() - t0};desc="${tokens.length} tokens"` } });
+  } catch (e: any) {
+    // An Aptos test network that was reset: an empty list and the reason in words, not a 500 "read failed".
+    const reset = await aptosResetState(chain).catch(() => null);
+    if (reset) return NextResponse.json({ tokens: [], reset: true, notice: reset, error: reset }, { headers: cdnHeaders(15, 120) });
+    return apiFail("read", e, { tokens: [] });
+  }
+}
+
+// Public answer, cached briefly (lib/server/routeCache.ts): identical requests share one read.
+export async function GET(req: Request) {
+  return cachedGET(req, 10000, 120000, (r) => getUncached(r));
+}

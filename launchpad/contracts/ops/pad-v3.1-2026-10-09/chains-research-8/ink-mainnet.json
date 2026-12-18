@@ -1,0 +1,642 @@
+{
+ "chainId": 57073,
+ "key": "ink-mainnet",
+ "label": "Ink",
+ "rpc": [
+  {
+   "url": "https://rpc-gel.inkonchain.com",
+   "chainIdOk": true,
+   "chainIdResult": 57073,
+   "getLogs2000": "ERR 400 {\"code\":-32602,\"message\":\"block range greater than 1000 max\"}",
+   "getLogs5000": "ERR 400 {\"code\":-32602,\"message\":\"block range greater than 1000 max\"}",
+   "getLogs10000": "ERR 400 {\"code\":-32602,\"message\":\"block range greater than 1000 max\"}",
+   "history": {
+    "head-1000": "bal OK / code OK 3808B",
+    "head-10000": "bal OK / code OK 3808B",
+    "head-100000": "bal OK / code OK 3808B",
+    "head-1000000": "bal OK / code OK 3808B"
+   },
+   "note": "Official (Gelato). getLogs max 1,000 blocks ('block range greater than 1000 max'); an unfiltered (topic-only) 1,000-block query returned 'backend response too large' - use address filters. Archive state (head-1M answered). 60/60 at 10-way concurrency. Client op-reth/v2.6.0-rc.1."
+  },
+  {
+   "url": "https://rpc-qnd.inkonchain.com",
+   "chainIdOk": true,
+   "chainIdResult": 57073,
+   "getLogs2000": "OK 46207 logs 343ms",
+   "getLogs5000": "OK 131296 logs 827ms",
+   "getLogs10000": "OK 254950 logs 1685ms",
+   "history": {
+    "head-1000": "bal OK / code OK 3808B",
+    "head-10000": "bal OK / code OK 3808B",
+    "head-100000": "bal OK / code OK 3808B",
+    "head-1000000": "bal OK / code OK 3808B"
+   },
+   "note": "Official (QuickNode). 10k-block getLogs OK (even unfiltered: 254,950 logs in 1.7 s); archive state to head-1M. Rate limit 20 req/s ('20/second request limit reached', 7 of 60 got 429 at 10-way concurrency). Address-filtered 10k WETH log count identical to rpc-gel 10x1000 and Tenderly (4,631)."
+  },
+  {
+   "url": "https://ink.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 57073,
+   "getLogs2000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs5000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs10000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "history": {
+    "head-1000": "bal OK / code OK 3808B",
+    "head-10000": "bal OK / code OK 3808B",
+    "head-100000": "bal OK / code OK 3808B",
+    "head-1000000": "bal OK / code OK 3808B"
+   },
+   "note": "dRPC free tier: getLogs only works for <=100-ish blocks (500+ blocks -> code 35 'ranges over 10000 blocks are not supported on free plan', misleading text). Archive state OK. 60/60 burst."
+  },
+  {
+   "url": "https://ink-public.nodies.app",
+   "chainIdOk": false,
+   "chainIdResult": "ERR 403 The network of this endpoint requires a paid subscription plan. Subscribe at https://nodies.app to get access.",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "history": null,
+   "note": "403 'requires a paid subscription plan'."
+  },
+  {
+   "url": "https://57073.rpc.thirdweb.com",
+   "chainIdOk": true,
+   "chainIdResult": 57073,
+   "getLogs2000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "history": {
+    "head-1000": "bal OK / code OK 3808B",
+    "head-10000": "bal OK / code OK 3808B",
+    "head-100000": "bal OK / code OK 3808B",
+    "head-1000000": "bal OK / code OK 3808B"
+   },
+   "note": "getLogs max 1,000 blocks (-32005). Archive state OK. 429 'public-good RPC with strict rate limits' on 6/60 at 10-way concurrency."
+  },
+  {
+   "url": "https://ink-rpc.publicnode.com",
+   "chainIdOk": true,
+   "chainIdResult": 57073,
+   "getLogs2000": "ERR 200 {\"code\":-32701,\"message\":\"Please specify an address in your request or, to remove restrictions, order a dedicated full node here: https://www.allnodes.com/ink/host\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32701,\"message\":\"Please specify an address in your request or, to remove restrictions, order a dedicated full node here: https://www.allnodes.com/ink/host\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32701,\"message\":\"Please specify an address in your request or, to remove restrictions, order a dedicated full node here: https://www.allnodes.com/ink/host\"}",
+   "history": {
+    "head-1000": "bal OK / code OK 3808B",
+    "head-10000": "bal OK / code OK 3808B",
+    "head-100000": "bal OK / code ERR 200 {\"code\":-32603,\"message\":\"state at block #58226572 is pruned\"}",
+    "head-1000000": "bal ERR 200 {\"code\":-32603,\"message\":\"state at block #57326572 is pruned\"} / code OK 3808B"
+   },
+   "note": "getLogs requires an address filter (-32701 without); state pruned beyond ~100k blocks ('state at block #58226572 is pruned') - NOT a fork source. 60/60 burst."
+  },
+  {
+   "url": "https://rpc.ankr.com/ink",
+   "chainIdOk": false,
+   "chainIdResult": "ERR 403 \"message: API key is not allowed to access blockchain, json-rpc code: -32052, rest code: 403\"",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "history": null,
+   "note": "403 without API key."
+  },
+  {
+   "url": "https://ink.gateway.tenderly.co",
+   "chainIdOk": true,
+   "chainIdResult": 57073,
+   "getLogs2000": "OK 723 logs 250ms",
+   "getLogs5000": "OK 723 logs 179ms",
+   "getLogs10000": "OK 723 logs 184ms",
+   "history": {
+    "head-1000": "bal OK / code OK 3808B",
+    "head-10000": "bal OK / code OK 3808B",
+    "head-100000": "bal OK / code OK 3808B",
+    "head-1000000": "bal OK / code OK 3808B"
+   },
+   "note": "Archive state to head-1M; 10k-block ADDRESS-filtered getLogs OK and complete (4,631 = qnd), but unfiltered topic-only queries are silently TRUNCATED (1,000-block window 16,449 logs vs 2,000/5,000/10,000-block windows 582). 60/60 burst."
+  },
+  {
+   "url": "https://explorer.inkonchain.com/api/eth-rpc",
+   "chainIdOk": true,
+   "chainIdResult": 57073,
+   "getLogs2000": null,
+   "getLogs5000": "OK (address-filtered WETH, 5,000 blocks, 1.6 s, 1,000 logs = result cap)",
+   "getLogs10000": null,
+   "history": null,
+   "note": "Blockscout eth-rpc: keyless getLogs over ANY range (fromBlock 0 -> latest on the v3 factory answered in 3.3 s) but results are capped at 1,000 logs per call - page by block range."
+  }
+ ],
+ "explorer": "https://explorer.inkonchain.com",
+ "blockscout": "https://explorer.inkonchain.com",
+ "blockscoutNote": "explorer.inkonchain.com IS Blockscout (api/v2/stats answers; v3 factory shows verified 'UniswapV3Factory'). /api/eth-rpc answers keyless eth_getLogs over the full history (1,000-log cap per response). Routescan's Etherscan API does not support 57073 ('chain not supported').",
+ "geckoTerminal": "ink",
+ "dexscreener": "ink",
+ "v3": {
+  "protocol": "Uniswap v3 (canonical bytecode; Protofire deploy Dec 2024 under the v3-on-Ink governance RFC, adopted by Uniswap Labs in Uniswap/contracts deployments/json/57073.json). GeckoTerminal labels these pools 'reservoir-v3-ink' (Reservoir/Relay front-end); DexScreener labels them 'uniswap' v3.",
+  "factory": "0x640887A9ba3A9C53Ed27D0F7e8246A4F933f3424",
+  "tickSpacing100": 1,
+  "tickSpacing500": 10,
+  "tickSpacing2500": 0,
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "owner": "0x66c5D722Fc52671c7F839BBbF752BC38E0520B91",
+  "ownerNote": "Contract (1,419 bytes) that Blockscout names 'CrossChainAccount' - Uniswap governance's L1->L2 messenger account.",
+  "factoryCodeBytes": 24535,
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "swapCallback": "uniswapV3SwapCallback(int256,int256,bytes) 0xfa461e33",
+  "poolInitCodeHash": "0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54",
+  "poolInitCodeHashIsUniswapCanonical": true,
+  "referencePool": {
+   "pair": "0x0200C29006150606B650577BBE7B6248F58470c1/0x4200000000000000000000000000000000000006",
+   "fee": 3000,
+   "pool": "0x356667DA30C89cC36c65D394500424d5Eba8731c",
+   "poolFactory": "0x640887A9ba3A9C53Ed27D0F7e8246A4F933f3424",
+   "liquidity": "5361323180575543",
+   "poolCodeBytes": 22142,
+   "wethBalance": "5704511323678947093",
+   "slot0": "7 fields decode: sqrtPriceX96 1578495068760331565760105089111213, tick 198002, obsIndex 1126, obsCard 1800, obsCardNext 1800, feeProtocol 0, unlocked true",
+   "gtLiquidityUsd": 34747
+  },
+  "periphery": {
+   "NonfungiblePositionManager": "0xC0836E5B058BBE22ae2266e1AC488A1A0fD8DCE8",
+   "QuoterV2": "0x96b572D2d880cf2Fa2563651BD23ADE6f5516652",
+   "SwapRouter02": "0x177778F19E89dD1012BdBe603F144088A95C4B53"
+  },
+  "peripheryFactoryCheck": {
+   "NonfungiblePositionManager": true,
+   "QuoterV2": true,
+   "SwapRouter02": true
+  },
+  "peripheryWETH9Check": {
+   "NonfungiblePositionManager": true,
+   "QuoterV2": true,
+   "SwapRouter02": true
+  },
+  "swapRouter02FactoryV2": "0x0000000000000000000000000000000000000000 (SwapRouter02 is not wired to the v2 factory)",
+  "depthNote": "Thin: WETH/USD₮0 0.3% ~$34.7k, USDC.e/WETH 0.3% ~$36k, WETH/USDC 0.05% dust; largest pool USDG/wSPYx 0.3% ~$504k. On-chain WETH is mostly in Uniswap v4 and Velodrome Slipstream (both unusable by the pad).",
+  "source": "Uniswap/contracts deployments/json/57073.json: UniswapV3Factory 0x6408…3424, NPM 0xC083…DCE8, QuoterV2 0x96b5…6652, SwapRouter02 0x1777…4B53 ('Protofire deploy (Dec 2024, v3-on-Ink governance RFC); adopted, not deployed by this repo'). Verified on chain: tick spacings, owner, pool.factory(), CREATE2 derivation with Uniswap's init hash, standard callback PUSH4s in the pool runtime, periphery factory()/WETH9()."
+ },
+ "weth": {
+  "address": "0x4200000000000000000000000000000000000006",
+  "name": "Wrapped Ether",
+  "symbol": "WETH",
+  "decimals": 18,
+  "codeBytes": 2865,
+  "depositSimulation": "OK: eth_call deposit() value 1e15 from 0xa627…4444 with state-override balance returned 0x (no revert); estimateGas 45,312 (0xb100)",
+  "note": "OP-stack predeploy WETH9 at 0x42…06."
+ },
+ "v2": {
+  "protocol": "Uniswap v2 (canonical bytecode; Protofire deploy adopted by Uniswap Labs)",
+  "factory": "0xfe57A6BA1951F69aE2Ed4abe23e0f095DF500C04",
+  "router": "0xb3fb126acdd5adca2f50ac644a7a2303745f18b4",
+  "allPairs": 65,
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": 996999,
+  "swapFee": "0.30% (router math, canonical pair)",
+  "pairInitCodeHashIsUniswapCanonical": true,
+  "factoryINIT_CODE_PAIR_HASH": null,
+  "factoryINIT_CODE_PAIR_HASHNote": "Factory has no INIT_CODE_PAIR_HASH() getter (reverts, like Uniswap's). Proven canonical: WETH/USD₮0 pair 0x4a5f…d4b1 and WETH/USDC.e pair 0xFA3A…8A01 both CREATE2-derive from 0x96e8ac42…845f.",
+  "pairCodeBytes": 11293,
+  "feeTo": "0x0000000000000000000000000000000000000000",
+  "feeToSetter": "0x2BAD8182C09F50c8318d769245beA52C32Be46CD (= Uniswap L1 Timelock 0x1a9C…35BC + L2 alias offset)",
+  "routerHasFoTSwaps": true,
+  "referencePairs": [
+   {
+    "pair": "0x0200C29006150606B650577BBE7B6248F58470c1/0x4200000000000000000000000000000000000006",
+    "address": "0x4a5fb6B49aF85CE3C8F54f3a6d06Ef9683d1d4b1",
+    "reserves": [
+     "5033566",
+     "1986389141028820",
+     1791815936
+    ]
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0xf1815bd50389c46847f0bda824ec8da914045d14",
+    "address": "0xFA3A9015e5fd82485835e23260Bc98AdaDCA8A01",
+    "reserves": [
+     "38904268598285859",
+     "98457062",
+     1791824203
+    ]
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0xD6343b934Befc7c218Fbc20d1e9Df7D56Ca662a7 (CYCLE)",
+    "address": "0x0f5946317ecf7e54faa03b0a775baa6c1a02ecda",
+    "reserves": [
+     "2751363776242030020",
+     "820993099725337202770940782",
+     1791823177
+    ],
+    "note": "largest WETH balance of all 65 pairs: 2.75 WETH (~$6.9k per side)"
+   }
+  ],
+  "source": "Uniswap/contracts deployments/json/57073.json (UniswapV2Factory 0xfe57…0C04, UniswapV2Router02 0xb3fb…18b4, Protofire deploy adopted). Verified on chain.",
+  "faithfulness": "Faithful canonical Uniswap v2 (pair 11,293 bytes, canonical init hash, protocol fee off) - but nearly EMPTY: 65 pairs, deepest WETH pair holds 2.75 WETH, WETH/USD₮0 pair holds 5 USD₮0. Graduations work mechanically (they create a fresh pair) but there is no surrounding v2 liquidity/aggregator depth."
+ },
+ "v2Alternatives": [
+  {
+   "protocol": "InkySwap (v2 fork)",
+   "factory": "0x458C5d5B75ccBA22651D2C5b61cB1EA1e0b0f95D",
+   "router": null,
+   "allPairs": 397,
+   "INIT_CODE_PAIR_HASH": "0xdb6150d8b7486220fb4136e079799d4c56bc5faffe4f942831eba66486f3262b",
+   "feeTo": "0xEf9FdFAa4B48dBA7e1e3a4C927341a417eA029ec",
+   "pairCodeBytes": 14954,
+   "note": "Deepest v2-ABI venue on Ink (GT 'inkyswap': meme pairs ANITA/WETH ~$152k, BEAST/WETH ~$110k; WETH/USD₮0 pair 0x776d…B811 = 16,974 USD₮0 + 6.72 WETH ~$34k). Modified fork (pair bytecode 14,954 vs 11,293, own init hash, feeTo set); router not identified. Not chosen because official Uniswap v2 exists."
+  },
+  {
+   "protocol": "DyorSwap (v2 fork, Pancake-derived)",
+   "factory": "0x6c86ab200661512fDBd27Da4Bb87dF15609A2806",
+   "router": null,
+   "allPairs": 447,
+   "INIT_CODE_PAIR_HASH": "0x9a3bc671dfd6b951bc65dcd3b8b075ca91b062e698d49353b81f50fa82700166",
+   "note": "Same DyorPair code as on Plasma (K-check 0.25% vs router 0.30%, feeTo extensions). Thin: USDC.e/WETH ~$13k, ICAT/WETH ~$26k."
+  },
+  {
+   "protocol": "SquidSwap",
+   "factory": "0x63b54dBBD2DAbf89D5c536746e534711f6094199",
+   "router": null,
+   "allPairs": null,
+   "note": "v2-style, ~$37k across its top 20 pools; USD₮0/WETH ~$1.5k."
+  },
+  {
+   "protocol": "Velodrome v2 (Ink)",
+   "factory": "0x31832f2a97Fd20664D76Cc421207669b55CE4BC0",
+   "router": null,
+   "allPairs": null,
+   "note": "Solidly-style pools (45-byte clones, stable/volatile flag) - not Uniswap-v2-ABI."
+  }
+ ],
+ "v3Alternatives": [
+  {
+   "protocol": "Velodrome Slipstream (Ink)",
+   "factory": "0x04625B046C69577EfC40e6c0Bb83CDBAfab5a55F",
+   "verdict": "NOT usable: tick-spacing keyed (feeAmountTickSpacing(3000) reverts; tickSpacingToFee(200)=3000), CL pools are minimal-proxy clones. Deepest CL venue on Ink (USDG/USD₮0 0.01% ~$1.8M, USD₮0/WETH 0.05% ~$293k)."
+  },
+  {
+   "protocol": "InkySwap v3",
+   "factory": "0x43E4477813a41bf85928471de388273db8925a96",
+   "verdict": "Uniswap-v3-shaped (pool 22,142 bytes, uniswapV3Mint/Swap/Flash callbacks present, 3000->60, 10000->200) but EMPTY: its only GT pool (USD₮0/WETH 0.05% 0xe2b9…6fb7) holds ~$9. Usable technically; no reason to prefer it over the official factory."
+  },
+  {
+   "protocol": "Uniswap v4 (Ink)",
+   "factory": "PoolManager 0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+   "verdict": "Singleton/hook architecture, not v3 pool.mint - not usable by the pad. Holds most of Ink's WETH/stable/kBTC liquidity (~$1M pools)."
+  },
+  {
+   "protocol": "Calamari",
+   "factory": null,
+   "verdict": "v4-style pool ids on GT, ~$87 total - ignored."
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0x4200000000000000000000000000000000000006",
+   "symbol": "WETH",
+   "decimals": 18,
+   "name": "Wrapped Ether",
+   "priceUsd": 2507.91,
+   "pool": "0xbeb76cc0b8368dc0e4968de92ee0386f2135463f4ab0737edd7c88b9c58430c6",
+   "poolName": "WETH / USD₮0",
+   "dex": "uniswap-v4-ink",
+   "liquidityUsd": 1024971,
+   "poolVolume24hUsd": 25316,
+   "tokenTotalReserveUsd": 1697934,
+   "note": "pool is a Uniswap v4 pool id (bytes32). Best address-based pool: Velodrome Slipstream USD₮0/WETH 0.05% 0xac7fc3e9b9d3377a90650fe62b858ff56bd841c9 ($292,637, $300k 24h vol). Uniswap v3 WETH/USD₮0 0.3% 0x356667da… only ~$34.7k."
+  },
+  {
+   "address": "0x0200C29006150606B650577BBE7B6248F58470c1",
+   "symbol": "USD₮0",
+   "decimals": 6,
+   "name": "USD₮0",
+   "priceUsd": 0.9999901139,
+   "pool": "0x31826a86cd62c6fa12a0a8441ec4c8bcfee8a453",
+   "poolName": "USDG / USD₮0 0.01%",
+   "dex": "velodrome-finance-slipstream-ink",
+   "liquidityUsd": 1797981,
+   "poolVolume24hUsd": 531443,
+   "tokenTotalReserveUsd": 4498343,
+   "note": "on-chain symbol uses the Unicode tugrik sign (USD₮0), not ASCII 'USDT0'."
+  },
+  {
+   "address": "0x73E0C0d45E048D25Fc26Fa3159b0aA04BfA4Db98",
+   "symbol": "kBTC",
+   "decimals": 8,
+   "name": "Kraken Wrapped Bitcoin",
+   "priceUsd": 82181.3197657576,
+   "pool": "0x2c73736abad6d184c68b66646ed1184f70e811acf0abc65f988af6163307957f",
+   "poolName": "kBTC / USD₮0",
+   "dex": "uniswap-v4-ink",
+   "liquidityUsd": 1021233,
+   "poolVolume24hUsd": 17756,
+   "tokenTotalReserveUsd": 2404584,
+   "note": "v4 pool id; address-based: Slipstream USD₮0/kBTC 0.05% 0xdcf119db83668e8724474dc05f6507cc7430120f ($276,710, $85.9k vol)."
+  },
+  {
+   "address": "0x2D270e6886d130D724215A266106e6832161EAEd",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USDC",
+   "priceUsd": 0.9975686556,
+   "pool": "0xf58608d5185583091b9724b7fd77a5b64b64ff84d9b69367b7edebf3bf07eb06",
+   "poolName": "USDG / USDC",
+   "dex": "uniswap-v4-ink",
+   "liquidityUsd": 1089287,
+   "poolVolume24hUsd": 62874,
+   "tokenTotalReserveUsd": 1928026,
+   "note": "Native Circle USDC (listed for Ink on developers.circle.com). v4 pool id; address-based: Slipstream USDC/USD₮0 0.01% 0x62c92624b8583156fc9345a7a0ed8a1f6a9ad848 ($857,748, $667.8k vol)."
+  },
+  {
+   "address": "0xe343167631d89B6Ffc58B88d6b7fB0228795491D",
+   "symbol": "USDG",
+   "decimals": 6,
+   "name": "Global Dollar",
+   "priceUsd": 1.000874368,
+   "pool": "0x31826a86cd62c6fa12a0a8441ec4c8bcfee8a453",
+   "poolName": "USDG / USD₮0 0.01%",
+   "dex": "velodrome-finance-slipstream-ink",
+   "liquidityUsd": 1798985,
+   "poolVolume24hUsd": 531479,
+   "tokenTotalReserveUsd": 1818281,
+   "note": "Paxos Global Dollar (708-byte proxy)."
+  },
+  {
+   "address": "0xfc421aD3C883Bf9E7C4f42dE845C4e4405799e73",
+   "symbol": "GHO",
+   "decimals": 18,
+   "name": "Gho Token",
+   "priceUsd": 0.9983732257,
+   "pool": "0x68ea2123ce20514127b07378773f617491e290cc",
+   "poolName": "GHO / USD₮0 0.01%",
+   "dex": "velodrome-finance-slipstream-ink",
+   "liquidityUsd": 1116187,
+   "poolVolume24hUsd": 53254,
+   "tokenTotalReserveUsd": 517342
+  },
+  {
+   "address": "0xad09cd20e513e4d8cb78036f77ab9afde8555929",
+   "symbol": "kHYPE",
+   "decimals": 18,
+   "name": "Kraken Wrapped HYPE",
+   "priceUsd": 83.4010120347,
+   "pool": "0xdeb0e93e49b1fed5cc76a10c5e86033223161e48ca2ce4b68a530f2274348200",
+   "poolName": "kHYPE / USDC 0.25%",
+   "dex": "uniswap-v4-ink",
+   "liquidityUsd": 203344,
+   "poolVolume24hUsd": 15769,
+   "tokenTotalReserveUsd": 91469,
+   "note": "v4 pool id, single meaningful pool. GT shows the symbol as 'khype'; on-chain symbol() = 'kHYPE'."
+  },
+  {
+   "address": "0x1217BfE6c773EEC6cc4A38b5Dc45B92292B6E189",
+   "symbol": "oUSDT",
+   "decimals": 6,
+   "name": "OpenUSDT",
+   "priceUsd": 1.0000228632,
+   "pool": "0x5a7e713bb6f9c5e037465baddfd4c34bdef7a9c7",
+   "poolName": "oUSDT / USD₮0 0.01%",
+   "dex": "velodrome-finance-slipstream-ink",
+   "liquidityUsd": 62398,
+   "poolVolume24hUsd": 95474,
+   "tokenTotalReserveUsd": 60089,
+   "note": "borderline depth (~$60k token reserve)."
+  },
+  {
+   "address": "0xF1815bd50389c46847f0Bda824eC8da914045D14",
+   "symbol": "USDC.e",
+   "decimals": 6,
+   "name": "Bridged USDC (Stargate)",
+   "priceUsd": 0.9999670024,
+   "pool": "0x317728bcce5d1c2895b71b01eebbb6989ae504ae",
+   "poolName": "USD₮0 / USDC.e 0.01%",
+   "dex": "velodrome-finance-slipstream-ink",
+   "liquidityUsd": 69137,
+   "poolVolume24hUsd": 94251,
+   "tokenTotalReserveUsd": 55810,
+   "note": "Stargate-bridged USDC; borderline depth; prefer native USDC 0x2D27…EAEd."
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "address": null,
+   "symbol": "INK",
+   "reason": "no INK token pool found on GeckoTerminal (search \"INK\" on network ink returned only memecoins) - no chain governance token to pair against."
+  },
+  {
+   "address": "0xe7e553cd128f0011777323a0b44a7b96ea1cb540",
+   "symbol": "wSPYx (and other wXXXx xStocks)",
+   "reason": "tokenized-equity wrappers (Reservoir/Uniswap v3 pools ~$50-500k vs USDG) - not memecoin pairing assets."
+  },
+  {
+   "address": "0x11476323d8dfcbafac942588e2f38823d2dd308e",
+   "symbol": "iETH",
+   "reason": "single Velodrome v2 pool ~$20k."
+  },
+  {
+   "address": null,
+   "symbol": "XVELO",
+   "reason": "pools < $1k."
+  }
+ ],
+ "quotesMethod": "Candidates from GeckoTerminal top pools (/networks/ink/pools sorted by 24h volume, 3 pages + tx-count page) and /networks/ink/tokens/multi (total_reserve_in_usd, price_usd); per token /networks/ink/tokens/{addr}/pools page 1; pool = largest-reserve pool against another listed quote (all chosen pools have >= $15k 24h volume and implied prices within 1% of GT's token price); symbol/name/decimals from on-chain symbol()/name()/decimals() via cast. Wrapped native first, then by depth/usefulness. Prices are GeckoTerminal at generation time.",
+ "chainState": {
+  "key": "ink-mainnet",
+  "rpc": "https://rpc-gel.inkonchain.com",
+  "measuredAt": "2026-10-12T17:44:56Z",
+  "blockNumber": 58328678,
+  "blockTimestamp": 1791827089,
+  "blockGasLimit": 30000000,
+  "baseFeePerGasGwei": 2.55e-07,
+  "gasPriceGwei": 0.001000255,
+  "maxPriorityFeePerGasGwei": 0.001,
+  "gasPriceWei": "1000255",
+  "blockTimeSec": 1,
+  "blockTimeEvidence": "timestamps of head and head-10000 differ by exactly 10000 s (rpc-qnd)"
+ },
+ "recommended": {
+  "rpcUrl": "https://rpc-gel.inkonchain.com",
+  "logRpcUrl": "https://rpc-qnd.inkonchain.com",
+  "logStep": 9000,
+  "note": "rpc-qnd answers 10k-block getLogs (verified complete vs rpc-gel 10x1000) but is rate-limited to 20 req/s; rpc-gel caps at 1,000 blocks. Always add an address filter (publicnode requires it; Tenderly truncates unfiltered queries). Blockscout /api/eth-rpc for full-history sweeps (1,000-log cap per call).",
+  "fromBlock": 58328678,
+  "fromBlockNote": "head at generation time - set to the deploy block once deployed"
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "clz_osaka": true,
+  "clzResult": "0x00000000000000000000000000000000000000000000000000000000000000ff",
+  "eip1559": true,
+  "eip170": "24,576 enforced (24,577-byte runtime -> ERR {\"code\":-32003,\"message\":\"EVM error: CreateContractSizeLimit\"})",
+  "create20480Estimate": 4519541,
+  "blobbasefee": "0x...01 (BLOBBASEFEE opcode works)"
+ },
+ "gotchas": [
+  "PER-TX GAS CAP 2^24 = 16,777,216 (EIP-7825; Osaka/CLZ is active): eth_estimateGas of a loop-burning CREATE returns exactly 16,777,216 at ~16.7M and 'out of gas: gas required exceeds: 16777216' at 16.8M/25M/29.9M/31M/45M, although the block gas limit is 30,000,000. Every deploy/launch tx (incl. any 1.3x estimate margin) must fit under 16.77M - split big constructors/batches like on OP Mainnet/Unichain.",
+  "Official Uniswap v3 exists but is THIN (WETH/USD₮0 0.3% ~$34.7k; largest pool USDG/wSPYx ~$504k). Ink's real liquidity is in Uniswap v4 (~$1M WETH/USD₮0, USDC/USD₮0, kBTC pools) and Velodrome Slipstream (tick-spacing keyed) - neither usable by the pad. GeckoTerminal tags the official v3 pools 'reservoir-v3-ink' (not 'uniswap-v3-ink'); DexScreener tags them 'uniswap' v3.",
+  "feeAmountTickSpacing(2500) = 0 on the v3 factory: launch on the 3000 tier (60).",
+  "Official Uniswap v2 is faithful but nearly empty (65 pairs; deepest WETH pair 2.75 WETH; WETH/USD₮0 pair 5 USD₮0). Curve graduation into it works mechanically; there is just no existing v2 depth. InkySwap (397 pairs, ~$34k WETH/USD₮0) is the deepest v2-ABI fork but modified (14,954-byte pair, own init hash 0xdb61…262b, feeTo set) and its router was not identified.",
+  "SwapRouter02.factoryV2() = 0 - the official v3 router cannot route v2 hops; use UniswapV2Router02 0xb3fb…18b4 for v2.",
+  "Stablecoin symbols: USD₮0 uses the Unicode tugrik sign (bytes differ from 'USDT0'); USDC 0x2D27…EAEd is native Circle USDC, USDC.e 0xF181…5D14 is Stargate-bridged.",
+  "RPC quirks: rpc-gel getLogs max 1,000 blocks and 'backend response too large' on unfiltered 1k windows; rpc-qnd (QuickNode) 10k blocks but 20 req/s (429 above); publicnode prunes state beyond ~100k blocks and demands an address filter; drpc free tier ~100 blocks; Tenderly silently truncates unfiltered logs. Fork from rpc-qnd or ink.gateway.tenderly.co (archive to head-1M).",
+  "OP-stack L1 data fee is tiny: GasPriceOracle 1.6.0 (Fjord+Isthmus) getL1FeeUpperBound(20,600 bytes) = 697,375,859,606 wei (~7e-7 ETH, ~$0.0017); operator fee scalars 0. L2 base fee ~255 wei, eth_gasPrice ~0.001 gwei (priority 0.001 gwei dominates).",
+  "Sourcify supports 57073 (verify there + Blockscout); Routescan does not support Ink."
+ ],
+ "evidence": [
+  {
+   "label": "eth_chainId",
+   "cmd": "cast chain-id -r https://rpc-gel.inkonchain.com",
+   "out": "57073"
+  },
+  {
+   "label": "client",
+   "cmd": "cast client -r https://rpc-gel.inkonchain.com",
+   "out": "op-reth/v2.6.0-rc.1-da6d3252/x86_64-linux"
+  },
+  {
+   "label": "latest block",
+   "cmd": "cast block latest -r https://rpc-gel.inkonchain.com --json",
+   "out": "number 58328678, timestamp 1791827089, gasLimit 30000000, baseFeePerGas 255"
+  },
+  {
+   "label": "eth_gasPrice / maxPriorityFee",
+   "cmd": "cast gas-price; cast rpc eth_maxPriorityFeePerGas (rpc-gel)",
+   "out": "1000255 / \"0xf4240\""
+  },
+  {
+   "label": "v3 factory codesize",
+   "cmd": "cast codesize 0x640887A9ba3A9C53Ed27D0F7e8246A4F933f3424 -r https://rpc-qnd.inkonchain.com",
+   "out": "24535"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing 100/500/2500/3000/10000",
+   "cmd": "cast call 0x6408…3424 'feeAmountTickSpacing(uint24)(int24)' <fee>",
+   "out": "1 / 10 / 0 / 60 / 200"
+  },
+  {
+   "label": "v3 factory owner()",
+   "cmd": "cast call 0x6408…3424 'owner()(address)'",
+   "out": "0x66c5D722Fc52671c7F839BBbF752BC38E0520B91 (Blockscout: CrossChainAccount)"
+  },
+  {
+   "label": "v3 getPool(USD₮0, WETH, 3000) + factory()",
+   "cmd": "cast call 0x6408…3424 'getPool(address,address,uint24)(address)' 0x4200…0006 0x0200…70c1 3000; cast call 0x3566…731c 'factory()(address)'",
+   "out": "0x356667DA30C89cC36c65D394500424d5Eba8731c / 0x640887A9ba3A9C53Ed27D0F7e8246A4F933f3424"
+  },
+  {
+   "label": "CREATE2 with Uniswap init hash",
+   "cmd": "cast create2 --deployer 0x6408…3424 --salt keccak(abi.encode(token0,token1,3000)) --init-code-hash 0xe34f…8b54",
+   "out": "0x356667DA30C89cC36c65D394500424d5Eba8731c (matches)"
+  },
+  {
+   "label": "pool callback PUSH4 scan (22,142-byte runtime)",
+   "cmd": "cast code 0x3566…731c | sel.py",
+   "out": "uniswapV3MintCallback d3487997 TRUE, uniswapV3SwapCallback fa461e33 TRUE, uniswapV3FlashCallback TRUE, pancake/algebra/hyperswap FALSE"
+  },
+  {
+   "label": "periphery",
+   "cmd": "cast call <NPM|QuoterV2|SwapRouter02> 'factory()(address)' / 'WETH9()(address)'",
+   "out": "NPM 0xC083…DCE8, QuoterV2 0x96b5…6652, SwapRouter02 0x1777…4B53: factory = 0x6408…3424, WETH9 = 0x4200…0006; SwapRouter02.factoryV2() = 0x0"
+  },
+  {
+   "label": "v2 factory allPairsLength / feeTo / feeToSetter",
+   "cmd": "cast call 0xfe57…0C04 'allPairsLength()(uint256)' ...",
+   "out": "65 / 0x0 / 0x2BAD8182C09F50c8318d769245beA52C32Be46CD"
+  },
+  {
+   "label": "v2 router factory/WETH/getAmountOut",
+   "cmd": "cast call 0xb3fb…18b4 'factory()(address)'; 'WETH()(address)'; 'getAmountOut(uint256,uint256,uint256)(uint256)' 1000000 1e18 1e18",
+   "out": "0xfe57…0C04 / 0x4200…0006 / 996999; router bytecode contains 5c11d795 and 791ac947"
+  },
+  {
+   "label": "v2 pair canonical init hash",
+   "cmd": "cast create2 --deployer 0xfe57…0C04 --salt keccak(token0,token1 packed) --init-code-hash 0x96e8…845f",
+   "out": "0x4a5fb6B49aF85CE3C8F54f3a6d06Ef9683d1d4b1 (= getPair(WETH,USD₮0)); 0xFA3A…8A01 (= getPair(WETH,USDC.e))"
+  },
+  {
+   "label": "per-tx gas cap probe (eth_estimateGas loop CREATE)",
+   "cmd": "node gas.mjs https://rpc-qnd.inkonchain.com",
+   "out": "12M -> 12096418; 16.7M -> 16777216; 16.8M/25M/29.9M/31M/45M -> ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}"
+  },
+  {
+   "label": "20 KB contract creation estimate",
+   "cmd": "eth_estimateGas from 0xa6274c9b22C127143B201294EDdc51C344444444, 20,493-byte initcode returning 20,480 bytes",
+   "out": "4519541"
+  },
+  {
+   "label": "opcodes via eth_call create",
+   "cmd": "cast rpc eth_call '{\"data\":\"0x5f5f5260205ff3\"}' latest (PUSH0); 0x60205f5f5e60205ff3 (MCOPY); 0x60015f5d5f5c5f5260205ff3 (TSTORE); 0x60011e5f5260205ff3 (CLZ)",
+   "out": "PUSH0 OK, MCOPY OK, TSTORE -> 1, CLZ -> 0xff (active)"
+  },
+  {
+   "label": "L1 fee oracle",
+   "cmd": "eth_call 0x420000000000000000000000000000000000000F getL1FeeUpperBound(20600) / baseFeeScalar / blobBaseFeeScalar; version()",
+   "out": "697375859606 wei / 4424 / 810831; version \"1.6.0\", isFjord true, isIsthmus true"
+  },
+  {
+   "label": "WETH deposit simulation",
+   "cmd": "eth_call {from:0xa627…4444,to:0x4200…0006,data:0xd0e30db0,value:1e15} latest {stateOverride balance 100 ETH}",
+   "out": "0x (success); estimateGas 0xb100"
+  },
+  {
+   "label": "Multicall3",
+   "cmd": "cast codesize 0xcA11bde05977b3631167028862bE2a173976CA11",
+   "out": "3808"
+  },
+  {
+   "label": "Sourcify",
+   "cmd": "curl https://sourcify.dev/server/chains",
+   "out": "{'name': 'Ink', 'chainId': 57073, 'supported': True}"
+  },
+  {
+   "label": "Blockscout eth-rpc getLogs",
+   "cmd": "curl -X POST explorer.inkonchain.com/api/eth-rpc eth_getLogs {fromBlock:0x0,toBlock:latest,address:v3 factory}",
+   "out": "HTTP 200 in 3.3 s, 1000 logs (cap)"
+  }
+ ],
+ "derivedEvidence": [
+  {
+   "label": "v3 alternatives callback scan",
+   "out": {
+    "InkySwap v3 pool 0xe2b9…6fb7 (factory 0x43E4…5a96)": "uniswapV3Mint/Swap/Flash present; 22,142 bytes",
+    "Velodrome Slipstream factory 0x0462…a55F": "feeAmountTickSpacing(3000) reverts; tickSpacingToFee(200)=3000"
+   }
+  },
+  {
+   "label": "rpc burst at 10-way concurrency x6",
+   "out": "rpc-gel 60/60; rpc-qnd 53/60 (429 20/s); ink.drpc 60/60; publicnode 60/60; tenderly 60/60; thirdweb 54/60 (429)"
+  }
+ ],
+ "forkSource": "https://rpc-qnd.inkonchain.com",
+ "forkSourceNote": "archive (head-1M answered for getBalance+getCode); 20 req/s - throttle anvil (--compute-units-per-second) or use https://ink.gateway.tenderly.co (also archive, no 429 in the burst test).",
+ "liveRpc": "https://rpc-gel.inkonchain.com",
+ "altRpc": "https://rpc-qnd.inkonchain.com",
+ "sourcify": {
+  "supported": true,
+  "evidence": "https://sourcify.dev/server/chains -> {name:'Ink', chainId:57073, supported:true, etherscanAPI:false}"
+ },
+ "multicall3": true,
+ "multicall3CodeBytes": 3808,
+ "perTxGasCap": 16777216,
+ "nativeSymbol": "ETH",
+ "nativePriceUsd": 2507.91,
+ "usdtChoice": "0x0200C29006150606B650577BBE7B6248F58470c1",
+ "gasModel": "OP Stack (Superchain, Kraken) L2, ETH gas, 1 s blocks, 30M block gas, per-tx cap 16,777,216 (EIP-7825). Base fee ~255 wei (floor), eth_gasPrice ~0.001 gwei (tip 0.001 gwei dominates); plus OP L1 data fee (GasPriceOracle 0x42..0F v1.6.0, Fjord+Isthmus; getL1FeeUpperBound(20,600 B) ~7e-7 ETH). A 20 KB deploy (4.52M gas) ~4.5e-6 ETH L2 + <=7e-7 ETH L1 (~$0.013).",
+ "color": "#7132F5",
+ "logoNote": "Ink brand purple (Kraken family purple #7132F5; confirm against Ink's brand kit). Official logo/brand assets via inkonchain.com (brand/press kit) and docs.inkonchain.com; chain icon also on explorer.inkonchain.com. Not downloaded.",
+ "l1FeeOracle": {
+  "address": "0x420000000000000000000000000000000000000F",
+  "version": "1.6.0",
+  "isFjord": true,
+  "isIsthmus": true,
+  "l1BaseFeeWei": 344228618,
+  "blobBaseFeeWei": 19586409,
+  "baseFeeScalar": 4424,
+  "blobBaseFeeScalar": 810831,
+  "getL1FeeUpperBound_20600": "697375859606",
+  "getL1FeeUpperBound_200": "7881071381",
+  "operatorFeeScalar": 0,
+  "operatorFeeConstant": 0
+ },
+ "generatedAt": "2026-10-12T17:46:00Z"
+}

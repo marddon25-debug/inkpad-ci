@@ -1,0 +1,273 @@
+{
+ "pending": false,
+ "chainId": 5042,
+ "hubs": {
+  "robinhood": "0x772b0f9dCC9D80c443187fde855be962121990E0"
+ },
+ "desk": "0x45Af6B7635c56c345aFb4862Ac510F327649e445",
+ "usdc": "0x3600000000000000000000000000000000000000",
+ "oracle": "0x210c4c14a01EEa909e000AB1990473663Cac3d45",
+ "keeper": "0x2aaDc1F9345163Fd1AF46A674B6a115E7022EcFA",
+ "express": "0x9E93F808CC11bD07F2b9b3F5527E4D60f6804e5c",
+ "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+ "reserves": {
+  "robinhood": {
+   "chainId": 4663,
+   "vault": "0xb1C38b1b3731E6405e5d228EdDD2690Be40EDce0",
+   "rpc": "https://rpc.mainnet.chain.robinhood.com"
+  }
+ },
+ "relays": {
+  "robinhood": "0x4A28e781821580A2a8DDA963E0a7504FAd7dA10e"
+ },
+ "assets": {
+  "TSLA": {
+   "token": "0x6C30a1c330b1b51f595A9985c3e268984538d439",
+   "underlying": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+   "source": "robinhood"
+  },
+  "NVDA": {
+   "token": "0xc0EdbcD322415258D307578c4a68Fe836C8786E8",
+   "underlying": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+   "source": "robinhood"
+  },
+  "AAPL": {
+   "token": "0xf0A7d25d8b8A79C3ebB90369A4FBa4282DfCD6C3",
+   "underlying": "0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9",
+   "source": "robinhood"
+  },
+  "MSFT": {
+   "token": "0x391058977Ba67244caAC4047FaC701Fb947321E0",
+   "underlying": "0xe93237C50D904957Cf27E7B1133b510C669c2e74",
+   "source": "robinhood"
+  },
+  "GOOGL": {
+   "token": "0x3518F0371fa0f863bAd2918dDF086d189F0A4086",
+   "underlying": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+   "source": "robinhood"
+  },
+  "AMZN": {
+   "token": "0xA8D13A396a0Cd408E252a012a4d8571FEb8c84cc",
+   "underlying": "0x12f190a9F9d7D37a250758b26824B97CE941bF54",
+   "source": "robinhood"
+  },
+  "META": {
+   "token": "0x46B53B30609D70DD25195011a5Fe986cFe52F40c",
+   "underlying": "0xc0D6457C16Cc70d6790Dd43521C899C87ce02f35",
+   "source": "robinhood"
+  },
+  "MSTR": {
+   "token": "0x26b0C9f6AeFD81D63C707E505Eeb284B07cf8531",
+   "underlying": "0xec262a75e413fAfD0dF80480274532C79D42da09",
+   "source": "robinhood"
+  },
+  "CRCL": {
+   "token": "0x0949Ba42d996D7523e764b43c51871ca3cdc153c",
+   "underlying": "0xdF0992E440dD0be65BD8439b609d6D4366bf1CB5",
+   "source": "robinhood"
+  },
+  "COIN": {
+   "token": "0x5a78d620a1ED1514353F8c1A0697B3DC27D1d44A",
+   "underlying": "0x6330D8C3178a418788dF01a47479c0ce7CCF450b",
+   "source": "robinhood"
+  },
+  "PLTR": {
+   "token": "0x1739a7f3dB9e131E4104Af42Ce085DE22A2d530c",
+   "underlying": "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A",
+   "source": "robinhood"
+  },
+  "AVGO": {
+   "token": "0x184AA4437adCdB52BB28B1766B55126E0d5a61e7",
+   "underlying": "0x156E175DD063a8cE274C50654eF40e0032b3fbcF",
+   "source": "robinhood"
+  },
+  "AMD": {
+   "token": "0x53E96cB722C72100cc3A693B1aD28941510F6a6B",
+   "underlying": "0x86923f96303D656E4aa86D9d42D1e57ad2023fdC",
+   "source": "robinhood"
+  },
+  "NFLX": {
+   "token": "0xd31de56533652045F2b81c5EE975C8298518Af61",
+   "underlying": "0xE0444EF8BF4eD74f74FD73686e2ddF4C1c5591E8",
+   "source": "robinhood"
+  },
+  "GME": {
+   "token": "0x7E0201640739e8367f00A3F08958686877f6b1E6",
+   "underlying": "0x1b0E319c6A659F002271B69dB8A7df2F911c153E",
+   "source": "robinhood"
+  },
+  "LLY": {
+   "token": "0xa5F17E1E69C5758291eC4Ce04f02748d7c6b57d5",
+   "underlying": "0x8005d266423c7ea827372c9c864491e5786600ea",
+   "source": "robinhood"
+  },
+  "SPY": {
+   "token": "0x11A589AFcF056b0844bEbB3aDEA47CDE17D47D07",
+   "underlying": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+   "source": "robinhood"
+  },
+  "QQQ": {
+   "token": "0xbc20F758de30f09a2191a262Eb456Af3E864Ac77",
+   "underlying": "0xD5f3879160bc7c32ebb4dC785F8a4F505888de68",
+   "source": "robinhood"
+  },
+  "TTWO": {
+   "token": "0x6CDB059425FeF9f4Fe0AAebd61878aA2117259B1",
+   "underlying": "0x5e81213613b6B86EaB4c6c50d718d34359459786",
+   "source": "robinhood"
+  },
+  "USAR": {
+   "token": "0x42B876636f9B86b2A814Ad62B230dCf91546270D",
+   "underlying": "0xd917B029C761D264c6A312BBbcDA868658eF86a6",
+   "source": "robinhood"
+  },
+  "USO": {
+   "token": "0x5923fe11e252f93e8dC1eEA9Ee65fc9d8Cbe4D96",
+   "underlying": "0xa30FA36Db767ad9eD3f7a60fC79526fB4d56D344",
+   "source": "robinhood"
+  },
+  "MU": {
+   "token": "0x554Dc499964b3d68cafF63387546e5FEe955E675",
+   "underlying": "0xfF080c8ce2E5feadaCa0Da81314Ae59D232d4afD",
+   "source": "robinhood"
+  },
+  "SNDK": {
+   "token": "0x2B79E0f7Ffec650BdD902e97E8DE3804e84169a2",
+   "underlying": "0xB90A19fF0Af67f7779afF50A882A9CfF42446400",
+   "source": "robinhood"
+  },
+  "COST": {
+   "token": "0x4515675Ad28e1bC5ED78E482e34aFf0a90975577",
+   "underlying": "0x4EA005168D7F09a7A0Ba9D1DEf21a479950E44C2",
+   "source": "robinhood"
+  },
+  "SLV": {
+   "token": "0x724293eea06f4FBe42FeD8c8765d262D1145d97d",
+   "underlying": "0x411eFb0E7f985935DAec3D4C3ebaEa0d0AD7D89f",
+   "source": "robinhood"
+  },
+  "RDDT": {
+   "token": "0xEF44AA17889c05Ec44d2CbD6cCc0CAADc33f362e",
+   "underlying": "0x05b37Fb53A299a1b874A619e1c4C404D52C36F4C",
+   "source": "robinhood"
+  },
+  "INTC": {
+   "token": "0x4e9569a84686493E70BA9d24Bb0630ee70bC2D3d",
+   "underlying": "0xc72b96e0E48ecd4DC75E1e45396e26300BC39681",
+   "source": "robinhood"
+  },
+  "TSM": {
+   "token": "0x3878Cc5D5CcBa33BbD7A5a008717DB2f45bE1c34",
+   "underlying": "0x58FfE4a942d3885bAa22D7520691F611EF09e7AA",
+   "source": "robinhood"
+  },
+  "RBLX": {
+   "token": "0x8893DD0d4e7B04D9aBa83C8ee613818C1389Af41",
+   "underlying": "0xF0C4BF4C582cb3836e98394b1d4e7B7281101bE8",
+   "source": "robinhood"
+  },
+  "DELL": {
+   "token": "0x7503C64F8477b535c4E16DD824cc9B7549E8331b",
+   "underlying": "0x941AE714EC6D8130c7B75d67160Ca08f1e7d11Dd",
+   "source": "robinhood"
+  },
+  "QCOM": {
+   "token": "0x1Df4CDE07107d15FAcE57CfBB2afD15BdF47b686",
+   "underlying": "0x0f17206447090e464C277571124dD2688E48AEA9",
+   "source": "robinhood"
+  },
+  "BE": {
+   "token": "0xc52845eCE9EFAA703c23Cf7639F16F91fd12A2bF",
+   "underlying": "0x822CC93fFD030293E9842c30BBD678F530701867",
+   "source": "robinhood"
+  },
+  "CRWV": {
+   "token": "0x5701452A670F0fF169406A45c0D3Bab904f08C2E",
+   "underlying": "0x5f10A1C971B69e47e059e1dC91901B59b3fB49C3",
+   "source": "robinhood"
+  },
+  "ORCL": {
+   "token": "0x28073B949a992c3BFf217C0414ceD578db599F56",
+   "underlying": "0xb0992820E760d836549ba69BC7598b4af75dEE03",
+   "source": "robinhood"
+  },
+  "BABA": {
+   "token": "0x000f4AaE8562CDa5291079a6C69A9C943e50cBeA",
+   "underlying": "0xad25Ac6C84D497db898fa1E8387bf6Af3532a1c4",
+   "source": "robinhood"
+  },
+  "SGOV": {
+   "token": "0xeb2a90BAab898e0f774afBB8B8A6be9297283E77",
+   "underlying": "0x92FD66527192E3e61d4DDd13322Aa222DE86F9B5",
+   "source": "robinhood"
+  },
+  "RIVN": {
+   "token": "0xDc921fd8378C711450138d1EbDe743022C0DDd1B",
+   "underlying": "0xB1BF26c1D20ff267A4f93550d1E0d06ac40a114B",
+   "source": "robinhood"
+  },
+  "ASML": {
+   "token": "0x1D3561D506128a5fCcad73A24365194485b251D8",
+   "underlying": "0x47F93d52cBeC7C6D2CfC080e154002370a60dAEA",
+   "source": "robinhood"
+  },
+  "QUBT": {
+   "token": "0x6793acAe41993518A75C23B1Eb2d32D21b192Af0",
+   "underlying": "0x59818904ab4cE163b3cE4FfB64f2D6Ca02c434B4",
+   "source": "robinhood"
+  },
+  "SHOP": {
+   "token": "0x23cC90026A90298dA47D0e106934a3500c7FD409",
+   "underlying": "0xF53F66751B1Eff985311b693531E3290F600c410",
+   "source": "robinhood"
+  },
+  "LITE": {
+   "token": "0xc8EA6eeB3e3c9c7D3a86b7B73967882f4180434B",
+   "underlying": "0x8eF20885F94e3D9bc7eB3080279188Bd5ED7c08C",
+   "source": "robinhood"
+  },
+  "MRVL": {
+   "token": "0x14C670C9Ba25233CD46af807685545e07530e8ac",
+   "underlying": "0x62fd0668e10D8B72339BE2DCF7643001688ff13B",
+   "source": "robinhood"
+  },
+  "NU": {
+   "token": "0x8cdafC4716E1F24C396075428D3589297fbFACcf",
+   "underlying": "0x408c14038a04f7bD235329E26d2bf569ee20e250",
+   "source": "robinhood"
+  },
+  "EWY": {
+   "token": "0x5d398aBa0783D8830b63e5911315E09315029cb4",
+   "underlying": "0x7f0aBeF0C07280F82c6a08ead09dEd6BAE2C13Fc",
+   "source": "robinhood"
+  },
+  "SOXX": {
+   "token": "0x61E073a9BaAa57b9f7552D44EfB523cdC880B6f9",
+   "underlying": "0x75742c18BC1f1C5c5f448f4C9D9C6F66dafAAa38",
+   "source": "robinhood"
+  },
+  "LULU": {
+   "token": "0xCFe56d4e9666Dd59757B5dbd628b7F4C5a2083fe",
+   "underlying": "0x4e62068525Ab11FE768e29dfD00ef909B9803016",
+   "source": "robinhood"
+  },
+  "F": {
+   "token": "0x5159C517140453f47aa6C75F0DAf03DB62B323f9",
+   "underlying": "0x25C288E6D899b9BC30160965aD9644c67e73bE0C",
+   "source": "robinhood"
+  },
+  "BA": {
+   "token": "0x58d0DeA21D32A62B2d7d425C69790B18d7a97e38",
+   "underlying": "0x4D21483a44Bf67a86b77E3dA301411880797D452",
+   "source": "robinhood"
+  },
+  "UPS": {
+   "token": "0x3Ffe07e14370b8a21c96773F90A43b10704E4378",
+   "underlying": "0xf23250dac154D05Bb671CB0d0eBEf3c635c79CE2",
+   "source": "robinhood"
+  }
+ },
+ "expressV3": "0x18ddf2dF2475A9fcE27CCEB8334D725a243d5E5A",
+ "courier": "0x0637bD99E2698841db6cc82d1E1CB87f26aEE39b",
+ "buyRouter": "0xC06109221E6C2e6A24BD176C3d2C2C8CA1397E8D"
+}

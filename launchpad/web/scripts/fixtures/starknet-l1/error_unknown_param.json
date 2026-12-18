@@ -1,0 +1,22 @@
+{
+  "name": "error_unknown_param",
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getAccount",
+    "params": {
+      "address": "0x2222222222222222222222222222222222222222222222222222222222222222",
+      "att": "0x00"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32602,
+      "message": "Invalid params",
+      "data": "unknown field `att`, expected `address` or `at` at line 1 column 85"
+    }
+  }
+}

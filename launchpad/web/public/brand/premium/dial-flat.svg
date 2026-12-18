@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="2" x2="60" y2="62"><stop offset="0" stop-color="#3D7BF7"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs>
+<circle cx="32" cy="32" r="21" stroke="url(#g)" stroke-width="4.4"/>
+       <path d="M47.4 32L49.9 32M45.34 24.3L47.5 23.05M39.7 18.66L40.95 16.5M32 16.6L32 14.1M24.3 18.66L23.05 16.5M18.66 24.3L16.5 23.05M16.6 32L14.1 32M18.66 39.7L16.5 40.95M24.3 45.34L23.05 47.5M32 47.4L32 49.9M39.7 45.34L40.95 47.5M45.34 39.7L47.5 40.95" stroke="url(#g)" stroke-width="1.9" opacity=".5"/>
+       <path d="M41.62 22.38L44.66 19.34M22.38 22.38L19.34 19.34M22.38 41.62L19.34 44.66M41.62 41.62L44.66 44.66" stroke="url(#g)" stroke-width="2.9"/>
+       <path d="M24.65 39.35L39.35 24.65M39.35 39.35L24.65 24.65" stroke="url(#g)" stroke-width="4.6" stroke-linecap="round"/>
+       <circle cx="32" cy="32" r="4.4" fill="url(#g)"/>
+</svg>

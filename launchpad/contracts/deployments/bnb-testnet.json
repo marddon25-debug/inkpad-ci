@@ -1,0 +1,38 @@
+{
+  "chainId": 97,
+  "key": "bnb-testnet",
+  "rpcUrl": "https://bsc-testnet-dataseed.bnbchain.org",
+  "baseSymbol": "WBNB",
+  "baseDecimals": 18,
+  "fromBlock": 128113617,
+  "feeTier": 0,
+  "contracts": {
+    "factory": "",
+    "weth": "0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd",
+    "launchpad": "",
+    "locker": "",
+    "router": "",
+    "v2Factory": "0x6725F303b657a9451d8BA641348b6761A6CC7a17",
+    "v2Router": "0xD99D1c33F9fC3444f8101754aBC46c52416550D1",
+    "v2Launcher": "0x6fC752d3cc6477642D9f04599A0A1D3a3009923F",
+    "v2Locker": "0x538828206c36ffbBcb7A0C7228B493b54aF5105A",
+    "vaultFactory": "0x2b68Ef57d9616CCBC9b29652d8362a3b2F258cda",
+    "v2DividendRouter": "0x4aE3bB62b81Cd1d4d224165478E2754975BFEf1D",
+    "v2TokenDeployer": "0xEc49Fa0Ca34E7CE29CCca0700b019e9B30a70068"
+  },
+  "quotes": [
+    {
+      "address": "0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd",
+      "symbol": "WBNB",
+      "decimals": 18
+    }
+  ],
+  "demoTokens": [],
+  "deploymentTransactions": [
+    "0x27bc725665e089336067e404e1aa7014e0986e9a8c51add0b2f07f90cec46d38",
+    "0x2cc1bc2c4bf7d7bcbfccc421bf1e6be712713683e78fac26e18e93eb776e6533",
+    "0x53bc2fa649584ff015916389dff01eceb29eac5bd78b4e9dcc7804f7f390e49a",
+    "0xe45fb58e0f0f7dcf28eae63c158b874e054efd3b317d83aafc1d61852f45bcf2",
+    "0xc2ab4f20a4e343d7267cbeb1d7f11ff5d570e075509ae9021e4c691cd95a8d86"
+  ]
+}

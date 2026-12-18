@@ -1,0 +1,164 @@
+# pad v3.2 follow-up 6efb0b1 (Arc audit F-1 class): a blocklisted fee recipient never reverts a trade or an LP-fee collection.
+--- a/src/LaunchRouter.sol
++++ b/src/LaunchRouter.sol
+@@ -35,6 +35,12 @@
+ contract LaunchRouter is ReentrancyGuard, IUniswapV3SwapCallback {
+     using SafeERC20 for IERC20;
+ 
++    /// @notice FEE PAYMENTS THAT COULD NOT BE DELIVERED, held here for their recipient (pad v3.2, Arc audit
++    /// F-1 class): a quote token that blocklists a fee recipient (USDC/USDT) must never make a TRADE revert.
++    /// recipient => quote asset => amount. Paid out only to that recipient, by anyone, via `claimEscrow`.
++    mapping(address => mapping(address => uint256)) public escrowedOf;
++    event FeeEscrowed(address indexed asset, address indexed to, uint256 amount);
++    event EscrowClaimed(address indexed asset, address indexed to, uint256 amount);
+ 
+     uint256 public constant SELL_TAX_POLICY_VERSION = 2;
+ 
+@@ -118,7 +124,7 @@
+         IERC20(q).safeTransferFrom(msg.sender, address(this), baseIn);
+         // platform fee on the quote input, at the rate snapshotted from the pad
+         uint256 platformFee = (baseIn * platformFeeBps) / 10000;
+-        if (platformFee > 0) IERC20(q).safeTransfer(platformRecipient, platformFee);
++        if (platformFee > 0) _payFee(q, platformRecipient, platformFee);
+         uint256 swapIn = baseIn - platformFee;
+         // buying token => spending quote. quote is token0 when token is token1,
+         // so zeroForOne = quote is token0 = token is NOT token0.
+@@ -150,18 +156,37 @@
+         bool zeroForOne = IUniswapV3Pool(pool).token0() == token;
+         uint256 gross = _exactInput(token, pool, zeroForOne, tokensIn, token, address(this));
+         uint256 platformFee = (gross * platformFeeBps) / 10000; // the per-trade platform fee
+-        if (platformFee > 0) IERC20(q).safeTransfer(platformRecipient, platformFee);
++        if (platformFee > 0) _payFee(q, platformRecipient, platformFee);
+         uint256 net = gross - platformFee;
+         uint16 currentTaxBps = ILaunchToken(token).currentTaxBps();
+         uint256 tax = (net * currentTaxBps) / 10000;
+         (uint256 premium, address premiumRecipient) = _sellPremium(token, net, tax, currentTaxBps);
+-        if (premium > 0) IERC20(q).safeTransfer(premiumRecipient, premium);
+-        if (tax > premium) IERC20(q).safeTransfer(ILaunchToken(token).treasury(), tax - premium);
++        if (premium > 0) _payFee(q, premiumRecipient, premium);
++        if (tax > premium) _payFee(q, ILaunchToken(token).treasury(), tax - premium);
+         baseOut = net - tax;
+         require(baseOut >= minBaseOut, "slippage");
+         IERC20(q).safeTransfer(to, baseOut);
+     }
+ 
++    /// @dev Pay a fee in `asset` to `to`, or - if the transfer fails (a blocklisted recipient, a token
++    /// that returns false) - book it for `to` and carry on. The trade never reverts on a fee recipient.
++    function _payFee(address asset, address to, uint256 amount) private {
++        (bool ok, bytes memory r) = asset.call(abi.encodeWithSelector(IERC20.transfer.selector, to, amount));
++        if (ok && (r.length == 0 || (r.length >= 32 && abi.decode(r, (bool))))) return;
++        escrowedOf[to][asset] += amount;
++        emit FeeEscrowed(asset, to, amount);
++    }
++
++    /// @notice Pay out a fee escrow to the recipient it was booked for. Permissionless; it can only ever
++    /// pay `to`. Reverts (retry later) while the transfer still fails.
++    function claimEscrow(address asset, address to) external nonReentrant returns (uint256 amount) {
++        amount = escrowedOf[to][asset];
++        require(amount != 0, "nothing escrowed");
++        escrowedOf[to][asset] = 0;
++        IERC20(asset).safeTransfer(to, amount);
++        emit EscrowClaimed(asset, to, amount);
++    }
++
+     /// @dev Redistribute the existing tax only; neither trader deductions nor slippage math
+     /// change. A legacy token with no published premium policy must remain sellable, so a
+     /// missing getter (or an unsupported policy) retains the original treasury-only route.
+diff --git a/src/TimelockLocker.sol b/src/TimelockLocker.sol
+index 8f47bc4..5262176 100644
+--- a/src/TimelockLocker.sol
++++ b/src/TimelockLocker.sol
+@@ -68,6 +68,12 @@ interface ICommunityPool {
+ contract TimelockLocker is Ownable2Step, ReentrancyGuard {
+     using SafeERC20 for IERC20;
+ 
++    /// @notice LP-fee payments that could not be delivered: recipient => asset => amount. `claimEscrow`
++    /// pays the recipient (anyone may push it); `redirectEscrow` lets the platform owner move a stuck
++    /// creator-side entry to a new receiver - the same takeover power as `setCreatorReceiver`, never the
++    /// protocol's own entry and never a position, principal or pool reserve.
++    mapping(address => mapping(address => uint256)) public escrowedOf;
++
+     uint256 public constant MIN_LOCK = 90 days; // hard floor on every lock
+     uint256 public constant PRINCIPAL_ROUTING_VERSION = 2; // principal collected through the locker
+ 
+@@ -91,6 +97,10 @@ contract TimelockLocker is Ownable2Step, ReentrancyGuard {
+     event LockExtended(address indexed token, uint64 oldUnlock, uint64 newUnlock);
+     event BeneficiaryTransferred(address indexed token, address indexed oldCreator, address indexed newCreator);
+     event FeesCollected(address indexed token, uint256 amount0, uint256 amount1);
++    /// pad v3.2 (Arc audit F-1 class): a fee transfer that failed (a quote token that blocklists the
++    /// recipient) is booked here instead of reverting the collection.
++    event FeeEscrowed(address indexed asset, address indexed to, uint256 amount);
++    event EscrowClaimed(address indexed asset, address indexed from, address indexed to, uint256 amount);
+     event PrincipalWithdrawn(address indexed token, address indexed to, uint256 amount0, uint256 amount1);
+ 
+     // ── PLATFORM RECEIVER POWERS (pad v3.1, 2026-10-15) ─────────────────────────────────────
+@@ -419,8 +429,37 @@ contract TimelockLocker is Ownable2Step, ReentrancyGuard {
+     function _split(address asset, uint256 amount, address creator) private {
+         if (amount == 0) return;
+         uint256 toCreator = (amount * creatorFeeBps) / 10000;
+-        if (toCreator > 0) IERC20(asset).safeTransfer(creator, toCreator);
++        if (toCreator > 0) _payFee(asset, creator, toCreator);
+         uint256 toProtocol = amount - toCreator;
+-        if (toProtocol > 0) IERC20(asset).safeTransfer(protocolFeeRecipient, toProtocol);
++        if (toProtocol > 0) _payFee(asset, protocolFeeRecipient, toProtocol);
++    }
++
++    /// @dev Pay or, if the transfer fails (a blocklisted recipient), book it: fee collection never reverts
++    /// on a recipient, so the fees are never stuck in the pool.
++    function _payFee(address asset, address to, uint256 amount) private {
++        (bool ok, bytes memory r) = asset.call(abi.encodeWithSelector(IERC20.transfer.selector, to, amount));
++        if (ok && (r.length == 0 || (r.length >= 32 && abi.decode(r, (bool))))) return;
++        escrowedOf[to][asset] += amount;
++        emit FeeEscrowed(asset, to, amount);
++    }
++
++    /// @notice Pay a fee escrow to the recipient it was booked for (anyone may call; only `to` is paid).
++    function claimEscrow(address asset, address to) external nonReentrant returns (uint256 amount) {
++        amount = escrowedOf[to][asset];
++        require(amount != 0, "locker: nothing escrowed");
++        escrowedOf[to][asset] = 0;
++        IERC20(asset).safeTransfer(to, amount);
++        emit EscrowClaimed(asset, to, to, amount);
++    }
++
++    /// @notice Platform owner: move a stuck (e.g. blocklisted) recipient's fee escrow to `newTo`. Never the
++    /// protocol fee recipient's own entry.
++    function redirectEscrow(address asset, address from, address newTo) external onlyOwner nonReentrant returns (uint256 amount) {
++        require(from != protocolFeeRecipient && newTo != address(0), "locker: redirect");
++        amount = escrowedOf[from][asset];
++        require(amount != 0, "locker: nothing escrowed");
++        escrowedOf[from][asset] = 0;
++        IERC20(asset).safeTransfer(newTo, amount);
++        emit EscrowClaimed(asset, from, newTo, amount);
+     }
+ }
+diff --git a/src/v4/PadFeeHook.sol b/src/v4/PadFeeHook.sol
+index a449f71..6a6b37e 100644
+--- a/src/v4/PadFeeHook.sol
++++ b/src/v4/PadFeeHook.sol
+@@ -34,7 +34,7 @@ interface IPadFeeToken {
+ /// WHERE THE FEE GOES. Platform -> `platform` (the pad's immutable fee recipient). Creator -> the
+ /// token's CURRENT `treasury()` (the creator, its RewardsVault, or the community pool the platform
+ /// owner's receiver powers installed). Quote-currency cuts are `take`n straight to the recipient when
+-/// the PoolManager holds the asset; everything else (any LAUNCH-TOKEN cut, whose transfer could meet a
++/// the PoolManager holds the asset AND the transfer succeeds; everything else (a blocklisted recipient, any LAUNCH-TOKEN cut, whose transfer could meet a
+ /// wallet cap, and a quote cut on a pool too cold to pay in kind) is escrowed here as an ERC-6909 claim
+ /// and paid out as the real asset by the permissionless `redeemEscrow`. A swap can therefore never
+ /// revert because of who the recipient is.
+@@ -141,9 +141,14 @@ contract PadFeeHook is IHooks {
+     }
+ 
+     function _payOut(Currency c, address to, uint256 amount, bool inKind) private {
++        // In kind when the recipient can receive it. A transfer that FAILS - a quote token that blocklists
++        // the recipient (USDC/USDT), or any other refusal - is escrowed below instead: a fee recipient must
++        // never be able to make a trade revert (that would freeze every sell: a honeypot). Arc audit F-1,
++        // ported from src/arc/ArcFeeHook.sol; the escrow stays claimable via `redeemEscrow`.
+         if (inKind) {
+-            poolManager.take(c, to, amount);
+-            return;
++            try poolManager.take(c, to, amount) {
++                return;
++            } catch {}
+         }
+         poolManager.mint(address(this), c.toId(), amount);
+         escrowedOf[to][c.toId()] += amount;

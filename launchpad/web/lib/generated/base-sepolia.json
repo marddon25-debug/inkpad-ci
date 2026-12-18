@@ -1,0 +1,44 @@
+{
+  "chainId": 84532,
+  "key": "base-sepolia",
+  "rpcUrl": "https://base-sepolia-rpc.publicnode.com",
+  "baseSymbol": "WETH",
+  "baseDecimals": 18,
+  "fromBlock": 44667015,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24",
+    "weth": "0x4200000000000000000000000000000000000006",
+    "launchpad": "0xb837Bce6B3C1bd9D49c46FAdEfF0378D7D805E55",
+    "locker": "0xb17079505d3F85EA0e20CfF40Ef6BE400Eb2F4Be",
+    "presaleVault": "0xDe1ea5c465f7A3A892115aA986206e6dfC514358",
+    "router": "0x050198094E2B14B01394C219f4c1708AB0209414",
+    "v4Launcher": "0xC5B4242759A79FC5F48e41C54ed5df6B46da819F",
+    "v4Hook": "0xf59cE10600d5a3fee177Bec9cb32D57c485940c4",
+    "v4Locker": "0x66C1dB9B4449c49eD7B9A69E72607f386D172298"
+  },
+  "quotes": [
+    {
+      "address": "0x4200000000000000000000000000000000000006",
+      "symbol": "WETH",
+      "decimals": 18
+    },
+    {
+      "address": "0xB25F920328f1775d3326d8618890e79FA9a4B72D",
+      "symbol": "USDC",
+      "decimals": 6
+    },
+    {
+      "address": "0x8615F7bBeb770bEA12757c8b2F7DB91791f098c1",
+      "symbol": "USDT",
+      "decimals": 6
+    }
+  ],
+  "demoTokens": [
+    "0x271A99bD4Ff5D40B7fa641E245CEa120c056C26f",
+    "0xbA820ED5ed5F4581464B198478930FD78E8aB429",
+    "0x4d686bAc752B80282E039d47ADF518c1ca60b562",
+    "0xC3C014A63B5e2191B1F4d69dbA97809e95639430",
+    "0x39A68944EaB40E0c1D4E372CEd13CafCdFaE5dBd"
+  ]
+}

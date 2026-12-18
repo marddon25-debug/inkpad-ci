@@ -1,0 +1,22 @@
+{
+  "chainId": 4663,
+  "key": "robinhood",
+  "rpcUrl": "https://rpc.mainnet.chain.robinhood.com",
+  "baseSymbol": "WETH",
+  "baseDecimals": 18,
+  "fromBlock": 31014985,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0x1f7d7550B1b028f7571E69A784071F0205FD2EfA",
+    "weth": "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
+    "launchpad": "0xD12334077e0f44EF4A467794AaC1cf38312E7e67",
+    "bundler": "0x47C00317Cc8ca7358223215497165Dca7F0E44D4",
+    "locker": "0xC9e083c5A850BAFC55596ABE56C65088f16b1f63",
+    "presaleVault": "0xD920a16306B13b6C745B0bb61bDd24f3956305F2",
+    "router": "0x3307a16F44176e66D6f54288bf0B676d77DcA450"
+  },
+  "quotes": [
+    { "address": "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73", "symbol": "WETH", "decimals": 18 }
+  ],
+  "demoTokens": []
+}

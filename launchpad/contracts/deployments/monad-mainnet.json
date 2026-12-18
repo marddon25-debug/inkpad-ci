@@ -1,0 +1,21 @@
+{
+  "chainId": 143,
+  "key": "monad-mainnet",
+  "rpcUrl": "https://rpc.monad.xyz",
+  "baseSymbol": "WMON",
+  "baseDecimals": 18,
+  "fromBlock": 94015762,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0x204FAca1764B154221e35c0d20aBb3c525710498",
+    "weth": "0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A",
+    "launchpad": "0xD12334077e0f44EF4A467794AaC1cf38312E7e67",
+    "locker": "0xC9e083c5A850BAFC55596ABE56C65088f16b1f63",
+    "presaleVault": "0xD920a16306B13b6C745B0bb61bDd24f3956305F2",
+    "router": "0x3307a16F44176e66D6f54288bf0B676d77DcA450"
+  },
+  "quotes": [
+    { "address": "0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A", "symbol": "WMON", "decimals": 18 }
+  ],
+  "demoTokens": []
+}

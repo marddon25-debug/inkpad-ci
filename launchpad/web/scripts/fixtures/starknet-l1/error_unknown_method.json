@@ -1,0 +1,20 @@
+{
+  "name": "error_unknown_method",
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getBalance",
+    "params": {
+      "address": "0x2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32601,
+      "message": "Method not found"
+    }
+  }
+}

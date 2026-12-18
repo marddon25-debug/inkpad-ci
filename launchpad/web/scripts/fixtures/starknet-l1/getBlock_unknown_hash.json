@@ -1,0 +1,17 @@
+{
+  "name": "getBlock_unknown_hash",
+  "recorded_at": "2026-12-10T00:29:33Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getBlock",
+    "params": {
+      "block_id": "0x00000000000000000000000000000000000000000000000000000000000000ff"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": null
+  }
+}

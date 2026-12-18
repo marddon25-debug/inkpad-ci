@@ -1,0 +1,468 @@
+name: inkpad
+# INK Launcher: contracts on an Ink mainnet FORK (never the real chain), then the INK Launcher pages built against a fork and
+# driven end to end in a browser with a test wallet. Signs only with anvil's public dev keys, on a fork.
+# Four jobs in parallel, so one run shows every failure:
+#   forge  - contract unit tests
+#   fork   - the deploy kit's rehearsal on a fork (deploy + smokes), then INK Launcher's policy smoke on it
+#   web    - INK Launcher unit tests, typecheck, production build
+#   e2e    - its own fork (deploy only), a build pointed at it, the browser test
+# Inside a job, a step that does not need the one before it still runs after a failure. No artifacts: logs print.
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+concurrency: { group: inkpad, cancel-in-progress: true }
+permissions: { contents: read }
+env:
+  FOUNDRY_DISABLE_NIGHTLY_WARNING: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  INK_FORK_RPC: http://127.0.0.1:8641
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  forge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: stable }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: contracts deps
+        working-directory: launchpad/contracts
+        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
+      - name: forge unit tests (pad, curve, graduation, bundler, fees, platform supply/lock, receiver powers, swap layer, buyback and burn)
+        working-directory: launchpad/contracts
+        run: |
+          forge build --skip test --skip script >/dev/null
+          forge test --match-path 'test/{InkPadBurner,InkPadAirdrop,Launchpad,LaunchpadSplit,CustomCurve,CurveGraduationV2,CurvePayoutAsset,LaunchBundlerChunks,LaunchBundlerCurve,LaunchBundlerFixes,LaunchBundlerV3LP,FeesAndCaps,PadV32OnchainFee,PadV32PlatformSupply,PlatformLocker,PlatformReceiverPowers,OpeningCapUnits,CappedRouter,SwapRouterSettableFee,AuditFixes,AuditPreInitV3LP,DeployMainnetGuards,TransferTaxVenue,ReviewFindings,RewardsVaultSolvency,Presale,PadFeeRouterPaths,PadFeeRouterV3Path,BlocklistedFeeRecipients}.t.sol' 2>&1 \
+            | grep -av 'warning\[\|│\|╭\|╰\|help:' | grep -av '^\s*$' | tail -120
+
+  fork:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: stable }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh rsync lsof >/dev/null
+      - name: web deps (the kit's scripts use viem and the generated ABI)
+        working-directory: launchpad/web
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: contracts deps
+        working-directory: launchpad/contracts
+        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
+      - name: rehearsal on an Ink mainnet fork (deploy + pairing assets + bundler + swap layer + every smoke)
+        run: timeout 45m zsh ci/rehearse-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
+      - name: INK Launcher policy on the fork (supply cut, trade fee, zero-fee pool, 90-day lock, marketing and holder rewards)
+        if: ${{ !cancelled() }}
+        run: zsh ci/policy-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: web deps
+        working-directory: launchpad/web
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: INK Launcher unit tests (+ the shared nav test the patch touches)
+        working-directory: launchpad/web
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/inkpad-*.test.mjs scripts/nav-coverage.test.mjs
+      - name: typecheck
+        if: ${{ !cancelled() }}
+        working-directory: launchpad/web
+        run: NODE_OPTIONS=--max-old-space-size=6144 npx tsc --noEmit -p tsconfig.json
+      - name: production build (Ink served)
+        if: ${{ !cancelled() }}
+        working-directory: launchpad/web
+        env:
+          NEXT_PUBLIC_CHAINS: ink-mainnet
+          NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+          NEXT_PUBLIC_BASE_PATH: /launchpad
+          NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npx next build 2>&1 | tail -60
+
+  wallet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: stable }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh rsync lsof >/dev/null
+      - name: web deps
+        working-directory: launchpad/web
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: contracts deps
+        working-directory: launchpad/contracts
+        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
+      - name: deploy through the wallet bridge, as the owner signs live (no key; deploy only)
+        env: { NO_SMOKES: "1", INK_SIGNER: bridge }
+        run: timeout 40m zsh ci/rehearse-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
+      - name: the deploy itself set INK Launcher's supply cut and supply-cut wallet (as live)
+        run: |
+          source ci/inkpad.env
+          PAD=$(grep '^PAD_INK_MAINNET_launchpad=' $RUNNER_TEMP/ink-manifest.env | tail -1 | cut -d= -f2)
+          PS=$(cast call $PAD 'platformSupply()(address)' --rpc-url $INK_FORK_RPC)
+          BPS=$(cast call $PS 'platformSupplyBps()(uint16)' --rpc-url $INK_FORK_RPC)
+          TO=$(cast call $PS 'supplyRecipient()(address)' --rpc-url $INK_FORK_RPC)
+          echo "platformSupplyBps $BPS supplyRecipient $TO"
+          [[ "$BPS" == "$INKPAD_PLATFORM_SUPPLY_BPS" ]] || { echo "FAIL supply cut is $BPS, not $INKPAD_PLATFORM_SUPPLY_BPS"; exit 1; }
+          [[ "${TO,,}" == "${INKPAD_SUPPLY_RECIPIENT,,}" ]] || { echo "FAIL supply-cut wallet is $TO, not the owner's $INKPAD_SUPPLY_RECIPIENT"; exit 1; }
+          FEEW=$(cast call $PAD 'feeRecipient()(address)' --rpc-url $INK_FORK_RPC)
+          [[ "${FEEW,,}" == "${INKPAD_FEE_WALLET,,}" ]] || { echo "FAIL fee wallet is $FEEW, not $INKPAD_FEE_WALLET"; exit 1; }
+          echo "PASS supply-cut wallet $TO and fee wallet $FEEW are the owner's"
+          # the contract's setter refuses the fee wallet: why the owner must name a wallet other than 0xa627...4444
+          FEE=$(cast call $PAD 'feeRecipient()(address)' --rpc-url $INK_FORK_RPC); ADMIN=$(cast call $PAD 'admin()(address)' --rpc-url $INK_FORK_RPC)
+          cast call $PS 'setSupplyRecipient(address)' $FEE --from $ADMIN --rpc-url $INK_FORK_RPC >/dev/null 2>&1 && { echo "FAIL the setter accepted the fee wallet"; exit 1; } || echo "PASS the setter refuses the fee wallet $FEE"
+          echo "PASS deploy set the supply cut ($BPS bps) and the supply-cut wallet"
+      - name: bridge and wallet logs
+        if: ${{ always() }}
+        run: tail -n 25 $RUNNER_TEMP/padv32/run-rehearse-bridge/bridge-ink-mainnet.log $RUNNER_TEMP/padv32/run-rehearse-bridge/fakewallet-ink-mainnet.log 2>/dev/null || true
+
+  # The contracts, compiled HERE with the forge version the owner's Mac has (1.7.1), so the Mac never compiles: the live
+  # wrapper downloads this archive, checks it by hash and by source, and only simulates and relays to the wallet.
+  # This job is also a full wallet-path rehearsal with that forge version.
+  prebuilt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: v1.7.1 }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh rsync lsof >/dev/null
+      - name: web deps
+        working-directory: launchpad/web
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: contracts deps
+        working-directory: launchpad/contracts
+        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
+      - name: compile and deploy through the wallet bridge with forge 1.7.1 (deploy only)
+        env: { NO_SMOKES: "1", INK_SIGNER: bridge }
+        run: forge --version | head -1; timeout 40m zsh ci/rehearse-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
+      - name: the deploy set the supply cut, the owner's supply-cut wallet and fee wallet
+        shell: zsh {0}
+        run: |
+          source ci/inkpad.env
+          PAD=$(grep '^PAD_INK_MAINNET_launchpad=' $RUNNER_TEMP/ink-manifest.env | tail -1 | cut -d= -f2)
+          PS=$(cast call $PAD 'platformSupply()(address)' --rpc-url $INK_FORK_RPC)
+          BPS=$(cast call $PS 'platformSupplyBps()(uint16)' --rpc-url $INK_FORK_RPC)
+          TO=$(cast call $PS 'supplyRecipient()(address)' --rpc-url $INK_FORK_RPC)
+          FEEW=$(cast call $PAD 'feeRecipient()(address)' --rpc-url $INK_FORK_RPC)
+          echo "platformSupplyBps $BPS supplyRecipient $TO feeRecipient $FEEW"
+          [[ "$BPS" == "$INKPAD_PLATFORM_SUPPLY_BPS" && "${TO:l}" == "${INKPAD_SUPPLY_RECIPIENT:l}" && "${FEEW:l}" == "${INKPAD_FEE_WALLET:l}" ]] || { echo "FAIL supply cut / supply-cut wallet / fee wallet"; exit 1; }
+          echo "PASS deploy set the supply cut ($BPS bps), the owner's supply-cut wallet and fee wallet"
+      - name: pack the compiled contracts (out, out-execnew, cache) with the hashes of their sources
+        run: |
+          cd $RUNNER_TEMP/padv32/rehearse-tree/launchpad-contracts
+          forge --version | head -1 > FORGE_VERSION
+          # exactly the files forge compiled for the four deploy scripts (its own cache lists them), plus the build settings
+          { jq -r '.files | keys[]' cache/solidity-files-cache.json; echo foundry.toml; [ -f remappings.txt ] && echo remappings.txt; true; } | LC_ALL=C sort -u > $RUNNER_TEMP/src.list
+          xargs -d '\n' shasum -a 256 < $RUNNER_TEMP/src.list > SOURCES.sha256
+          echo "compiled set: $(grep -c . $RUNNER_TEMP/src.list) files; scripts: $(grep '^script/' $RUNNER_TEMP/src.list | tr '\n' ' ')"
+          tar -czf $RUNNER_TEMP/ink-contracts.tgz FORGE_VERSION SOURCES.sha256 out out-execnew cache/solidity-files-cache.json
+          echo "PREBUILT sha256 $(shasum -a 256 $RUNNER_TEMP/ink-contracts.tgz | cut -d' ' -f1)"
+          echo "PREBUILT size $(du -m $RUNNER_TEMP/ink-contracts.tgz | cut -f1) MB, $(wc -l < SOURCES.sha256) source files, $(cat FORGE_VERSION), commit $GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with: { name: ink-contracts, path: "${{ runner.temp }}/ink-contracts.tgz", retention-days: 1 }
+
+  # The live path, on the same kind of machine: macOS on Apple silicon, forge 1.7.1, the archive from "prebuilt",
+  # NO compiling. Measures what does run there (forge's simulation of each deploy script) in time and memory.
+  wallet-mac:
+    needs: prebuilt
+    runs-on: macos-15-intel   # GitHub had no Apple-silicon macOS runner free on 2026-12-18 (two 15-minute cancels); ink-mac.yml runs any label by hand
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: v1.7.1 }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: web deps
+        working-directory: launchpad/web
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: contracts deps
+        working-directory: launchpad/contracts
+        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
+      - uses: actions/download-artifact@v4
+        with: { name: ink-contracts, path: "${{ runner.temp }}/prebuilt" }
+      - name: deploy through the wallet bridge from the CI-compiled contracts (no compiling on this machine)
+        shell: zsh {0}
+        env: { NO_SMOKES: "1", INK_SIGNER: bridge }
+        run: |
+          uname -sm; forge --version | head -1; sysctl -n hw.memsize | awk '{printf "machine memory %.0f GB\n", $1/1073741824}'
+          export INK_PREBUILT=$RUNNER_TEMP/prebuilt/ink-contracts.tgz
+          echo "PREBUILT sha256 here: $(shasum -a 256 $INK_PREBUILT | cut -d' ' -f1)"
+          T0=$(date +%s)
+          /usr/bin/time -l nice -n 19 zsh ci/rehearse-ink.sh > $RUNNER_TEMP/mac-run.log 2> $RUNNER_TEMP/mac-time.log || true
+          grep -av 'warning\[\|│\|╭\|╰\|help:' $RUNNER_TEMP/mac-run.log | tail -60
+          tail -25 $RUNNER_TEMP/mac-time.log
+          echo "MAC whole run: $(( $(date +%s) - T0 )) s; largest single process: $(grep 'maximum resident set size' $RUNNER_TEMP/mac-time.log | awk '{printf "%.0f MB", $1/1048576}')"
+          D=$RUNNER_TEMP/padv32/run-rehearse-bridge
+          grep -a "prebuilt contracts from CI\|sources match\|default:\|execnew:" $RUNNER_TEMP/mac-run.log
+          if grep -la "Compiling [0-9]* files" $D/*.log 2>/dev/null; then echo "FAIL forge compiled on this machine (logs above)"; grep -a -m3 "Compiling" $D/*.log; exit 1; else echo "PASS nothing was compiled on this machine (no forge log says Compiling)"; fi
+          grep -q "^CHAIN DONE ink-mainnet" $RUNNER_TEMP/mac-run.log && echo "PASS the deploy finished through the wallet bridge" || { echo "FAIL the deploy did not finish"; exit 1; }
+          echo "wallet prompts: $(grep -ac ' -> 0x' $D/bridge-ink-mainnet.log)"
+      - name: the deploy set the supply cut, the owner's supply-cut wallet and fee wallet
+        shell: zsh {0}
+        run: |
+          source ci/inkpad.env
+          PAD=$(grep '^PAD_INK_MAINNET_launchpad=' $RUNNER_TEMP/ink-manifest.env | tail -1 | cut -d= -f2)
+          PS=$(cast call $PAD 'platformSupply()(address)' --rpc-url $INK_FORK_RPC)
+          BPS=$(cast call $PS 'platformSupplyBps()(uint16)' --rpc-url $INK_FORK_RPC)
+          TO=$(cast call $PS 'supplyRecipient()(address)' --rpc-url $INK_FORK_RPC)
+          FEEW=$(cast call $PAD 'feeRecipient()(address)' --rpc-url $INK_FORK_RPC)
+          echo "platformSupplyBps $BPS supplyRecipient $TO feeRecipient $FEEW"
+          [[ "$BPS" == "$INKPAD_PLATFORM_SUPPLY_BPS" && "${TO:l}" == "${INKPAD_SUPPLY_RECIPIENT:l}" && "${FEEW:l}" == "${INKPAD_FEE_WALLET:l}" ]] || { echo "FAIL supply cut / supply-cut wallet / fee wallet"; exit 1; }
+          echo "PASS deploy set the supply cut ($BPS bps), the owner's supply-cut wallet and fee wallet"
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: stable }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh rsync lsof >/dev/null
+      - name: web deps
+        working-directory: launchpad/web
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: contracts deps
+        working-directory: launchpad/contracts
+        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
+      - name: the e2e's own fork (deploy only, no smoke launches)
+        env: { NO_SMOKES: "1" }
+        run: timeout 40m zsh ci/rehearse-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
+      - name: the deploy itself set INK Launcher's supply cut and supply-cut wallet (as live)
+        run: |
+          source ci/inkpad.env
+          PAD=$(grep '^PAD_INK_MAINNET_launchpad=' $RUNNER_TEMP/ink-manifest.env | tail -1 | cut -d= -f2)
+          PS=$(cast call $PAD 'platformSupply()(address)' --rpc-url $INK_FORK_RPC)
+          BPS=$(cast call $PS 'platformSupplyBps()(uint16)' --rpc-url $INK_FORK_RPC)
+          TO=$(cast call $PS 'supplyRecipient()(address)' --rpc-url $INK_FORK_RPC)
+          echo "platformSupplyBps $BPS supplyRecipient $TO"
+          [[ "$BPS" == "$INKPAD_PLATFORM_SUPPLY_BPS" ]] || { echo "FAIL supply cut is $BPS, not $INKPAD_PLATFORM_SUPPLY_BPS"; exit 1; }
+          [[ "${TO,,}" == "${INKPAD_SUPPLY_RECIPIENT,,}" ]] || { echo "FAIL supply-cut wallet is $TO, not the owner's $INKPAD_SUPPLY_RECIPIENT"; exit 1; }
+          FEEW=$(cast call $PAD 'feeRecipient()(address)' --rpc-url $INK_FORK_RPC)
+          [[ "${FEEW,,}" == "${INKPAD_FEE_WALLET,,}" ]] || { echo "FAIL fee wallet is $FEEW, not $INKPAD_FEE_WALLET"; exit 1; }
+          echo "PASS supply-cut wallet $TO and fee wallet $FEEW are the owner's"
+          echo "PASS deploy set the supply cut ($BPS bps) and the supply-cut wallet"
+      - name: point the web at the fork (rewire.py, CI copy only)
+        run: |
+          # The kit's rewire.py handles the v4 venue for Robinhood only: for any other chain it expects a V2 graduator and
+          # writes the unwired LaunchRouter as the site's router (trades after graduation would revert). deploy/rewire-v4.patch
+          # makes it write the venue, the app-fee router and the platform supply for Ink. CI applies it to its copy; the
+          # live file needs the same patch before go-live (reported to the main session).
+          R=launchpad/contracts/ops/pad-v3.1-2026-10-09/rewire.py
+          # (the live file has carried the patch since 2026-12-18; apply it only to a copy that lacks it)
+          grep -q 'need(f"V4VENUE_{U}") if man.get(f"V4VENUE_{U}") else need(f"PAD_{U}_router")' $R || patch -p1 < ci/rewire-v4.patch
+          grep -q 'need(f"V4VENUE_{U}") if man.get(f"V4VENUE_{U}") else need(f"PAD_{U}_router")' $R
+          python3 $R $RUNNER_TEMP/ink-manifest.env --only ink-mainnet --web launchpad/web | tail -30
+      - name: explorer stand-in for the fork (CI copy only)
+        run: |
+          # The site reads event logs from Ink's explorer (<explorer>/api/eth-rpc), which cannot see fork-only
+          # transactions. In this CI copy the explorer address for Ink is a local stand-in that serves that path from the
+          # fork (ci/explorer-proxy.mjs), so the log path has the production shape. Live keeps the real explorer.
+          F=launchpad/web/lib/chains.ts
+          [[ $(grep -c 'blockscout: "https://explorer.inkonchain.com"' $F) == 1 ]]
+          sed -i 's#blockscout: "https://explorer.inkonchain.com"#blockscout: "http://127.0.0.1:8642"#' $F
+          # CI copy only, diagnosis: the store-less trade scan turns any error into an empty list without a word.
+          # Print the error and the scan's size, so a run shows why Vercel mode lists no trades.
+          R=launchpad/web/lib/server/read.ts
+          perl -0pi -e 's/\.then\(\(data\) => \{\n(\s*)\/\/ Trade logs are append-only/.then((data) => {\n$1console.error(`[scan] \${chainKey} \${address}: \${data.length} trades`);\n$1\/\/ Trade logs are append-only/; s/\.catch\(\(\) => \{\n(\s*)\/\/ A transient scan error/.catch((e) => {\n$1console.error("[scan] store-less trade scan failed:", e);\n$1\/\/ A transient scan error/' $R
+          [[ $(grep -c '\[scan\]' $R) == 2 ]]
+          (node ci/explorer-proxy.mjs > $RUNNER_TEMP/explorer-proxy.log 2>&1 &)
+          sleep 1; curl -s -X POST -H 'content-type: application/json' --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' http://127.0.0.1:8642/api/eth-rpc
+      - name: the airdrop contract the deploy made (PadAirdrop, no owner, no constructor), named to the build
+        run: |
+          A=$(grep '^AIRDROP_INK_MAINNET=' $RUNNER_TEMP/ink-manifest.env | tail -1 | cut -d= -f2)
+          [[ "$(cast call $A 'MAX_RECIPIENTS()(uint256)' --rpc-url $INK_FORK_RPC | awk '{print $1}')" == 500 ]]
+          echo "PASS the deploy kit's airdrop step deployed PadAirdrop at $A"
+          echo "NEXT_PUBLIC_INK_AIRDROP=$A" >> $GITHUB_ENV
+      - name: build against the fork
+        working-directory: launchpad/web
+        env:
+          NEXT_PUBLIC_CHAINS: ink-mainnet
+          NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+          NEXT_PUBLIC_BASE_PATH: /launchpad
+          NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+          NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
+          # the server's trade history reads logs from the chain's explorer by default; on a fork they must come from the fork
+          FOLLOW_RPC_INK_MAINNET: http://127.0.0.1:8641
+          BACKFILL_RPC_INK_MAINNET: http://127.0.0.1:8641
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npx next build 2>&1 | tail -40
+      - name: browser e2e on the fork (launch + bundle, buy, sell, graduate, every page, wallet prompts)
+        working-directory: launchpad/web
+        env:
+          NEXT_PUBLIC_CHAINS: ink-mainnet
+          NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+          NEXT_PUBLIC_BASE_PATH: /launchpad
+          NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+          NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
+          # the server's trade history reads logs from the chain's explorer by default; on a fork they must come from the fork
+          FOLLOW_RPC_INK_MAINNET: http://127.0.0.1:8641
+          BACKFILL_RPC_INK_MAINNET: http://127.0.0.1:8641
+          SHOTS: ${{ runner.temp }}/shots
+        run: |
+          npm i --no-save --no-audit --no-fund --loglevel=error playwright@1
+          npx playwright install --with-deps chromium >/dev/null
+          (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next.log 2>&1 &)
+          for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done
+          node ../../ci/inkpad-e2e.mjs
+      - name: token page from a freshly started server, trade store ON (a long-running host)
+        if: ${{ always() }}
+        working-directory: launchpad/web
+        env:
+          NEXT_PUBLIC_CHAINS: ink-mainnet
+          NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+          NEXT_PUBLIC_BASE_PATH: /launchpad
+          NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+          NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
+          # the browser test's trades on its token: opening buy + bundle buy (one transaction), curve buy, curve sell,
+          # graduating buy, pool buy, pool sell
+          INK_EXPECT_TRADES: "7"
+          SHOTS: ${{ runner.temp }}/shots
+        run: |
+          TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)
+          pkill -f 'next-server' || true; pkill -f 'next start' || true; sleep 2
+          (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next-store.log 2>&1 &)
+          for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done
+          node ../../ci/inkpad-cold.mjs store-on "$TOKEN"
+      - name: token page the way Vercel serves it (trade store OFF, server restarted twice, nothing kept in memory)
+        if: ${{ always() }}
+        working-directory: launchpad/web
+        env:
+          NEXT_PUBLIC_CHAINS: ink-mainnet
+          NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+          NEXT_PUBLIC_BASE_PATH: /launchpad
+          NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+          NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
+          TRADE_INDEXER: "off"
+          INK_EXPECT_TRADES: "7"
+          SHOTS: ${{ runner.temp }}/shots
+        run: |
+          TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)
+          RC=0
+          for RUN in vercel-1 vercel-2; do
+            pkill -f 'next-server' || true; pkill -f 'next start' || true; sleep 2
+            (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next-$RUN.log 2>&1 &)
+            for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done
+            : > $RUNNER_TEMP/explorer-mark; wc -l < $RUNNER_TEMP/explorer-proxy.log > $RUNNER_TEMP/explorer-mark
+            node ../../ci/inkpad-cold.mjs $RUN "$TOKEN" || RC=1
+            echo "--- what the site asked the explorer for in $RUN (first 12 log reads), fork head $(cast block-number --rpc-url $INK_FORK_RPC)"
+            tail -n +$(( $(cat $RUNNER_TEMP/explorer-mark) + 1 )) $RUNNER_TEMP/explorer-proxy.log | grep -a getLogs | head -12 || true
+            echo "--- server log for $RUN"
+            grep -av "ExperimentalWarning\|trace-warnings\|starknet\|elysium" $RUNNER_TEMP/next-$RUN.log | tail -25 || true
+            echo "--- the scan's own words in $RUN"
+            grep -a -A14 "\[scan\]" $RUNNER_TEMP/next-$RUN.log | head -45 || true
+            grep -a "\[trades\]\|\[boot\]" $RUNNER_TEMP/next-$RUN.log | head -5 || true
+          done
+          echo "explorer stand-in served $(curl -s http://127.0.0.1:8642/__calls) log/rpc calls"
+          # the store-less scan starts at the block the token's code first appears (a search by eth_getCode on the node)
+          HEAD=$(cast block-number --rpc-url $INK_FORK_RPC); BASE=$(grep -m1 'PAD_INK_MAINNET_fromBlock=' $RUNNER_TEMP/ink-manifest.env | cut -d= -f2)
+          echo "token $TOKEN, pad fromBlock $BASE, fork head $HEAD"
+          for B in $BASE $(( (BASE + HEAD) / 2 )) $(( HEAD - 5 )) $HEAD; do
+            echo "getCode at $B: $(cast code $TOKEN --block $B --rpc-url $INK_FORK_RPC 2>&1 | cut -c1-60 | tr '\n' ' ')"
+          done
+          exit $RC
+      - name: both modes list the same trades and the same volume
+        if: ${{ always() }}
+        run: |
+          node -e '
+            const fs = require("fs"), T = process.env.RUNNER_TEMP;
+            const rd = (l) => { try { return JSON.parse(fs.readFileSync(`${T}/ink-trades-${l}.json`, "utf8")); } catch { return null; } };
+            const a = rd("store-on"), b = rd("vercel-1"), c = rd("vercel-2");
+            let bad = 0;
+            const say = (ok, what) => { console.log(`${ok ? "PASS" : "FAIL"} [modes] ${what}`); if (!ok) bad++; };
+            if (!a || !b || !c) { say(false, "a trade list is missing for one mode"); process.exit(1); }
+            const same = (x, y) => x.keys.length === y.keys.length && x.keys.every((k, i) => k === y.keys[i]);
+            const only = (x, y) => x.keys.filter((k) => !y.keys.includes(k)).map((k) => k.split("|").map((p, i) => i ? p : p.slice(0, 12)).join(" "));
+            say(same(a, b) && same(b, c), `same trades in both modes (always-on ${a.keys.length}, store-off ${b.keys.length} and ${c.keys.length})`);
+            if (!same(a, b)) console.log(`  only in always-on: ${only(a, b).join("; ") || "-"}\n  only in store-off: ${only(b, a).join("; ") || "-"}`);
+            say(Math.abs(a.volume - b.volume) <= 0.001 * Math.max(a.volume, b.volume), `same summed volume (always-on ${a.volume.toPrecision(8)}, store-off ${b.volume.toPrecision(8)} base)`);
+            process.exit(bad ? 1 : 0);'
+      - name: tokens with 1,500 and 5,000 trades, the way Vercel serves them (store OFF) and on an always-on host (store ON)
+        if: ${{ always() }}
+        working-directory: launchpad/web
+        env:
+          NEXT_PUBLIC_CHAINS: ink-mainnet
+          NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+          NEXT_PUBLIC_BASE_PATH: /launchpad
+          NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+          NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
+        run: |
+          PAD=$(grep '^PAD_INK_MAINNET_launchpad=' $RUNNER_TEMP/ink-manifest.env | tail -1 | cut -d= -f2)
+          WETH=0x4200000000000000000000000000000000000006
+          WHO=0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc   # anvil's unlocked test account 5, on the fork only
+          mkdir -p $RUNNER_TEMP/spam/src && cp ../../ci/TradeSpam.sol $RUNNER_TEMP/spam/src/
+          printf '[profile.default]\nsrc = "src"\nout = "out"\noptimizer = true\n' > $RUNNER_TEMP/spam/foundry.toml
+          : > $RUNNER_TEMP/scale-tokens.txt
+          for SPEC in S1500:25 S5000:84; do
+            SYM=${SPEC%%:*}; TXS=${SPEC##*:}
+            C=$(forge create --root $RUNNER_TEMP/spam src/TradeSpam.sol:TradeSpam --rpc-url $INK_FORK_RPC --unlocked --from $WHO --broadcast --json | jq -r .deployedTo)
+            cast send $C "start(address,address,string)" $PAD $WETH $SYM --value 0.05ether --rpc-url $INK_FORK_RPC --unlocked --from $WHO > /dev/null
+            T0=$(date +%s)
+            for i in $(seq 1 $TXS); do cast send $C "spam(address,uint256,uint256)" $PAD 60 1000000000000 --gas-limit 20000000 --rpc-url $INK_FORK_RPC --unlocked --from $WHO > /dev/null; done
+            TOK=$(cast call $C "token()(address)" --rpc-url $INK_FORK_RPC); MADE=$(cast call $C "made()(uint256)" --rpc-url $INK_FORK_RPC | awk '{print $1}')
+            echo "$SYM $TOK $MADE" >> $RUNNER_TEMP/scale-tokens.txt
+            echo "made $MADE curve buys on $TOK in $TXS transactions, $(( $(date +%s) - T0 )) s"
+          done
+          RC=0
+          start() { pkill -f 'next-server' || true; pkill -f 'next start' || true; sleep 2; (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next-scale-$1.log 2>&1 &); for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done; }
+          while read SYM TOK MADE; do
+            export TRADE_INDEXER=off; start off-$SYM; M=$(wc -l < $RUNNER_TEMP/explorer-proxy.log)
+            node ../../ci/inkpad-scale.mjs off-$SYM $TOK $MADE || RC=1
+            echo "explorer calls for this token: $(tail -n +$((M+1)) $RUNNER_TEMP/explorer-proxy.log | grep -c '^getLogs 0x') log reads, $(tail -n +$((M+1)) $RUNNER_TEMP/explorer-proxy.log | grep -c 'capped') capped at 1,000"
+            grep -a "\[scan\]" $RUNNER_TEMP/next-scale-off-$SYM.log | head -3 || true
+          done < $RUNNER_TEMP/scale-tokens.txt
+          unset TRADE_INDEXER; start on
+          while read SYM TOK MADE; do SCALE_WAIT_MS=300000 node ../../ci/inkpad-scale.mjs on-$SYM $TOK $MADE || RC=1; done < $RUNNER_TEMP/scale-tokens.txt
+          node -e '
+            const fs = require("fs"), T = process.env.RUNNER_TEMP; let bad = 0;
+            for (const s of ["S1500", "S5000"]) {
+              const rd = (l) => { try { return JSON.parse(fs.readFileSync(`${T}/ink-scale-${l}-${s}.json`, "utf8")); } catch { return null; } };
+              const off = rd("off"), on = rd("on");
+              const ok = off && on && off.n === on.n && Math.abs(off.volume - on.volume) <= 1e-9 * Math.max(off.volume, on.volume);
+              console.log(`${ok ? "PASS" : "FAIL"} [scale ${s}] store-off and always-on agree: ${off?.n} vs ${on?.n} trades, ${off?.volume} vs ${on?.volume} base; store-off first request ${off?.firstMs} ms`);
+              if (!ok) bad++;
+            }
+            process.exit(bad ? 1 : 0);' || RC=1
+          exit $RC
+      - name: server log tail
+        if: ${{ failure() }}
+        run: tail -80 $RUNNER_TEMP/next.log || true
+      - name: screenshots (kept one day)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ink-shots
+          path: ${{ runner.temp }}/shots
+          retention-days: 1
+          if-no-files-found: ignore

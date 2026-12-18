@@ -1,0 +1,552 @@
+--- a/src/TimelockLocker.sol
++++ b/src/TimelockLocker.sol
+@@ -7,7 +7,30 @@
+ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+ import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
++import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
+ 
++/// The pad, the token and the vault as the receiver powers below see them.
++interface IReceiverPad {
++    function vaultOf(address token) external view returns (address);
++}
++
++interface IReceiverToken {
++    function treasury() external view returns (address);
++    function creator() external view returns (address);
++    function setTaxReceiver(address r, bool isPool) external;
++}
++
++interface IReceiverVault {
++    function setPayee(address p) external;
++    function payee() external view returns (address);
++}
++
++interface ICommunityPool {
++    function initialize(address hub, address token, address quote) external;
++    function startEpoch(bytes32 root, uint256 total) external returns (uint256);
++    function close() external;
++}
++
+ /// @title TimelockLocker
+ /// @notice Custodies the launchpad's Uniswap-v3 LP positions under a TIME LOCK. NON-CUSTODIAL:
+ /// the platform can delay a release and can never redirect one.
+@@ -70,6 +93,40 @@
+     event FeesCollected(address indexed token, uint256 amount0, uint256 amount1);
+     event PrincipalWithdrawn(address indexed token, address indexed to, uint256 amount0, uint256 amount1);
+ 
++    // ── PLATFORM RECEIVER POWERS (pad v3.1, 2026-10-15) ─────────────────────────────────────
++    // The platform owner can reassign, per launch, WHO RECEIVES the creator's revenue - the
++    // creator's share of this locker's LP fees ("creator rewards") and the launch's creator tax
++    // - to any address or to the token's COMMUNITY (a CommunityPool: holders at a snapshot claim
++    // pro rata). Disclosed on the create page before signing.
++    //
++    // THE HARD LINE: none of this touches liquidity. `Position.creator` - the address `unlock`
++    // releases principal to - is NOT changed by any of it (only the beneficiary can move that,
++    // `transferBeneficiary`); fee collection still only pokes and collects fees; nothing here
++    // calls a pool. "LP ownership" here means the lock's FEE rights, never the LP itself. Traders'
++    // funds are never involved: only the creator's revenue is redirected.
++    enum ReceiverMode {
++        CREATOR, // the default: the launch's creator receives
++        REASSIGNED, // the platform named another address
++        COMMUNITY // the token's CommunityPool (snapshot holders claim)
++    }
++
++    struct Receiver {
++        address creatorReceiver; // LP-fee creator share; 0 = the position's creator
++        ReceiverMode creatorMode; // of the creator rewards (LP-fee share)
++        ReceiverMode taxMode; // of the creator tax
++        address pool; // this launch's CommunityPool (once created; kept across modes)
++    }
++
++    mapping(address => Receiver) internal _receiver;
++    address public communityImpl; // CommunityPool implementation, set once by the deploy
++
++    event CommunityImplSet(address impl);
++    event CreatorReceiverChanged(address indexed token, address oldReceiver, address newReceiver, ReceiverMode mode);
++    event TaxReceiverChanged(address indexed token, address oldReceiver, address newReceiver, ReceiverMode mode);
++    event CommunitySet(
++        address indexed token, address indexed pool, uint256 indexed epoch, bytes32 root, uint256 total, string snapshotRef
++    );
++
+     modifier onlyLaunchpad() {
+         require(msg.sender == launchpad, "locker: not launchpad");
+         _;
+@@ -106,8 +163,9 @@
+         pool.burn(p.tickLower, p.tickUpper, 0); // poke - 0 liquidity, principal untouched
+         (amt0, amt1) = pool.collect(address(this), p.tickLower, p.tickUpper, type(uint128).max, type(uint128).max);
+ 
+-        _split(pool.token0(), amt0, p.creator);
+-        _split(pool.token1(), amt1, p.creator);
++        address to = _payee(token, p.creator);
++        _split(pool.token0(), amt0, to);
++        _split(pool.token1(), amt1, to);
+         emit FeesCollected(token, amt0, amt1);
+     }
+ 
+@@ -175,8 +233,10 @@
+         pool.burn(p.tickLower, p.tickUpper, 0); // poke → realize fees only
+         (uint256 f0, uint256 f1) =
+             pool.collect(address(this), p.tickLower, p.tickUpper, type(uint128).max, type(uint128).max);
+-        _split(pool.token0(), f0, to);
+-        _split(pool.token1(), f1, to);
++        // fees to the (possibly reassigned) fee receiver; principal below to `to` only
++        address feeTo = _payee(token, to);
++        _split(pool.token0(), f0, feeTo);
++        _split(pool.token1(), f1, feeTo);
+         if (f0 > 0 || f1 > 0) emit FeesCollected(token, f0, f1);
+ 
+         // 2) burn the principal liquidity and send ONLY principal to the beneficiary.
+@@ -228,8 +288,130 @@
+             p.withdrawn,
+             p.exists && !p.withdrawn && block.timestamp >= p.unlockTime
+         );
++    }
++
++    // ── platform receiver powers ──────────────────────────────────────────────────────────────
++
++    /// @notice One-time wiring of the CommunityPool implementation the community clones copy.
++    function setCommunityImpl(address impl) external onlyOwner {
++        require(communityImpl == address(0) && impl != address(0), "locker: impl");
++        communityImpl = impl;
++        emit CommunityImplSet(impl);
++    }
++
++    /// @notice Who receives the creator's share of this launch's LP fees (`newReceiver == 0`: back
++    /// to the position's creator). Principal is never affected.
++    function setCreatorReceiver(address token, address newReceiver) external onlyOwner {
++        _setCreatorReceiver(token, newReceiver, newReceiver == address(0) ? ReceiverMode.CREATOR : ReceiverMode.REASSIGNED);
++    }
++
++    /// @notice Who receives the launch's creator tax (`newReceiver == 0`: back to the creator):
++    /// the token's treasury, or - when the launch has a RewardsVault - the vault's creator payout.
++    function setTaxReceiver(address token, address newReceiver) external onlyOwner {
++        _setTaxReceiver(token, newReceiver, false, newReceiver == address(0) ? ReceiverMode.CREATOR : ReceiverMode.REASSIGNED);
++    }
++
++    /// @notice Hand the launch's creator rewards AND creator tax to its community: the holders in
++    /// the snapshot committed by `root` (leaves (holder, weight), weights summing to `total`,
++    /// published off-chain at `snapshotRef`). A re-snapshot starts a new epoch; earlier epochs stay
++    /// claimable in the pool.
++    function setCommunity(address token, bytes32 root, uint256 total, string calldata snapshotRef)
++        external
++        onlyOwner
++        returns (address pool, uint256 epoch)
++    {
++        Receiver storage r = _receiver[token];
++        pool = r.pool;
++        if (pool == address(0)) {
++            require(communityImpl != address(0), "locker: no community impl");
++            pool = Clones.clone(communityImpl);
++            ICommunityPool(pool).initialize(address(this), token, _quoteOf(token));
++            r.pool = pool;
++        }
++        epoch = ICommunityPool(pool).startEpoch(root, total);
++        _setCreatorReceiver(token, pool, ReceiverMode.COMMUNITY);
++        _setTaxReceiver(token, pool, true, ReceiverMode.COMMUNITY);
++        emit CommunitySet(token, pool, epoch, root, total, snapshotRef);
+     }
+ 
++    /// @notice The current receivers per launch: (LP-fee creator share, creator tax, mode, the
++    /// launch's CommunityPool or 0). `creatorRewards` resolves the default to the creator.
++    function receiverOf(address token)
++        external
++        view
++        returns (
++            address creatorRewards,
++            ReceiverMode creatorMode,
++            address taxReceiver,
++            ReceiverMode taxMode,
++            address pool
++        )
++    {
++        Receiver storage r = _receiver[token];
++        // no LP lock (curve not graduated yet, or BURN): the default would be the launch creator
++        creatorRewards = r.creatorReceiver != address(0)
++            ? r.creatorReceiver
++            : (positionOf[token].exists ? positionOf[token].creator : IReceiverToken(token).creator());
++        creatorMode = r.creatorMode;
++        taxReceiver = _taxReceiverNow(token);
++        taxMode = r.taxMode;
++        pool = r.pool;
++    }
++
++    function _setCreatorReceiver(address token, address newReceiver, ReceiverMode mode) internal {
++        Receiver storage r = _receiver[token];
++        require(newReceiver != address(this), "locker: self");
++        address old = r.creatorReceiver;
++        r.creatorReceiver = newReceiver;
++        r.creatorMode = mode;
++        _maybeClose(r);
++        emit CreatorReceiverChanged(token, old, newReceiver, mode);
++    }
++
++    function _setTaxReceiver(address token, address newReceiver, bool isPool, ReceiverMode mode) internal {
++        Receiver storage r = _receiver[token];
++        require(newReceiver != address(this), "locker: self");
++        address old = _taxReceiverNow(token);
++        address vault = IReceiverPad(launchpad).vaultOf(token);
++        if (vault != address(0)) IReceiverVault(vault).setPayee(newReceiver);
++        else IReceiverToken(token).setTaxReceiver(newReceiver, isPool);
++        r.taxMode = mode;
++        _maybeClose(r);
++        emit TaxReceiverChanged(token, old, newReceiver, mode);
++    }
++
++    /// Once NEITHER stream points at the community any more, its open epoch is closed: what it
++    /// accrued is frozen and stays claimable, and nothing more is attributed to that snapshot.
++    function _maybeClose(Receiver storage r) internal {
++        if (r.pool != address(0) && r.creatorMode != ReceiverMode.COMMUNITY && r.taxMode != ReceiverMode.COMMUNITY) {
++            ICommunityPool(r.pool).close();
++        }
++    }
++
++    function _taxReceiverNow(address token) internal view returns (address) {
++        address vault = IReceiverPad(launchpad).vaultOf(token);
++        if (vault != address(0)) {
++            address pay = IReceiverVault(vault).payee();
++            return pay != address(0) ? pay : IReceiverToken(token).creator();
++        }
++        return IReceiverToken(token).treasury();
++    }
++
++    /// The launch's quote asset: `getLaunch(token).quote` is the 4th word of the static LaunchView.
++    function _quoteOf(address token) internal view returns (address q) {
++        (bool ok, bytes memory ret) = launchpad.staticcall(abi.encodeWithSignature("getLaunch(address)", token));
++        require(ok && ret.length >= 4 * 32, "locker: no launch");
++        assembly {
++            q := mload(add(ret, 128))
++        }
++        require(q != address(0), "locker: no quote");
++    }
++
++    function _payee(address token, address creator) internal view returns (address) {
++        address r = _receiver[token].creatorReceiver;
++        return r != address(0) ? r : creator;
++    }
++
+     function _positionLiquidity(IUniswapV3Pool pool, int24 tl, int24 tu) internal view returns (uint128 liq) {
+         (liq,,,,) = pool.positions(keccak256(abi.encodePacked(address(this), tl, tu)));
+     }
+--- a/src/LaunchToken.sol
++++ b/src/LaunchToken.sol
+@@ -2,6 +2,10 @@
+ pragma solidity ^0.8.20;
+ 
+ import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
++
++interface IPadLocker {
++    function locker() external view returns (address);
++}
+ 
+ interface IDividendSink {
+     function setBalance(address account, uint256 newBalance) external;
+@@ -516,6 +520,26 @@
+     /// If either line is ever put back, THIS is where it has to be undone, and a stale
+     /// exemption surviving a re-point of `treasury` is exactly the hole this comment exists to
+     /// prevent. The vault gets both exemptions below on its own account, not by inheriting.
++    /// @notice PLATFORM RECEIVER POWER (pad v3.1, 2026-10-15): who receives the creator tax when
++    /// the launch has NO RewardsVault (with one, the vault's payee is reassigned instead). Callable
++    /// only by the pad's TimelockLocker, which exposes it to the platform owner as
++    /// `setTaxReceiver` / `setCommunity`; disclosed on the create page. `r == 0` returns the tax to
++    /// the creator. A CommunityPool (`isPool`) is limit-exempt - it never trades, and a wallet cap
++    /// must not stop its accrual - while any other receiver is capped exactly like the creator.
++    /// Touches nothing but the tax destination: no balance, no pool, no rate, no exemption of a
++    /// trader.
++    event TaxReceiverSet(address oldReceiver, address newReceiver);
++
++    function setTaxReceiver(address r, bool isPool) external {
++        if (msg.sender != IPadLocker(launchpad).locker()) revert NotLaunchpad();
++        if (distributor != address(0)) revert AlreadySet(); // vault launches: the vault's payee
++        address nu = r == address(0) ? creator : r;
++        if (nu == pair) revert PairIsASink();
++        emit TaxReceiverSet(treasury, nu);
++        treasury = nu;
++        if (isPool) limitExempt[nu] = true;
++    }
++
+     function setDistributor(address d) external onlyLaunchpad {
+         if (d == address(0)) revert ZeroAddress();
+         if (d == pair) revert PairIsASink();
+--- a/src/RewardsVault.sol
++++ b/src/RewardsVault.sol
+@@ -45,6 +45,10 @@
+ /// An adapter MUST pull `amountIn` from `msg.sender` itself and MUST enforce its own
+ /// minimum output from `slippageBps` against the venue's own quote - the vault has no
+ /// oracle and will not invent one.
++interface IPadLockerView {
++    function locker() external view returns (address);
++}
++
+ interface IRewardSwapper {
+     function swap(address tokenIn, address tokenOut, uint256 amountIn, uint16 slippageBps, address recipient)
+         external
+@@ -390,7 +394,7 @@
+                 }
+             }
+             if (tMkt > 0) token.safeTransfer(marketing, tMkt);
+-            if (tCreator > 0) token.safeTransfer(creator, tCreator);
++            if (tCreator > 0) token.safeTransfer(_creatorTo(), tCreator);
+         }
+ 
+         // ── QUOTE side. The v3 router's sell tax, and anything else sent here.
+@@ -404,7 +408,7 @@
+             qHolders = (quo * holdersBps) / 10000;
+             qCreator = quo - qMkt - qHolders;
+             if (qMkt > 0) quote.safeTransfer(marketing, qMkt);
+-            if (qCreator > 0) quote.safeTransfer(creator, qCreator);
++            if (qCreator > 0) quote.safeTransfer(_creatorTo(), qCreator);
+             if (qHolders > 0) _accrueHoldersQuote(qHolders, rt);
+         }
+         emit Distributed(tCreator, tMkt, qCreator, qMkt, qHolders);
+@@ -533,7 +537,7 @@
+         // Below a meaningful share base, route to the creator instead of accruing
+         // (prevents magPerShare from ballooning on a dust holder base).
+         if (totalShares < MIN_ACCRUE_SHARES) {
+-            quote.safeTransfer(creator, qHolders);
++            quote.safeTransfer(_creatorTo(), qHolders);
+             return;
+         }
+         magPerShare += (qHolders * MAG) / totalShares;
+@@ -1047,8 +1051,34 @@
+         marketing = m;
+         _rotateExcluded(old, m);
+         emit SplitUpdated(holdersBps, marketingBps, m);
++    }
++
++    // ── PLATFORM RECEIVER POWER (pad v3.1, 2026-10-15) ──────────────────────────────────────
++    /// @notice Where the creator's slice of the tax is PAID, when the platform reassigned it (to
++    /// another address or to the token's CommunityPool); 0 = the creator. The creator keeps the
++    /// creator ROLE (split / marketing / reward-asset config): only the payout moves, and the
++    /// holders' and marketing slices are untouched. Set only by the pad's TimelockLocker, which
++    /// exposes it to the platform owner (`setTaxReceiver` / `setCommunity`); disclosed at launch.
++    address public payee;
++
++    event PayeeSet(address oldPayee, address newPayee);
++
++    function setPayee(address p) external {
++        require(msg.sender == IPadLockerView(launchpad).locker(), "vault: not locker");
++        require(p != address(this), "vault: self");
++        address old = payee;
++        payee = p;
++        // the payee's tax bucket must never earn holder dividends (a CommunityPool holds tokens)
++        if (p != address(0)) _rotateExcluded(old, p);
++        else if (old != address(0)) _rotateExcluded(old, creator);
++        emit PayeeSet(old, p);
+     }
+ 
++    function _creatorTo() internal view returns (address) {
++        address p = payee;
++        return p == address(0) ? creator : p;
++    }
++
+     function setCreator(address c) external onlyCreator {
+         require(c != address(0), "vault: zero");
+         address old = creator;
+@@ -1076,7 +1106,7 @@
+             emit ExclusionSet(nu, true);
+             _resize(nu, 0);
+         }
+-        if (old != nu && excluded[old] && !systemExcluded[old] && old != creator && old != marketing) {
++        if (old != nu && excluded[old] && !systemExcluded[old] && old != creator && old != marketing && old != payee) {
+             excluded[old] = false;
+             emit ExclusionSet(old, false);
+             _resize(old, token.balanceOf(old));
+--- a/src/Launchpad.sol
++++ b/src/Launchpad.sol
+@@ -773,9 +773,12 @@
+ 
+     /// @dev Where curve-phase creator tax goes: the RewardsVault if the launch
+     /// configured a split, else the creator directly.
+-    function _taxSink(address token, Launch storage L) internal view returns (address) {
+-        address v = vaultOf[token];
+-        return v == address(0) ? L.creator : v;
++    /// The creator tax's destination is the TOKEN's treasury: the creator, the RewardsVault once
++    /// wired (`setDistributor`), or whoever the platform reassigned it to (`LaunchToken
++    /// .setTaxReceiver`, via the locker; pad v3.1 2026-10-15). One source of truth for the token
++    /// levy and the curve tax alike.
++    function _taxSink(address token, Launch storage) internal view returns (address) {
++        return LaunchToken(token).treasury();
+     }
+ 
+     /// @dev The anti-snipe PREMIUM slice of a curve tax: the part attributable to the elevated
+--- a/src/CommunityPool.sol
++++ b/src/CommunityPool.sol
+@@ -0,0 +1,177 @@
++// SPDX-License-Identifier: MIT
++pragma solidity ^0.8.20;
++
++import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
++import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
++import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
++import {MerkleProof} from "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
++
++/// @title CommunityPool
++/// @notice "The community of that token, the holders at that time." One pool per launch, created
++/// (as an EIP-1167 clone) by the pad's `TimelockLocker` when the platform owner calls
++/// `setCommunity`. From then on the launch's creator rewards (the creator's share of the locked
++/// LP's fees) and its creator tax land HERE instead of with the creator, and the holders in an
++/// off-chain snapshot taken at that moment claim them pro rata.
++///
++/// EPOCHS. Each `setCommunity` starts a new epoch with its own merkle root of (holder, weight) and
++/// the weights' `total`. An epoch owns exactly what arrived while it was the open one: it starts
++/// where the previous epoch ended and ends when the next one starts (or `close`s), so a
++/// re-snapshot never moves a wei between epochs, and the old epoch stays claimable for ever.
++/// While an epoch is open its holders can claim what has arrived so far, and claim again later.
++///
++/// TWO ASSETS: the launch token (its creator tax and the token side of the LP fees) and the
++/// launch's quote asset (the base or the pairing asset: the curve's sell tax and the other side of
++/// the LP fees). Accounting is by balance: received = balance + everything ever paid out.
++///
++/// WHAT IT CANNOT DO, by construction: hold or move liquidity. It is only ever a fee/tax RECIPIENT;
++/// no LP token, position or pool reserve is ever sent here, and nothing here can call a pool.
++contract CommunityPool is ReentrancyGuard {
++    using SafeERC20 for IERC20;
++
++    address public hub; // the TimelockLocker that created this pool and alone opens epochs
++    IERC20 public token;
++    IERC20 public quote;
++
++    uint256 public epoch; // the open (latest) epoch; 0 = never opened
++    bool public open; // false after `close` until the next `startEpoch`
++
++    struct Epoch {
++        bytes32 root; // merkle root of keccak256(bytes.concat(keccak256(abi.encode(holder, weight))))
++        uint256 total; // sum of all weights in the snapshot
++        uint64 startedAt;
++        bool closed;
++    }
++
++    mapping(uint256 => Epoch) public epochs;
++    /// received-counter of each asset (0 = token, 1 = quote) where epoch e starts / ends
++    mapping(uint256 => uint256[2]) internal _start;
++    mapping(uint256 => uint256[2]) internal _end;
++    /// what epoch e has paid out per asset (never above what it accrued)
++    mapping(uint256 => uint256[2]) internal _paid;
++    /// claimed[e][holder][asset]
++    mapping(uint256 => mapping(address => uint256[2])) internal _claimed;
++    uint256[2] public paidOut; // all epochs, per asset
++
++    event EpochStarted(uint256 indexed epoch, bytes32 root, uint256 total);
++    event EpochClosed(uint256 indexed epoch, uint256 accruedToken, uint256 accruedQuote);
++    event Claimed(uint256 indexed epoch, address indexed holder, uint256 tokenAmount, uint256 quoteAmount);
++
++    error NotHub();
++    error AlreadyInitialized();
++    error BadEpoch();
++    error BadProof();
++    error NothingToClaim();
++    error ZeroTotal();
++
++    modifier onlyHub() {
++        if (msg.sender != hub) revert NotHub();
++        _;
++    }
++
++    /// @dev The implementation is never used directly: its constructor burns `initialize`.
++    constructor() {
++        hub = address(this);
++    }
++
++    function initialize(address hub_, address token_, address quote_) external {
++        if (hub != address(0)) revert AlreadyInitialized();
++        hub = hub_;
++        token = IERC20(token_);
++        quote = IERC20(quote_);
++    }
++
++    function _asset(uint256 i) internal view returns (IERC20) {
++        return i == 0 ? token : quote;
++    }
++
++    /// @notice Everything this pool has ever received of asset i (0 = token, 1 = quote).
++    function received(uint256 i) public view returns (uint256) {
++        return _asset(i).balanceOf(address(this)) + paidOut[i];
++    }
++
++    /// @notice Open a new epoch (the hub's `setCommunity`). The previous one, if still open, is
++    /// closed at this instant: what it accrued is frozen and stays claimable.
++    function startEpoch(bytes32 root, uint256 total) external onlyHub returns (uint256 e) {
++        if (total == 0) revert ZeroTotal();
++        if (open) _close();
++        e = ++epoch;
++        epochs[e] = Epoch(root, total, uint64(block.timestamp), false);
++        // contiguous: the new epoch starts where the last one ended, so a wei that arrived while
++        // no epoch was open (between `close` and this call) belongs to this new epoch rather than
++        // to nobody.
++        if (e > 1) _start[e] = _end[e - 1];
++        open = true;
++        emit EpochStarted(e, root, total);
++    }
++
++    /// @notice Close the open epoch without starting another (the hub moves the receivers away
++    /// from the community). Its accrued amount stays claimable.
++    function close() external onlyHub {
++        if (open) _close();
++    }
++
++    function _close() internal {
++        uint256 e = epoch;
++        _end[e] = [received(0), received(1)];
++        epochs[e].closed = true;
++        open = false;
++        emit EpochClosed(e, _end[e][0] - _start[e][0], _end[e][1] - _start[e][1]);
++    }
++
++    /// @notice What epoch e has accrued so far of asset i (frozen once it closed).
++    function accrued(uint256 e, uint256 i) public view returns (uint256) {
++        if (e == 0 || e > epoch) return 0;
++        uint256 endAt = epochs[e].closed ? _end[e][i] : received(i);
++        return endAt - _start[e][i];
++    }
++
++    function claimedOf(uint256 e, address holder) external view returns (uint256 tokenAmount, uint256 quoteAmount) {
++        uint256[2] storage c = _claimed[e][holder];
++        return (c[0], c[1]);
++    }
++
++    /// @notice What `holder` (with `weight` in epoch e's snapshot) could claim right now.
++    function claimable(uint256 e, address holder, uint256 weight) public view returns (uint256 t, uint256 q) {
++        if (e == 0 || e > epoch) return (0, 0);
++        t = _owed(e, holder, weight, 0);
++        q = _owed(e, holder, weight, 1);
++    }
++
++    function _owed(uint256 e, address holder, uint256 weight, uint256 i) internal view returns (uint256 owed) {
++        uint256 share = (accrued(e, i) * weight) / epochs[e].total;
++        uint256 c = _claimed[e][holder][i];
++        owed = share > c ? share - c : 0;
++        // A snapshot whose weights sum past `total` can never pay an epoch more than it accrued.
++        uint256 room = accrued(e, i) - _paid[e][i];
++        if (owed > room) owed = room;
++    }
++
++    /// @notice Pay `holder` their pro-rata share of everything epoch e has accrued, minus what they
++    /// already claimed. Anyone may submit it; the money only ever goes to `holder`.
++    function claim(uint256 e, address holder, uint256 weight, bytes32[] calldata proof)
++        external
++        nonReentrant
++        returns (uint256 t, uint256 q)
++    {
++        if (e == 0 || e > epoch) revert BadEpoch();
++        bytes32 leaf = keccak256(bytes.concat(keccak256(abi.encode(holder, weight))));
++        if (!MerkleProof.verifyCalldata(proof, epochs[e].root, leaf)) revert BadProof();
++        t = _owed(e, holder, weight, 0);
++        q = _owed(e, holder, weight, 1);
++        if (t == 0 && q == 0) revert NothingToClaim();
++        uint256[2] storage c = _claimed[e][holder];
++        if (t > 0) {
++            c[0] += t;
++            _paid[e][0] += t;
++            paidOut[0] += t;
++            token.safeTransfer(holder, t);
++        }
++        if (q > 0) {
++            c[1] += q;
++            _paid[e][1] += q;
++            paidOut[1] += q;
++            quote.safeTransfer(holder, q);
++        }
++        emit Claimed(e, holder, t, q);
++    }
++}

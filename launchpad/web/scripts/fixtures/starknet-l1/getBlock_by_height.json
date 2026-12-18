@@ -1,0 +1,31 @@
+{
+  "name": "getBlock_by_height",
+  "recorded_at": "2026-12-10T00:29:33Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getBlock",
+    "params": {
+      "block_id": 15
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "hash": "0x24eb3ebd98ac14248801ad1cc3e264808dcf3e36fe2470362732dcf780d9b16b",
+      "height": 15,
+      "parent_hash": "0x9ef12b5ceb5766f4bf189978a7c90a2ec33a555374e273596bc5039190ced468",
+      "timestamp": 1796862570,
+      "gas": 159144,
+      "base_price": "1",
+      "reward_address": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "tx_list_commitment": "0xc1afcaac16af0d49554dfbc67965d79e8a65299101d1d44187522066bfd21cc6",
+      "tx_hashes": [
+        "0xb2962fee65f4bedae8f5187328afb0237bb1ad1633bcc1d57aa6214cfc027f32",
+        "0xfdaf025bda0b3147a408e399b7a91481dab708ee369fad3fb69cf40fc112d76d",
+        "0xd3eb1e17de8e255cfb2d627d1962c9904e31c505928074008c17599aab03862a"
+      ]
+    }
+  }
+}

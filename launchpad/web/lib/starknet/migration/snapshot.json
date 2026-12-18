@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "main",
+  "tag": "STARKPAD_MIG_V3",
+  "oldToken": "0x039db4cc1c98ebb3e7dbf74b9af26f551a114e8de10dadce764b070386acc779",
+  "block": 0,
+  "blockTime": 0,
+  "root": "0x0",
+  "total": "0",
+  "count": 0,
+  "entries": {}
+}

@@ -1,0 +1,1070 @@
+{
+ "chainId": 480,
+ "key": "worldchain-mainnet",
+ "label": "World Chain",
+ "rpc": [
+  {
+   "url": "https://worldchain-mainnet.g.alchemy.com/public",
+   "chainIdOk": true,
+   "chainIdResult": 480,
+   "getLogs2000": "ERR 400 {\"code\":-32600,\"message\":\"You can make eth_getLogs requests with up to a 100 block range. Based on your parameters, this block range should work: [0x22904f2, 0x2290555]\"}",
+   "getLogs5000": "ERR 400 {\"code\":-32600,\"message\":\"You can make eth_getLogs requests with up to a 100 block range. Based on your parameters, this block range should work: [0x228f93a, 0x228f99d]\"}",
+   "getLogs10000": "ERR 400 {\"code\":-32600,\"message\":\"You can make eth_getLogs requests with up to a 100 block range. Based on your parameters, this block range should work: [0x228e5b2, 0x228e615]\"}",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "OK bal+code",
+    "head-100000": "OK bal+code"
+   },
+   "burst40": "36/40 ok in 10074ms first err: ERR fetch failed",
+   "note": "Official public endpoint (Alchemy, listed in World docs). Archive state OK at -1k/-10k/-100k/-1M/-10M. eth_getLogs LIMITED TO 100 BLOCKS ('You can make eth_getLogs requests with up to a 100 block range'). 36/40 on a parallel burst."
+  },
+  {
+   "url": "https://worldchain.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 480,
+   "getLogs2000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs5000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs10000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "OK bal+code",
+    "head-100000": "OK bal+code"
+   },
+   "burst40": "39/40 ok in 10134ms first err: ERR fetch failed",
+   "note": "Archive state OK; eth_getLogs refused even at 2,000 blocks ('ranges over 10000 blocks are not supported on free plan')."
+  },
+  {
+   "url": "https://480.rpc.thirdweb.com",
+   "chainIdOk": true,
+   "chainIdResult": 480,
+   "getLogs2000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "OK bal+code",
+    "head-100000": "OK bal+code"
+   },
+   "burst40": "40/40 ok in 10037ms",
+   "note": "Archive state OK; eth_getLogs max 1,000 blocks; 40/40 burst."
+  },
+  {
+   "url": "https://worldchain-mainnet.gateway.tenderly.co",
+   "chainIdOk": true,
+   "chainIdResult": 480,
+   "getLogs2000": "OK 695 logs 440ms",
+   "getLogs5000": "OK 1787 logs 582ms",
+   "getLogs10000": "OK 3184 logs 671ms",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "OK bal+code",
+    "head-100000": "OK bal+code"
+   },
+   "burst40": "40/40 ok in 9320ms",
+   "note": "Tenderly public gateway: 10k getLogs OK, archive state at -1k..-10M OK, 40/40 burst - best fork + log source (anvil fork on :8711 verified getPool + WETH deposit)."
+  },
+  {
+   "url": "https://worldchain-rpc.publicnode.com",
+   "chainIdOk": false,
+   "chainIdResult": "404 ",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "history": {
+    "head-1000": null,
+    "head-10000": null,
+    "head-100000": null
+   },
+   "burst40": null,
+   "note": "404 - no publicnode endpoint for World Chain."
+  },
+  {
+   "url": "https://worldchain-mainnet.explorer.alchemy.com/api/eth-rpc",
+   "chainIdOk": true,
+   "chainIdResult": 480,
+   "getLogs2000": "OK 696 logs 400ms",
+   "getLogs5000": "OK 1000 logs 377ms",
+   "getLogs10000": "OK 1000 logs 400ms",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "OK bal+code",
+    "head-100000": "OK bal+code"
+   },
+   "burst40": "40/40 ok in 9054ms",
+   "note": "Blockscout shim: archive OK; getLogs truncated at 1,000 logs per response."
+  },
+  {
+   "url": "https://sparkling-autumn-dinghy.worldchain-mainnet.quiknode.pro",
+   "chainIdOk": true,
+   "chainIdResult": 480,
+   "getLogs2000": "OK 696 logs 388ms",
+   "getLogs5000": "ERR undefined",
+   "getLogs10000": "OK 3147 logs 1634ms",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "ERR ",
+    "head-100000": "ERR "
+   },
+   "burst40": "6/40 ok in 3112ms first err: undefined",
+   "note": "QuickNode endpoint from World docs: erratic - 5k getLogs and historical state at -10k failed with empty errors, 6/40 on burst. Not recommended."
+  },
+  {
+   "url": "https://worldchain.blockpi.network/v1/rpc/public",
+   "chainIdOk": false,
+   "chainIdResult": "404 {\"code\":-32000,\"message\":\"unknown host\"}",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "history": {
+    "head-1000": null,
+    "head-10000": null,
+    "head-100000": null
+   },
+   "burst40": null,
+   "note": "404 'unknown host'."
+  }
+ ],
+ "explorer": "https://worldscan.org",
+ "blockscout": "https://worldchain-mainnet.explorer.alchemy.com",
+ "blockscoutNote": "Alchemy-hosted Blockscout: /api/v2/stats 200 (average_block_time 2000 ms; coin_price null). /api/eth-rpc answers keyless getLogs + archive state, 40/40 burst OK, BUT truncates getLogs at 1,000 results silently (5k and 10k windows both returned exactly 1000). worldchain.blockscout.com does not exist (404).",
+ "geckoTerminal": "world-chain",
+ "dexscreener": "worldchain",
+ "v3": {
+  "protocol": "Uniswap v3 (Uniswap Labs official)",
+  "factory": "0x7a5028BDa40e7B173C278C5342087826455ea25a",
+  "tickSpacing100": 1,
+  "tickSpacing500": 10,
+  "tickSpacing2500": 0,
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "owner": "0x1CE9d4DfB474Ef9ea7dc0e804a333202e40d6201",
+  "factoryCodeBytes": 24535,
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "swapCallback": "uniswapV3SwapCallback(int256,int256,bytes) 0xfa461e33",
+  "poolInitCodeHash": "0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54",
+  "poolInitCodeHashIsUniswapCanonical": true,
+  "referencePool": {
+   "pair": "0x4200000000000000000000000000000000000006/0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+   "fee": 3000,
+   "pool": "0x6787DE741Bb42cA7FF7dd1B9aAd6098C850CdC6a",
+   "poolFactory": "0x7a5028BDa40e7B173C278C5342087826455ea25a",
+   "liquidity": "743690431707",
+   "slot0Fields": 7
+  },
+  "checkedPools": [
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+    "fee": 3000,
+    "pool": "0x6787DE741Bb42cA7FF7dd1B9aAd6098C850CdC6a",
+    "poolFactory": "0x7a5028BDa40e7B173C278C5342087826455ea25a",
+    "token0": "0x4200000000000000000000000000000000000006",
+    "token1": "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+    "tickSpacing": 60,
+    "slot0Fields": 7,
+    "slot0": [
+     "3980190028537281481258757",
+     "-197986",
+     "0",
+     "1",
+     "1",
+     "102",
+     "true"
+    ],
+    "liquidity": "743690431707",
+    "codeBytes": 22142,
+    "callbacksInBytecode": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "pancakeV3SwapCallback_23a69e75": false,
+     "algebraMintCallback_3dd657c5": false,
+     "swapExactTokensForTokensSupportingFeeOnTransferTokens_d163c066": false
+    },
+    "create2WithUniswapInitHash": "0x6787DE741Bb42cA7FF7dd1B9aAd6098C850CdC6a",
+    "initCodeHashIsUniswapCanonical": true
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+    "fee": 500,
+    "pool": "0x5f835420502A7702de50Cd0E78D8aA3608b2137e",
+    "poolFactory": "0x7a5028BDa40e7B173C278C5342087826455ea25a",
+    "token0": "0x4200000000000000000000000000000000000006",
+    "token1": "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+    "tickSpacing": 10,
+    "slot0Fields": 7,
+    "slot0": [
+     "3972603421946102314916466",
+     "-198024",
+     "1978",
+     "2000",
+     "2000",
+     "68",
+     "true"
+    ],
+    "liquidity": "1384060625545697",
+    "codeBytes": 22142,
+    "callbacksInBytecode": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "pancakeV3SwapCallback_23a69e75": false,
+     "algebraMintCallback_3dd657c5": false,
+     "swapExactTokensForTokensSupportingFeeOnTransferTokens_d163c066": false
+    },
+    "create2WithUniswapInitHash": "0x5f835420502A7702de50Cd0E78D8aA3608b2137e",
+    "initCodeHashIsUniswapCanonical": true
+   },
+   {
+    "pair": "0x2cFc85d8E48F8EAB294be644d9E25C3030863003/0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+    "fee": 3000,
+    "pool": "0xC19BC89ac024426F5A23c5bb8bc91D8017c90684",
+    "poolFactory": "0x7a5028BDa40e7B173C278C5342087826455ea25a",
+    "token0": "0x2cFc85d8E48F8EAB294be644d9E25C3030863003",
+    "token1": "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+    "tickSpacing": 60,
+    "slot0Fields": 7,
+    "slot0": [
+     "57139905922796300954968",
+     "-282861",
+     "763",
+     "1080",
+     "1080",
+     "102",
+     "true"
+    ],
+    "liquidity": "893941792162117105",
+    "codeBytes": 22142,
+    "callbacksInBytecode": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "pancakeV3SwapCallback_23a69e75": false,
+     "algebraMintCallback_3dd657c5": false,
+     "swapExactTokensForTokensSupportingFeeOnTransferTokens_d163c066": false
+    },
+    "create2WithUniswapInitHash": "0xC19BC89ac024426F5A23c5bb8bc91D8017c90684",
+    "initCodeHashIsUniswapCanonical": true
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x2cFc85d8E48F8EAB294be644d9E25C3030863003",
+    "fee": 3000,
+    "pool": "0x494D68e3cAb640fa50F4c1B3E2499698D1a173A0",
+    "poolFactory": "0x7a5028BDa40e7B173C278C5342087826455ea25a",
+    "token0": "0x2cFc85d8E48F8EAB294be644d9E25C3030863003",
+    "token1": "0x4200000000000000000000000000000000000006",
+    "tickSpacing": 60,
+    "slot0Fields": 7,
+    "slot0": [
+     "1139352990949185242799611901",
+     "-84842",
+     "24",
+     "32",
+     "32",
+     "102",
+     "true"
+    ],
+    "liquidity": "11581673634365585174963",
+    "codeBytes": 22142,
+    "callbacksInBytecode": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "pancakeV3SwapCallback_23a69e75": false,
+     "algebraMintCallback_3dd657c5": false,
+     "swapExactTokensForTokensSupportingFeeOnTransferTokens_d163c066": false
+    },
+    "create2WithUniswapInitHash": "0x494D68e3cAb640fa50F4c1B3E2499698D1a173A0",
+    "initCodeHashIsUniswapCanonical": true
+   }
+  ],
+  "periphery": {
+   "NonfungiblePositionManager": "0xec12a9F9a09f50550686363766Cc153D03c27b5e",
+   "QuoterV2": "0x10158D43e6cc414deE1Bd1eB0EfC6a5cBCfF244c",
+   "SwapRouter02": "0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6"
+  },
+  "peripheryFactoryCheck": {
+   "NonfungiblePositionManager": true,
+   "QuoterV2": true,
+   "SwapRouter02": true
+  },
+  "peripheryDetail": {
+   "NonfungiblePositionManager": {
+    "address": "0xec12a9F9a09f50550686363766Cc153D03c27b5e",
+    "codeBytes": "24384",
+    "factory": "0x7a5028BDa40e7B173C278C5342087826455ea25a",
+    "WETH9": "0x4200000000000000000000000000000000000006"
+   },
+   "QuoterV2": {
+    "address": "0x10158D43e6cc414deE1Bd1eB0EfC6a5cBCfF244c",
+    "codeBytes": "8273",
+    "factory": "0x7a5028BDa40e7B173C278C5342087826455ea25a",
+    "WETH9": "0x4200000000000000000000000000000000000006"
+   },
+   "SwapRouter02": {
+    "address": "0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6",
+    "codeBytes": "24497",
+    "factory": "0x7a5028BDa40e7B173C278C5342087826455ea25a",
+    "WETH9": "0x4200000000000000000000000000000000000006",
+    "factoryV2": "0x0000000000000000000000000000000000000000"
+   }
+  },
+  "source": "Uniswap docs v3 World Chain deployments (developers.uniswap.org: factory, NPM 0xec12..7b5e, QuoterV2 0x1015..244c, SwapRouter02 0x091A..6cF6) + Uniswap/contracts deployments/json/480.json (UniswapV3Factory 0x7a50..a25a); verified on chain."
+ },
+ "weth": {
+  "address": "0x4200000000000000000000000000000000000006",
+  "name": "Wrapped Ether",
+  "symbol": "WETH",
+  "decimals": 18,
+  "totalSupply": "4990687426988734012780",
+  "depositSimulation": "OK: eth_call deposit() with value 1e15 from 0xa627..4444 (balance state-override) returned 0x (no revert); estimateGas deposit() = 28112; also re-checked on an anvil fork (:8711)",
+  "note": "OP-stack predeploy WETH9 0x4200...0006"
+ },
+ "v2": {
+  "protocol": "Uniswap v2 (Uniswap Labs official)",
+  "factory": "0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f",
+  "router": "0x541aB7c31A119441eF3575F6973277DE0eF460bd",
+  "allPairs": 99096,
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": 996999,
+  "swapFee": "0.30% (router math 996999)",
+  "pairInitCodeHashIsUniswapCanonical": true,
+  "factoryINIT_CODE_PAIR_HASH": null,
+  "factoryINIT_CODE_PAIR_HASHNote": "factory does not expose INIT_CODE_PAIR_HASH() (reverts) - canonical UniswapV2Factory; init hash 0x96e8ac42...845f proven by CREATE2-recomputing every reference pair address",
+  "feeTo": "0xbDb82c2dE7D8748A3e499e771604ef8ef8544918",
+  "feeToSetter": "0xcb2436774C3e191c85056d248EF4260ce5f27A9D",
+  "routerHasFoTSwaps": true,
+  "routerFoTEvidence": "PUSH4 0x5c11d795 swapExactTokensForTokensSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256) found in router runtime",
+  "referencePairs": [
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+    "address": "0x5A5189307EAe50B0ef16EFF3812B798091A4dd52",
+    "token0": "0x4200000000000000000000000000000000000006",
+    "reserves": [
+     "14844871349046064",
+     "37289048",
+     "1791824265"
+    ],
+    "canonicalCreate2": true,
+    "pairCodeBytes": 11293,
+    "pairHasSelectors": {
+     "getReserves()": true,
+     "token0()": true,
+     "mint(address)": true,
+     "sync()": true,
+     "skim(address)": true,
+     "swap(uint256,uint256,address,bytes)": true
+    }
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x2cFc85d8E48F8EAB294be644d9E25C3030863003",
+    "address": "0x9AD1A9A0Fd8ce1a1191798D609fc12e8dD29848d",
+    "token0": "0x2cFc85d8E48F8EAB294be644d9E25C3030863003",
+    "reserves": [
+     "26021824827756417821",
+     "5350654281101913",
+     "1791825117"
+    ],
+    "canonicalCreate2": true,
+    "pairCodeBytes": 11293,
+    "pairHasSelectors": {
+     "getReserves()": true,
+     "token0()": true,
+     "mint(address)": true,
+     "sync()": true,
+     "skim(address)": true,
+     "swap(uint256,uint256,address,bytes)": true
+    }
+   },
+   {
+    "pair": "0x2cFc85d8E48F8EAB294be644d9E25C3030863003/0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+    "address": "0xbD4FaE27c0d5225304fb04cDBCD86D61F90000bF",
+    "token0": "0x2cFc85d8E48F8EAB294be644d9E25C3030863003",
+    "reserves": [
+     "41160151437675687894",
+     "21390095",
+     "1791824823"
+    ],
+    "canonicalCreate2": true,
+    "pairCodeBytes": 11293,
+    "pairHasSelectors": {
+     "getReserves()": true,
+     "token0()": true,
+     "mint(address)": true,
+     "sync()": true,
+     "skim(address)": true,
+     "swap(uint256,uint256,address,bytes)": true
+    }
+   }
+  ],
+  "largestPairVsWrappedNative": {
+   "pair": "DNA/WETH",
+   "address": "0x84bf434c13c28f6b7fa245d7209831adc57a6597",
+   "reserveUsd": 23872,
+   "note": "GeckoTerminal uniswap-v2-world-chain top pools; WETH/USDC v2 0x5A5189307EAe50B0ef16EFF3812B798091A4dd52 holds 0.0148 WETH + 37 USDC"
+  },
+  "source": "Uniswap docs v2 deployments table (WorldChain: factory 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f - same address as Ethereum's - router 0x541aB7c31A119441eF3575F6973277DE0eF460bd) + deployments/json/480.json; verified on chain.",
+  "faithfulness": "Canonical Uniswap v2 (Labs deployment, canonical init hash, 0.30% fee, FoT router; protocol fee ON: feeTo 0xbDb82c2dE7D8748A3e499e771604ef8ef8544918 takes 1/6 of LP fees). Faithful but nearly empty: 99,096 pairs, deepest WETH pair DNA/WETH ~$24k; WETH/USDC ~$75, WLD/WETH ~$27."
+ },
+ "v2Alternatives": [
+  {
+   "protocol": "DYORSwap",
+   "factory": "0x83ad0f601fAEE9d867e5f22fFDcd812885EC2f62",
+   "router": null,
+   "allPairs": 771,
+   "note": "v2 fork with NON-canonical pair init hash (INIT_CODE_PAIR_HASH 0xda2f1a903916d7de88d9357d27d763f123502a5d48e3b229d5fa049b3ffdeeb5); ~$297k across its top 20 pools (FROGE/WETH $98k). Not chosen: official Uniswap v2 exists."
+  },
+  {
+   "protocol": "DackieSwap v2",
+   "factory": "0x757cD583004400ee67e5cC3c7A60C6a62E3F6d30",
+   "router": null,
+   "allPairs": null,
+   "note": "one pool, $0 liquidity."
+  },
+  {
+   "protocol": "Multex / RealSwap",
+   "factory": null,
+   "router": null,
+   "allPairs": null,
+   "note": "< $10k total liquidity each on GeckoTerminal."
+  }
+ ],
+ "v3Alternatives": [
+  {
+   "protocol": "DackieSwap v3",
+   "factory": "0xB9010964301326160173da694c0697a2FcE82F39",
+   "note": "PancakeSwap-v3 family (pool bytecode has pancakeV3MintCallback 0x99eee9d0; feeAmountTickSpacing(2500)=50) - callback-compatible but dust liquidity (< $50 per pool). Not chosen."
+  },
+  {
+   "protocol": "Uniswap v4 (PoolManager 0xb1860d529182ac3bc1f51fa2abd56662b7d13f33)",
+   "note": "singleton, not the v3 pool ABI; smaller than v3 here."
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0x4200000000000000000000000000000000000006",
+   "symbol": "WETH",
+   "decimals": 18,
+   "name": "Wrapped Ether",
+   "priceUsd": 2515.18,
+   "pool": "0x494d68e3cab640fa50f4c1b3e2499698d1a173a0",
+   "poolName": "WETH / WLD 0.3%",
+   "dex": "uniswap-v3-world-chain",
+   "liquidityUsd": 209949,
+   "poolVolume24hUsd": 52737,
+   "tokenTotalReserveUsd": 332780,
+   "note": "Deepest WETH pool is vs WLD; WETH/USDC lives in the 0.05% tier (0x5f835420502a7702de50cd0e78d8aa3608b2137e, ~$113k) - the 0.3% WETH/USDC pool 0x6787DE74... holds dust."
+  },
+  {
+   "address": "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USDC",
+   "priceUsd": 0.9938055575,
+   "pool": "0xc19bc89ac024426f5a23c5bb8bc91d8017c90684",
+   "poolName": "USDC.e / WLD 0.3%",
+   "dex": "uniswap-v3-world-chain",
+   "liquidityUsd": 490788,
+   "poolVolume24hUsd": 144074,
+   "tokenTotalReserveUsd": 704894,
+   "note": "On-chain symbol() and name() are now exactly 'USDC' (Circle USDC on World Chain); GeckoTerminal still labels it 'USDC.e' / 'Bridged USDC (world-chain-mainnet)'."
+  },
+  {
+   "address": "0x2cFc85d8E48F8EAB294be644d9E25C3030863003",
+   "symbol": "WLD",
+   "decimals": 18,
+   "name": "Worldcoin",
+   "priceUsd": 0.5184880677,
+   "pool": "0xc19bc89ac024426f5a23c5bb8bc91d8017c90684",
+   "poolName": "USDC.e / WLD 0.3%",
+   "dex": "uniswap-v3-world-chain",
+   "liquidityUsd": 490788,
+   "poolVolume24hUsd": 144074,
+   "tokenTotalReserveUsd": 878229,
+   "note": "WLD, the chain's own token; USDC/WLD 0.3% Uniswap v3 is the deepest pool on the chain (~$491k, ~$144k/24h)."
+  },
+  {
+   "address": "0x1c60ba0a0ed1019e8eb035e6daf4155a5ce2380b",
+   "symbol": "EURC",
+   "decimals": 6,
+   "name": "EURC",
+   "priceUsd": 1.1347447853,
+   "pool": "0xee4c0cd5bc4a68c7573d82bb31d4dc9de1f53eca",
+   "poolName": "EURC / USDC.e 0.05%",
+   "dex": "uniswap-v3-world-chain",
+   "liquidityUsd": 145277,
+   "poolVolume24hUsd": 13249,
+   "tokenTotalReserveUsd": 83369,
+   "note": "Circle EURC (6 decimals); only meaningful pool is EURC/USDC 0.05%."
+  },
+  {
+   "address": "0x03c7054bcb39f7b2e5b2c7acb37583e32d70cfa3",
+   "symbol": "WBTC",
+   "decimals": 8,
+   "name": "Wrapped BTC",
+   "priceUsd": 82024.4192173479,
+   "pool": "0xdce053d9ba0fa2c5f772416b64f191158cbcc32e",
+   "poolName": "USDC.e / WBTC 0.05%",
+   "dex": "uniswap-v3-world-chain",
+   "liquidityUsd": 104847,
+   "poolVolume24hUsd": 10136,
+   "tokenTotalReserveUsd": 62568,
+   "note": "WBTC (8 decimals); only ~$105k in USDC/WBTC 0.05%, ~$14k vs WETH."
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "address": "0x9ee8c396b55134d3c75f3de4c74088e799614b21",
+   "symbol": "USDT",
+   "reason": "not Tether: 18 decimals, totalSupply 4.79e30 raw (~4.8e12 tokens), pools hold $0-$213 - spam."
+  },
+  {
+   "address": "0x612c3002971696e5a287c7fd11aa15c55819771b",
+   "symbol": "USDT0",
+   "reason": "not the LayerZero USDT0: 18 decimals, totalSupply 7.0e30 raw, $0 pools - spam. No real USDT exists on World Chain."
+  },
+  {
+   "address": "0x0dc4f92879b7670e5f4e4e6e3c801d229129d90d",
+   "symbol": "wARS",
+   "reason": "Peso stablecoin family (wARS/wMXN/wBRL/wPEN/wCLP): each < $50k total reserve, mostly on v4."
+  },
+  {
+   "address": "0xcd1e32b86953d79a6ac58e813d2ea7a1790cab63",
+   "symbol": "ORO",
+   "reason": "~$18k total reserve."
+  },
+  {
+   "address": "0x5cf66b817a35b84bbab03f6774b0cb78c140a981",
+   "symbol": "UTH2 (pool)",
+   "reason": "$990M 'UTH2/USDC.e' pool with zero volume - fake reserve, ignored (also UNO $34M, XAU/WLD $345k with ~$1 volume)."
+  },
+  {
+   "address": "0x0000000000000000000000000000000000000000",
+   "symbol": "ETH (native, v4)",
+   "reason": "native ETH as v4 currency is not an ERC-20; WETH listed instead."
+  }
+ ],
+ "quotesMethod": "Candidates from GeckoTerminal /networks/world-chain/pools (top + by volume) and /tokens/multi (total_reserve_in_usd), then /tokens/{address}/pools; symbol/decimals/name from on-chain symbol()/decimals()/name() (cast, https://worldchain-mainnet.g.alchemy.com/public); pool = largest-reserve pool with real 24h volume against another listed quote (or native ETH on v4) whose implied price matches GeckoTerminal; fake-reserve pools (e.g. $990M UTH2/USDC.e, $79M WBTC/AG with zero volume) ignored; wrapped native first. Prices are GeckoTerminal (off-chain) at generation time.",
+ "chainState": {
+  "key": "worldchain-mainnet",
+  "rpc": "https://worldchain-mainnet.g.alchemy.com/public",
+  "measuredAt": "2026-10-12T17:30:00Z",
+  "blockNumber": 36245278,
+  "blockTimestamp": 1791826195,
+  "blockGasLimit": 280000000,
+  "baseFeePerGasGwei": 0.0005,
+  "gasPriceGwei": 0.0015,
+  "maxPriorityFeePerGasGwei": 0.001,
+  "gasPriceWei": "1500000",
+  "blockTimeSec": 2,
+  "blockTimeEvidence": "timestamps of head and head-10000 differ by 20000 s; Blockscout average_block_time 2000 ms"
+ },
+ "recommended": {
+  "rpcUrl": "https://worldchain-mainnet.g.alchemy.com/public",
+  "logRpcUrl": "https://worldchain-mainnet.gateway.tenderly.co",
+  "logStep": 9000,
+  "note": "The official Alchemy public RPC caps eth_getLogs at 100 blocks - use the Tenderly gateway (10k OK) for log scans; drpc/thirdweb/Blockscout shim are limited.",
+  "fromBlock": 36245278,
+  "fromBlockNote": "head at generation time - set to the deploy block once deployed"
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "clz_osaka": true,
+  "clzResult": "0x00000000000000000000000000000000000000000000000000000000000000ff",
+  "eip1559": true,
+  "eip170": "24,576 enforced (24,577-byte runtime -> ERR {\"code\":-32003,\"message\":\"EVM error: CreateContractSizeLimit\"})",
+  "create20480Estimate": 4185918,
+  "create24576Estimate": 5012361
+ },
+ "gotchas": [
+  "PER-TX GAS CAP 16,777,216 (2^24, EIP-7825 via the Superchain Osaka/Fusaka upgrade) is live despite the 280M block gas limit: eth_estimateGas of an unbounded loop -> 'out of gas: gas required exceeds: 16777216'; a ~23.6M-gas burner is refused by estimateGas but still runs under eth_call with gas 30M (eth_call is not capped). Keep every tx gas limit <= 16,777,216 including forge's multiplier.",
+  "Osaka EVM active (CLZ OK); PUSH0/MCOPY/TSTORE OK; EIP-170 24,576 enforced.",
+  "NO real USDT/USDT0 on World Chain: the tokens named 'USDT' (0x9ee8...) and 'USDT0' (0x612c...) are 18-decimal spam with ~1e12+ supply and no liquidity. usdtChoice = null; USDC (0x79A0...) is the only dollar quote.",
+  "USDC 0x79A02482A880bCE3F13e09Da970dC34db4CD24d1 reports symbol 'USDC' on chain but GeckoTerminal/DEX UIs still call it 'USDC.e' - match by address.",
+  "SwapRouter02 0x091A...6cF6 has factoryV2() = 0x0000...0000: it cannot route Uniswap v2 legs. For v2 swaps use UniswapV2Router02 0x541a...60bd directly.",
+  "Uniswap v2 is canonical but nearly empty (WETH/USDC v2 holds ~$75); curves graduating into v2 start from fresh pairs. v2 protocol fee is ON (feeTo set) - LP gets 0.25% of the 0.30%.",
+  "WETH/USDC liquidity is in the 0.05% v3 tier; the chain's liquidity hub is WLD (USDC/WLD 0.3% ~$491k, WETH/WLD 0.3% ~$210k). Overall DEX depth is small (< $1M per token).",
+  "Official RPC (Alchemy public) limits eth_getLogs to 100 blocks - indexers/watchers must use the Tenderly gateway or page in 100-block steps.",
+  "Priority Blockspace for Humans: a share of each block is reserved for Orb-verified World ID users and ordered independently of gas bids (World Chain Builder / rollup-boost), so priority-fee bidding does not guarantee top-of-block ordering for launches or snipes (Alchemy blog 'world-pbh-mainnet').",
+  "WETH is the OP predeploy 0x4200...0006."
+ ],
+ "evidence": [
+  {
+   "label": "eth_chainId",
+   "cmd": "cast chain-id --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "480"
+  },
+  {
+   "label": "v3 factory codesize",
+   "cmd": "cast codesize 0x7a5028BDa40e7B173C278C5342087826455ea25a --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "24535"
+  },
+  {
+   "label": "owner @ 0x7a5028BDa40e7B173C278C5342087826455ea25a",
+   "cmd": "cast call 0x7a5028BDa40e7B173C278C5342087826455ea25a 'owner()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x1CE9d4DfB474Ef9ea7dc0e804a333202e40d6201"
+  },
+  {
+   "label": "feeAmountTickSpacing(100)",
+   "cmd": "cast call 0x7a5028BDa40e7B173C278C5342087826455ea25a 'feeAmountTickSpacing(uint24)(int24)' 100 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "1"
+  },
+  {
+   "label": "feeAmountTickSpacing(500)",
+   "cmd": "cast call 0x7a5028BDa40e7B173C278C5342087826455ea25a 'feeAmountTickSpacing(uint24)(int24)' 500 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "10"
+  },
+  {
+   "label": "feeAmountTickSpacing(2500)",
+   "cmd": "cast call 0x7a5028BDa40e7B173C278C5342087826455ea25a 'feeAmountTickSpacing(uint24)(int24)' 2500 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0"
+  },
+  {
+   "label": "feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0x7a5028BDa40e7B173C278C5342087826455ea25a 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "60"
+  },
+  {
+   "label": "feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0x7a5028BDa40e7B173C278C5342087826455ea25a 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "200"
+  },
+  {
+   "label": "getPool @ 0x7a5028BDa40e7B173C278C5342087826455ea25a",
+   "cmd": "cast call 0x7a5028BDa40e7B173C278C5342087826455ea25a 'getPool(address,address,uint24)(address)' 0x4200000000000000000000000000000000000006 0x79A02482A880bCE3F13e09Da970dC34db4CD24d1 3000 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x6787DE741Bb42cA7FF7dd1B9aAd6098C850CdC6a"
+  },
+  {
+   "label": "factory @ 0x6787DE741Bb42cA7FF7dd1B9aAd6098C850CdC6a",
+   "cmd": "cast call 0x6787DE741Bb42cA7FF7dd1B9aAd6098C850CdC6a 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x7a5028BDa40e7B173C278C5342087826455ea25a"
+  },
+  {
+   "label": "slot0 @ 0x6787DE741Bb42cA7FF7dd1B9aAd6098C850CdC6a",
+   "cmd": "cast call 0x6787DE741Bb42cA7FF7dd1B9aAd6098C850CdC6a 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "3980190028537281481258757 [3.98e24]\n-197986 [-1.979e5]\n0\n1\n1\n102\ntrue"
+  },
+  {
+   "label": "getPool @ 0x7a5028BDa40e7B173C278C5342087826455ea25a",
+   "cmd": "cast call 0x7a5028BDa40e7B173C278C5342087826455ea25a 'getPool(address,address,uint24)(address)' 0x4200000000000000000000000000000000000006 0x79A02482A880bCE3F13e09Da970dC34db4CD24d1 500 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x5f835420502A7702de50Cd0E78D8aA3608b2137e"
+  },
+  {
+   "label": "factory @ 0x5f835420502A7702de50Cd0E78D8aA3608b2137e",
+   "cmd": "cast call 0x5f835420502A7702de50Cd0E78D8aA3608b2137e 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x7a5028BDa40e7B173C278C5342087826455ea25a"
+  },
+  {
+   "label": "slot0 @ 0x5f835420502A7702de50Cd0E78D8aA3608b2137e",
+   "cmd": "cast call 0x5f835420502A7702de50Cd0E78D8aA3608b2137e 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "3972603421946102314916466 [3.972e24]\n-198024 [-1.98e5]\n1978\n2000\n2000\n68\ntrue"
+  },
+  {
+   "label": "getPool @ 0x7a5028BDa40e7B173C278C5342087826455ea25a",
+   "cmd": "cast call 0x7a5028BDa40e7B173C278C5342087826455ea25a 'getPool(address,address,uint24)(address)' 0x2cFc85d8E48F8EAB294be644d9E25C3030863003 0x79A02482A880bCE3F13e09Da970dC34db4CD24d1 3000 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0xC19BC89ac024426F5A23c5bb8bc91D8017c90684"
+  },
+  {
+   "label": "factory @ 0xC19BC89ac024426F5A23c5bb8bc91D8017c90684",
+   "cmd": "cast call 0xC19BC89ac024426F5A23c5bb8bc91D8017c90684 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x7a5028BDa40e7B173C278C5342087826455ea25a"
+  },
+  {
+   "label": "slot0 @ 0xC19BC89ac024426F5A23c5bb8bc91D8017c90684",
+   "cmd": "cast call 0xC19BC89ac024426F5A23c5bb8bc91D8017c90684 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "57139905922796300954968 [5.713e22]\n-282861 [-2.828e5]\n763\n1080\n1080\n102\ntrue"
+  },
+  {
+   "label": "getPool @ 0x7a5028BDa40e7B173C278C5342087826455ea25a",
+   "cmd": "cast call 0x7a5028BDa40e7B173C278C5342087826455ea25a 'getPool(address,address,uint24)(address)' 0x4200000000000000000000000000000000000006 0x2cFc85d8E48F8EAB294be644d9E25C3030863003 3000 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x494D68e3cAb640fa50F4c1B3E2499698D1a173A0"
+  },
+  {
+   "label": "factory @ 0x494D68e3cAb640fa50F4c1B3E2499698D1a173A0",
+   "cmd": "cast call 0x494D68e3cAb640fa50F4c1B3E2499698D1a173A0 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x7a5028BDa40e7B173C278C5342087826455ea25a"
+  },
+  {
+   "label": "slot0 @ 0x494D68e3cAb640fa50F4c1B3E2499698D1a173A0",
+   "cmd": "cast call 0x494D68e3cAb640fa50F4c1B3E2499698D1a173A0 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "1139352990949185242799611901 [1.139e27]\n-84842 [-8.484e4]\n24\n32\n32\n102\ntrue"
+  },
+  {
+   "label": "NonfungiblePositionManager codesize",
+   "cmd": "cast codesize 0xec12a9F9a09f50550686363766Cc153D03c27b5e --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "24384"
+  },
+  {
+   "label": "factory @ 0xec12a9F9a09f50550686363766Cc153D03c27b5e",
+   "cmd": "cast call 0xec12a9F9a09f50550686363766Cc153D03c27b5e 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x7a5028BDa40e7B173C278C5342087826455ea25a"
+  },
+  {
+   "label": "WETH9 @ 0xec12a9F9a09f50550686363766Cc153D03c27b5e",
+   "cmd": "cast call 0xec12a9F9a09f50550686363766Cc153D03c27b5e 'WETH9()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x4200000000000000000000000000000000000006"
+  },
+  {
+   "label": "QuoterV2 codesize",
+   "cmd": "cast codesize 0x10158D43e6cc414deE1Bd1eB0EfC6a5cBCfF244c --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "8273"
+  },
+  {
+   "label": "factory @ 0x10158D43e6cc414deE1Bd1eB0EfC6a5cBCfF244c",
+   "cmd": "cast call 0x10158D43e6cc414deE1Bd1eB0EfC6a5cBCfF244c 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x7a5028BDa40e7B173C278C5342087826455ea25a"
+  },
+  {
+   "label": "WETH9 @ 0x10158D43e6cc414deE1Bd1eB0EfC6a5cBCfF244c",
+   "cmd": "cast call 0x10158D43e6cc414deE1Bd1eB0EfC6a5cBCfF244c 'WETH9()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x4200000000000000000000000000000000000006"
+  },
+  {
+   "label": "SwapRouter02 codesize",
+   "cmd": "cast codesize 0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "24497"
+  },
+  {
+   "label": "factory @ 0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6",
+   "cmd": "cast call 0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x7a5028BDa40e7B173C278C5342087826455ea25a"
+  },
+  {
+   "label": "WETH9 @ 0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6",
+   "cmd": "cast call 0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6 'WETH9()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x4200000000000000000000000000000000000006"
+  },
+  {
+   "label": "factoryV2 @ 0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6",
+   "cmd": "cast call 0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6 'factoryV2()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x0000000000000000000000000000000000000000"
+  },
+  {
+   "label": "symbol @ 0x4200000000000000000000000000000000000006",
+   "cmd": "cast call 0x4200000000000000000000000000000000000006 'symbol()(string)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "\"WETH\""
+  },
+  {
+   "label": "WETH deposit() eth_call with value 1e15 + balance override",
+   "cmd": "cast call 0x4200000000000000000000000000000000000006 'deposit()' --value 1000000000000000 --from 0xa6274c9b22C127143B201294EDdc51C344444444 --override-balance 0xa6274c9b22C127143B201294EDdc51C344444444:1000000000000000000 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x"
+  },
+  {
+   "label": "WETH deposit() estimateGas from a funded address",
+   "cmd": "cast estimate 0x4200000000000000000000000000000000000006 'deposit()' --value 1000000000000000 --from 0x4200000000000000000000000000000000000006 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "28112"
+  },
+  {
+   "label": "v2 factory codesize",
+   "cmd": "cast codesize 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "13859"
+  },
+  {
+   "label": "v2 router codesize",
+   "cmd": "cast codesize 0x541aB7c31A119441eF3575F6973277DE0eF460bd --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "17944"
+  },
+  {
+   "label": "allPairsLength @ 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f",
+   "cmd": "cast call 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f 'allPairsLength()(uint256)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "99096 [9.909e4]"
+  },
+  {
+   "label": "feeTo @ 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f",
+   "cmd": "cast call 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f 'feeTo()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0xbDb82c2dE7D8748A3e499e771604ef8ef8544918"
+  },
+  {
+   "label": "feeToSetter @ 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f",
+   "cmd": "cast call 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f 'feeToSetter()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0xcb2436774C3e191c85056d248EF4260ce5f27A9D"
+  },
+  {
+   "label": "INIT_CODE_PAIR_HASH @ 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f",
+   "cmd": "cast call 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f 'INIT_CODE_PAIR_HASH()(bytes32)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "ERR Error: server returned an error response: error code 3: execution reverted"
+  },
+  {
+   "label": "factory @ 0x541aB7c31A119441eF3575F6973277DE0eF460bd",
+   "cmd": "cast call 0x541aB7c31A119441eF3575F6973277DE0eF460bd 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f"
+  },
+  {
+   "label": "WETH @ 0x541aB7c31A119441eF3575F6973277DE0eF460bd",
+   "cmd": "cast call 0x541aB7c31A119441eF3575F6973277DE0eF460bd 'WETH()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x4200000000000000000000000000000000000006"
+  },
+  {
+   "label": "getAmountOut @ 0x541aB7c31A119441eF3575F6973277DE0eF460bd",
+   "cmd": "cast call 0x541aB7c31A119441eF3575F6973277DE0eF460bd 'getAmountOut(uint256,uint256,uint256)(uint256)' 1000000 1000000000000000000 1000000000000000000 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "996999 [9.969e5]"
+  },
+  {
+   "label": "getPair @ 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f",
+   "cmd": "cast call 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f 'getPair(address,address)(address)' 0x4200000000000000000000000000000000000006 0x79A02482A880bCE3F13e09Da970dC34db4CD24d1 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x5A5189307EAe50B0ef16EFF3812B798091A4dd52"
+  },
+  {
+   "label": "getReserves @ 0x5A5189307EAe50B0ef16EFF3812B798091A4dd52",
+   "cmd": "cast call 0x5A5189307EAe50B0ef16EFF3812B798091A4dd52 'getReserves()(uint112,uint112,uint32)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "14844871349046064 [1.484e16]\n37289048 [3.728e7]\n1791824265 [1.791e9]"
+  },
+  {
+   "label": "factory @ 0x5A5189307EAe50B0ef16EFF3812B798091A4dd52",
+   "cmd": "cast call 0x5A5189307EAe50B0ef16EFF3812B798091A4dd52 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f"
+  },
+  {
+   "label": "getPair @ 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f",
+   "cmd": "cast call 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f 'getPair(address,address)(address)' 0x4200000000000000000000000000000000000006 0x2cFc85d8E48F8EAB294be644d9E25C3030863003 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x9AD1A9A0Fd8ce1a1191798D609fc12e8dD29848d"
+  },
+  {
+   "label": "getReserves @ 0x9AD1A9A0Fd8ce1a1191798D609fc12e8dD29848d",
+   "cmd": "cast call 0x9AD1A9A0Fd8ce1a1191798D609fc12e8dD29848d 'getReserves()(uint112,uint112,uint32)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "26021824827756417821 [2.602e19]\n5350654281101913 [5.35e15]\n1791825117 [1.791e9]"
+  },
+  {
+   "label": "factory @ 0x9AD1A9A0Fd8ce1a1191798D609fc12e8dD29848d",
+   "cmd": "cast call 0x9AD1A9A0Fd8ce1a1191798D609fc12e8dD29848d 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f"
+  },
+  {
+   "label": "getPair @ 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f",
+   "cmd": "cast call 0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f 'getPair(address,address)(address)' 0x2cFc85d8E48F8EAB294be644d9E25C3030863003 0x79A02482A880bCE3F13e09Da970dC34db4CD24d1 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0xbD4FaE27c0d5225304fb04cDBCD86D61F90000bF"
+  },
+  {
+   "label": "getReserves @ 0xbD4FaE27c0d5225304fb04cDBCD86D61F90000bF",
+   "cmd": "cast call 0xbD4FaE27c0d5225304fb04cDBCD86D61F90000bF 'getReserves()(uint112,uint112,uint32)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "41160151437675687894 [4.116e19]\n21390095 [2.139e7]\n1791824823 [1.791e9]"
+  },
+  {
+   "label": "factory @ 0xbD4FaE27c0d5225304fb04cDBCD86D61F90000bF",
+   "cmd": "cast call 0xbD4FaE27c0d5225304fb04cDBCD86D61F90000bF 'factory()(address)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f"
+  },
+  {
+   "label": "symbol @ 0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+   "cmd": "cast call 0x79A02482A880bCE3F13e09Da970dC34db4CD24d1 'symbol()(string)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "\"USDC\""
+  },
+  {
+   "label": "symbol @ 0x2cFc85d8E48F8EAB294be644d9E25C3030863003",
+   "cmd": "cast call 0x2cFc85d8E48F8EAB294be644d9E25C3030863003 'symbol()(string)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "\"WLD\""
+  },
+  {
+   "label": "symbol @ 0x1c60ba0a0ed1019e8eb035e6daf4155a5ce2380b",
+   "cmd": "cast call 0x1c60ba0a0ed1019e8eb035e6daf4155a5ce2380b 'symbol()(string)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "\"EURC\""
+  },
+  {
+   "label": "symbol @ 0x03c7054bcb39f7b2e5b2c7acb37583e32d70cfa3",
+   "cmd": "cast call 0x03c7054bcb39f7b2e5b2c7acb37583e32d70cfa3 'symbol()(string)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "\"WBTC\""
+  },
+  {
+   "label": "symbol @ 0x0dc4f92879b7670e5f4e4e6e3c801d229129d90d",
+   "cmd": "cast call 0x0dc4f92879b7670e5f4e4e6e3c801d229129d90d 'symbol()(string)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "\"wARS\""
+  },
+  {
+   "label": "symbol @ 0xcd1e32b86953d79a6ac58e813d2ea7a1790cab63",
+   "cmd": "cast call 0xcd1e32b86953d79a6ac58e813d2ea7a1790cab63 'symbol()(string)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "\"ORO\""
+  },
+  {
+   "label": "Multicall3 codesize",
+   "cmd": "cast codesize 0xcA11bde05977b3631167028862bE2a173976CA11 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "3808"
+  },
+  {
+   "label": "eth_gasPrice",
+   "cmd": "cast gas-price --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "1500000"
+  },
+  {
+   "label": "eth_maxPriorityFeePerGas",
+   "cmd": "cast rpc eth_maxPriorityFeePerGas --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "\"0xf4240\""
+  },
+  {
+   "label": "GasPriceOracle codesize",
+   "cmd": "cast codesize 0x420000000000000000000000000000000000000F --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "2059"
+  },
+  {
+   "label": "l1BaseFee @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'l1BaseFee()(uint256)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "337284900 [3.372e8]"
+  },
+  {
+   "label": "blobBaseFee @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'blobBaseFee()(uint256)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "20485298 [2.048e7]"
+  },
+  {
+   "label": "isFjord @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'isFjord()(bool)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "true"
+  },
+  {
+   "label": "isIsthmus @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'isIsthmus()(bool)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "true"
+  },
+  {
+   "label": "getL1FeeUpperBound @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'getL1FeeUpperBound(uint256)(uint256)' 20600 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "1111867796187 [1.111e12]"
+  },
+  {
+   "label": "getL1FeeUpperBound @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'getL1FeeUpperBound(uint256)(uint256)' 200 --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "12565260681 [1.256e10]"
+  },
+  {
+   "label": "operatorFeeScalar @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'operatorFeeScalar()(uint32)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "ERR Error: server returned an error response: error code 3: execution reverted"
+  },
+  {
+   "label": "operatorFeeConstant @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'operatorFeeConstant()(uint64)' --rpc-url https://worldchain-mainnet.g.alchemy.com/public",
+   "out": "ERR Error: server returned an error response: error code 3: execution reverted"
+  },
+  {
+   "label": "per-tx gas cap: estimateGas of an infinite loop (state-override code 0x5b600056), no gas given",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_estimateGas [{from:0xa6274c9b22C127143B201294EDdc51C344444444,to:0x..c0},latest,{0x..c0:{code:0x5b600056}}]",
+   "out": "ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}"
+  },
+  {
+   "label": "per-tx gas cap: estimateGas of a ~13.1M-gas burner (500k iterations)",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_estimateGas [{from,to:0x..c1},latest,{0x..c1:{code:burn(500000)}}]",
+   "out": "0xc84788"
+  },
+  {
+   "label": "per-tx gas cap: estimateGas of a ~23.6M-gas burner (900k iterations)",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_estimateGas [{from,to:0x..c1},latest,{0x..c1:{code:burn(900000)}}]",
+   "out": "ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}"
+  },
+  {
+   "label": "eth_call of the same ~23.6M-gas burner with gas 30,000,000 (eth_call is NOT capped)",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_call [{from,to:0x..c1,gas:30000000},latest,override]",
+   "out": "0x"
+  },
+  {
+   "label": "eth_call infinite loop with gas 16777217 (accepted, runs out of gas at the given limit)",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_call [{from,to:0x..c0,gas:0x1000001},latest,override]",
+   "out": "ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777217\"}"
+  },
+  {
+   "label": "PUSH0 (create 0x5f5ff3)",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_call [{from,data:0x5f5ff3},latest]",
+   "out": "0x"
+  },
+  {
+   "label": "MCOPY (create 0x6001600060005e5f5ff3)",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_call [{from,data:...5e...},latest]",
+   "out": "0x"
+  },
+  {
+   "label": "TSTORE (create 0x600160005d5f5ff3)",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_call [{from,data:...5d...},latest]",
+   "out": "0x"
+  },
+  {
+   "label": "CLZ Osaka (create 0x60011e60005260206000f3 -> clz(1)=255)",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_call [{from,data:...1e...},latest]",
+   "out": "0x00000000000000000000000000000000000000000000000000000000000000ff"
+  },
+  {
+   "label": "estimateGas create returning 20,480-byte runtime (0x6150006000f3) from 0xa627..4444",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_estimateGas [{from:0xa6274c9b22C127143B201294EDdc51C344444444,data:0x6150006000f3}]",
+   "out": "0x3fdf3e"
+  },
+  {
+   "label": "estimateGas create returning 24,576-byte runtime",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_estimateGas [{from,data:0x6160006000f3}]",
+   "out": "0x4c7b89"
+  },
+  {
+   "label": "EIP-170: estimateGas create returning 24,577-byte runtime",
+   "cmd": "JSON-RPC https://worldchain-mainnet.g.alchemy.com/public eth_estimateGas [{from,data:0x6160016000f3}]",
+   "out": "ERR {\"code\":-32003,\"message\":\"EVM error: CreateContractSizeLimit\"}"
+  },
+  {
+   "label": "block time",
+   "cmd": "cast block <head> -f timestamp minus cast block <head-10000> -f timestamp (alchemy public)",
+   "out": "20000 s / 10000 blocks = 2.0 s"
+  },
+  {
+   "label": "Router FoT selector",
+   "cmd": "cast code 0x541aB7c31A119441eF3575F6973277DE0eF460bd --rpc-url https://worldchain-mainnet.g.alchemy.com/public | grep -o 635c11d795",
+   "out": "635c11d795"
+  },
+  {
+   "label": "spam USDT / USDT0",
+   "cmd": "cast call <t> 'symbol()(string)' / 'decimals()(uint8)' / 'totalSupply()(uint256)' for 0x9ee8c396b55134d3c75f3de4c74088e799614b21 and 0x612c3002971696e5a287c7fd11aa15c55819771b",
+   "out": "\"USDT\" 18 4789463946153132533487119038165 ; \"USDT0\" 18 7008200495993073322834859771036"
+  },
+  {
+   "label": "history depth",
+   "cmd": "cast balance 0x4200000000000000000000000000000000000006 --block <head-10000000> --rpc-url https://worldchain-mainnet.gateway.tenderly.co",
+   "out": "4559270287851272548694 (also OK on alchemy public and drpc)"
+  },
+  {
+   "label": "anvil fork sanity (local only)",
+   "cmd": "anvil --fork-url https://worldchain-mainnet.gateway.tenderly.co --port 8711; cast call 0x7a50..a25a getPool(WETH,USDC,3000); cast estimate WETH deposit() --value 1e15",
+   "out": "chainId 480, getPool=0x6787DE741Bb42cA7FF7dd1B9aAd6098C850CdC6a, depositEstimate=27766"
+  },
+  {
+   "label": "DYORSwap factory (alternative)",
+   "cmd": "cast call 0x250a1b81f18ca766ae7ec3f3d9a1a896eca7a72d 'factory()(address)'; allPairsLength; INIT_CODE_PAIR_HASH",
+   "out": "0x83ad0f601fAEE9d867e5f22fFDcd812885EC2f62 / 771 / 0xda2f1a903916d7de88d9357d27d763f123502a5d48e3b229d5fa049b3ffdeeb5"
+  },
+  {
+   "label": "DackieSwap v3 (alternative)",
+   "cmd": "cast call 0xB901..2F39 'feeAmountTickSpacing(uint24)(int24)' 2500; pool 0x5bbbd814... bytecode grep 6399eee9d0",
+   "out": "50 / 6399eee9d0 present (PancakeV3 callbacks)"
+  },
+  {
+   "label": "Sourcify",
+   "cmd": "curl https://sourcify.dev/server/chains | select chainId 480",
+   "out": "{'name': 'World Mainnet', 'chainId': 480, 'supported': True}"
+  }
+ ],
+ "forkSource": "https://worldchain-mainnet.gateway.tenderly.co",
+ "liveRpc": "https://worldchain-mainnet.g.alchemy.com/public",
+ "altRpc": "https://worldchain-mainnet.gateway.tenderly.co",
+ "sourcify": {
+  "supported": true,
+  "evidence": "https://sourcify.dev/server/chains -> {name:'World Mainnet', chainId:480, supported:true, etherscanAPI:true}"
+ },
+ "multicall3": true,
+ "multicall3CodeBytes": 3808,
+ "perTxGasCap": 16777216,
+ "nativeSymbol": "ETH",
+ "nativePriceUsd": 2515.18,
+ "usdtChoice": null,
+ "gasModel": "OP Stack (Superchain) L2, ETH gas. Base fee at the 0.0005 gwei floor (blocks ~1% of a 280M limit), eth_gasPrice 0.0015 gwei, tip 0.001 gwei; plus OP L1 data fee (GasPriceOracle Fjord+Isthmus; getL1FeeUpperBound(20600 bytes) = 1.1e-6 ETH). 20 KB deploy = 4.19M gas (~6.3e-6 ETH L2 + <=1.1e-6 ETH L1, ~$0.02). Per-tx gas cap 16,777,216. 2 s blocks. Priority Blockspace for Humans (PBH): World Chain Builder reserves part of each block for World-ID-verified users, ordered independently of gas price.",
+ "color": "#000000",
+ "logoNote": "World (Worldcoin) monochrome globe mark; official brand assets via world.org press/brand kit and the chain icon on worldscan.org. Brand is black/white. Not downloaded.",
+ "l1FeeOracle": {
+  "address": "0x420000000000000000000000000000000000000F",
+  "isFjord": true,
+  "isIsthmus": true,
+  "l1BaseFeeWei": "337284900",
+  "blobBaseFeeWei": "20485298",
+  "getL1FeeUpperBound_20600bytes_wei": "1111867796187",
+  "getL1FeeUpperBound_200bytes_wei": "12565260681"
+ },
+ "generatedAt": "2026-10-12T17:30:00Z"
+}

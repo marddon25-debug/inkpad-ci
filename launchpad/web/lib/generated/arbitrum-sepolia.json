@@ -1,0 +1,44 @@
+{
+  "chainId": 421614,
+  "key": "arbitrum-sepolia",
+  "rpcUrl": "https://sepolia-rollup.arbitrum.io/rpc",
+  "baseSymbol": "WETH",
+  "baseDecimals": 18,
+  "fromBlock": 11357328,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0x204e75B647773BDd11C7eb131103b80C65ff1414",
+    "weth": "0xAffC71fa27C3b345A131db6fEB3EeC335772D970",
+    "launchpad": "0x8E5c5Cd6FE628b115ade34A2D49cbceD89e1f37e",
+    "locker": "0xdF96F9258641147cCbfaF7fba05cd9B244975421",
+    "presaleVault": "0x252BCb1e28eaCFd4fed824dB8c907ffa475171da",
+    "router": "0x504E3D4b353C0B7d05Ad74552D276dd17f0747a5",
+    "v4Launcher": "0xa8B373fC2221C1389a666076Ce8bDbFB588152f2",
+    "v4Hook": "0x8371a5c52764520ED86e14c0B4e4E25f6F67C0C4",
+    "v4Locker": "0x9466ADF144476199562188363Ad98533e6033197"
+  },
+  "quotes": [
+    {
+      "address": "0xAffC71fa27C3b345A131db6fEB3EeC335772D970",
+      "symbol": "WETH",
+      "decimals": 18
+    },
+    {
+      "address": "0x50F4666A7D1Fd78BBC4c0F83b6Fd6e48fC15E945",
+      "symbol": "USDC",
+      "decimals": 6
+    },
+    {
+      "address": "0x5e582bd9A98c846AF91c9B90649e9cA8d4e6B33C",
+      "symbol": "USDT",
+      "decimals": 6
+    }
+  ],
+  "demoTokens": [
+    "0x7fc65E2E654Dc645Fe981AED451d4e3AfCC51B3b",
+    "0xa38f3F9DF08878F044833ae17E7499b780686424",
+    "0x378b8685799995DfdBe160864cC2714148C40DAe",
+    "0x3d0f80ebFEBa5916fe7bB38B6a293D049Fd9Df53",
+    "0x793F92A1cAfEf8f53eBaB90dDffF9dbAB9068E6d"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "getAccount_recipient",
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getAccount",
+    "params": {
+      "address": "0x016c005859616ac8c41a695abaefca05edb8e847f848e8e7edf8107214837025"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "tip": {
+        "hash": "0x24eb3ebd98ac14248801ad1cc3e264808dcf3e36fe2470362732dcf780d9b16b",
+        "height": 15
+      },
+      "address": "0x016c005859616ac8c41a695abaefca05edb8e847f848e8e7edf8107214837025",
+      "exists": true,
+      "balance": "1000000000000081",
+      "nonce": 0,
+      "pool_tx": null
+    }
+  }
+}

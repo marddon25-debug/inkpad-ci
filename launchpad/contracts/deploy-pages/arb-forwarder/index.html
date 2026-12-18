@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deploy ArbDollarForwarder · Arbitrum</title>
+<style>
+  :root { --bg:#0b0d10; --card:#14181d; --line:#232a32; --text:#e7ecf1; --mut:#8b97a3; --ok:#3ddc84; --bad:#ff5d5d; --warn:#ffb020; --acc:#7aa2ff; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif }
+  main { max-width:860px; margin:0 auto; padding:28px 18px 60px }
+  h1 { font-size:20px; margin:0 0 4px } h2 { font-size:15px; margin:0 0 10px }
+  p { margin:6px 0 } .mut { color:var(--mut) }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:14px }
+  button { background:var(--acc); color:#0b0d10; border:0; border-radius:8px; padding:9px 14px; font-weight:600; cursor:pointer; font-size:14px }
+  button:disabled { background:#2a323b; color:var(--mut); cursor:not-allowed }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line) }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+  table { width:100%; border-collapse:collapse; margin-top:8px }
+  td { padding:6px 4px; border-top:1px solid var(--line); vertical-align:top }
+  td.s { width:28px; font-weight:700 } td.v { color:var(--mut); font-family:ui-monospace,Menlo,monospace; font-size:12px; word-break:break-all; width:45% }
+  .ok { color:var(--ok) } .bad { color:var(--bad) } .warn { color:var(--warn) }
+  code, .mono { font-family:ui-monospace,Menlo,monospace; font-size:12px; word-break:break-all }
+  input { background:#0e1216; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; width:100%; font-family:ui-monospace,Menlo,monospace }
+  .env { background:#0e1216; border:1px solid var(--line); border-radius:8px; padding:10px; margin-top:8px }
+  a { color:var(--acc) }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deploy ArbDollarForwarder on Arbitrum One</h1>
+  <p class="mut">Stock route B fast dollar leg (Starknet USDC ⇄ Arbitrum ⇄ Robinhood USDG). Ownerless: no admin, no keys, nothing upgradeable, so any wallet can deploy it and the deployer keeps no power over it. Cost ≈ $0.10–1 of Arbitrum ETH. Docs: <code>docs/STOCK_ROUTE_B_GO.md</code>, "Speed-up via Arbitrum".</p>
+
+  <div class="card">
+    <h2>1 · Wallet</h2>
+    <p class="mut" style="margin-top:0">Pick the wallet to deploy from:</p>
+    <div class="row" id="wallets"><span class="mut">Looking for installed wallets…</span></div>
+    <div class="row" style="margin-top:10px">
+      <button id="connect" style="display:none">Connect wallet</button>
+      <span id="who" class="mut">Not connected</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Pre-flight checks (live Arbitrum reads)</h2>
+    <p class="mut">Every check must pass before Deploy unlocks. They prove the bytecode is the audited build and that every address the contract will trust is the real Circle / Across contract on Arbitrum.</p>
+    <button id="check" disabled>Run checks</button>
+    <table id="pre"></table>
+  </div>
+
+  <div class="card">
+    <h2>3 · Deploy</h2>
+    <p class="mut">One transaction, contract creation. Your wallet shows the gas before you sign.</p>
+    <button id="deploy" disabled>Deploy</button>
+    <p id="txline" class="mono"></p>
+  </div>
+
+  <div class="card">
+    <h2>4 · Post-deploy verification</h2>
+    <p class="mut">Runs automatically after the deploy. You can also paste an address that is already deployed.</p>
+    <div class="row" style="flex-wrap:nowrap"><input id="addr" placeholder="0x… forwarder address"><button class="ghost" id="verify" disabled>Verify</button></div>
+    <table id="post"></table>
+    <div id="done"></div>
+  </div>
+
+  <p class="mut" style="margin-top:18px">Build: solc 0.8.35, via-IR, optimizer 40 runs, EVM berlin. Source + Arbiscan verification input: <code>contracts/deploy-pages/arb-forwarder/ArbDollarForwarder.standard-input.json</code>.</p>
+</main>
+<script>
+"use strict";
+// Pinned here, not read from artifact.json: a swapped artifact fails check 2.
+const INIT_SHA256 = "1ada8bf5faa3cb6f3970df60ead95c749a342789082b6c25d5cefd5eb4ba2e6a";
+const ARB = "0xa4b1";
+const A = {
+  USDC: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+  USDG_RH: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+  MT: "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64",
+  TM: "0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d",
+  SPOKE: "0xe35e9842fceaCA96570B734083f4a58e8F7C5f2A",
+};
+const SN_MESSENGER = "0x07d421b9ca8aa32df259965cda8acb93f7599f69209a41872ae84638b2a20f2a";
+const SN_USDC = "0x033068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb";
+const SEL = { localDomain:"0x8d3638f4", remoteTokenMessengers:"0x82a5e665", localMinter:"0xcb75c11c", getLocalToken:"0x78a0565e",
+  fillDeadlineBuffer:"0x079bd2c7", symbol:"0x95d89b41", decimals:"0x313ce567",
+  USDC:"0x89a30271", USDG_ON_ROBINHOOD:"0xb19c5f59", TRANSMITTER:"0xf4a5e62c", MESSENGER:"0x927ede2d", SPOKE:"0x5c94327c",
+  STARKNET_DOMAIN:"0xb3588a34", ROBINHOOD_CHAIN_ID:"0x80fa02f7", MAX_FAST_FEE_BPS:"0xcb2db1ad", pocketOf:"0x0dcb7837" };
+const LS = "arbDollarForwarder.deployTx";
+
+let art = null, account = null, preOk = false;
+const $ = (id) => document.getElementById(id);
+let chosen = null; // EIP-6963 provider the owner picked; falls back to window.ethereum
+const found = new Map();
+const wallet = () => chosen || window.ethereum;
+function listWallets() {
+  const box = $("wallets"); box.innerHTML = "";
+  const list = [...found.values()];
+  if (!list.length) {
+    if (window.ethereum) { const b = document.createElement("button"); b.textContent = "Browser wallet"; b.onclick = () => { chosen = window.ethereum; connectSafe(); }; box.appendChild(b); }
+    else box.innerHTML = '<span class="bad">No browser wallet found. Install / enable MetaMask or Rabby, then reload.</span>';
+    return;
+  }
+  for (const { info, provider } of list) {
+    const b = document.createElement("button");
+    b.className = "ghost";
+    if (info.icon && /^data:image\//.test(info.icon)) { const i = document.createElement("img"); i.src = info.icon; i.style.cssText = "width:16px;height:16px;vertical-align:-3px;margin-right:6px"; b.appendChild(i); }
+    b.appendChild(document.createTextNode(info.name));
+    b.onclick = () => { chosen = provider; [...box.children].forEach((c) => c.style.outline = ""); b.style.outline = "2px solid var(--acc)"; connectSafe(); };
+    box.appendChild(b);
+  }
+}
+window.addEventListener("eip6963:announceProvider", (e) => { if (e.detail && e.detail.info && e.detail.provider) { found.set(e.detail.info.uuid, e.detail); listWallets(); } });
+window.dispatchEvent(new Event("eip6963:requestProvider"));
+setTimeout(listWallets, 600);
+const rpc = (method, params = []) => wallet().request({ method, params });
+const word = (hex) => hex.replace(/^0x/, "").toLowerCase().padStart(64, "0");
+const addrWord = (a) => word(a);
+const call = (to, data) => rpc("eth_call", [{ to, data }, "latest"]);
+const asAddr = (w) => "0x" + w.slice(-40).toLowerCase();
+const asNum = (w) => BigInt(w);
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+const fmtEth = (wei) => (Number(wei) / 1e18).toFixed(6);
+
+function rowsInto(table) {
+  table.innerHTML = "";
+  return (label, ok, value = "") => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td class="s ${ok === true ? "ok" : ok === false ? "bad" : "warn"}">${ok === true ? "✓" : ok === false ? "✗" : "…"}</td><td></td><td class="v"></td>`;
+    tr.children[1].textContent = label; tr.children[2].textContent = value;
+    table.appendChild(tr);
+    return ok === true;
+  };
+}
+
+function decodeString(ret) {
+  const h = ret.replace(/^0x/, "");
+  const len = Number(BigInt("0x" + h.slice(64, 128)));
+  const bytes = h.slice(128, 128 + len * 2);
+  return new TextDecoder().decode(Uint8Array.from(bytes.match(/../g) || [], (x) => parseInt(x, 16)));
+}
+
+async function sha256Hex(hex) {
+  const b = Uint8Array.from(hex.replace(/^0x/, "").match(/../g), (x) => parseInt(x, 16));
+  const d = await crypto.subtle.digest("SHA-256", b);
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function deployData() {
+  return art.initcode + [A.USDC, A.USDG_RH, A.MT, A.TM, A.SPOKE].map(addrWord).join("");
+}
+
+async function loadArtifact() {
+  const r = await fetch("artifact.json", { cache: "no-store" });
+  art = await r.json();
+}
+
+async function connect() {
+  const eth = wallet();
+  if (!eth) { $("who").textContent = "No browser wallet found (MetaMask, Rabby…)."; return; }
+  $("who").textContent = "Waiting for your wallet… (check its popup / toolbar icon)";
+  const accs = await rpc("eth_requestAccounts");
+  if (!accs || !accs.length) throw new Error("the wallet returned no account");
+  account = accs[0];
+  try { await rpc("wallet_switchEthereumChain", [{ chainId: ARB }]); }
+  catch (e) {
+    if (e && e.code === 4902) await rpc("wallet_addEthereumChain", [{ chainId: ARB, chainName: "Arbitrum One", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: ["https://arb1.arbitrum.io/rpc"], blockExplorerUrls: ["https://arbiscan.io"] }]);
+    else throw e;
+  }
+  $("who").textContent = account;
+  $("check").disabled = false; $("verify").disabled = false;
+  eth.on && eth.on("accountsChanged", (a) => { account = a[0]; $("who").textContent = account || "Not connected"; preOk = false; $("deploy").disabled = true; });
+  eth.on && eth.on("chainChanged", () => { preOk = false; $("deploy").disabled = true; });
+  const pending = localStorage.getItem(LS);
+  if (pending) { $("txline").textContent = "Resuming earlier deploy " + pending; watch(pending); }
+}
+
+async function preflight() {
+  $("deploy").disabled = true; preOk = false;
+  const add = rowsInto($("pre"));
+  let all = true;
+  const chk = async (label, fn) => {
+    try { const [ok, v] = await fn(); all = add(label, ok, v) && all; }
+    catch (e) { all = add(label, false, (e && e.message) || String(e)) && false; }
+  };
+  await chk("Wallet is on Arbitrum One (42161)", async () => { const c = await rpc("eth_chainId"); return [c === ARB, String(parseInt(c, 16))]; });
+  await chk("Bytecode is the audited build (SHA-256 pinned in this page)", async () => { const h = await sha256Hex(art.initcode); return [h === INIT_SHA256, h]; });
+  for (const [k, a] of Object.entries({ "Circle USDC": A.USDC, "Circle MessageTransmitterV2": A.MT, "Circle TokenMessengerV2": A.TM, "Across SpokePool": A.SPOKE }))
+    await chk(`${k} has code`, async () => { const c = await rpc("eth_getCode", [a, "latest"]); return [c.length > 2, `${a} · ${(c.length - 2) / 2} bytes`]; });
+  await chk("USDC is USDC with 6 decimals", async () => {
+    const s = decodeString(await call(A.USDC, SEL.symbol)); const d = asNum(await call(A.USDC, SEL.decimals));
+    return [s === "USDC" && d === 6n, `${s} · ${d}`];
+  });
+  await chk("MessageTransmitterV2 local domain is 3 (Arbitrum)", async () => { const d = asNum(await call(A.MT, SEL.localDomain)); return [d === 3n, String(d)]; });
+  await chk("TokenMessengerV2 trusts Circle's Starknet messenger for domain 25", async () => {
+    const r = await call(A.TM, SEL.remoteTokenMessengers + word("19")); return [same(r, SN_MESSENGER), r];
+  });
+  await chk("Circle's minter maps Starknet USDC to this USDC", async () => {
+    const minter = asAddr(await call(A.TM, SEL.localMinter));
+    const t = asAddr(await call(minter, SEL.getLocalToken + word("19") + word(SN_USDC)));
+    return [same(t, A.USDC), `minter ${minter} → ${t}`];
+  });
+  await chk("Across fill window fits the 30-minute buys (≥ 2,100 s)", async () => { const b = asNum(await call(A.SPOKE, SEL.fillDeadlineBuffer)); return [b >= 2100n, `${b} s`]; });
+  await chk("Gas estimate and wallet balance cover the deploy (×1.5 margin)", async () => {
+    const data = deployData();
+    const gas = BigInt(await rpc("eth_estimateGas", [{ from: account, data }]));
+    const price = BigInt(await rpc("eth_gasPrice"));
+    const bal = BigInt(await rpc("eth_getBalance", [account, "latest"]));
+    const cost = gas * price;
+    return [bal * 2n >= cost * 3n, `${gas} gas · ≈ ${fmtEth(cost)} ETH · balance ${fmtEth(bal)} ETH`];
+  });
+  preOk = all;
+  $("deploy").disabled = !all;
+  add(all ? "All checks passed: Deploy is unlocked" : "Fix the failed checks above; Deploy stays locked", all);
+}
+
+async function deploy() {
+  if (!preOk) return;
+  $("deploy").disabled = true;
+  try {
+    const hash = await rpc("eth_sendTransaction", [{ from: account, data: deployData() }]);
+    localStorage.setItem(LS, hash);
+    watch(hash);
+  } catch (e) {
+    $("txline").textContent = "Not sent: " + ((e && e.message) || e);
+    $("deploy").disabled = !preOk;
+  }
+}
+
+async function watch(hash) {
+  const link = `https://arbiscan.io/tx/${hash}`;
+  $("txline").innerHTML = `Sent <a target="_blank" rel="noopener" href="${link}">${hash}</a>, waiting for the receipt…`;
+  for (let i = 0; i < 300; i++) {
+    const r = await rpc("eth_getTransactionReceipt", [hash]).catch(() => null);
+    if (r) {
+      if (r.status !== "0x1") { $("txline").innerHTML = `<span class="bad">Reverted</span> <a target="_blank" rel="noopener" href="${link}">${hash}</a>`; localStorage.removeItem(LS); return; }
+      $("txline").innerHTML = `<span class="ok">Mined</span> in block ${parseInt(r.blockNumber, 16)} · <a target="_blank" rel="noopener" href="${link}">${hash}</a>`;
+      $("addr").value = r.contractAddress;
+      localStorage.removeItem(LS);
+      return verify(r.contractAddress);
+    }
+    await new Promise((s) => setTimeout(s, 2000));
+  }
+  $("txline").textContent += " (still pending; reload this page later to resume)";
+}
+
+function maskImmutables(hex) {
+  const b = hex.replace(/^0x/, "").toLowerCase().split("");
+  for (const { start, length } of art.immutableRefs) for (let i = start * 2; i < (start + length) * 2; i++) b[i] = "0";
+  return b.join("");
+}
+
+async function verify(addrIn) {
+  const addr = (addrIn || $("addr").value).trim();
+  const add = rowsInto($("post"));
+  $("done").innerHTML = "";
+  if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) { add("Address format", false, addr); return; }
+  let all = true;
+  const chk = async (label, fn) => {
+    try { const [ok, v] = await fn(); all = add(label, ok, v) && all; }
+    catch (e) { all = add(label, false, (e && e.message) || String(e)) && false; }
+  };
+  await chk("On Arbitrum One", async () => { const c = await rpc("eth_chainId"); return [c === ARB, String(parseInt(c, 16))]; });
+  await chk("Runtime code equals the audited build (immutables masked)", async () => {
+    const code = await rpc("eth_getCode", [addr, "latest"]);
+    const ok = code.length === art.runtime.length && maskImmutables(code) === maskImmutables(art.runtime);
+    return [ok, `${(code.length - 2) / 2} bytes`];
+  });
+  const expect = { USDC: A.USDC, USDG_ON_ROBINHOOD: A.USDG_RH, TRANSMITTER: A.MT, MESSENGER: A.TM, SPOKE: A.SPOKE };
+  for (const [k, v] of Object.entries(expect))
+    await chk(`${k}() = ${v}`, async () => { const got = asAddr(await call(addr, SEL[k])); return [same(got, v), got]; });
+  const nums = { STARKNET_DOMAIN: 25n, ROBINHOOD_CHAIN_ID: 4663n, MAX_FAST_FEE_BPS: 10n };
+  for (const [k, v] of Object.entries(nums))
+    await chk(`${k}() = ${v}`, async () => { const got = asNum(await call(addr, SEL[k])); return [got === v, String(got)]; });
+  await chk("Holds no USDC (nothing is ever parked here)", async () => {
+    const bal = asNum(await call(A.USDC, "0x70a08231" + addrWord(addr))); return [bal === 0n, `${bal}`];
+  });
+  await chk("Refund pockets resolve (pocketOf works)", async () => {
+    const p = asAddr(await call(addr, SEL.pocketOf + word("01") + word("02"))); return [p !== "0x" + "0".repeat(40), p];
+  });
+  if (all) {
+    $("done").innerHTML = `<p class="ok" style="margin-top:12px;font-weight:600">Verified. Hand this to the web config:</p>
+      <div class="env mono">STOCK_ARB_FORWARDER=${addr}</div>
+      <p class="mut">Explorer: <a target="_blank" rel="noopener" href="https://arbiscan.io/address/${addr}">arbiscan.io/address/${addr}</a>. Source verification on Arbiscan: "Solidity (Standard-Json-Input)", compiler v0.8.35, upload ArbDollarForwarder.standard-input.json, contract <code>src/stockroute/ArbDollarForwarder.sol:ArbDollarForwarder</code>, constructor args below.</p>
+      <div class="env mono">${[A.USDC, A.USDG_RH, A.MT, A.TM, A.SPOKE].map(addrWord).join("")}</div>`;
+  } else {
+    add("Verification failed: do NOT set STOCK_ARB_FORWARDER to this address", false);
+  }
+}
+
+const connectSafe = () => connect().catch((e) => {
+  const m = (e && e.message) || String(e);
+  $("who").innerHTML = "";
+  const span = document.createElement("span"); span.className = "bad";
+  span.textContent = /at least one account|no account/i.test(m)
+    ? "Your wallet has no account unlocked in this browser. Open the wallet extension, unlock it (or import / create the account you deploy from), then click Connect again."
+    : "Wallet: " + m;
+  $("who").appendChild(span);
+});
+$("connect").onclick = connectSafe;
+$("check").onclick = () => preflight();
+$("deploy").onclick = () => deploy();
+$("verify").onclick = () => verify();
+loadArtifact().catch((e) => { document.querySelector("main").insertAdjacentHTML("afterbegin", `<p class="bad">artifact.json did not load: ${e}</p>`); });
+</script>
+</body>
+</html>

@@ -1,0 +1,478 @@
+// INK Launcher browser e2e, CI only (GitHub Actions), on an anvil FORK of Ink mainnet with INK Launcher's pad deployed on it by
+// the rehearsal (ci/rehearse-ink.sh) and the web build pointed at it (rewire.py + NEXT_PUBLIC_RPC_INK_MAINNET).
+//
+// The wallet is a MetaMask-shaped EIP-1193 provider injected into the page, announced over EIP-6963, that forwards
+// every call to the fork; anvil signs for its own PUBLIC dev accounts (no key anywhere in this file). It answers
+// MetaMask's way: 4902 for an unknown chain, accounts only after the site asked to connect.
+//
+// What it proves, in the real pages: every INK Launcher page renders with INK Launcher's name and no other site's; the launch form
+// launches a token with the creator's buy and a bundle wallet in ONE transaction and shows it only after the receipt;
+// the token page buys and sells on the curve; a buy past the target graduates it onto Uniswap v2 with the LP locked;
+// a buy after graduation goes through the pool; the portfolio, bridge, referrals and docs pages read and render.
+// Each step is checked on chain, not on what the page claims. Screenshots (mobile + desktop) go to $SHOTS.
+import { createRequire } from "node:module";
+import fs from "node:fs";
+const require = createRequire(`${process.cwd()}/package.json`);
+const { chromium } = require("playwright");
+const { createPublicClient, http, parseAbi, formatEther } = require("viem");
+
+const RPC = process.env.INK_FORK_RPC || "http://127.0.0.1:8641";
+const APP = process.env.APP_URL || "http://127.0.0.1:3112";
+const BASE = `${APP}/launchpad`;
+const SHOTS = process.env.SHOTS || "/tmp/shots";
+fs.mkdirSync(SHOTS, { recursive: true });
+const LOG = `${process.env.RUNNER_TEMP || "/tmp"}/e2e.log`;
+const log = (...a) => { const l = a.join(" "); console.log(l); fs.appendFileSync(LOG, l + "\n"); };
+
+// anvil's public dev accounts 1 and 2 (account 0 deployed the pad)
+const ME = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+const FRIEND = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
+const rpc = async (method, params = []) => {
+  const r = await (await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })).json();
+  if (r.error) throw new Error(`${method}: ${r.error.message}`);
+  return r.result;
+};
+const pub = createPublicClient({ transport: http(RPC) });
+const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)", "function symbol() view returns (string)"]);
+// the pad's real ABI, from the contracts the workflow just built (forge out/)
+// The pad's ABI from a forge build: the rehearsal kit builds in its own copy of the contracts ($RUNNER_TEMP/padv32/
+// rehearse-tree/launchpad-contracts), the checkout's own tree has one only if a step built there.
+const ABI_ROOTS = [`${process.env.RUNNER_TEMP}/padv32/rehearse-tree/launchpad-contracts`, `${process.env.GITHUB_WORKSPACE}/launchpad/contracts`];
+const abiFile = ABI_ROOTS.filter((r) => fs.existsSync(r))
+  .flatMap((r) => fs.readdirSync(r).filter((d) => d.startsWith("out")).map((d) => `${r}/${d}/Launchpad.sol/Launchpad.json`))
+  .find((f) => fs.existsSync(f));
+if (!abiFile) throw new Error(`no Launchpad.json under ${ABI_ROOTS.map((r) => `${r}/out*`).join(" or ")}`);
+const padAbi = JSON.parse(fs.readFileSync(abiFile, "utf8")).abi;
+const manifest = Object.fromEntries(fs.readFileSync(`${process.env.RUNNER_TEMP}/ink-manifest.env`, "utf8").split("\n").filter((l) => l.includes("=")).map((l) => l.split("=")));
+const PAD = manifest.PAD_INK_MAINNET_launchpad;
+const bal = (token, who) => pub.readContract({ address: token, abi: erc20, functionName: "balanceOf", args: [who] });
+const graduated = async (token) => {
+  try { const v = await pub.readContract({ address: PAD, abi: padAbi, functionName: "getLaunch", args: [token] }); return { graduated: v.graduated, gradV2: v.gradV2, pool: v.pool }; } catch (e) { log(`getLaunch: ${e.message.slice(0, 200)}`); return null; }
+};
+const SHIM = ({ rpc, me }) => {
+  const subs = {};
+  const emit = (ev, v) => (subs[ev] || []).forEach((f) => { try { f(v); } catch {} });
+  // a real wallet remembers that this site was connected; a page load must not forget it
+  const KEYC = "__inkTestWalletConnected";
+  let connected = false;
+  try { connected = localStorage.getItem(KEYC) === "1"; } catch {}
+  const remember = (v) => { connected = v; try { v ? localStorage.setItem(KEYC, "1") : localStorage.removeItem(KEYC); } catch {} };
+  const fwd = async (method, params) => {
+    const r = await (await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params: params ?? [] }) })).json();
+    if (r.error) { const e = new Error(r.error.message); e.code = r.error.code ?? -32603; e.data = r.error.data; throw e; }
+    return r.result;
+  };
+  const provider = {
+    isMetaMask: true, _metamask: { isUnlocked: async () => true },
+    on: (ev, f) => { (subs[ev] = subs[ev] || []).push(f); return provider; },
+    removeListener: (ev, f) => { subs[ev] = (subs[ev] || []).filter((x) => x !== f); return provider; },
+    request: async ({ method, params }) => {
+      switch (method) {
+        case "eth_accounts": return connected ? [me] : [];
+        case "eth_requestAccounts": remember(true); setTimeout(() => emit("accountsChanged", [me]), 0); return [me];
+        case "wallet_requestPermissions": remember(true); return [{ parentCapability: "eth_accounts" }];
+        case "wallet_getPermissions": return connected ? [{ parentCapability: "eth_accounts" }] : [];
+        case "wallet_revokePermissions": remember(false); return null;
+        case "eth_chainId": return "0xdef1";
+        case "net_version": return "57073";
+        case "wallet_switchEthereumChain": {
+          if (String(params?.[0]?.chainId).toLowerCase() === "0xdef1") return null;
+          const e = new Error("Unrecognized chain ID"); e.code = 4902; throw e;
+        }
+        case "wallet_addEthereumChain": return null;
+        case "wallet_watchAsset": return true;
+        case "eth_sendTransaction": {
+          const tx = { ...params[0], from: me };
+          return fwd("eth_sendTransaction", [tx]);
+        }
+        default: return fwd(method, params);
+      }
+    },
+  };
+  window.__inkTestWallet = provider;
+  const info = { uuid: "inkpad-e2e-wallet", name: "MetaMask", rdns: "io.metamask", icon: "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#f6851b"/></svg>') };
+  const announce = () => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze({ info, provider }) }));
+  window.addEventListener("eip6963:requestProvider", announce);
+  announce();
+};
+
+// (the last name is spelled in pieces: it must not be written out anywhere, this file included)
+const OTHER_NAMES = new RegExp("\\b(UniPad|STARKPad|ZKPad|ElysPad|" + "ARC" + "Pad)\\b");
+let failures = 0;
+const check = (ok, what) => { log(`${ok ? "PASS" : "FAIL"} ${what}`); if (!ok) failures++; };
+
+async function brandCheck(page, name) {
+  // visible text only: comments, script bodies and hidden metadata are not what a visitor reads
+  const text = await page.evaluate(() => document.body.innerText);
+  const m = text.match(OTHER_NAMES);
+  check(!m, `${name}: no other site's name on the page${m ? ` (found "${m[0]}")` : ""}`);
+  check(/INK\s*Launcher/.test(text), `${name}: INK Launcher's name is on the page`);
+  const title = await page.title();
+  check(!OTHER_NAMES.test(title), `${name}: tab title "${title}"`);
+  // what a visitor does not read on the page but still meets: share cards, search results, screen readers, tooltips
+  const hidden = await page.evaluate(() => [
+    ...[...document.querySelectorAll("meta[content]")].map((e) => e.getAttribute("content")),
+    ...[...document.querySelectorAll("[aria-label],[title],[alt],[placeholder]")].flatMap((e) => ["aria-label", "title", "alt", "placeholder"].map((k) => e.getAttribute(k))),
+    ...[...document.querySelectorAll("svg title, svg desc")].map((e) => e.textContent),
+  ].filter(Boolean).join("\n"));
+  const hm = hidden.match(OTHER_NAMES);
+  check(!hm, `${name}: no other site's name in the page's metadata, labels or tooltips${hm ? ` (found "${hm[0]}")` : ""}`);
+}
+async function shot(page, name) {
+  for (const [label, vp] of [["mobile", { width: 390, height: 844 }], ["desktop", { width: 1440, height: 900 }]]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(300);
+    if (label === "mobile") {
+      // polish checks on the phone layout: nothing wider than the screen, no emoji, no tab for a switched-off feature
+      const m = await page.evaluate(() => {
+        const w = window.innerWidth, wide = [];
+        for (const el of document.querySelectorAll("main *, footer *")) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.right > w + 1 && getComputedStyle(el).pointerEvents !== "none" && !el.closest("[class*=overflow-hidden]") && !el.closest("[class*=overflow-x-auto],[class*=overflow-auto],[class*=overflow-x-scroll]")) { wide.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 40)} right=${Math.round(r.right)}`); if (wide.length >= 3) break; }
+        }
+        const text = document.body.innerText;
+        const emoji = (text.match(/\p{Extended_Pictographic}/gu) || []).filter((c) => !/[\u2190-\u21ff\u2122\u00a9\u00ae]/.test(c)).slice(0, 5);
+        return { page: document.documentElement.scrollWidth - w, wide, emoji, airdrop: /\bAirdrop\b/.test(text) };
+      });
+      check(m.page <= 1 && m.wide.length === 0, `Polish ${name}: nothing overflows a 390 px phone screen${m.page > 1 || m.wide.length ? ` (page +${m.page}px; ${m.wide.join(" | ")})` : ""}`);
+      check(m.emoji.length === 0, `Polish ${name}: no emoji${m.emoji.length ? ` (${m.emoji.join(" ")})` : ""}`);
+      if (!process.env.NEXT_PUBLIC_INK_AIRDROP) check(!m.airdrop, `Polish ${name}: no Airdrop tab or text while the airdrop is switched off`);
+    }
+    await page.screenshot({ path: `${SHOTS}/${name}-${label}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+const waitFor = async (fn, ms, what) => {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch (e) { last = e; } await new Promise((r) => setTimeout(r, 1000)); }
+  throw new Error(`timed out: ${what}${last instanceof Error ? ` (${last.message})` : ""}`);
+};
+
+async function main() {
+  log(`pad ${PAD} on ${RPC}`);
+  for (const a of [ME, FRIEND]) {
+    await rpc("anvil_setBalance", [a, "0x56BC75E2D63100000"]); // 100 ETH
+    await rpc("anvil_setCode", [a, "0x"]); // dev accounts carry EIP-7702 delegations on real chains; the fork clears them
+  }
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.addInitScript(SHIM, { rpc: RPC, me: ME });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text().slice(0, 300)}`); });
+
+  // Each section records its own failure and the run goes on, so one run lists every failing check.
+  const section = async (name, fn) => {
+    try { return await fn(); } catch (e) { check(false, `${name}: ${String(e?.message ?? e).split("\n")[0].slice(0, 300)}`); return null; }
+  };
+  const amount = () => page.locator('input[aria-label^="Amount of"]').first();
+  // Measured, never claimed: SPEED lines are wall time in this CI runner against a local fork node (a real wallet
+  // adds the user's own signing time; a real chain adds its block time). GAS lines are the receipt's gasUsed.
+  const speed = (what, ms) => log(`SPEED ${what}: ${Math.round(ms)} ms`);
+  const gasOfLast = async (what) => {
+    try {
+      const n = BigInt(await rpc("eth_blockNumber"));
+      for (let b = n; b > n - 4n && b >= 0n; b--) {
+        const blk = await rpc("eth_getBlockByNumber", ["0x" + b.toString(16), true]);
+        const x = [...blk.transactions].reverse().find((t) => t.from.toLowerCase() === ME.toLowerCase());
+        if (x) { const r = await rpc("eth_getTransactionReceipt", [x.hash]); log(`GAS ${what}: ${BigInt(r.gasUsed)} gas`); return; }
+      }
+      log(`GAS ${what}: -`);
+    } catch { log(`GAS ${what}: -`); }
+  };
+  let clickedAt = 0;
+  const trade = async (side, value, what = side) => {
+    await page.getByRole("group", { name: "Trade side" }).getByRole("button", { name: side }).click();
+    const t0 = Date.now();
+    await amount().fill(value);
+    const submit = page.locator(side === "buy" ? "button.btn-lg.btn-primary" : "button.btn-lg.btn-danger").last();
+    await waitFor(async () => submit.isEnabled(), 30_000, `${side} button enabled`);
+    speed(`quote for a ${what} (amount typed to button ready)`, Date.now() - t0);
+    await submit.click();
+    clickedAt = Date.now();
+  };
+  const landed = async (what) => { speed(`${what} (click to landed on chain)`, Date.now() - clickedAt); await gasOfLast(what); };
+
+  await section("Discover", async () => {
+    await page.goto(`${BASE}/ink`, { waitUntil: "networkidle" });
+    await page.locator("[data-ink-discover]").waitFor({ timeout: 60_000 });
+    check(!(await page.locator("[data-ink-off]").count()), "Discover: INK Launcher is switched on in this build");
+    await brandCheck(page, "Discover");
+    const terms = await waitFor(async () => { const t = await page.locator("[data-ink-terms]").innerText(); return /\d+(\.\d+)?%/.test(t) ? t : null; }, 60_000, "pad terms read from chain");
+    check(true, `Discover: pad terms read from the fork (${terms.replace(/\s+/g, " ").slice(0, 120)})`);
+    // the site must be wired to the pad's own zero-fee pool venue (rewire writes it as the chain's router)
+    const hero = await waitFor(async () => { const t = await page.locator("[data-ink-discover]").innerText(); return /market moves to (Uniswap|the pool is|[A-Z])/.test(t) && !/moves to the pool/.test(t) ? t : null; }, 30_000, "venue named on the board").catch(() => "");
+    check(/moves to Uniswap v4\b/.test(hero), `Discover: graduation venue is the zero-fee Uniswap v4 pool (${(/moves to ([^.]{0,40})/.exec(hero) || [])[1] ?? "not named"})`);
+    await shot(page, "discover");
+  });
+
+  const connected = await section("Connect", async () => {
+    // The header shows one Connect button (before hydration a hidden placeholder shares its label, so only a visible
+    // one is clicked). The sheet connects by itself when exactly one wallet fits; otherwise it lists them.
+    const connectBtn = page.locator('button[aria-label="Connect wallet"]:visible').first();
+    await connectBtn.waitFor({ state: "visible", timeout: 60_000 }).catch(() => { throw new Error("no visible Connect button in the header"); });
+    const t0 = Date.now();
+    await connectBtn.click();
+    const isOn = async () => !(await page.locator('button[aria-label="Connect wallet"]:visible').count());
+    const pickWallet = page.getByRole("button", { name: /MetaMask/ }).first();
+    await waitFor(async () => {
+      if (await isOn()) return true;
+      if (await pickWallet.isVisible().catch(() => false)) await pickWallet.click({ timeout: 5_000 }).catch(() => {});
+      return false;
+    }, 60_000, "wallet connected (header still shows Connect)");
+    log(`SPEED connect (click to connected): ${Date.now() - t0} ms`);
+    await shot(page, "connected");
+    check(true, "Connect: wallet connected through the page's own connect flow");
+    return true;
+  });
+
+  // Launch: the creator's buy + one bundle wallet, one transaction
+  const token = connected ? await section("Launch", async () => {
+    await page.goto(`${BASE}/ink/launch`, { waitUntil: "networkidle" });
+    await brandCheck(page, "Launch");
+    await page.getByPlaceholder("Token name").fill("Ink Test Drop");
+    await page.getByPlaceholder("TICKER").fill("DROP");
+    await page.locator("[data-ink-buy]").fill("0.05");
+    await page.locator("[data-ink-bundle] summary").click();
+    await page.getByRole("button", { name: "Add a wallet" }).click();
+    await page.getByPlaceholder("0x wallet").first().fill(FRIEND); // the bundle wallet (the marketing wallet field comes later)
+    await page.getByPlaceholder("ETH").last().fill("0.02");
+    await shot(page, "launch-filled");
+    const btn = page.getByRole("button", { name: /^Launch on Ink$/ });
+    await waitFor(async () => btn.isEnabled(), 30_000, "launch button enabled");
+    const blockBefore = BigInt(await rpc("eth_blockNumber"));
+    await btn.click();
+    await page.locator("[data-ink-launched]").waitFor({ timeout: 180_000 });
+    const t = (await page.locator("[data-ink-launched] p.num").first().innerText()).trim();
+    check(/^0x[0-9a-fA-F]{40}$/.test(t), `Launch: success shown with the token address ${t}`);
+    await shot(page, "launched");
+    // on chain: both legs hold tokens, and the launch + both buys landed in one transaction
+    const meBal = await bal(t, ME);
+    const frBal = await bal(t, FRIEND);
+    check(meBal > 0n, `Launch: creator holds ${formatEther(meBal)} tokens`);
+    check(frBal > 0n, `Launch: bundle wallet holds ${formatEther(frBal)} tokens`);
+    const blockAfter = BigInt(await rpc("eth_blockNumber"));
+    const txs = [];
+    for (let b = blockBefore + 1n; b <= blockAfter; b++) {
+      const blk = await rpc("eth_getBlockByNumber", ["0x" + b.toString(16), true]);
+      for (const x of blk.transactions) if (x.from.toLowerCase() === ME.toLowerCase() && x.to?.toLowerCase() === PAD.toLowerCase()) txs.push(x.hash);
+    }
+    check(txs.length === 1, `Launch: exactly one pad transaction from the creator (${txs.length})`);
+    if (txs[0]) { const r = await rpc("eth_getTransactionReceipt", [txs[0]]).catch(() => null); log(`GAS launch with opening buy and one bundle wallet: ${r ? BigInt(r.gasUsed) : "-"} gas`); }
+    return /^0x[0-9a-fA-F]{40}$/.test(t) ? t : null;
+  }) : null;
+  // (the cold-server checks that follow this script load the same token)
+  if (token) fs.writeFileSync(`${process.env.RUNNER_TEMP || "/tmp"}/ink-token.txt`, token);
+  if (!connected) check(false, "Launch: NOT RUN (the wallet did not connect)");
+
+  if (token) {
+    await section("Token page", async () => {
+      const tNav = Date.now();
+      await page.goto(`${BASE}/ink/token/${token}`, { waitUntil: "commit" });
+      await page.locator(`[data-ink-token="${token}"]`).waitFor({ timeout: 60_000 }).catch(() => {});
+      speed("token page (navigation to the token's figures)", Date.now() - tNav);
+      await page.locator(`[data-ink-token="${token}"] canvas`).first().waitFor({ timeout: 60_000 }).then(() => speed("chart (navigation to the chart drawn)", Date.now() - tNav), () => log("SPEED chart: - (no chart canvas within 60 s)"));
+      await page.locator('input[aria-label^="Amount of"]').first().waitFor({ timeout: 60_000 }).then(() => speed("trade box (navigation to ready)", Date.now() - tNav), () => log("SPEED trade box: -"));
+      await page.waitForLoadState("networkidle").catch(() => {});
+      await brandCheck(page, "Token");
+      await shot(page, "token");
+      let b0 = await bal(token, ME);
+      await trade("buy", "0.01");
+      await waitFor(async () => (await bal(token, ME)) > b0, 120_000, "curve buy landed");
+      await landed("curve buy");
+      check(true, "Token page: curve buy landed on chain");
+      const tTape = Date.now();
+      b0 = await bal(token, ME);
+      await trade("sell", formatEther(b0 / 4n));
+      await waitFor(async () => (await bal(token, ME)) < b0, 120_000, "curve sell landed");
+      await landed("curve sell");
+      check(true, "Token page: curve sell landed on chain");
+      // the launch build has orders switched off: no order tabs, no orders panel, no alert button
+      if (process.env.NEXT_PUBLIC_LIVE_ORDERS !== "1") {
+        const t = await page.locator("main").innerText();
+        check(!/\b(Limit|TWAP|Advanced|Show my orders|browser alerts|stop-loss)\b/i.test(t) && (await page.locator("[data-ink-orders]").count()) === 0, "Token page: no order tabs or orders panel while orders are switched off");
+      }
+      // the landed trades show in the tape (from on-chain history, never optimistic)
+      await waitFor(async () => (await page.locator('[aria-labelledby="ink-tape"] li, [aria-labelledby="ink-tape"] tr').count()) >= 2, 90_000, "tape shows landed trades");
+      speed("trades list (first buy landed to both trades listed)", Date.now() - tTape);
+      check(true, "Token page: landed trades in the tape");
+    });
+    await section("Graduation", async () => {
+      if (!page.url().includes(`/token/${token}`)) await page.goto(`${BASE}/ink/token/${token}`, { waitUntil: "networkidle" });
+      let b0 = await bal(token, ME);
+      await trade("buy", "9");
+      await waitFor(async () => (await bal(token, ME)) > b0, 180_000, "graduating buy landed");
+      await landed("graduating buy (opens the pool)");
+      const g = await graduated(token);
+      check(g ? g.graduated : false, `Graduation: curve graduated onto the pad pool (${g ? g.pool : "getLaunch did not decode"})`);
+      await page.reload({ waitUntil: "networkidle" });
+      await shot(page, "token-graduated");
+      b0 = await bal(token, ME);
+      await trade("buy", "0.01");
+      await waitFor(async () => (await bal(token, ME)) > b0, 180_000, "post-graduation buy landed");
+      await landed("pool buy");
+      check(true, "Graduation: buy after graduation landed (zero-fee pool)");
+      b0 = await bal(token, ME);
+      await trade("sell", formatEther(b0 / 10n));
+      await waitFor(async () => (await bal(token, ME)) < b0, 180_000, "post-graduation sell landed");
+      await landed("pool sell");
+      check(true, "Graduation: sell after graduation landed (zero-fee pool)");
+    });
+  } else {
+    check(false, "Token page: NOT RUN (the launch gave no token)");
+    check(false, "Graduation: NOT RUN (the launch gave no token)");
+  }
+
+  await section("Portfolio", async () => {
+    await page.goto(`${BASE}/ink/portfolio`, { waitUntil: "networkidle" });
+    await brandCheck(page, "Portfolio");
+    const eth = await waitFor(async () => { const t = await page.locator("[data-ink-eth]").innerText(); return /ETH/.test(t) ? t : null; }, 60_000, "ETH balance read");
+    check(true, `Portfolio: ETH read (${eth})`);
+    if (token) {
+      await waitFor(async () => (await page.locator("[data-ink-holdings]").innerText()).includes("DROP"), 90_000, "portfolio lists the token");
+      check(true, "Portfolio: lists the launched token");
+    }
+    await shot(page, "portfolio");
+  });
+
+  await section("Bridge", async () => {
+    await page.goto(`${BASE}/ink/bridge`, { waitUntil: "networkidle" });
+    await brandCheck(page, "Bridge");
+    check(/[?&]to=57073(%3A|:)ETH/.test(page.url()), `Bridge: opens on ETH to Ink (${page.url()})`);
+    check((await page.locator("[data-ink-bridge] h1").innerText().catch(() => "")).includes("Bridge"), "Bridge: the bridge renders");
+    // a real quote for 0.01 ETH from Base to Ink, from the bridge's own provider (a live service, reached from CI). No
+    // transfer is made: a bridge cannot be exercised on a fork.
+    try {
+      const amt = page.locator('[data-ink-bridge] input[placeholder="0.0"]').first();
+      await amt.fill("0.01");
+      const t0 = Date.now();
+      let got = "";
+      await waitFor(async () => {
+        const t = (await page.locator("[data-ink-bridge]").innerText()).replace(/\s+/g, " ");
+        const m = /You receive(?! \(updating)\s*([0-9][0-9.,]*)\s*([A-Za-z]+)/.exec(t);
+        if (m && Number(m[1].replace(/,/g, "")) > 0) { got = `${m[1]} ${m[2]}`; return true; }
+        return false;
+      }, 60_000, "a bridge quote is shown");
+      log(`SPEED bridge: quote shown: ${Date.now() - t0} ms`);
+      const n = Number(got.split(" ")[0].replace(/,/g, ""));
+      check(n > 0.009 && n <= 0.01, `Bridge: 0.01 ETH from Base quotes ${got} on Ink (within 10%)`);
+      await brandCheck(page, "Bridge with a quote");
+    } catch (e) {
+      const t = (await page.locator("[data-ink-bridge]").innerText().catch(() => "")).replace(/\s+/g, " ");
+      check(false, `Bridge: no quote for 0.01 ETH Base to Ink (${String(e.message || e).slice(0, 80)}; page says: ${t.slice(0, 200)})`);
+    }
+    await shot(page, "bridge");
+  });
+
+  const REFS = process.env.NEXT_PUBLIC_INK_REFERRALS === "1";
+  if (REFS) await section("Referrals", async () => {
+    await page.goto(`${BASE}/ink/referrals`, { waitUntil: "networkidle" });
+    await brandCheck(page, "Referrals");
+    const link = await page.locator("[data-ink-ref-link]").inputValue();
+    check(link.includes(`/launchpad/ink?ref=${ME.toLowerCase()}`), `Referrals: link lands on INK Launcher (${link})`);
+    await shot(page, "referrals");
+  });
+
+  if (REFS) await section("Referral prompt", async () => {
+    // a visitor who came through a referral link and connects: the wallet prompt must name INK Launcher
+    const p2 = await ctx.newPage();
+    const asked = [];
+    await p2.exposeFunction("__inkSaw", (m) => asked.push(m));
+    await p2.addInitScript(() => {
+      const wrap = () => { const w = window.__inkTestWallet; if (!w || w.__wrapped) return; const r = w.request; w.request = async (a) => { if (a.method === "personal_sign") window.__inkSaw(String(a.params?.[0] ?? "")); return r(a); }; w.__wrapped = true; };
+      wrap(); window.addEventListener("eip6963:requestProvider", wrap);
+    });
+    await p2.goto(`${BASE}/ink?ref=${FRIEND.toLowerCase()}`, { waitUntil: "networkidle" });
+    if (await p2.getByRole("button", { name: /^Connect wallet$/ }).count()) {
+      await p2.getByRole("button", { name: /^Connect wallet$/ }).first().click();
+      await p2.getByRole("button", { name: /^MetaMask$/ }).first().click();
+    }
+    await waitFor(async () => asked.length > 0, 30_000, "a referral signature was asked for");
+    const text = Buffer.from(asked[0].replace(/^0x/, ""), "hex").toString("utf8");
+    check(/^INK Launcher referral\n/.test(text), `Referral prompt: names INK Launcher ("${text.split("\n")[0]}")`);
+    await p2.close();
+  });
+
+  // Referrals are switched off in this build: no page, no tab, and a visitor from a ?ref= link is never asked to sign
+  if (!REFS) await section("Referrals off", async () => {
+    const r = await page.goto(`${BASE}/ink/referrals`, { waitUntil: "domcontentloaded" });
+    check(r && r.status() === 404, `Referrals: the page is not served while the feature is off (status ${r ? r.status() : "-"})`);
+    const p2 = await ctx.newPage();
+    const asked = [];
+    await p2.exposeFunction("__inkSaw", (m) => asked.push(m));
+    await p2.addInitScript(() => {
+      const wrap = () => { const w = window.__inkTestWallet; if (!w || w.__wrapped) return; const r = w.request; w.request = async (a) => { if (a.method === "personal_sign") window.__inkSaw(String(a.params?.[0] ?? "")); return r(a); }; w.__wrapped = true; };
+      wrap(); window.addEventListener("eip6963:requestProvider", wrap);
+    });
+    await p2.goto(`${BASE}/ink?ref=${FRIEND.toLowerCase()}`, { waitUntil: "networkidle" });
+    if (await p2.getByRole("button", { name: /^Connect wallet$/ }).count()) {
+      await p2.getByRole("button", { name: /^Connect wallet$/ }).first().click();
+      await p2.getByRole("button", { name: /^MetaMask$/ }).first().click();
+    }
+    await p2.waitForTimeout(6000);
+    check(asked.length === 0, `Referrals: a visitor from a referral link is not asked to sign anything while the feature is off (${asked.length} prompts)`);
+    const nav = await p2.locator("header").first().innerText().catch(() => "");
+    check(!/Referrals/.test(nav), "Referrals: no tab while the feature is off");
+    await p2.close();
+  });
+
+  await section("Docs", async () => {
+    await page.goto(`${BASE}/ink/docs`, { waitUntil: "networkidle" });
+    await brandCheck(page, "Docs");
+    check((await page.locator("[data-ink-contracts]").innerText()).toLowerCase().includes(PAD.toLowerCase()), "Docs: lists the pad's address");
+    const facts = await page.locator("main").innerText();
+    check(/then the platform can withdraw all of it/i.test(facts) && !/released to the creator/i.test(facts), "Docs: liquidity line says what the venue does (90 days, then the platform can withdraw)");
+    check(/Pool fee after graduation\s*0%/i.test(facts.replace(/\n+/g, " ")), `Docs: pool fee after graduation reads 0% from the venue (${(/Pool fee after graduation\s*([^\n ]+)/.exec(facts.replace(/\n+/g, " ")) || [])[1] ?? "not found"})`);
+    await shot(page, "docs");
+    if (!process.env.NEXT_PUBLIC_INK_AIRDROP) {
+      const r = await page.goto(`${BASE}/ink/airdrop`, { waitUntil: "domcontentloaded" });
+      check(r && r.status() === 404, `Airdrop: the page is not served while the feature is off (status ${r ? r.status() : "-"})`);
+    }
+  });
+
+  // Airdrop (multisend): one token to many wallets in one transaction, through PadAirdrop. Runs when the build names
+  // the contract (NEXT_PUBLIC_INK_AIRDROP); the list is the creator's own launched token to two fresh wallets.
+  if (process.env.NEXT_PUBLIC_INK_AIRDROP && token) await section("Airdrop", async () => {
+    const W1 = "0x00000000000000000000000000000000000a11ce", W2 = "0x0000000000000000000000000000000000000b0b";
+    await page.goto(`${BASE}/ink/airdrop`, { waitUntil: "networkidle" });
+    await brandCheck(page, "Airdrop");
+    const have = await bal(token, ME);
+    check(have > 4n * 10n ** 18n, `Airdrop: the creator holds the token to send (${Number(have / 10n ** 12n) / 1e6})`);
+    await page.locator("[data-ink-airdrop-token]").fill(token);
+    // a bad list is refused in words, and the button stays off
+    await page.locator("[data-ink-airdrop-list]").fill(`${W1} 1\n${W1} 2`);
+    await waitFor(async () => (await page.locator("[data-ink-airdrop-problem]").count()) > 0, 20_000, "the list's problem is shown");
+    const problem = await page.locator("[data-ink-airdrop-problem]").innerText();
+    check(/already on the list/i.test(problem) && await page.locator("[data-ink-airdrop-send]").isDisabled(), `Airdrop: a repeated wallet is refused in words and cannot be sent ("${problem.trim().slice(0, 60)}")`);
+    await page.locator("[data-ink-airdrop-list]").fill(`${W1} 1\n${W2} 2.5`);
+    await waitFor(async () => !(await page.locator("[data-ink-airdrop-send]").isDisabled()), 30_000, "the send button is ready");
+    const count = (await page.locator("[data-ink-airdrop-count]").innerText().catch(() => "")).trim(), total = (await page.locator("[data-ink-airdrop-total]").innerText().catch(() => "")).trim();
+    check(/2/.test(count) && /3\.5/.test(total), `Airdrop: summary shows the list (wallets "${count}", total "${total}")`);
+    const t0 = Date.now();
+    await page.locator("[data-ink-airdrop-send]").click();
+    // "Sent" only after the success receipt (approve of exactly the total, then the send)
+    try {
+      await waitFor(async () => (await page.locator("[data-ink-airdrop-done]").count()) > 0, 120_000, "the airdrop landed");
+    } catch (e) {
+      const said = (await page.locator('[data-ink-airdrop] [role="alert"]').allInnerTexts().catch(() => [])).join(" | ");
+      const button = await page.locator("[data-ink-airdrop-send]").innerText().catch(() => "-");
+      throw new Error(`${e.message}; the page says: "${said.slice(0, 300)}"; button: "${button}"`);
+    }
+    log(`SPEED airdrop: approve + send landed and shown: ${Date.now() - t0} ms`);
+    const [b1, b2, after] = await Promise.all([bal(token, W1), bal(token, W2), bal(token, ME)]);
+    check(b1 === 10n ** 18n && b2 === 25n * 10n ** 17n, `Airdrop: both wallets hold exactly what the list named on chain (${Number(b1) / 1e18}, ${Number(b2) / 1e18})`);
+    check(have - after === 35n * 10n ** 17n, `Airdrop: the sender spent exactly the total (${Number(have - after) / 1e18})`);
+    const done = await page.locator("[data-ink-airdrop-done]").innerText();
+    check(/Sent 3\.5 .* to 2 wallets/.test(done.replace(/\s+/g, " ")), `Airdrop: the page says what was sent ("${done.replace(/\s+/g, " ").trim().slice(0, 70)}")`);
+    await shot(page, "airdrop");
+  });
+
+  const real = errors.filter((e) => !/favicon|Failed to load resource|WebSocket|ERR_CONNECTION_REFUSED|geckoterminal|coingecko|dexscreener|relay\.link|li\.quest|circle\.com|blockscout|explorer\.inkonchain/i.test(e));
+  check(real.length === 0, `no page errors (${real.length})${real.length ? ": " + real.slice(0, 5).join(" | ") : ""}`);
+  await browser.close();
+  log(failures ? `E2E FAILED: ${failures} check(s)` : "E2E PASS");
+  process.exit(failures ? 1 : 0);
+}
+main().catch((e) => { log(`E2E ERROR ${e.stack || e}`); process.exit(1); });

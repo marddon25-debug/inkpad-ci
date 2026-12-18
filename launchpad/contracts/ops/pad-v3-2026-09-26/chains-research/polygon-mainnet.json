@@ -1,0 +1,606 @@
+{
+ "chainId": 137,
+ "key": "polygon-mainnet",
+ "label": "Polygon PoS",
+ "rpc": [
+  {
+   "url": "https://polygon-bor-rpc.publicnode.com",
+   "chainIdOk": true,
+   "chainIdResult": 137,
+   "getLogs2000": "OK 1 logs 77ms",
+   "getLogs5000": "OK 1 logs 78ms",
+   "getLogs10000": "OK 1 logs 77ms",
+   "note": "Recommended: 10k-block filtered getLogs OK."
+  },
+  {
+   "url": "https://polygon.gateway.tenderly.co",
+   "chainIdOk": true,
+   "chainIdResult": 137,
+   "getLogs2000": "ERR  This operation was aborted",
+   "getLogs5000": "OK 1 logs 3668ms",
+   "getLogs10000": "OK 1 logs 1899ms",
+   "note": "5k/10k getLogs OK; one 2k call timed out (slow)."
+  },
+  {
+   "url": "https://polygon.blockscout.com/api/eth-rpc",
+   "chainIdOk": true,
+   "getLogs2000": "not probed (Blockscout shim)",
+   "note": "Blockscout JSON-RPC shim; eth_blockNumber answered at head."
+  },
+  {
+   "url": "https://polygon.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 137,
+   "getLogs2000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs5000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs10000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "note": "Free tier refuses a 2k getLogs with the misleading 'ranges over 10000 blocks' message."
+  },
+  {
+   "url": "https://1rpc.io/matic",
+   "chainIdOk": true,
+   "chainIdResult": 137,
+   "getLogs2000": "ERR 200 {\"code\":-32602,\"message\":\"eth_getLogs is limited to 0 - 50 blocks range\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32602,\"message\":\"eth_getLogs is limited to 0 - 50 blocks range\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32602,\"message\":\"eth_getLogs is limited to 0 - 50 blocks range\"}",
+   "note": "Block reads need a paid plan; getLogs capped at 50 blocks."
+  },
+  {
+   "url": "https://polygon-rpc.com",
+   "chainIdOk": false,
+   "chainIdResult": "ERR 401 \"message: API key disabled, reason: tenant disabled, json-rpc code: -32051, rest code: 403\"",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "note": "DEAD: HTTP 401 'API key disabled, tenant disabled' - remove from configs."
+  },
+  {
+   "url": "https://polygon.llamarpc.com",
+   "chainIdOk": false,
+   "chainIdResult": "ERR  fetch failed",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "note": "Did not answer (fetch failed)."
+  },
+  {
+   "url": "https://polygon-pokt.nodies.app",
+   "chainIdOk": false,
+   "chainIdResult": "ERR 403 The network of this endpoint requires a paid subscription plan. Subscribe at https://nodies.app to get access.",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "note": "Paid plan required (403)."
+  }
+ ],
+ "explorer": "https://polygonscan.com",
+ "blockscout": "https://polygon.blockscout.com",
+ "blockscoutNote": "Verified: /api/v2/stats 200 and /api/eth-rpc eth_blockNumber at head.",
+ "geckoTerminal": "polygon_pos",
+ "dexscreener": "polygon",
+ "v3": {
+  "protocol": "Uniswap v3",
+  "factory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "tickSpacing500": 10,
+  "tickSpacing100": 1,
+  "owner": "0x3F07F08b45912dCd6691C5B9412975D5113B2910",
+  "factoryCodeBytes": 24535,
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "poolInitCodeHashIsUniswapCanonical": true,
+  "referencePool": {
+   "pair": "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270/0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
+   "fee": 3000,
+   "pool": "0x2DB87C4831B2fec2E35591221455834193b50D1B",
+   "poolFactory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+   "liquidity": "64804732792607455"
+  },
+  "periphery": {
+   "NonfungiblePositionManager": "0xC36442b4a4522E871399CD717aBDD847Ab11FE88",
+   "QuoterV2": "0x61fFE014bA17989E743c5F6cB21bF9697530B21e",
+   "SwapRouter02": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+  },
+  "peripheryFactoryCheck": {
+   "NonfungiblePositionManager": true,
+   "QuoterV2": true,
+   "SwapRouter02": true
+  },
+  "source": "Uniswap Labs deployments.json (v3 UniswapV3Factory, chainId 137, labs-launched); verified on chain.",
+  "poolInitCodeHash": "0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54"
+ },
+ "weth": {
+  "address": "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",
+  "name": "Wrapped Polygon Ecosystem Token",
+  "symbol": "WPOL",
+  "decimals": 18,
+  "totalSupply": "183351912882623262235805124",
+  "depositSimulation": "OK: eth_call deposit() with value 1e15 (state-override balance) did not revert"
+ },
+ "v2": {
+  "protocol": "Uniswap v2",
+  "factory": "0x9e5A52f57b3038F1B8EeE45F28b3C1967e22799C",
+  "router": "0xedf6066a2b290C185783862C7F4776A2C8077AD1",
+  "allPairs": 46706,
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": 996999,
+  "swapFee": "0.30% (router math)",
+  "pairInitCodeHashIsUniswapCanonical": true,
+  "factoryINIT_CODE_PAIR_HASH": null,
+  "feeTo": "0xc6Ae6373CEcc9e595A6C8b9fe581925a8c84f70A",
+  "routerHasFoTSwaps": true,
+  "referencePairs": [
+   {
+    "pair": "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270/0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
+    "address": "0x1f0c5400A3C7E357CC7c9A3D2f7Fe6DDF629D868",
+    "reserves": [
+     "1450113510338643835781",
+     "174490640",
+     1790522666
+    ]
+   },
+   {
+    "pair": "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270/0xc2132D05D31c914a87C6611C10748AEb04B58e8F",
+    "address": "0x93CA061a80bFb622E7B529F6de1fDe4A9129CF8E",
+    "reserves": [
+     "83954953573699548911968",
+     "10084164881",
+     1790522915
+    ]
+   }
+  ],
+  "source": "Uniswap Labs deployments.json (v2 UniswapV2Factory + Router02, chainId 137, labs-launched); verified on chain.",
+  "faithfulness": "Canonical Uniswap v2 (Labs deployment; canonical init hash). QuickSwap v2 (alternative) is also byte-identical at the pair level."
+ },
+ "v2Alternatives": [
+  {
+   "protocol": "QuickSwap v2 (Uniswap v2 fork)",
+   "factory": "0x5757371414417b8C6CAad45bAeF941aBc7d3Ab32",
+   "router": "0xa5E0829CaCEd8fFDD4De3c43696c57F7D7A678ff",
+   "allPairs": 135917,
+   "note": "router.factory()/WETH()=WPOL match; 0.30%; pairs use Uniswap's CANONICAL init hash; historically the deepest v2 venue on Polygon."
+  },
+  {
+   "protocol": "SushiSwap v2",
+   "factory": "0xc35DADB65012eC5796536bD9864eD8773aBc74C4",
+   "router": "0x1b02dA8Cb0d097eB8D57A175b88c7D8b47997506",
+   "allPairs": 10875,
+   "note": "router matches; own init hash."
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",
+   "symbol": "WPOL",
+   "decimals": 18,
+   "name": "Wrapped Polygon Ecosystem Token",
+   "priceUsd": 0.1204995192,
+   "pool": "0x9b08288c3be4f62bbf8d1c20ac9c5e6f9467d8b7",
+   "poolName": "WPOL / USDT 0.05%",
+   "dex": "uniswap_v3_polygon_pos",
+   "liquidityUsd": 1406140,
+   "poolVolume24hUsd": 5236393,
+   "tokenTotalReserveUsd": 7271539,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063",
+   "symbol": "DAI",
+   "decimals": 18,
+   "name": "(PoS) Dai Stablecoin",
+   "priceUsd": 1.0016684533871,
+   "pool": "0xbc8f3da0bd42e1f2509cd8671ce7c7e5f7fd39c8",
+   "poolName": "USDC / DAI 0.001%",
+   "dex": "quickswap_v3",
+   "liquidityUsd": 228226,
+   "poolVolume24hUsd": 564929,
+   "tokenTotalReserveUsd": 65140050,
+   "poolCodeBytes": 21770
+  },
+  {
+   "address": "0xc2132D05D31c914a87C6611C10748AEb04B58e8F",
+   "symbol": "USDT0",
+   "decimals": 6,
+   "name": "USDT0",
+   "priceUsd": 1.00243816821939,
+   "pool": "0x31083a78e11b18e450fd139f9abea98cd53181b7",
+   "poolName": "USDC / USDT 0.01%",
+   "dex": "uniswap_v3_polygon_pos",
+   "liquidityUsd": 1413663,
+   "poolVolume24hUsd": 1093501,
+   "tokenTotalReserveUsd": 21808356,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619",
+   "symbol": "WETH",
+   "decimals": 18,
+   "name": "Wrapped Ether",
+   "priceUsd": 2690.35,
+   "pool": "0x50eaedb835021e4a108b7290636d62e9765cc6d7",
+   "poolName": "WBTC / WETH 0.05%",
+   "dex": "uniswap_v3_polygon_pos",
+   "liquidityUsd": 1459694,
+   "poolVolume24hUsd": 307136,
+   "tokenTotalReserveUsd": 11114070,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USD Coin",
+   "priceUsd": 0.9990900061,
+   "pool": "0x31083a78e11b18e450fd139f9abea98cd53181b7",
+   "poolName": "USDC / USDT 0.01%",
+   "dex": "uniswap_v3_polygon_pos",
+   "liquidityUsd": 1413663,
+   "poolVolume24hUsd": 1093501,
+   "tokenTotalReserveUsd": 10628672,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6",
+   "symbol": "WBTC",
+   "decimals": 8,
+   "name": "(PoS) Wrapped BTC",
+   "priceUsd": 84397.8626166915,
+   "pool": "0x50eaedb835021e4a108b7290636d62e9765cc6d7",
+   "poolName": "WBTC / WETH 0.05%",
+   "dex": "uniswap_v3_polygon_pos",
+   "liquidityUsd": 1459694,
+   "poolVolume24hUsd": 306308,
+   "tokenTotalReserveUsd": 3333553,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0xD6DF932A45C0f255f85145f286eA0b292B21C90B",
+   "symbol": "AAVE",
+   "decimals": 18,
+   "name": "Aave (PoS)",
+   "priceUsd": 153.4052684915,
+   "pool": "0x2aceda63b5e958c45bd27d916ba701bc1dc08f7a",
+   "poolName": "AAVE / WETH 0.3%",
+   "dex": "uniswap_v3_polygon_pos",
+   "liquidityUsd": 560471,
+   "poolVolume24hUsd": 112584,
+   "tokenTotalReserveUsd": 917178,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39",
+   "symbol": "LINK",
+   "decimals": 18,
+   "name": "ChainLink Token",
+   "priceUsd": 14.104704172,
+   "pool": "0x3e31ab7f37c048fc6574189135d108df80f0ea26",
+   "poolName": "LINK / WETH 0.3%",
+   "dex": "uniswap_v3_polygon_pos",
+   "liquidityUsd": 463082,
+   "poolVolume24hUsd": 61360,
+   "tokenTotalReserveUsd": 890062,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0xB5C064F955D8e7F38fE0460C556a72987494eE17",
+   "symbol": "QUICK",
+   "decimals": 18,
+   "name": "QuickSwap",
+   "priceUsd": 0.01107020029,
+   "pool": "0xde2d1fd2e8238aba80a5b80c7262e4833d92f624",
+   "poolName": "QUICK / WETH 0.2%",
+   "dex": "quickswap_v3",
+   "liquidityUsd": 267360,
+   "poolVolume24hUsd": 129544,
+   "tokenTotalReserveUsd": 288151,
+   "poolCodeBytes": 21770
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "address": "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174",
+   "symbol": "USDC (USDC.e, PoS-bridged)",
+   "reason": "bridged 'USD Coin (PoS)'; native Circle USDC 0x3c49…3359 listed (USDC.e still has ~$13.8M in pools if a second USDC is wanted)"
+  },
+  {
+   "address": "0x03b54A6e9a984069379fae1a4fC4dBAE93B3bCCD",
+   "symbol": "wstETH",
+   "reason": "best pool ~$41k (< $50k)"
+  },
+  {
+   "address": "0xfa68FB4628DFF1028CFEc22b4162FCcd0d45efb6",
+   "symbol": "MaticX",
+   "reason": "~$16k liquidity"
+  }
+ ],
+ "quotesMethod": "Candidates from GeckoTerminal /networks/{slug}/tokens/multi (ranked by total_reserve_in_usd) then /networks/{slug}/tokens/{address}/pools; symbol/decimals from on-chain symbol()/decimals(); pool = largest-reserve pool (preferring ones with >= $1k 24h volume) against another listed quote whose implied token price is within 3% of GeckoTerminal's token price; wrapped native first, rest by token total reserve. Prices are GeckoTerminal (off-chain) at generation time.",
+ "chainState": {
+  "key": "polygon-mainnet",
+  "rpc": "https://polygon-bor-rpc.publicnode.com",
+  "measuredAt": "2026-09-27T15:59:37.659Z",
+  "blockNumber": 94546425,
+  "blockTimestamp": 1790524778,
+  "blockTimeISO": "2026-09-27T15:59:38.000Z",
+  "blockGasLimit": 160000000,
+  "baseFeePerGasGwei": 248.608397877,
+  "gasPriceGwei": 278.608397877,
+  "maxPriorityFeePerGasGwei": 30,
+  "gasPriceWei": "278608397877"
+ },
+ "recommended": {
+  "rpcUrl": "https://polygon-bor-rpc.publicnode.com",
+  "logRpcUrl": "https://polygon-bor-rpc.publicnode.com",
+  "logStep": 9000,
+  "note": "polygon-rpc.com is dead; publicnode 10k getLogs verified.",
+  "fromBlock": 94546425,
+  "fromBlockNote": "head at generation time - set to the deploy block once deployed"
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "clz_osaka": true,
+  "clzResult": "0x00000000000000000000000000000000000000000000000000000000000000ff",
+  "eip1559": true,
+  "feeHistory": "baseFeePerGas[5] first=250228781700 wei; gasUsedRatio=[0.2315526,0.25071594375,0.17990401875,0.192843225]"
+ },
+ "gotchas": [
+  "Per-tx gas cap 33,554,432 (2^25) - Polygon's Madhugiri hardfork (EIP-7825 variant). Measured on two RPCs: 33.26M estimate OK, 34M -> 'gas required exceeds allowance (33554432)'. A 25M deploy fits even with forge's 1.3x multiplier (32.5M).",
+  "Gas price is high in gwei: base fee ~249-280 gwei measured, eth_maxPriorityFeePerGas ~26-30 gwei; Polygon requires a >=25 gwei priority fee (docs.polygon.technology gas station). 25M gas at ~280 gwei ~= 7 POL (~$0.85 at $0.12). Set maxPriorityFeePerGas >= 30 gwei and maxFee well above base (base fee moves up to +/-12.5% per block).",
+  "Max contract code size is 32,768 bytes here (measured: 24,577 and 32,768 deploy, 32,769 fails) - larger than the other five chains; do not let a >24 KB build pass on Polygon and then fail elsewhere.",
+  "Block gas limit 160,000,000.",
+  "PUSH0/MCOPY/TSTORE/CLZ all execute.",
+  "The wrapped native at 0x0d500B…1270 now reports name 'Wrapped Polygon Ecosystem Token' / symbol 'WPOL' (the old WMATIC address). Bridged USDC.e 0x2791…4174 and the old PoS tokens still exist - native Circle USDC is 0x3c49…3359; USDT0 took over the old USDT address 0xc213…8e8F.",
+  "polygon-rpc.com is dead (401 tenant disabled)."
+ ],
+ "evidence": [
+  {
+   "label": "eth_chainId",
+   "cmd": "cast chain-id --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "137"
+  },
+  {
+   "label": "head block",
+   "cmd": "cast block-number --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "94546144"
+  },
+  {
+   "label": "eth_gasPrice (wei)",
+   "cmd": "cast gas-price --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "280081327876"
+  },
+  {
+   "label": "v3 factory codesize",
+   "cmd": "cast codesize 0x1F98431c8aD98523631AE4a59f267346ea31F984 --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "24535"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0x1F98431c8aD98523631AE4a59f267346ea31F984 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "60"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0x1F98431c8aD98523631AE4a59f267346ea31F984 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "200"
+  },
+  {
+   "label": "v3 factory owner()",
+   "cmd": "cast call 0x1F98431c8aD98523631AE4a59f267346ea31F984 'owner()(address)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "0x3F07F08b45912dCd6691C5B9412975D5113B2910"
+  },
+  {
+   "label": "v3 getPool(wrappedNative, USD-stable, 3000)",
+   "cmd": "cast call 0x1F98431c8aD98523631AE4a59f267346ea31F984 'getPool(address,address,uint24)(address)' 0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270 0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359 3000 --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "0x2DB87C4831B2fec2E35591221455834193b50D1B"
+  },
+  {
+   "label": "wrapped native name()",
+   "cmd": "cast call 0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270 'name()(string)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "\"Wrapped Polygon Ecosystem Token\""
+  },
+  {
+   "label": "wrapped native symbol()",
+   "cmd": "cast call 0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270 'symbol()(string)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "\"WPOL\""
+  },
+  {
+   "label": "wrapped native decimals()",
+   "cmd": "cast call 0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270 'decimals()(uint8)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "18"
+  },
+  {
+   "label": "v2 router factory()",
+   "cmd": "cast call 0xedf6066a2b290C185783862C7F4776A2C8077AD1 'factory()(address)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "0x9e5A52f57b3038F1B8EeE45F28b3C1967e22799C"
+  },
+  {
+   "label": "v2 router WETH()",
+   "cmd": "cast call 0xedf6066a2b290C185783862C7F4776A2C8077AD1 'WETH()(address)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270"
+  },
+  {
+   "label": "v2 factory allPairsLength()",
+   "cmd": "cast call 0x9e5A52f57b3038F1B8EeE45F28b3C1967e22799C 'allPairsLength()(uint256)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "46707 [4.67e4]"
+  },
+  {
+   "label": "v2 router getAmountOut(1e6,1e18,1e18) (996999 = 0.30% fee)",
+   "cmd": "cast call 0xedf6066a2b290C185783862C7F4776A2C8077AD1 'getAmountOut(uint256,uint256,uint256)(uint256)' 1000000 1000000000000000000 1000000000000000000 --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "996999 [9.969e5]"
+  },
+  {
+   "label": "token 0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359 symbol()",
+   "cmd": "cast call 0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359 'symbol()(string)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "\"USDC\""
+  },
+  {
+   "label": "token 0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359 decimals()",
+   "cmd": "cast call 0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359 'decimals()(uint8)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "6"
+  },
+  {
+   "label": "token 0xc2132D05D31c914a87C6611C10748AEb04B58e8F symbol()",
+   "cmd": "cast call 0xc2132D05D31c914a87C6611C10748AEb04B58e8F 'symbol()(string)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "\"USDT0\""
+  },
+  {
+   "label": "token 0xc2132D05D31c914a87C6611C10748AEb04B58e8F decimals()",
+   "cmd": "cast call 0xc2132D05D31c914a87C6611C10748AEb04B58e8F 'decimals()(uint8)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "6"
+  },
+  {
+   "label": "token 0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063 symbol()",
+   "cmd": "cast call 0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063 'symbol()(string)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "\"DAI\""
+  },
+  {
+   "label": "token 0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063 decimals()",
+   "cmd": "cast call 0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063 'decimals()(uint8)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "18"
+  },
+  {
+   "label": "token 0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619 symbol()",
+   "cmd": "cast call 0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619 'symbol()(string)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "\"WETH\""
+  },
+  {
+   "label": "token 0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619 decimals()",
+   "cmd": "cast call 0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619 'decimals()(uint8)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "18"
+  },
+  {
+   "label": "token 0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6 symbol()",
+   "cmd": "cast call 0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6 'symbol()(string)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "\"WBTC\""
+  },
+  {
+   "label": "token 0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6 decimals()",
+   "cmd": "cast call 0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6 'decimals()(uint8)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "8"
+  },
+  {
+   "label": "token 0xD6DF932A45C0f255f85145f286eA0b292B21C90B symbol()",
+   "cmd": "cast call 0xD6DF932A45C0f255f85145f286eA0b292B21C90B 'symbol()(string)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "\"AAVE\""
+  },
+  {
+   "label": "token 0xD6DF932A45C0f255f85145f286eA0b292B21C90B decimals()",
+   "cmd": "cast call 0xD6DF932A45C0f255f85145f286eA0b292B21C90B 'decimals()(uint8)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "18"
+  },
+  {
+   "label": "token 0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39 symbol()",
+   "cmd": "cast call 0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39 'symbol()(string)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "\"LINK\""
+  },
+  {
+   "label": "token 0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39 decimals()",
+   "cmd": "cast call 0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39 'decimals()(uint8)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "18"
+  },
+  {
+   "label": "token 0xB5C064F955D8e7F38fE0460C556a72987494eE17 symbol()",
+   "cmd": "cast call 0xB5C064F955D8e7F38fE0460C556a72987494eE17 'symbol()(string)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "\"QUICK\""
+  },
+  {
+   "label": "token 0xB5C064F955D8e7F38fE0460C556a72987494eE17 decimals()",
+   "cmd": "cast call 0xB5C064F955D8e7F38fE0460C556a72987494eE17 'decimals()(uint8)' --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "18"
+  }
+ ],
+ "derivedEvidence": [
+  {
+   "label": "v3 pool 0xB6e57ed85c4c9dbfEF2a68711e9d6f36c56e0FcB fee 500: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+    "create2WithUniswapInitHash": "0xB6e57ed85c4c9dbfEF2a68711e9d6f36c56e0FcB",
+    "initCodeHashIsUniswapCanonical": true,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "v3 pool 0x2DB87C4831B2fec2E35591221455834193b50D1B fee 3000: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+    "create2WithUniswapInitHash": "0x2DB87C4831B2fec2E35591221455834193b50D1B",
+    "initCodeHashIsUniswapCanonical": true,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "v3 pool 0x9B08288C3Be4F62bbf8d1C20Ac9C5e6f9467d8B7 fee 500: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+    "create2WithUniswapInitHash": "0x9B08288C3Be4F62bbf8d1C20Ac9C5e6f9467d8B7",
+    "initCodeHashIsUniswapCanonical": true,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "eth_call CREATE simulation: PUSH0 (EIP-3855, shanghai)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x5f5f5260205ff3\"}' latest --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "label": "eth_call CREATE simulation: MCOPY (EIP-5656, cancun)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60205f5f5e60205ff3\"}' latest --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "label": "eth_call CREATE simulation: TSTORE/TLOAD (EIP-1153, cancun)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60015f5d5f5c5f5260205ff3\"}' latest --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000001"
+  },
+  {
+   "label": "eth_call CREATE simulation: CLZ (EIP-7939, osaka)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60011e5f5260205ff3\"}' latest --rpc-url https://polygon-bor-rpc.publicnode.com",
+   "out": "0x00000000000000000000000000000000000000000000000000000000000000ff"
+  },
+  {
+   "label": "estimateGas ~12M-gas create (loop 460000)",
+   "rpc": "https://polygon-bor-rpc.publicnode.com",
+   "out": "12109727 gas"
+  },
+  {
+   "label": "estimateGas ~17M-gas create (loop 651800) > 2^24",
+   "rpc": "https://polygon-bor-rpc.publicnode.com",
+   "out": "17136105 gas"
+  },
+  {
+   "label": "estimateGas ~20M-gas create (loop 767200)",
+   "rpc": "https://polygon-bor-rpc.publicnode.com",
+   "out": "20160318 gas"
+  },
+  {
+   "label": "estimateGas ~26M-gas create (loop 998000)",
+   "rpc": "https://polygon-bor-rpc.publicnode.com",
+   "out": "26208743 gas"
+  },
+  {
+   "label": "per-tx gas cap probes (gascap.mjs, loop-burning CREATE via eth_estimateGas)",
+   "out": "== arbitrum https://arb1.arbitrum.io/rpc\ntarget ~16.7M (loop 640260): 16868693 gas\ntarget ~16.8M (loop 644106): 16969483 gas\ntarget ~31.0M (loop 1190260): 31282185 gas\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\n== op https://optimism-rpc.publicnode.com\ntarget ~16.7M (loop 640260): 16777216 gas\ntarget ~16.8M (loop 644106): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~31.0M (loop 1190260): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\n== polygon https://polygon-bor-rpc.publicnode.com\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\n== hyperevm https://rpc.hyperliquid.xyz/evm\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\n== plasma https://rpc.plasma.to\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\n== avalanche publicnode\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~45.0M (loop 1728722): 45358299 gas\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\ntarget ~79.0M (loop 3036414): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\n== polygon tenderly (2nd RPC)\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~34.0M (loop 1305645): ERR {\"code\":3,\"message\":\"gas required exceeds allowance (33554432)\"}\n== op mainnet.optimism.io (2nd RPC)\ntarget ~16.7M (loop 640260): 16777216 gas\ntarget ~16.8M (loop 644106): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\n"
+  }
+ ],
+ "generatedAt": "2026-09-27T15:59:37.659Z"
+}

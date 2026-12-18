@@ -1,0 +1,366 @@
+{
+ "chainId": 80094,
+ "key": "berachain-mainnet",
+ "label": "Berachain",
+ "rpc": [
+  {
+   "url": "https://rpc.berachain.com",
+   "chainIdOk": true,
+   "chainIdResult": 80094,
+   "head": 27539059,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "OK 0 logs",
+   "getLogs5000": "OK 0 logs",
+   "getLogs10000": "OK 0 logs"
+  },
+  {
+   "url": "https://berachain-rpc.publicnode.com",
+   "chainIdOk": true,
+   "chainIdResult": 80094,
+   "head": 27539061,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "{'code': -32603, 'message': 'state at block #27439062 is pruned'}",
+   "getLogs2000": "OK 0 logs",
+   "getLogs5000": "OK 0 logs",
+   "getLogs10000": "OK 0 logs"
+  },
+  {
+   "url": "https://berachain.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 80094,
+   "head": 27539062,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl",
+   "getLogs5000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl",
+   "getLogs10000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl"
+  },
+  {
+   "url": "https://rpc.berachain-apis.com",
+   "chainIdOk": true,
+   "chainIdResult": 80094,
+   "head": 27539064,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "{'code': -32603, 'message': 'state at block #27439065 is pruned'}",
+   "getLogs2000": "OK 0 logs",
+   "getLogs5000": "OK 0 logs",
+   "getLogs10000": "OK 0 logs"
+  }
+ ],
+ "explorer": "https://berascan.com",
+ "blockscout": null,
+ "blockscoutNote": null,
+ "geckoTerminal": "berachain",
+ "dexscreener": "berachain",
+ "v3": {
+  "factory": "0xD84CBf0B02636E7f53dB9E5e45A616E05d710990",
+  "factoryCodeBytes": 24475,
+  "tickSpacing100": 1,
+  "tickSpacing500": 10,
+  "tickSpacing2500": 0,
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "owner": "0x21802b7C3DF57e98df45f1547b0F1a72F2CD1aED",
+  "protocol": "Kodiak v3 (Uniswap v3 fork, standard uniswapV3 callbacks)",
+  "periphery": {
+   "NonfungiblePositionManager": "0xFE5E8C83FFE4d9627A75EaA7Fee864768dB989bD",
+   "QuoterV2": "0x644C8D6E501f7C994B74F5ceA96abe65d0BA662B",
+   "SwapRouter02": "0xe301E48F77963D3F7DbD2a4796962Bd7f3867Fb4"
+  },
+  "source": "Kodiak docs (documentation.kodiak.finance, contracts) + GeckoTerminal dex kodiak-v3 pools name this factory; periphery factory()/WETH9() read on chain.",
+  "referencePool": {
+   "pair": "0x6969696969696969696969696969696969696969/0xFCBD14DC51f0A4d49d5E53C2E0950e0bC26d0Dce",
+   "fee": 3000,
+   "pool": "0x1127f801Cb3ab7BDF8923272949AA7Dba94B5805",
+   "poolFactory": "0xD84CBf0B02636E7f53dB9E5e45A616E05d710990",
+   "liquidity": "1212680301708115053773263",
+   "poolCodeBytes": 22041,
+   "slot0": "38306354151269498731567085255 [3.83e28]\n-14536 [-1.453e4]\n721\n5000\n5000\n229379500 [2.293e8]\ntrue",
+   "callbacks": {
+    "uniswapV3MintCallback": true,
+    "uniswapV3SwapCallback": true,
+    "uniswapV3FlashCallback": true,
+    "pancakeV3MintCallback": false,
+    "pancakeV3SwapCallback": false,
+    "algebraMintCallback": false,
+    "algebraSwapCallback": false
+   }
+  },
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "swapCallback": "uniswapV3SwapCallback(int256,int256,bytes) 0xfa461e33",
+  "poolInitCodeHashIsUniswapCanonical": false,
+  "peripheryCheck": {
+   "NonfungiblePositionManager": {
+    "address": "0xFE5E8C83FFE4d9627A75EaA7Fee864768dB989bD",
+    "factoryMatches": true,
+    "WETH9": "0x6969696969696969696969696969696969696969"
+   },
+   "QuoterV2": {
+    "address": "0x644C8D6E501f7C994B74F5ceA96abe65d0BA662B",
+    "factoryMatches": true,
+    "WETH9": "0x6969696969696969696969696969696969696969"
+   },
+   "SwapRouter02": {
+    "address": "0xe301E48F77963D3F7DbD2a4796962Bd7f3867Fb4",
+    "factoryMatches": true,
+    "WETH9": "0x6969696969696969696969696969696969696969"
+   }
+  }
+ },
+ "weth": {
+  "address": "0x6969696969696969696969696969696969696969",
+  "symbol": "WBERA",
+  "decimals": 18,
+  "name": "Wrapped Bera",
+  "codeBytes": 2596,
+  "depositSimulation": "OK (eth_call deposit() value 1e15, state-override balance)"
+ },
+ "v2": {
+  "factory": "0x5e705e184D233FF2A7cb1553793464a9d0C3028F",
+  "router": "0xd91dd58387Ccd9B66B390ae2d7c66dBD46BC6022",
+  "allPairs": "2697",
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": "996999",
+  "routerHasFoTSwaps": true,
+  "feeTo": "0x0601dd1852E178258e4eB64Ac843619956995381",
+  "protocol": "Kodiak v2 (Uniswap v2 fork)",
+  "source": "Kodiak docs + GeckoTerminal dex kodiak-v2 pools (pair.factory()); router.factory() and router.WETH() read on chain.",
+  "referencePairs": [
+   {
+    "pair": "0xACFBaA2Dd79818c32804c5d79ec63079D1291E83",
+    "token0": "0x6969696969696969696969696969696969696969",
+    "token1": "0xFCBD14DC51f0A4d49d5E53C2E0950e0bC26d0Dce",
+    "reserves": "13883131356842295549377 [1.388e22]\n3245704168181865379143 [3.245e21]\n1792092740 [1.792e9]",
+    "factoryOfPair": "0x5e705e184D233FF2A7cb1553793464a9d0C3028F",
+    "canonicalDerived": "0x7833c99433AF25bA03B5d8728BF41ad1C3F534f6",
+    "isCanonical": false
+   }
+  ],
+  "pairInitCodeHashIsUniswapCanonical": false,
+  "pairCodeBytes": 8712,
+  "swapFee": "0.30%"
+ },
+ "v2Alternatives": [],
+ "v3Alternatives": [
+  {
+   "protocol": "BEX",
+   "verdict": "Balancer-v2-style vault, not a Uniswap v3/v2 ABI venue"
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0x6969696969696969696969696969696969696969",
+   "symbol": "WBERA",
+   "decimals": 18,
+   "name": "Wrapped Bera",
+   "codeBytes": 2596,
+   "priceUsd": 0.233621,
+   "tokenTotalReserveUsd": 940121.5381955678,
+   "pool": "0x1127f801cb3ab7bdf8923272949aa7dba94b5805",
+   "poolName": "WBERA / HONEY 0.3%",
+   "dex": "kodiak-v3",
+   "liquidityUsd": 353758.3397
+  },
+  {
+   "address": "0xFCBD14DC51f0A4d49d5E53C2E0950e0bC26d0Dce",
+   "symbol": "BUSD",
+   "decimals": 18,
+   "name": "Bera USD",
+   "codeBytes": 100,
+   "priceUsd": 1.002173681,
+   "tokenTotalReserveUsd": 28324218.144776933,
+   "pool": "0x9e4c460645b39628c631003eb9911651d5441dd8",
+   "poolName": "USDe / HONEY 0.05%",
+   "dex": "kodiak-v3",
+   "liquidityUsd": 1900356.0956
+  },
+  {
+   "address": "0x549943e04f40284185054145c6E4e9568C1D3241",
+   "symbol": "USDC.e",
+   "decimals": 6,
+   "name": "Bridged USDC (Stargate)",
+   "codeBytes": 1798,
+   "priceUsd": 1.0042556885,
+   "tokenTotalReserveUsd": 703128.7382422903,
+   "pool": "0xb16ffd445d3c785476f87017b79423ec9057406b",
+   "poolName": "USDC.e / HONEY 0.01%",
+   "dex": "kodiak-v3",
+   "liquidityUsd": 375560.221
+  },
+  {
+   "address": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+   "symbol": "USD₮0",
+   "decimals": 6,
+   "name": "USD₮0",
+   "codeBytes": 2227,
+   "priceUsd": 1.001404456,
+   "tokenTotalReserveUsd": 1108648.3352822794,
+   "pool": "0xad7b9583a24346065fcd5731bdd600719497d285",
+   "poolName": "USD₮0 / WBTC 0.05%",
+   "dex": "kodiak-v3",
+   "liquidityUsd": 622367.7428
+  },
+  {
+   "address": "0x2F6F07CDcf3588944Bf4C42aC74ff24bF56e7590",
+   "symbol": "WETH",
+   "decimals": 18,
+   "name": "WETH",
+   "codeBytes": 4126,
+   "priceUsd": 2461.6804649558,
+   "tokenTotalReserveUsd": 2184465.660989186,
+   "pool": "0x3c098ca2e84143742a7dcec3a341cabdd706412b",
+   "poolName": "WBTC / WETH 0.3%",
+   "dex": "kodiak-v3",
+   "liquidityUsd": 1096173.8541
+  },
+  {
+   "address": "0x0555E30da8f98308EdB960aa94C0Db47230d2B9c",
+   "symbol": "WBTC",
+   "decimals": 8,
+   "name": "Wrapped BTC",
+   "codeBytes": 13649,
+   "priceUsd": 82362.9587259707,
+   "tokenTotalReserveUsd": 1188316.2028595684,
+   "pool": "0x3c098ca2e84143742a7dcec3a341cabdd706412b",
+   "poolName": "WBTC / WETH 0.3%",
+   "dex": "kodiak-v3",
+   "liquidityUsd": 1091400.6039
+  },
+  {
+   "address": "0x1cE0a25D13CE4d52071aE7e02Cf1F6606F4C79d3",
+   "symbol": "NECT",
+   "decimals": 18,
+   "name": "Nectar",
+   "codeBytes": 9111,
+   "priceUsd": 1.0232835644,
+   "tokenTotalReserveUsd": 613519.3659217822,
+   "pool": "0x7eb97ae1c857462ec47f9c45601568197ccbc116",
+   "poolName": "NECT / uniBTC 1%",
+   "dex": "kodiak-v3",
+   "liquidityUsd": 141775.0557
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "symbol": "sWBERA",
+   "reason": "staking wrapper (vault share), not a plain pairing asset"
+  },
+  {
+   "symbol": "BCM/KDK/DOLO",
+   "reason": "small caps / protocol tokens, not pairing assets"
+  }
+ ],
+ "quotesMethod": "Candidates = the tokens with the most total reserve on GeckoTerminal (tokens/multi over the top pools); symbol/decimals read on chain; price + best pool from GeckoTerminal at generation time; wrapped native first. Non-standard tokens excluded (quotesExcluded).",
+ "chainState": {
+  "blockNumber": 27539066,
+  "blockTimestamp": 1792092848,
+  "blockGasLimit": 36000000,
+  "blockGasUsed": 0,
+  "baseFeePerGasGwei": 1.0,
+  "gasPriceGwei": 6.0,
+  "gasPriceWei": "6000000000",
+  "maxPriorityFeePerGasGwei": 5.0,
+  "blockTimeSec": 2.0,
+  "measuredAt": "2026-10-15T19:34:11Z"
+ },
+ "recommended": {
+  "rpcUrl": "https://rpc.berachain.com",
+  "logRpcUrl": "https://rpc.berachain.com",
+  "logStep": 9000,
+  "note": "official RPC keeps 100k+ blocks of state and serves 10k-block getLogs; publicnode / berachain-apis prune at ~100k."
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "loopEstimate": "{'code': -32003, 'message': 'out of gas: gas required exceeds: 16777216'}",
+  "estimate_at_2p24": "0xd227",
+  "estimate_at_2p24_plus1": "0xd227"
+ },
+ "gotchas": [
+  "PER-TX GAS CAP 2^24: eth_estimateGas of an unbounded loop -> 'gas required exceeds: 16777216' with a 36M block. The pad's biggest tx (~11M limit) fits.",
+  "HONEY (0xFCBD...0Dce) now reads name 'Bera USD', symbol 'BUSD' on chain (an upgradeable proxy, rebranded); the app shows the on-chain symbol. 18 dp, $1.",
+  "USDC on Berachain is Stargate-bridged USDC.e (0x5499...3241, 6 dp): the pad's USDC slot points at it.",
+  "Kodiak v3 = standard Uniswap v3 callbacks, own pool init hash (the pad asks getPool). Kodiak v2 = Uniswap v2 fork with its own init hash; WETH() = WBERA.",
+  "BEX (Balancer-style) is the other big venue and is not Uniswap-ABI."
+ ],
+ "evidence": [
+  {
+   "label": "feeAmountTickSpacing(100)",
+   "cmd": "cast call 0xD84CBf0B02636E7f53dB9E5e45A616E05d710990 'feeAmountTickSpacing(uint24)(int24)' 100 --rpc-url https://rpc.berachain.com",
+   "out": "1"
+  },
+  {
+   "label": "feeAmountTickSpacing(500)",
+   "cmd": "cast call 0xD84CBf0B02636E7f53dB9E5e45A616E05d710990 'feeAmountTickSpacing(uint24)(int24)' 500 --rpc-url https://rpc.berachain.com",
+   "out": "10"
+  },
+  {
+   "label": "feeAmountTickSpacing(2500)",
+   "cmd": "cast call 0xD84CBf0B02636E7f53dB9E5e45A616E05d710990 'feeAmountTickSpacing(uint24)(int24)' 2500 --rpc-url https://rpc.berachain.com",
+   "out": "0"
+  },
+  {
+   "label": "feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0xD84CBf0B02636E7f53dB9E5e45A616E05d710990 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://rpc.berachain.com",
+   "out": "60"
+  },
+  {
+   "label": "feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0xD84CBf0B02636E7f53dB9E5e45A616E05d710990 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://rpc.berachain.com",
+   "out": "200"
+  },
+  {
+   "label": "getPool(0x6969696969696969696969696969696969696969,0xFCBD14DC51f0A4d49d5E53C2E0950e0bC26d0Dce,3000)",
+   "cmd": "cast call 0xD84CBf0B02636E7f53dB9E5e45A616E05d710990 'getPool(address,address,uint24)(address)' 0x6969696969696969696969696969696969696969 0xFCBD14DC51f0A4d49d5E53C2E0950e0bC26d0Dce 3000 --rpc-url https://rpc.berachain.com",
+   "out": "0x1127f801Cb3ab7BDF8923272949AA7Dba94B5805"
+  },
+  {
+   "label": "pool.factory()",
+   "cmd": "cast call 0x1127f801Cb3ab7BDF8923272949AA7Dba94B5805 'factory()(address)'  --rpc-url https://rpc.berachain.com",
+   "out": "0xD84CBf0B02636E7f53dB9E5e45A616E05d710990"
+  },
+  {
+   "label": "pool.slot0() 7 fields",
+   "cmd": "cast call 0x1127f801Cb3ab7BDF8923272949AA7Dba94B5805 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)'  --rpc-url https://rpc.berachain.com",
+   "out": "38306354151269498731567085255 [3.83e28]\n-14536 [-1.453e4]\n721\n5000\n5000\n229379500 [2.293e8]\ntrue"
+  },
+  {
+   "label": "v2 allPairsLength",
+   "cmd": "cast call 0x5e705e184D233FF2A7cb1553793464a9d0C3028F 'allPairsLength()(uint256)'  --rpc-url https://rpc.berachain.com",
+   "out": "2697"
+  },
+  {
+   "label": "router.factory()",
+   "cmd": "cast call 0xd91dd58387Ccd9B66B390ae2d7c66dBD46BC6022 'factory()(address)'  --rpc-url https://rpc.berachain.com",
+   "out": "0x5e705e184D233FF2A7cb1553793464a9d0C3028F"
+  },
+  {
+   "label": "router.WETH()",
+   "cmd": "cast call 0xd91dd58387Ccd9B66B390ae2d7c66dBD46BC6022 'WETH()(address)'  --rpc-url https://rpc.berachain.com",
+   "out": "0x6969696969696969696969696969696969696969"
+  }
+ ],
+ "forkSource": "https://rpc.berachain.com",
+ "liveRpc": "https://rpc.berachain.com",
+ "altRpc": "https://berachain-rpc.publicnode.com",
+ "sourcify": {
+  "supported": true,
+  "evidence": "sourcify.dev/server/chains -> {name:'Berachain Mainnet', chainId:80094, supported:True}"
+ },
+ "multicall3": true,
+ "perTxGasCap": 16777216,
+ "nativeSymbol": "BERA",
+ "nativePriceUsd": 0.233621,
+ "usdtChoice": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+ "gasModel": "Berachain (Cancun+ EVM, BeaconKit), BERA gas: base fee ~1 gwei, tip 5 gwei suggested (eth_gasPrice 6 gwei), 2 s blocks, 36M block gas, per-tx cap 16,777,216 (an unbounded estimate stops at 2^24).",
+ "color": "#814625",
+ "logoNote": "https://www.berachain.com (brand kit; bear mark, brown/orange)",
+ "generatedAt": "2026-10-15T19:37:14Z"
+}

@@ -1,0 +1,599 @@
+{
+ "chainId": 10,
+ "key": "op-mainnet",
+ "label": "OP Mainnet",
+ "rpc": [
+  {
+   "url": "https://mainnet.optimism.io",
+   "chainIdOk": true,
+   "chainIdResult": 10,
+   "getLogs2000": "OK 0 logs 86ms",
+   "getLogs5000": "OK 0 logs 76ms",
+   "getLogs10000": "OK 0 logs 90ms",
+   "note": "OP Labs public endpoint; 10k-block filtered getLogs OK."
+  },
+  {
+   "url": "https://optimism-rpc.publicnode.com",
+   "chainIdOk": true,
+   "chainIdResult": 10,
+   "getLogs2000": "OK 0 logs 78ms",
+   "getLogs5000": "OK 0 logs 133ms",
+   "getLogs10000": "OK 0 logs 252ms",
+   "note": "10k-block getLogs OK."
+  },
+  {
+   "url": "https://explorer.optimism.io/api/eth-rpc",
+   "chainIdOk": true,
+   "getLogs2000": "not probed (Blockscout shim)",
+   "note": "Blockscout JSON-RPC shim (keyless full-history getLogs); eth_blockNumber answered at head."
+  },
+  {
+   "url": "https://optimism.drpc.org",
+   "chainIdOk": false,
+   "chainIdResult": "ERR 429 {\"message\":\"You reached Public endpoint rate limit, please upgrade to paid plan\",\"code\":15}",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "note": "429 'Public endpoint rate limit' on first call."
+  },
+  {
+   "url": "https://1rpc.io/op",
+   "chainIdOk": true,
+   "chainIdResult": 10,
+   "getLogs2000": "ERR 200 {\"code\":-32602,\"message\":\"eth_getLogs is limited to 0 - 50 blocks range\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32602,\"message\":\"eth_getLogs is limited to 0 - 50 blocks range\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32602,\"message\":\"eth_getLogs is limited to 0 - 50 blocks range\"}",
+   "note": "getLogs capped at 50 blocks."
+  },
+  {
+   "url": "https://optimism.llamarpc.com",
+   "chainIdOk": false,
+   "chainIdResult": "ERR  fetch failed",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "note": "Did not answer (fetch failed)."
+  },
+  {
+   "url": "https://optimism-mainnet.public.blastapi.io",
+   "chainIdOk": false,
+   "chainIdResult": "ERR 403 {\"code\":-32000,\"message\":\"Blast API is no longer available. Please update your integration to use Alchemy's API instead: https://alchemy.com\"}",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "note": "Discontinued (403 'Blast API is no longer available')."
+  }
+ ],
+ "explorer": "https://optimistic.etherscan.io",
+ "blockscout": "https://explorer.optimism.io",
+ "blockscoutNote": "optimism.blockscout.com 301-redirects to explorer.optimism.io (Blockscout); /api/v2/stats 200 and /api/eth-rpc at head.",
+ "geckoTerminal": "optimism",
+ "dexscreener": "optimism",
+ "v3": {
+  "protocol": "Uniswap v3",
+  "factory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "tickSpacing500": 10,
+  "tickSpacing100": 1,
+  "owner": "0xec23Cf5A1db3dcC6595385D28B2a4D9B52503Be4",
+  "factoryCodeBytes": 24535,
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "poolInitCodeHashIsUniswapCanonical": true,
+  "referencePool": {
+   "pair": "0x4200000000000000000000000000000000000006/0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",
+   "fee": 3000,
+   "pool": "0xc1738D90E2E26C35784A0d3E3d8A9f795074bcA4",
+   "poolFactory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+   "liquidity": "1142608138662478391"
+  },
+  "periphery": {
+   "NonfungiblePositionManager": "0xC36442b4a4522E871399CD717aBDD847Ab11FE88",
+   "QuoterV2": "0x61fFE014bA17989E743c5F6cB21bF9697530B21e",
+   "SwapRouter02": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+  },
+  "peripheryFactoryCheck": {
+   "NonfungiblePositionManager": true,
+   "QuoterV2": true,
+   "SwapRouter02": true
+  },
+  "source": "Uniswap Labs deployments.json (v3 UniswapV3Factory, chainId 10, labs-launched); verified on chain.",
+  "poolInitCodeHash": "0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54"
+ },
+ "weth": {
+  "address": "0x4200000000000000000000000000000000000006",
+  "name": "Wrapped Ether",
+  "symbol": "WETH",
+  "decimals": 18,
+  "totalSupply": "18553975048329159478575",
+  "depositSimulation": "OK: eth_call deposit() with value 1e15 (state-override balance) did not revert"
+ },
+ "v2": {
+  "protocol": "Uniswap v2",
+  "factory": "0x0c3c1c532F1e39EdF36BE9Fe0bE1410313E074Bf",
+  "router": "0x4A7b5Da61326A6379179b40d00F57E5bbDC962c2",
+  "allPairs": 5378,
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": 996999,
+  "swapFee": "0.30% (router math)",
+  "pairInitCodeHashIsUniswapCanonical": true,
+  "factoryINIT_CODE_PAIR_HASH": null,
+  "feeTo": "0xb13285DF724ea75f3f1E9912010B7e491dCd5EE3",
+  "routerHasFoTSwaps": true,
+  "referencePairs": [
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",
+    "address": "0x4C43646304492A925E335f2b6d840C1489f17815",
+    "reserves": [
+     "310452504",
+     "115254744393559556",
+     1790520513
+    ]
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x4200000000000000000000000000000000000042",
+    "address": "0xf3fe89650E170D4d54D8dDd41AfFDE7369cBc7d3",
+    "reserves": [
+     "184345715126579346",
+     "3480816015710695718359",
+     1790521511
+    ]
+   }
+  ],
+  "source": "Uniswap Labs deployments.json (v2 UniswapV2Factory + Router02, chainId 10, labs-launched); verified on chain.",
+  "faithfulness": "Canonical Uniswap v2 (Labs deployment; canonical init hash)."
+ },
+ "v2Alternatives": [],
+ "quotes": [
+  {
+   "address": "0x4200000000000000000000000000000000000006",
+   "symbol": "WETH",
+   "decimals": 18,
+   "name": "Wrapped Ether",
+   "priceUsd": 2686.6,
+   "pool": "0xc1738d90e2e26c35784a0d3e3d8a9f795074bca4",
+   "poolName": "USDC / WETH 0.3%",
+   "dex": "uniswap_v3_optimism",
+   "liquidityUsd": 6012877,
+   "poolVolume24hUsd": 969859,
+   "tokenTotalReserveUsd": 10425041,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USD Coin",
+   "priceUsd": 0.9958134297,
+   "pool": "0xc1738d90e2e26c35784a0d3e3d8a9f795074bca4",
+   "poolName": "USDC / WETH 0.3%",
+   "dex": "uniswap_v3_optimism",
+   "liquidityUsd": 6012877,
+   "poolVolume24hUsd": 969859,
+   "tokenTotalReserveUsd": 9485768,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58",
+   "symbol": "USDT",
+   "decimals": 6,
+   "name": "Tether USD",
+   "priceUsd": 0.999489281216537,
+   "pool": "0x4da46c6afe7322b66efefda1f702605cbe08e0bd",
+   "poolName": "USD0 / USDT 0.01%",
+   "dex": "velodrome-finance-slipstream",
+   "liquidityUsd": 6261433,
+   "poolVolume24hUsd": 532363,
+   "tokenTotalReserveUsd": 4695573,
+   "poolCodeBytes": 45
+  },
+  {
+   "address": "0x01bFF41798a0BcF287b996046Ca68b395DbC1071",
+   "symbol": "USD₮0",
+   "decimals": 6,
+   "name": "USD₮0",
+   "priceUsd": 0.999392631,
+   "pool": "0x4da46c6afe7322b66efefda1f702605cbe08e0bd",
+   "poolName": "USD0 / USDT 0.01%",
+   "dex": "velodrome-finance-slipstream",
+   "liquidityUsd": 6261433,
+   "poolVolume24hUsd": 532363,
+   "tokenTotalReserveUsd": 2797852,
+   "poolCodeBytes": 45
+  },
+  {
+   "address": "0x68f180fcCe6836688e9084f035309E29Bf0A2095",
+   "symbol": "WBTC",
+   "decimals": 8,
+   "name": "Wrapped BTC",
+   "priceUsd": 84631.0434061762,
+   "pool": "0x73b14a78a0d396c521f954532d43fd5ffe385216",
+   "poolName": "WETH / WBTC 0.3%",
+   "dex": "uniswap_v3_optimism",
+   "liquidityUsd": 807708,
+   "poolVolume24hUsd": 43524,
+   "tokenTotalReserveUsd": 2111913,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0x9560e827aF36c94D2Ac33a39bCE1Fe78631088Db",
+   "symbol": "VELO",
+   "decimals": 18,
+   "name": "VelodromeV2",
+   "priceUsd": 0.03514066696,
+   "pool": "0xa0a215de234276cac1b844fd58901351a50fec8a",
+   "poolName": "VELO / USDC",
+   "dex": "velodrome-finance-v2",
+   "liquidityUsd": 1005293,
+   "poolVolume24hUsd": 42464,
+   "tokenTotalReserveUsd": 1635359,
+   "poolCodeBytes": 45
+  },
+  {
+   "address": "0x4200000000000000000000000000000000000042",
+   "symbol": "OP",
+   "decimals": 18,
+   "name": "Optimism",
+   "priceUsd": 0.1432996486,
+   "pool": "0x4dc22588ade05c40338a9d95a6da9dcee68bcd60",
+   "poolName": "OP / WETH 0.05%",
+   "dex": "velodrome-finance-slipstream",
+   "liquidityUsd": 392585,
+   "poolVolume24hUsd": 36141,
+   "tokenTotalReserveUsd": 1187021,
+   "poolCodeBytes": 45
+  },
+  {
+   "address": "0x1F32b1c2345538c0c6f582fCB022739c4A194Ebb",
+   "symbol": "wstETH",
+   "decimals": 18,
+   "name": "Wrapped liquid staked Ether 2.0",
+   "priceUsd": 3346.2010681711,
+   "pool": "0xbf30ff33cf9c6b0c48702ff17891293b002dfea4",
+   "poolName": "wstETH / WETH 0.01%",
+   "dex": "velodrome-finance-slipstream",
+   "liquidityUsd": 529151,
+   "poolVolume24hUsd": 261901,
+   "tokenTotalReserveUsd": 859136,
+   "poolCodeBytes": 45
+  },
+  {
+   "address": "0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1",
+   "symbol": "DAI",
+   "decimals": 18,
+   "name": "Dai Stablecoin",
+   "priceUsd": 0.996697032905819,
+   "pool": "0x03af20bdaaffb4cc0a521796a223f7d85e2aac31",
+   "poolName": "WETH / DAI 0.3%",
+   "dex": "uniswap_v3_optimism",
+   "liquidityUsd": 353973,
+   "poolVolume24hUsd": 4066,
+   "tokenTotalReserveUsd": 573416,
+   "poolCodeBytes": 22142
+  },
+  {
+   "address": "0x350a791Bfc2C21F9Ed5d10980Dad2e2638ffa7f6",
+   "symbol": "LINK",
+   "decimals": 18,
+   "name": "ChainLink Token",
+   "priceUsd": 14.0711418528,
+   "pool": "0x19ea026886cbb7a900ecb2458636d72b5cae223b",
+   "poolName": "LINK / WETH 0.3%",
+   "dex": "uniswap_v3_optimism",
+   "liquidityUsd": 189075,
+   "poolVolume24hUsd": 9779,
+   "tokenTotalReserveUsd": 152064,
+   "poolCodeBytes": 22142
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "address": "0x7F5c764cBc14f9669B88837ca1490cCa17c31607",
+   "symbol": "USDC (USDC.e, bridged)",
+   "reason": "legacy bridged USDC; native 0x0b2C…Ff85 listed"
+  },
+  {
+   "address": "0x8c6f28f2F1A3C87F0f938b96d27520d9751ec8d9",
+   "symbol": "sUSD",
+   "reason": "on-chain name 'Synth sUSD (retired)', trades at ~$0.25 - depegged"
+  },
+  {
+   "address": "0x5A7fACB970D094B6C7FF1df0eA68D99E6e73CBFF",
+   "symbol": "weETH",
+   "reason": "~$6k liquidity"
+  },
+  {
+   "address": "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34",
+   "symbol": "USDe",
+   "reason": "~$3k liquidity"
+  },
+  {
+   "address": "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+   "symbol": "cbBTC",
+   "reason": "no contract on OP Mainnet (getCode empty)"
+  }
+ ],
+ "quotesMethod": "Candidates from GeckoTerminal /networks/{slug}/tokens/multi (ranked by total_reserve_in_usd) then /networks/{slug}/tokens/{address}/pools; symbol/decimals from on-chain symbol()/decimals(); pool = largest-reserve pool (preferring ones with >= $1k 24h volume) against another listed quote whose implied token price is within 3% of GeckoTerminal's token price; wrapped native first, rest by token total reserve. Prices are GeckoTerminal (off-chain) at generation time.",
+ "chainState": {
+  "key": "op-mainnet",
+  "rpc": "https://mainnet.optimism.io",
+  "measuredAt": "2026-09-27T15:59:37.595Z",
+  "blockNumber": 157463000,
+  "blockTimestamp": 1790524777,
+  "blockTimeISO": "2026-09-27T15:59:37.000Z",
+  "blockGasLimit": 40000000,
+  "baseFeePerGasGwei": 4.03e-7,
+  "gasPriceGwei": 0.001000403,
+  "maxPriorityFeePerGasGwei": 0.001,
+  "gasPriceWei": "1000403"
+ },
+ "recommended": {
+  "rpcUrl": "https://mainnet.optimism.io",
+  "logRpcUrl": "https://mainnet.optimism.io",
+  "logStep": 9000,
+  "note": "10k-block filtered getLogs verified on both mainnet.optimism.io and publicnode.",
+  "fromBlock": 157463000,
+  "fromBlockNote": "head at generation time - set to the deploy block once deployed"
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "clz_osaka": true,
+  "clzResult": "0x00000000000000000000000000000000000000000000000000000000000000ff",
+  "eip1559": true,
+  "feeHistory": "baseFeePerGas[5] first=663 wei; gasUsedRatio=[0.180326375,0.2631682,0.2325765,0.19383475]"
+ },
+ "gotchas": [
+  "BLOCKER for 17-25M-gas transactions: EIP-7825 per-transaction gas cap of 16,777,216 (2^24) is LIVE (OP Stack Upgrade 19 'Karst', docs.optimism.io/notices/upgrade-19). Measured on two RPCs: eth_estimateGas -> 'out of gas: gas required exceeds: 16777216'. A tx that REQUESTS more gas is invalid even if it would use less, so with forge's default 130% multiplier any estimate above ~12.9M already produces an invalid tx. Split deploy batches so every tx stays <= 16,777,216 gas limit (e.g. --gas-estimate-multiplier 100-110 plus smaller batches).",
+  "Osaka EVM is active on L2 (CLZ executes); PUSH0/MCOPY/TSTORE also OK. EIP-170 24,576 enforced ('CreateContractSizeLimit' at 24,577).",
+  "Fees: L2 base fee ~0.0000008 gwei, suggested tip 0.001 gwei, but every tx also pays an OP-Stack L1 data fee (not part of gasUsed) - a 24 KB deploy's cost is dominated by that L1 fee; keep ETH headroom.",
+  "Block gas limit 40,000,000.",
+  "WETH is the 0x4200…0006 predeploy (WETH9)."
+ ],
+ "evidence": [
+  {
+   "label": "eth_chainId",
+   "cmd": "cast chain-id --rpc-url https://mainnet.optimism.io",
+   "out": "10"
+  },
+  {
+   "label": "head block",
+   "cmd": "cast block-number --rpc-url https://mainnet.optimism.io",
+   "out": "157462789"
+  },
+  {
+   "label": "eth_gasPrice (wei)",
+   "cmd": "cast gas-price --rpc-url https://mainnet.optimism.io",
+   "out": "1000427"
+  },
+  {
+   "label": "v3 factory codesize",
+   "cmd": "cast codesize 0x1F98431c8aD98523631AE4a59f267346ea31F984 --rpc-url https://mainnet.optimism.io",
+   "out": "24535"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0x1F98431c8aD98523631AE4a59f267346ea31F984 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://mainnet.optimism.io",
+   "out": "60"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0x1F98431c8aD98523631AE4a59f267346ea31F984 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://mainnet.optimism.io",
+   "out": "200"
+  },
+  {
+   "label": "v3 factory owner()",
+   "cmd": "cast call 0x1F98431c8aD98523631AE4a59f267346ea31F984 'owner()(address)' --rpc-url https://mainnet.optimism.io",
+   "out": "0xec23Cf5A1db3dcC6595385D28B2a4D9B52503Be4"
+  },
+  {
+   "label": "v3 getPool(wrappedNative, USD-stable, 3000)",
+   "cmd": "cast call 0x1F98431c8aD98523631AE4a59f267346ea31F984 'getPool(address,address,uint24)(address)' 0x4200000000000000000000000000000000000006 0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85 3000 --rpc-url https://mainnet.optimism.io",
+   "out": "0xc1738D90E2E26C35784A0d3E3d8A9f795074bcA4"
+  },
+  {
+   "label": "wrapped native name()",
+   "cmd": "cast call 0x4200000000000000000000000000000000000006 'name()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"Wrapped Ether\""
+  },
+  {
+   "label": "wrapped native symbol()",
+   "cmd": "cast call 0x4200000000000000000000000000000000000006 'symbol()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"WETH\""
+  },
+  {
+   "label": "wrapped native decimals()",
+   "cmd": "cast call 0x4200000000000000000000000000000000000006 'decimals()(uint8)' --rpc-url https://mainnet.optimism.io",
+   "out": "18"
+  },
+  {
+   "label": "v2 router factory()",
+   "cmd": "cast call 0x4A7b5Da61326A6379179b40d00F57E5bbDC962c2 'factory()(address)' --rpc-url https://mainnet.optimism.io",
+   "out": "0x0c3c1c532F1e39EdF36BE9Fe0bE1410313E074Bf"
+  },
+  {
+   "label": "v2 router WETH()",
+   "cmd": "cast call 0x4A7b5Da61326A6379179b40d00F57E5bbDC962c2 'WETH()(address)' --rpc-url https://mainnet.optimism.io",
+   "out": "0x4200000000000000000000000000000000000006"
+  },
+  {
+   "label": "v2 factory allPairsLength()",
+   "cmd": "cast call 0x0c3c1c532F1e39EdF36BE9Fe0bE1410313E074Bf 'allPairsLength()(uint256)' --rpc-url https://mainnet.optimism.io",
+   "out": "5378"
+  },
+  {
+   "label": "v2 router getAmountOut(1e6,1e18,1e18) (996999 = 0.30% fee)",
+   "cmd": "cast call 0x4A7b5Da61326A6379179b40d00F57E5bbDC962c2 'getAmountOut(uint256,uint256,uint256)(uint256)' 1000000 1000000000000000000 1000000000000000000 --rpc-url https://mainnet.optimism.io",
+   "out": "996999 [9.969e5]"
+  },
+  {
+   "label": "token 0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85 symbol()",
+   "cmd": "cast call 0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85 'symbol()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"USDC\""
+  },
+  {
+   "label": "token 0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85 decimals()",
+   "cmd": "cast call 0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85 'decimals()(uint8)' --rpc-url https://mainnet.optimism.io",
+   "out": "6"
+  },
+  {
+   "label": "token 0x94b008aA00579c1307B0EF2c499aD98a8ce58e58 symbol()",
+   "cmd": "cast call 0x94b008aA00579c1307B0EF2c499aD98a8ce58e58 'symbol()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"USDT\""
+  },
+  {
+   "label": "token 0x94b008aA00579c1307B0EF2c499aD98a8ce58e58 decimals()",
+   "cmd": "cast call 0x94b008aA00579c1307B0EF2c499aD98a8ce58e58 'decimals()(uint8)' --rpc-url https://mainnet.optimism.io",
+   "out": "6"
+  },
+  {
+   "label": "token 0x01bFF41798a0BcF287b996046Ca68b395DbC1071 symbol()",
+   "cmd": "cast call 0x01bFF41798a0BcF287b996046Ca68b395DbC1071 'symbol()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"USD₮0\""
+  },
+  {
+   "label": "token 0x01bFF41798a0BcF287b996046Ca68b395DbC1071 decimals()",
+   "cmd": "cast call 0x01bFF41798a0BcF287b996046Ca68b395DbC1071 'decimals()(uint8)' --rpc-url https://mainnet.optimism.io",
+   "out": "6"
+  },
+  {
+   "label": "token 0x68f180fcCe6836688e9084f035309E29Bf0A2095 symbol()",
+   "cmd": "cast call 0x68f180fcCe6836688e9084f035309E29Bf0A2095 'symbol()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"WBTC\""
+  },
+  {
+   "label": "token 0x68f180fcCe6836688e9084f035309E29Bf0A2095 decimals()",
+   "cmd": "cast call 0x68f180fcCe6836688e9084f035309E29Bf0A2095 'decimals()(uint8)' --rpc-url https://mainnet.optimism.io",
+   "out": "8"
+  },
+  {
+   "label": "token 0x9560e827aF36c94D2Ac33a39bCE1Fe78631088Db symbol()",
+   "cmd": "cast call 0x9560e827aF36c94D2Ac33a39bCE1Fe78631088Db 'symbol()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"VELO\""
+  },
+  {
+   "label": "token 0x9560e827aF36c94D2Ac33a39bCE1Fe78631088Db decimals()",
+   "cmd": "cast call 0x9560e827aF36c94D2Ac33a39bCE1Fe78631088Db 'decimals()(uint8)' --rpc-url https://mainnet.optimism.io",
+   "out": "18"
+  },
+  {
+   "label": "token 0x4200000000000000000000000000000000000042 symbol()",
+   "cmd": "cast call 0x4200000000000000000000000000000000000042 'symbol()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"OP\""
+  },
+  {
+   "label": "token 0x4200000000000000000000000000000000000042 decimals()",
+   "cmd": "cast call 0x4200000000000000000000000000000000000042 'decimals()(uint8)' --rpc-url https://mainnet.optimism.io",
+   "out": "18"
+  },
+  {
+   "label": "token 0x1F32b1c2345538c0c6f582fCB022739c4A194Ebb symbol()",
+   "cmd": "cast call 0x1F32b1c2345538c0c6f582fCB022739c4A194Ebb 'symbol()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"wstETH\""
+  },
+  {
+   "label": "token 0x1F32b1c2345538c0c6f582fCB022739c4A194Ebb decimals()",
+   "cmd": "cast call 0x1F32b1c2345538c0c6f582fCB022739c4A194Ebb 'decimals()(uint8)' --rpc-url https://mainnet.optimism.io",
+   "out": "18"
+  },
+  {
+   "label": "token 0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1 symbol()",
+   "cmd": "cast call 0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1 'symbol()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"DAI\""
+  },
+  {
+   "label": "token 0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1 decimals()",
+   "cmd": "cast call 0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1 'decimals()(uint8)' --rpc-url https://mainnet.optimism.io",
+   "out": "18"
+  },
+  {
+   "label": "token 0x350a791Bfc2C21F9Ed5d10980Dad2e2638ffa7f6 symbol()",
+   "cmd": "cast call 0x350a791Bfc2C21F9Ed5d10980Dad2e2638ffa7f6 'symbol()(string)' --rpc-url https://mainnet.optimism.io",
+   "out": "\"LINK\""
+  },
+  {
+   "label": "token 0x350a791Bfc2C21F9Ed5d10980Dad2e2638ffa7f6 decimals()",
+   "cmd": "cast call 0x350a791Bfc2C21F9Ed5d10980Dad2e2638ffa7f6 'decimals()(uint8)' --rpc-url https://mainnet.optimism.io",
+   "out": "18"
+  }
+ ],
+ "derivedEvidence": [
+  {
+   "label": "v3 pool 0x1fb3cf6e48F1E7B10213E7b6d87D4c073C7Fdb7b fee 500: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+    "create2WithUniswapInitHash": "0x1fb3cf6e48F1E7B10213E7b6d87D4c073C7Fdb7b",
+    "initCodeHashIsUniswapCanonical": true,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "v3 pool 0xc1738D90E2E26C35784A0d3E3d8A9f795074bcA4 fee 3000: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+    "create2WithUniswapInitHash": "0xc1738D90E2E26C35784A0d3E3d8A9f795074bcA4",
+    "initCodeHashIsUniswapCanonical": true,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "eth_call CREATE simulation: PUSH0 (EIP-3855, shanghai)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x5f5f5260205ff3\"}' latest --rpc-url https://mainnet.optimism.io",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "label": "eth_call CREATE simulation: MCOPY (EIP-5656, cancun)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60205f5f5e60205ff3\"}' latest --rpc-url https://mainnet.optimism.io",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "label": "eth_call CREATE simulation: TSTORE/TLOAD (EIP-1153, cancun)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60015f5d5f5c5f5260205ff3\"}' latest --rpc-url https://mainnet.optimism.io",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000001"
+  },
+  {
+   "label": "eth_call CREATE simulation: CLZ (EIP-7939, osaka)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60011e5f5260205ff3\"}' latest --rpc-url https://mainnet.optimism.io",
+   "out": "0x00000000000000000000000000000000000000000000000000000000000000ff"
+  },
+  {
+   "label": "estimateGas ~12M-gas create (loop 460000)",
+   "rpc": "https://mainnet.optimism.io",
+   "out": "12109727 gas"
+  },
+  {
+   "label": "estimateGas ~17M-gas create (loop 651800) > 2^24",
+   "rpc": "https://mainnet.optimism.io",
+   "out": "ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}"
+  },
+  {
+   "label": "estimateGas ~20M-gas create (loop 767200)",
+   "rpc": "https://mainnet.optimism.io",
+   "out": "ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}"
+  },
+  {
+   "label": "estimateGas ~26M-gas create (loop 998000)",
+   "rpc": "https://mainnet.optimism.io",
+   "out": "ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}"
+  },
+  {
+   "label": "per-tx gas cap probes (gascap.mjs, loop-burning CREATE via eth_estimateGas)",
+   "out": "== arbitrum https://arb1.arbitrum.io/rpc\ntarget ~16.7M (loop 640260): 16868693 gas\ntarget ~16.8M (loop 644106): 16969483 gas\ntarget ~31.0M (loop 1190260): 31282185 gas\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\n== op https://optimism-rpc.publicnode.com\ntarget ~16.7M (loop 640260): 16777216 gas\ntarget ~16.8M (loop 644106): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~31.0M (loop 1190260): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\n== polygon https://polygon-bor-rpc.publicnode.com\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\n== hyperevm https://rpc.hyperliquid.xyz/evm\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\n== plasma https://rpc.plasma.to\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\n== avalanche publicnode\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~45.0M (loop 1728722): 45358299 gas\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\ntarget ~79.0M (loop 3036414): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\n== polygon tenderly (2nd RPC)\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~34.0M (loop 1305645): ERR {\"code\":3,\"message\":\"gas required exceeds allowance (33554432)\"}\n== op mainnet.optimism.io (2nd RPC)\ntarget ~16.7M (loop 640260): 16777216 gas\ntarget ~16.8M (loop 644106): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\n"
+  }
+ ],
+ "generatedAt": "2026-09-27T15:59:37.595Z"
+}

@@ -1,0 +1,212 @@
+{
+ "chainId": 5042002,
+ "hubs": {
+  "solana": "0x818694C352887AB4E891Be92aCB34A790A69C4B2",
+  "robinhood": "0xC25317C7c627577b91f6086ffA3C241a9E978A61"
+ },
+ "desk": "0x607FBF9Db9968251516F038f793E4D46EA3b7c13",
+ "usdc": "0x3600000000000000000000000000000000000000",
+ "reserves": {
+  "solana": {
+   "cluster": "devnet",
+   "program": "u4DGSF2teJdxV6PhCd78nsbMiv6SUnA8JkAqMsjoo51"
+  },
+  "robinhood": {
+   "chainId": 46630,
+   "vault": "0x66C1dB9B4449c49eD7B9A69E72607f386D172298",
+   "rpc": "https://rpc.testnet.chain.robinhood.com"
+  }
+ },
+ "assets": {
+  "TSLA": {
+   "token": "0x26Bc3E0d72b442Dc0Fe848B896E3f2F1Afc05e0d",
+   "underlying": "6stzfxqB6V4q9MxRZfo1ko8Vd4K7Pw7VcAhSeZhPwrpZ"
+  },
+  "NVDA": {
+   "token": "0xB83a033CaB94d9300deBcb95725ED2c4F769b57E",
+   "underlying": "7ScDdobjZUoWHWpcbtjjbRzKWpwTPKsUknanpchheBKN"
+  },
+  "AAPL": {
+   "token": "0xf3Fd7028ED3c6D569BA49a14209A1DE7F75e9874",
+   "underlying": "FrqBLvvLAERhadGesmN53ZbEqLDx6RGN3QdVLx4gkJwD"
+  },
+  "MSFT": {
+   "token": "0x1433f97A7BFa64EC45E28e9E571D1Ce4B06f7C46",
+   "underlying": "G5ggdD1LpF81sUYj24XQztdHrgYL9eAuvypsdcs1SwJv"
+  },
+  "GOOGL": {
+   "token": "0xc6aB1f339204F2d00b6A6B5Fa4e82Fd2A5Ffa48e",
+   "underlying": "EVNGfy1577YSxzMbgcuXXyifrX3qyjzw9R1wXonAn9Hp"
+  },
+  "AMZN": {
+   "token": "0x7C82dCe1D96b3ba57523fC64DdeBae8C76971EFB",
+   "underlying": "EZcVYeQrPJsnES9TXuSGuEMCMmnMHDyGeftj4WagHi1c"
+  },
+  "META": {
+   "token": "0xB969b64b6147fAA71D87b5B6812EBFe698B12A4c",
+   "underlying": "865nMLMi5UaofFRuXCb75rQzcg1VhXic7FpiEDgUK4KJ"
+  },
+  "MSTR": {
+   "token": "0xac9eeb8bb1B52619169bBcE15F10Bec819001920",
+   "underlying": "FsJbJQaTi4qj8ehJYNHmaBMU7Q25PhFYcZEYKdKV6xVM"
+  },
+  "CRCL": {
+   "token": "0x049cC992C47D347fC2eA1351B2a7cCB38C6760Ea",
+   "underlying": "BsvZUzKspNhFqjdo2ck6B2cExf4SsQbsfMTYThtwNgrg"
+  },
+  "COIN": {
+   "token": "0xFcce819C6b09c2741c0cb47Ee149F38Ab6A778E0",
+   "underlying": "2NZDfgdYBZ6imj5c1xbbvwWHfNktn5bW9L1v5F2pjFv6"
+  },
+  "HOOD": {
+   "token": "0x9f3B90FCdb74Bef42fBce504d7bf182DCe8Af892",
+   "underlying": "6KJxtPsosDRDu2929qda7qvjxLRpiByogaEc7GhwfhxL"
+  },
+  "PLTR": {
+   "token": "0x08f2Bb45150622EDf512c2005995E499FA2f4D25",
+   "underlying": "uFzWY7Nczo4x5EkMG26D2CoLGa9NssWN8XTnG4neiXX"
+  },
+  "AVGO": {
+   "token": "0x989Eb9AD145103f76d2454Bbd8116B016705E6E5",
+   "underlying": "HUUh7NVYyuFJccU8R2XxM7UCnzHYqpf6RjrL8Aknv65T"
+  },
+  "AMD": {
+   "token": "0x416Dff772e9eFA9aDF019Ec530B83C044b911f6D",
+   "underlying": "6WvEwgMeN1xAXfGDUhcocCY4nhhpJ5wsJtJcChZvTJqF"
+  },
+  "NFLX": {
+   "token": "0x62BEBb9a5b2A1e5F35c7D505374f51848cA5E3Db",
+   "underlying": "FZ8Gaaqr1ZtUXaZ3pC5vozPJjtArnKL1UtcdUme2qaRa"
+  },
+  "GME": {
+   "token": "0xe151274F5A3D7dDc4c26d99924bf78AE42c15e82",
+   "underlying": "989hA8V62rQeotUoBBL91oT4wVCNM2oy9MUST7jGkerm"
+  },
+  "BRK.B": {
+   "token": "0x3AB908b6c6526F1cf030D1B5Ae4A4cE43FCCde44",
+   "underlying": "9TcAVxWVbqJV1BiEvswSVrfxeajpfTuy37vXYf9zWUSg"
+  },
+  "LLY": {
+   "token": "0xB2a7a3bD39e92C44fc4dDE7E61C5C0386E64075f",
+   "underlying": "8ypg1NGhCYdNya3D8uGPjJbehbsPseuDdUPrFK8PKrxu"
+  },
+  "SPY": {
+   "token": "0x83B31b3eb9Be34a9ab4E4816d664fe5BaE7bbE83",
+   "underlying": "FbWaGgYjSVrbfRiKcJK8z9ZEoDYCHcKs9NkesPAQX3cK"
+  },
+  "QQQ": {
+   "token": "0x092dE4F372875334f5EfaB5F3343b8a4042bDc5F",
+   "underlying": "8b85h9erpveSGS1P6CH4n6AfUG6VAfjGxZApdhuB1oAd"
+  },
+  "GLD": {
+   "token": "0x19D69787099fA1fD6d186EacdD458023710512B6",
+   "underlying": "5g6hiFewWXV2ckJsZD1njbbdArk6mLGJ6nP6UV5UZ3Kv"
+  },
+  "USDT": {
+   "token": "0xfa78bf2a3667ab3212F70d4a7E95a4e71dEf3f74",
+   "underlying": "HjvwJcafCg2jCbbGUxSDnDXAJRZGmGNAbJgNra9spf4v"
+  },
+  "PYUSD": {
+   "token": "0xb87309f42F01cAF256b1fFBD26a36a9FEB70C7c2",
+   "underlying": "5PU99zHuxtBnAXCqYn4Q3NdQBXAcWLXKvKbXn9rm3Dzk"
+  },
+  "USDS": {
+   "token": "0xc2d5A2E0206505E3E1F70eb29fe435DF4cdA71bD",
+   "underlying": "HB286nTJ3hkhd53F99krGCMXGTTkiBRXNb4T9pqXNQSp"
+  },
+  "USDe": {
+   "token": "0x3296F2c75C3100DBd0BD6067F1C5bc74e6083610",
+   "underlying": "4fiakU7X2faTDQcJBV4bCDi1uPh6YksLge8gmrVdjmtQ"
+  },
+  "SOL": {
+   "token": "0xeBAf9cF013917087e2Dafe21d39386Fdd8a5b758",
+   "underlying": "zYarocG76A4qJbV1ys9JULEMU63J1ebybb1csMe61WZ"
+  },
+  "ETH": {
+   "token": "0x22048efc9fcA70cc4e3fd4bbA0a6519910F8f70D",
+   "underlying": "AYyW3NBC9PLPMUvdmMXsZswDhjhKAsmxuuqU2NnNbTfo"
+  },
+  "JitoSOL": {
+   "token": "0xdc595be181Ef061A3f011a51F8185D369946971d",
+   "underlying": "Vb8YdEAAH57JTBTqB5NrMM7YKh9qpMMcRL8k7UixKBm"
+  },
+  "JUP": {
+   "token": "0xfb7C4eA58563dB5cC2921d2fE0a1648E5535D3d0",
+   "underlying": "9BJA4otft8DcUmhtrpninJM8CEhSbzuAPm9CsymQ2Zio"
+  },
+  "BONK": {
+   "token": "0xC07a3f6e6b435EA0791698A3659712c019F39096",
+   "underlying": "2r1KcD4v84NLUuagRxZjf3NihGXsA8dBJ3sLKQQ1UFha"
+  },
+  "WIF": {
+   "token": "0x9228b8c853De388689a353aBFd69D98E4fE65fB4",
+   "underlying": "FgEh84tc7qvj6NaRpAqYD2ixfCPASuToU2gdQ7VXE71A"
+  },
+  "TRUMP": {
+   "token": "0xfc8a07f2eFc551f41B44209bb6CC640E0B095a9e",
+   "underlying": "BfL6KHTcfZ5iVXL3dAUfPSuCtgASoP2p9MvQQoZdgjgR"
+  },
+  "PYTH": {
+   "token": "0xF9b49F1FCCa27878718149aAC2645e560716Edc3",
+   "underlying": "V2UsGJHWEZsC9i9BFMc1kqCCjctcWhhDDR4GC5wSqiV"
+  },
+  "RAY": {
+   "token": "0x989f8A514eb78754FD8bDE8FbEC555Dc6023c6AE",
+   "underlying": "ArnSEPLfAADF1qyQbZXULCXENnT5i4fQkE9rwRJvRHqG"
+  },
+  "USO": {
+   "token": "0x320F123E514D096724D2015d3cfCb63B6879dCbC",
+   "underlying": "0x5Db5B1F1174717129bb7db25B808Af3680d09952"
+  },
+  "MU": {
+   "token": "0x1DA11014bD64E3697788182100ACECb658dAF7B6",
+   "underlying": "0x126c17F08965D3f77DEF6FF23d75BC07c549A462"
+  },
+  "COST": {
+   "token": "0x0cF9D5E23c927224D70a79F350Ba11ae87C7533D",
+   "underlying": "0x8c43e5Dd0CcF8Cbd703BE4BD6264d0d4d7EEe05A"
+  },
+  "SLV": {
+   "token": "0xf0a1Ca570c0e05a37af354733acE169a852253Ff",
+   "underlying": "0x2a6B672177F765313089bf0ffdc29bd6E5dbD571"
+  },
+  "INTC": {
+   "token": "0xAfD203b2b15A0c603c4f1Ad1fC9E427655427E05",
+   "underlying": "0xE871C77c06da1b741cC245a70A73eC44D463619f"
+  },
+  "TSM": {
+   "token": "0xbc5F8547d352ebD5ed97e2255E35dD687cC7Fb75",
+   "underlying": "0xfc5e14F31AcEFE1Ea3b35e173c46dE08405d0139"
+  },
+  "ORCL": {
+   "token": "0x502b7B23C9e01AaF607BF7aAC3bE51fEa6CB6033",
+   "underlying": "0xe72D73974a5caB990464f043D084206b10609603"
+  },
+  "BABA": {
+   "token": "0x7c1339660e34DCac38451A84C88A1342627B0810",
+   "underlying": "0x8AA8893a0272c294FFA2D49b43f1F8eD410B8778"
+  },
+  "SGOV": {
+   "token": "0xA660875646b9773116772316E83b61c582D39520",
+   "underlying": "0x5148CC546B7c8cbe6Bd77F2C4b1316676d4497fb"
+  },
+  "RIVN": {
+   "token": "0x67EFc09236Bd15cC94fCba574c9Ea039B90aDEE3",
+   "underlying": "0x2C8354d26527b392b4EeDe21a0282d9Ee2BAf59a"
+  },
+  "SHOP": {
+   "token": "0xA519f70B92c3624700f371bd1c6127cb412Ea1C6",
+   "underlying": "0x38FAB36272E7Ed78b57139D43414B231c122FE47"
+  },
+  "BA": {
+   "token": "0x35b0110e58D61F8727a92CC87261AD0308Af84eC",
+   "underlying": "0x4d38ed2e2f7A92d6aA4386015820Deb0c34c445a"
+  }
+ },
+ "oracle": "0xf5Eec71071553118b0d84Ae3B547B774f1bfB03c",
+ "keeper": "0x54859F3324ECDAC0284A468756AEA57Cee9c1657",
+ "poolManager": "0x8366a39CC670B4001A1121B8F6A443A643e40951",
+ "legacyDesks": [
+  "0x8E734f502f4E9238d863f074cEb95191d523c886"
+ ]
+}

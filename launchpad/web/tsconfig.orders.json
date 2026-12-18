@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": ".next-orders/cache/tsconfig.orders.tsbuildinfo"
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next-orders/types/**/*.ts"],
+  "exclude": ["node_modules", ".next-orders/dev", ".next", ".next-fly"]
+}

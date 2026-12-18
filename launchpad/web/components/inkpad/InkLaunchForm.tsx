@@ -1,0 +1,422 @@
+"use client";
+// INK Launcher's launch form: 1 Your token, 2 Starting price, 3 Opening buys (yours, plus an optional bundle for other
+// wallets, all in the launch transaction), Advanced (closed), and one summary card beside the Launch button.
+//
+// No money logic lives here. The form turns what was typed into the app's own launch calls (lib/client/exec.ts:
+// launchClient / launchCurveClient / launchAndBuyClient / launchCurveAndBuyClient), which carry the chain switch, the
+// launch guard, the wrap and approval for a first buy, and the receipt. What is sent is decided by the pure
+// lib/inkpad/launch.ts (tested offline in scripts/inkpad-launch.test.mjs and driven on an Ink mainnet fork by ci/inkpad-e2e.mjs).
+// The token is shown as launched only after its transaction's receipt came back with the Launched event.
+import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useAccount } from "wagmi";
+import { getAddress, type Address } from "viem";
+import clsx from "clsx";
+import { launchAndBuyClient, launchAndBuyV3Client, launchClient, launchCurveAndBuyClient, launchCurveClient } from "@/lib/client/exec";
+import { explainWriteError } from "@/lib/client/arcSwap";
+import { simulateBundle } from "@/lib/client/curveSim";
+import { logoFromFile } from "@/lib/client/img";
+import { formatWei, DEFAULT_CURVE_VIRTUAL_BASE } from "@/lib/curveCustom";
+import { lpLineFor } from "@/lib/lpPolicy";
+import { fmtBps, fmtPct, fmtUsdCompact, shortAddr } from "@/lib/format";
+import { quotesFor, v2DexName } from "@/lib/chains";
+import { capUnitFor, formatCap } from "@/lib/capUnits";
+import { inkCreatorTaxNote, inkLpAfterLine, inkPoolVenue } from "@/lib/inkpad/venue";
+import { liveUsd, useNativeUsd } from "@/components/dev/devUi";
+import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
+import { Check, ImagePlus } from "@/components/icons";
+import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
+import {
+  INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkWei,
+  type InkBundleLeg, type InkLaunchDraft,
+} from "@/lib/inkpad/launch";
+import { INK_POOL_DRAFT, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
+import { inkChain, inkTxUrl } from "./inkChain";
+import { useInkPadFacts, inkLimitsFrom } from "./useInkPad";
+
+const SECTION = "card space-y-4 p-5";
+const STEP = "grid h-6 w-6 shrink-0 place-items-center rounded-full bg-acc/15 text-[12px] font-bold text-acc";
+const LABEL = "block text-[12.5px] font-medium text-fg/90";
+const HINT = "mt-1 text-[11.5px] leading-relaxed text-mut";
+
+const eth = (w: bigint) => Number(formatWei(w));
+const ethText = (w: bigint) => `${eth(w).toLocaleString("en-US", { maximumFractionDigits: 6 })} ETH`;
+
+function Head({ n, title, note }: { n: number; title: string; note?: string }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className={STEP} aria-hidden>{n}</span>
+      <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
+      {note && <span className="text-[12px] text-mut">{note}</span>}
+    </div>
+  );
+}
+
+function Row({ k, v, title }: { k: string; v: React.ReactNode; title?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-[13px]" title={title}>
+      <dt className="text-mut">{k}</dt>
+      <dd className="num min-w-0 truncate text-right font-semibold text-fg">{v}</dd>
+    </div>
+  );
+}
+
+type Done = { token: Address; txHash: `0x${string}`; logoStripped: boolean; symbol: string };
+
+export function InkLaunchForm() {
+  const cfg = inkChain();
+  const { address, isConnected } = useAccount();
+  const { facts } = useInkPadFacts();
+  const limits = useMemo(() => inkLimitsFrom(facts), [facts]);
+  const price = useNativeUsd("ETH");
+  const px = liveUsd(price); // 0 unless a live price answered: no dollar figure is drawn from a stale one
+  const [d, setD] = useState<InkLaunchDraft>(INK_DRAFT);
+  const [custom, setCustom] = useState(false);
+  const [logoErr, setLogoErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<Done | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const set = <K extends keyof InkLaunchDraft>(k: K, v: InkLaunchDraft[K]) => setD((s) => ({ ...s, [k]: v }));
+  const setLeg = (i: number, v: Partial<InkBundleLeg>) => setD((s) => ({ ...s, bundle: s.bundle.map((l, j) => (j === i ? { ...l, ...v } : l)) }));
+
+  // Two ways to open a market. "curve": a bonding curve in ETH that graduates to the pool. "pool": straight onto the
+  // token's own pool, paired with a coin the creator picks (the pad's pairing coins, lib/chains.ts quotes).
+  const [market, setMarket] = useState<"curve" | "pool">("curve");
+  const [pool, setPool] = useState<InkPoolDraft>(INK_POOL_DRAFT);
+  const pairs: InkPair[] = useMemo(() => (cfg ? quotesFor(cfg).map((q) => ({ address: q.address, symbol: q.symbol, decimals: q.decimals, unit: capUnitFor(cfg.key, q) })) : []), [cfg]);
+  const [pairAddr, setPairAddr] = useState("");
+  const pair = pairs.find((q) => q.address.toLowerCase() === pairAddr.toLowerCase()) ?? null;
+
+  const me = address ?? "";
+  const isPool = market === "pool";
+  const problem = isPool ? inkPoolProblem(d, pool, pair, limits, me) : inkLaunchProblem(d, limits, me);
+  const built = problem || isPool ? null : inkLaunchCommon(d, limits, me);
+  const poolBuilt = problem || !isPool ? null : inkPoolLaunchArgs(d, pool, pair, limits, me);
+  const poolTerms = isPool ? inkPoolPreview(d, pool, pair, limits, me) : null;
+  // The summary's numbers come from the numbers alone, so they show while the token is still unnamed. What is sent is
+  // `built`, which exists only once the whole form is valid, and its terms are these same ones (lib/inkpad/launch.ts).
+  const terms = inkLaunchPreview(d, limits, me);
+  // the tax and its split, from whichever market is picked
+  const split = isPool ? poolTerms : terms;
+  const vbTyped = inkWei(d.startText);
+  const lowest = limits.minVirtualBase;
+  const feeBps = facts.tradeFeeBps;
+  const venue = cfg ? inkPoolVenue(facts.v4Venue, v2DexName(cfg)) : "the pool";
+  // The opening buys, on the app's curve model: only once the pad's fee was read (it is part of the math). An
+  // estimate: the creator's own leg is shown whole (a creator tax on it is paid to the creator); every other wallet
+  // is shown less the creator tax, which is token-side and does not move the curve. "-" until it can be worked out.
+  const legsWei = terms ? [...(terms.buyWei > 0n ? [terms.buyWei] : []), ...terms.legs.map((l) => l.wei)] : [];
+  const sim = terms && legsWei.length && feeBps !== null ? simulateBundle(legsWei, feeBps, 0, terms.virtualBase) : null;
+  const taxCut = (pct: number) => (terms ? pct * (1 - terms.taxBps / 10_000) : pct);
+  const minePct = sim && terms && terms.buyWei > 0n ? sim.legs[0].pctOfSupply : null;
+  const bundlePct = sim && terms ? sim.legs.slice(terms.buyWei > 0n ? 1 : 0).reduce((a, l) => a + taxCut(l.pctOfSupply), 0) : null;
+  const mine = minePct === null ? null : { totalPctOfSupply: minePct };
+  const usdOf = (w: bigint) => (px > 0 ? fmtUsdCompact(eth(w) * px) : null);
+  const withUsd = (w: bigint) => { const u = usdOf(w); return u ? `${ethText(w)} (${u})` : ethText(w); };
+
+  async function pickLogo(file: File | undefined) {
+    setLogoErr("");
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return setLogoErr("Pick an image (PNG, JPG, WebP or GIF).");
+    if (file.size > 8 * 1024 * 1024) return setLogoErr("That image is too large. Keep it under 8 MB.");
+    try {
+      const out = await logoFromFile(file, INK_LOGO_CAP);
+      if (out.length > INK_LOGO_CAP + 400) return setLogoErr("That image could not be made small enough. Try a simpler one.");
+      if (!/^data:image\/(png|jpe?g|gif|webp);base64,/.test(out)) return setLogoErr("That image format is not supported.");
+      set("logo", out);
+    } catch {
+      setLogoErr("That image could not be read.");
+    }
+  }
+
+  async function launch() {
+    if (!cfg || !(built || poolBuilt) || !address || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (poolBuilt) {
+        const r = await launchAndBuyV3Client(cfg.key, poolBuilt.args);
+        // reached only after the receipt: the launch landed and the pad's Launched event named the token
+        setDone({ token: r.token, txHash: r.txHash, logoStripped: r.logoStripped, symbol: poolBuilt.args.symbol });
+        return;
+      }
+      if (!built) return;
+      const { terms: t, kind, common } = built;
+      const legs = inkBuyLegs(t, getAddress(address));
+      const recipients = legs.recipients.map((w) => getAddress(w));
+      const r = kind === "launch" ? await launchClient(cfg.key, { ...common, mode: 1, quote: "" })
+        : kind === "launchCurve" ? await launchCurveClient(cfg.key, { ...common, virtualBase: t.virtualBase })
+          : kind === "launchAndBuy" ? await launchAndBuyClient(cfg.key, { ...common, recipients, amounts: legs.amounts })
+            : await launchCurveAndBuyClient(cfg.key, { ...common, virtualBase: t.virtualBase, recipients, amounts: legs.amounts });
+      // reached only after the receipt: the launch landed and the pad's Launched event named the token
+      setDone({ ...r, symbol: common.symbol });
+    } catch (e) {
+      setError(explainWriteError(e, cfg.key));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!cfg) return null;
+
+  if (done) {
+    const href = inkTokenHref(done.token);
+    const tx = inkTxUrl(cfg, done.txHash);
+    return (
+      <div className="card mx-auto max-w-xl space-y-4 p-6 text-center" role="status" data-ink-launched>
+        <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-up/15 text-up"><Check size={22} /></span>
+        <h2 className="font-display text-[22px] font-bold text-fg">${done.symbol} is live on {INKPAD.chainLabel}</h2>
+        <p className="num break-all text-[13px] text-mut">{done.token}</p>
+        {done.logoStripped && <p className="text-[12.5px] text-[#f2c94c]">The logo was too large for the launch transaction and was left out. A token&apos;s details cannot be changed after launch.</p>}
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          {href && <Link href={href} prefetch={false} className="btn-primary min-h-[44px] px-5 text-[14px]">Open its page</Link>}
+          {tx && <a href={tx} target="_blank" rel="noopener noreferrer" className="btn-ghost min-h-[44px] px-5 text-[14px]">View the transaction</a>}
+        </div>
+      </div>
+    );
+  }
+
+  const startChoice = !custom && vbTyped === DEFAULT_CURVE_VIRTUAL_BASE ? "standard" : !custom && vbTyped === lowest ? "lowest" : "custom";
+  const pickStart = (k: "standard" | "lowest" | "custom") => {
+    setCustom(k === "custom");
+    if (k === "standard") set("startText", formatWei(DEFAULT_CURVE_VIRTUAL_BASE));
+    if (k === "lowest") set("startText", formatWei(lowest));
+  };
+  const startOptions = [
+    { k: "standard" as const, title: "Standard", wei: DEFAULT_CURVE_VIRTUAL_BASE },
+    { k: "lowest" as const, title: "Lowest", wei: lowest },
+  ];
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]" data-ink-launch>
+      <div className="space-y-5">
+        <section className={SECTION} aria-label="Your token">
+          <Head n={1} title="Your token" />
+          <div className="flex items-start gap-4">
+            <div className="shrink-0">
+              <button type="button" onClick={() => fileRef.current?.click()} aria-label={d.logo ? "Change the logo" : "Add a logo"}
+                className="grid h-[72px] w-[72px] place-items-center overflow-hidden rounded-2xl border border-dashed border-white/[0.18] bg-white/[0.03] text-mut transition hover:border-acc/60 hover:text-acc">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {d.logo ? <img src={d.logo} alt="" width={72} height={72} className="h-full w-full object-cover" /> : <ImagePlus size={22} />}
+              </button>
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ""; }} />
+              {d.logo && <button type="button" onClick={() => set("logo", "")} className="tap mt-1.5 block w-full text-center text-[11.5px] text-mut hover:text-fg">Remove</button>}
+            </div>
+            <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+              <label className="block min-w-0"><span className={LABEL}>Name</span>
+                <input className="input mt-1 w-full" maxLength={INK_NAME_MAX} autoComplete="off" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder="Token name" />
+              </label>
+              <label className="block min-w-0"><span className={LABEL}>Ticker</span>
+                <input className="input mt-1 w-full uppercase" maxLength={INK_TICKER_MAX} autoComplete="off" spellCheck={false} value={d.symbol} onChange={(e) => set("symbol", e.target.value.replace(/[^A-Za-z0-9]/g, ""))} placeholder="TICKER" />
+              </label>
+            </div>
+          </div>
+          {logoErr && <p className="text-[12px] text-[#f2c94c]" role="alert">{logoErr}</p>}
+          <label className="block"><span className={LABEL}>Description <span className="font-normal text-mut">(optional)</span></span>
+            <textarea className="input mt-1 h-20 w-full text-sm" maxLength={INK_DESCRIPTION_MAX} value={d.description} onChange={(e) => set("description", e.target.value)} />
+          </label>
+          <details className="group">
+            <summary className="tap inline-flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-semibold text-acc [&::-webkit-details-marker]:hidden">Links <span className="font-normal text-mut">(optional)</span></summary>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label className="block min-w-0"><span className={LABEL}>Website</span><input className="input mt-1 w-full" inputMode="url" autoComplete="off" spellCheck={false} maxLength={200} value={d.website} onChange={(e) => set("website", e.target.value)} placeholder="example.com" /></label>
+              <label className="block min-w-0"><span className={LABEL}>X</span><input className="input mt-1 w-full" autoComplete="off" spellCheck={false} maxLength={200} value={d.twitter} onChange={(e) => set("twitter", e.target.value)} placeholder="@handle" /></label>
+              <label className="block min-w-0"><span className={LABEL}>Telegram</span><input className="input mt-1 w-full" autoComplete="off" spellCheck={false} maxLength={200} value={d.telegram} onChange={(e) => set("telegram", e.target.value)} placeholder="@group" /></label>
+            </div>
+          </details>
+          <p className={HINT}>The name, ticker, logo and links are written on chain with the launch and cannot be changed afterwards.</p>
+        </section>
+
+        <div className="card p-2" role="radiogroup" aria-label="How the market opens" data-ink-market>
+          <div className="grid grid-cols-2 gap-2">
+            {([["curve", "Bonding curve", "Opens in ETH, moves to the pool when it fills"], ["pool", "Pool", "Opens on its own pool, paired with USDC or another coin"]] as const).map(([k, title, note]) => (
+              <button key={k} type="button" role="radio" aria-checked={market === k} onClick={() => { setMarket(k); setError(""); if (k === "pool") setD((x) => ({ ...x, antiSnipePct: "", bundle: [] })); }} data-ink-market-option={k}
+                className={clsx("min-h-[44px] rounded-xl border px-3 py-2.5 text-left transition", market === k ? "border-acc/60 bg-acc/[0.07]" : "border-transparent hover:border-white/15")}>
+                <span className="block text-[13.5px] font-semibold text-fg">{title}</span>
+                <span className="block text-[12px] text-mut">{note}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {isPool && (
+          <section className={SECTION} aria-label="Pool" data-ink-pool>
+            <Head n={2} title="Pair and opening price" />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <label className="block"><span className={LABEL}>Pair with</span>
+                <select className="input mt-1 w-full" value={pairAddr} onChange={(e) => { setPairAddr(e.target.value); setPool(INK_POOL_DRAFT); }} data-ink-pair>
+                  <option value="">Pick a coin</option>
+                  {pairs.map((q) => <option key={q.address} value={q.address}>{q.symbol}</option>)}
+                </select>
+                <span className={clsx(HINT, "block")}>The coin your token trades against, and the coin taxes on sells are paid in.</span>
+              </label>
+              <label className="block"><span className={LABEL}>Opening market cap{pair ? ` (${pair.symbol})` : ""}</span>
+                <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.capText} onChange={(e) => setPool((s) => ({ ...s, capText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-cap />
+                <span className={clsx(HINT, "block")}>{poolTerms ? `Opens at ${formatCap(poolTerms.capRaw, poolTerms.pair)}${poolTerms.capRounded ? ", the nearest step the pad allows" : ""}.` : "The value of the whole supply at the first trade."}</span>
+              </label>
+              <label className="block"><span className={LABEL}>Buy some yourself{pair ? ` (${pair.symbol})` : ""}</span>
+                <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.buyText} onChange={(e) => setPool((s) => ({ ...s, buyText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-pool-buy />
+                <span className={clsx(HINT, "block")}>Optional. Bought in the same transaction as the launch, so nobody can buy before you.</span>
+              </label>
+            </div>
+            <p className={HINT}>
+              The whole supply goes into the token&apos;s own {venue} pool and is locked for 90 days; after that the platform can withdraw it. You add no {pair ? pair.symbol : "coins"} to open it. A pool launch has no bonding curve, no anti-snipe tax and no bundle; pick the bonding curve for those.
+            </p>
+          </section>
+        )}
+
+        {!isPool && (<>
+        <section className={SECTION} aria-label="Starting price">
+          <Head n={2} title="Starting price" />
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Starting liquidity">
+            {startOptions.map((o) => (
+              <button key={o.k} type="button" role="radio" aria-checked={startChoice === o.k} onClick={() => pickStart(o.k)}
+                className={clsx("rounded-xl border p-3 text-left transition", startChoice === o.k ? "border-acc/60 bg-acc/[0.07]" : "border-white/[0.08] hover:border-white/20")}>
+                <div className="text-[13.5px] font-semibold text-fg">{o.title}</div>
+                <div className="num mt-0.5 text-[12px] text-mut">Opens at {withUsd(o.wei)}</div>
+                <div className="num mt-0.5 text-[12px] text-mut">Graduates after {ethText(o.wei * 4n)}</div>
+              </button>
+            ))}
+            <button type="button" role="radio" aria-checked={startChoice === "custom"} onClick={() => pickStart("custom")}
+              className={clsx("rounded-xl border p-3 text-left transition", startChoice === "custom" ? "border-acc/60 bg-acc/[0.07]" : "border-white/[0.08] hover:border-white/20")}>
+              <div className="text-[13.5px] font-semibold text-fg">Custom</div>
+              <div className="mt-0.5 text-[12px] text-mut">Pick the opening market cap yourself.</div>
+            </button>
+          </div>
+          {startChoice === "custom" && (
+            <label className="block max-w-xs"><span className={LABEL}>Opening market cap (ETH)</span>
+              <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.startText} onChange={(e) => set("startText", e.target.value.replace(/[^\d.]/g, ""))} placeholder={formatWei(lowest)} />
+              <span className={clsx(HINT, "block")}>At least {formatWei(lowest)} ETH, read from the pad.</span>
+            </label>
+          )}
+          <p className={HINT}>
+            This is virtual liquidity: no ETH leaves your wallet for it. A lower start means each buy moves the price more.
+            The curve sells 80% of the supply; once it has raised four times the opening amount, the market moves to {venue}.
+          </p>
+        </section>
+
+        <section className={SECTION} aria-label="Opening buys">
+          <Head n={3} title="Buy some yourself" note="optional" />
+          <label className="block max-w-xs"><span className={LABEL}>Amount (ETH)</span>
+            <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.buyText} onChange={(e) => set("buyText", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" data-ink-buy />
+          </label>
+          <p className={HINT}>
+            Bought for you in the same transaction as the launch, so nobody can buy before you.
+            {mine ? ` You get about ${fmtPct(mine.totalPctOfSupply, { dp: 2 })} of the supply.` : ""}
+          </p>
+          <details className="group rounded-xl border border-white/[0.07] px-4 py-3" open={d.bundle.length > 0} data-ink-bundle>
+            <summary className="tap cursor-pointer list-none text-[13.5px] font-semibold text-fg [&::-webkit-details-marker]:hidden">
+              Bundle <span className="ml-1 font-normal text-mut">buy for up to {INK_BUNDLE_MAX} other wallets in the same transaction</span>
+            </summary>
+            <div className="mt-3 space-y-2.5">
+              {d.bundle.map((l, i) => (
+                <div key={i} className="grid grid-cols-[minmax(0,1fr)_110px_auto] items-end gap-2">
+                  <label className="block min-w-0"><span className="sr-only">Wallet {i + 1}</span>
+                    <input className="input w-full font-mono text-[12.5px]" autoComplete="off" spellCheck={false} maxLength={42} placeholder="0x wallet" value={l.wallet} onChange={(e) => setLeg(i, { wallet: e.target.value.trim() })} />
+                  </label>
+                  <label className="block"><span className="sr-only">ETH for wallet {i + 1}</span>
+                    <input className="input w-full" inputMode="decimal" autoComplete="off" placeholder="ETH" value={l.amountText} onChange={(e) => setLeg(i, { amountText: e.target.value.replace(/[^\d.]/g, "") })} />
+                  </label>
+                  <button type="button" onClick={() => set("bundle", d.bundle.filter((_, j) => j !== i))} className="tap min-h-[44px] px-2 text-[12px] text-mut hover:text-fg" aria-label={`Remove wallet ${i + 1}`}>Remove</button>
+                </div>
+              ))}
+              {d.bundle.length < INK_BUNDLE_MAX && (
+                <button type="button" onClick={() => set("bundle", [...d.bundle, { wallet: "", amountText: "" }])} className="btn-ghost min-h-[40px] !px-4 !text-[13px] [@media(pointer:coarse)]:min-h-[44px]">Add a wallet</button>
+              )}
+              <p className={HINT}>
+                You pay for every wallet from your own wallet. Each one receives its tokens directly, less the creator tax if you set one.
+                {bundlePct !== null && d.bundle.length ? ` Together they get about ${fmtPct(bundlePct, { dp: 2 })} of the supply.` : ""}
+              </p>
+            </div>
+          </details>
+        </section>
+        </>)}
+
+        <details className="card p-5" data-ink-advanced>
+          <summary className="tap cursor-pointer list-none text-[15px] font-semibold text-fg [&::-webkit-details-marker]:hidden">Advanced <span className="ml-1 text-[12px] font-normal text-mut">creator tax, bot protection, holder rewards</span></summary>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <label className="block"><span className={LABEL}>Creator tax (%)</span>
+              <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.taxPct} onChange={(e) => set("taxPct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
+              <span className={clsx(HINT, "block")}>Up to {limits.taxCapBps / 100}%, on every buy and sell. {inkCreatorTaxNote(facts.creatorTaxPlatformBps)}</span>
+            </label>
+            {!isPool && (<>
+            <label className="block"><span className={LABEL}>Anti-snipe tax (%)</span>
+              <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.antiSnipePct} onChange={(e) => set("antiSnipePct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
+              <span className={clsx(HINT, "block")}>Up to {limits.launchTaxCapBps / 100}% at launch, falling to the creator tax by the end of the window. Off unless above it. The part above your creator tax goes to the platform, not to you.</span>
+            </label>
+            <label className="block"><span className={LABEL}>Over (minutes)</span>
+              <input className="input mt-1 w-full" inputMode="numeric" autoComplete="off" value={d.antiSnipeMinutes} onChange={(e) => set("antiSnipeMinutes", e.target.value.replace(/\D/g, ""))} placeholder="10" />
+              <span className={clsx(HINT, "block")}>1 to {Math.floor(limits.launchTaxMaxSec / 60).toLocaleString("en-US")}.</span>
+            </label>
+            </>)}
+          </div>
+          <div className="mt-5 border-t border-white/[0.06] pt-4" data-ink-split>
+            <p className="text-[13.5px] font-semibold text-fg">Share the creator tax</p>
+            <p className={clsx(HINT, "mt-1 block")}>Optional. Send part of your creator tax to holders and to a marketing wallet. The rest stays with you. It is set at launch and written into the token&apos;s rewards contract.</p>
+            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <label className="block"><span className={LABEL}>To holders (% of the tax)</span>
+                <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.holdersPct} onChange={(e) => set("holdersPct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
+                <span className={clsx(HINT, "block")}>Holders claim it. The tax on sells is paid in {isPool && pair ? pair.symbol : "ETH"}; the tax on buys reaches holders in the token itself.</span>
+              </label>
+              <label className="block"><span className={LABEL}>To marketing (% of the tax)</span>
+                <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.marketingPct} onChange={(e) => set("marketingPct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
+                <span className={clsx(HINT, "block")}>Paid to the marketing wallet each time the tax is shared out.</span>
+              </label>
+              <label className="block"><span className={LABEL}>Marketing wallet</span>
+                <input className="input num mt-1 w-full" autoComplete="off" spellCheck={false} value={d.marketingWallet} onChange={(e) => set("marketingWallet", e.target.value.trim())} placeholder="0x wallet" />
+                <span className={clsx(HINT, "block")}>Empty uses your own wallet.</span>
+              </label>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <aside className="lg:sticky lg:top-20 lg:self-start" aria-label="Launch summary">
+        <div className="card space-y-4 p-5">
+          <h2 className="text-[15px] font-semibold text-fg">Summary</h2>
+          <dl className="space-y-2.5">
+            <Row k="Network" v={INKPAD.chainLabel} />
+            {isPool ? (<>
+              <Row k="Pair" v={pair ? pair.symbol : "-"} />
+              <Row k="Opens at" v={poolTerms ? formatCap(poolTerms.capRaw, poolTerms.pair) : "-"} title="Market cap at the first trade" />
+              <Row k="Your first buy" v={poolTerms ? (poolTerms.buyRaw > 0n ? formatCap(poolTerms.buyRaw, poolTerms.pair) : "None") : "-"} />
+            </>) : (<>
+            <Row k="Opens at" v={terms ? withUsd(terms.virtualBase) : "-"} title="Market cap at the first trade" />
+            <Row k="Graduates after" v={terms ? withUsd(terms.gradTarget) : "-"} title="ETH raised on the curve before the market moves to a pool" />
+            <Row k="Your first buy" v={terms ? (terms.buyWei > 0n ? ethText(terms.buyWei) : "None") : "-"} />
+            <Row k="You get" v={mine ? `${fmtPct(mine.totalPctOfSupply, { dp: 2 })} of supply` : terms && terms.buyWei === 0n ? "None" : "-"} />
+            <Row k="Bundle" v={terms ? (terms.legs.length ? `${terms.legs.length} ${terms.legs.length === 1 ? "wallet" : "wallets"}, ${ethText(terms.totalWei - terms.buyWei)}` : "None") : "-"} />
+            <Row k="Paid in the launch" v={terms ? (terms.totalWei > 0n ? withUsd(terms.totalWei) : "None") : "-"} title="Your first buy plus every bundle wallet, before the network fee" />
+            </>)}
+            {split && split.holdersBps + split.marketingBps > 0 && (
+              <Row k="Creator tax shared" v={`${fmtBps(split.holdersBps)} holders, ${fmtBps(split.marketingBps)} marketing`} title="Shares of the creator tax, not of the trade" />
+            )}
+            <Row k="Platform share of supply" v={fmtBps(facts.platformSupplyBps)} title="Handed to the platform at launch. Read from the pad contract" />
+            <Row k="Launch fee" v={facts.creationFee === null ? "-" : facts.creationFee === 0n ? "None" : ethText(facts.creationFee)} title="Read from the pad contract" />
+            {!isPool && <Row k="Trade fee on the curve" v={fmtBps(feeBps)} title="Read from the pad contract" />}
+            <Row k="Platform fee on the pool" v={fmtBps(facts.tokenFeeBps)} title="Taken by the pad's contract on the pool. The pool's own fee is 0. Read from the pad contract" />
+            <Row k="Creator tax" v={split ? fmtBps(split.taxBps) : "-"} />
+            {!isPool && <Row k="Anti-snipe" v={terms ? (terms.launchTaxBps > 0 ? `${fmtBps(terms.launchTaxBps)} for ${terms.launchTaxDuration / 60} min` : "Off") : "-"} />}
+          </dl>
+          <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 text-[12px] leading-relaxed text-mut" data-ink-lp-line>
+            {inkLpAfterLine(facts.v4Venue, facts.lpAfter ? lpLineFor(facts.lpAfter) : null) ?? (isPool ? "Liquidity is locked for 90 days at launch" : "Liquidity is locked for 90 days at graduation")}. You also pay the network fee for the transaction.
+          </p>
+          {problem && (d.name || d.symbol) ? <p className="rounded-xl border border-[#f2c94c]/30 px-3 py-2.5 text-[12.5px] text-[#f2c94c]" role="alert">{problem}</p> : null}
+          {error && <p className="rounded-xl border border-down/40 px-3 py-2.5 text-[12.5px] text-down" role="alert">{error}</p>}
+          {isConnected && address ? (
+            <button type="button" className="btn-primary btn-lg w-full" disabled={!!problem || busy} onClick={launch}>
+              {busy ? "Confirm in your wallet" : `Launch on ${INKPAD.chainLabel}`}
+            </button>
+          ) : (
+            <ConnectNetworkButton network="evm" label="Connect a wallet to launch" fullWidth />
+          )}
+          <p className="text-[11.5px] leading-relaxed text-mut">
+            {isConnected && address ? <>Launching from <span className="num text-fg/90">{shortAddr(address)}</span>. </> : null}
+            {isPool ? (poolTerms && poolTerms.buyRaw > 0n ? `Your wallet approves the ${poolTerms.pair.symbol} for your first buy if needed, then signs one launch transaction.` : "Your wallet signs one launch transaction.")
+              : terms && terms.totalWei > 0n ? "Your wallet wraps and approves the ETH for the opening buys if needed, then signs one launch transaction." : "Your wallet signs one launch transaction."}
+          </p>
+        </div>
+      </aside>
+    </div>
+  );
+}

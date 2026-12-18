@@ -1,0 +1,26 @@
+--- a/launchpad/contracts/ops/pad-v3.1-2026-10-09/rewire.py	2026-12-18 04:15:41
++++ b/launchpad/contracts/ops/pad-v3.1-2026-10-09/rewire.py	2026-12-18 04:40:25
+@@ -254,7 +254,7 @@
+     new_pad = need(f"PAD_{U}_launchpad")
+     from_block = int(man[f"PAD_{U}_fromBlock"])
+     graduator = bool(man.get(f"PAD_{U}_curveGraduator"))
+-    if graduator != bool(env(key)["V2_FACTORY_FOR_CURVE"]):
++    if not man.get(f"V4VENUE_{U}") and graduator != bool(env(key)["V2_FACTORY_FOR_CURVE"]):
+         raise SystemExit(f"{key}: the manifest's graduator does not match padv3-{key}.env's V2_FACTORY_FOR_CURVE")
+ 
+     if key == "robinhood":
+@@ -305,7 +305,13 @@
+         old_pad = current(key, "launchpad")
+         set_field(key, "launchpad", new_pad)
+         set_field(key, "locker", need(f"PAD_{U}_locker"))
+-        set_field(key, "router", need(f"PAD_{U}_router"))
++        # pad v3.2 on a Uniswap-v4 chain: the pad's router() and graduator() are the PadV4Venue (V4VENUE_<U>);
++        # PAD_<U>_router is a LaunchRouter that v3.2 deploys but never wires (the Robinhood branch above does the same).
++        set_field(key, "router", need(f"V4VENUE_{U}") if man.get(f"V4VENUE_{U}") else need(f"PAD_{U}_router"))
++        if man.get(f"PAD_{U}_padFeeRouter"):
++            set_field(key, "padFeeRouter", need(f"PAD_{U}_padFeeRouter"), "PadFeeRouter: the app fee taken in the trade's own transaction")
++        if man.get(f"PAD_{U}_platformSupply"):
++            set_field(key, "platformSupply", need(f"PAD_{U}_platformSupply"), "PlatformSupply: the platform's share of each new token's supply")
+         set_field(key, "presaleVault", need(f"PAD_{U}_presaleVault"), "PresaleVault bound to this pad")
+         if man.get(f"BUNDLER_{U}"):
+             set_field(key, "bundler", need(f"BUNDLER_{U}"), "LaunchBundler (paid multi-wallet opening bundle) bound to this pad")

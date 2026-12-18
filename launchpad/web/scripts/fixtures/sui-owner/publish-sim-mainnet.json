@@ -1,0 +1,132 @@
+{
+  "note": "Unsigned, checks-disabled mainnet simulation of buildPublishTx(sui-launchpad-publish.json) for a dummy sender, 2026-10-27. Nothing executed.",
+  "sender": "0xabababababababababababababababababababababababababababababababab",
+  "digest": "ASoPeKCutdkaWY3jZZZQUNonbiq3kuZCXdUiKZvRu9jR",
+  "publishDigest": "6325b09049176dd92e5bfb5a9227038bb930033ac6c6be73f5218a999198303b",
+  "gasUsed": {
+    "computationCost": "164000",
+    "storageCost": "183312000",
+    "storageRebate": "0",
+    "nonRefundableStorageFee": "0"
+  },
+  "effects": {
+    "changedObjects": [
+      {
+        "objectId": "0x624a63119d626cdc8fb5ffcb06f856e94d061884e5f99a8ad74fd332d6082fd3",
+        "inputState": "DoesNotExist",
+        "inputVersion": null,
+        "inputDigest": null,
+        "inputOwner": null,
+        "outputState": "ObjectWrite",
+        "outputVersion": "2",
+        "outputDigest": "6dyqjqcDzFNvjtAoRGbmRf73rgVSMRigQKgiAXPkF2AB",
+        "outputOwner": {
+          "ObjectOwner": "0xf0ecbebb1e6839981f105a23a52bb32923b7e9ffd1b31d98e33c73707d0e9e3f",
+          "$kind": "ObjectOwner"
+        },
+        "idOperation": "Created"
+      },
+      {
+        "objectId": "0x900290dc6046a12b61d4ec6bbf45da2d2db67487991ae2562c29829a275031e8",
+        "inputState": "DoesNotExist",
+        "inputVersion": null,
+        "inputDigest": null,
+        "inputOwner": null,
+        "outputState": "PackageWrite",
+        "outputVersion": "1",
+        "outputDigest": "H7YpiEp9siJ6AJKSqQGx9pHfr7rK5JFt4nyuxUDLa4Ea",
+        "outputOwner": null,
+        "idOperation": "Created"
+      },
+      {
+        "objectId": "0xa323dbe9bc486fc4e4e828b578f5d35e59cc36ca4643f7f219511ffe7fe12868",
+        "inputState": "DoesNotExist",
+        "inputVersion": null,
+        "inputDigest": null,
+        "inputOwner": null,
+        "outputState": "ObjectWrite",
+        "outputVersion": "2",
+        "outputDigest": "4qvfG9VakxwyN52RZwKUN2MEuZyCkxQ5sWdGrdveoAyV",
+        "outputOwner": {
+          "ObjectOwner": "0xf0ecbebb1e6839981f105a23a52bb32923b7e9ffd1b31d98e33c73707d0e9e3f",
+          "$kind": "ObjectOwner"
+        },
+        "idOperation": "Created"
+      },
+      {
+        "objectId": "0xba7d9e317b65fefbff338e3a8340ab4f557e5ca22d2bb6bffc404bb12217005b",
+        "inputState": "DoesNotExist",
+        "inputVersion": null,
+        "inputDigest": null,
+        "inputOwner": null,
+        "outputState": "ObjectWrite",
+        "outputVersion": "2",
+        "outputDigest": "C5sa3HW3uNux3CWWi5LXw61TQV2m9jkeKnkwJV3XhCmt",
+        "outputOwner": {
+          "AddressOwner": "0xabababababababababababababababababababababababababababababababab",
+          "$kind": "AddressOwner"
+        },
+        "idOperation": "Created"
+      },
+      {
+        "objectId": "0xde3bd03b7ece5bb655e1045fc7a04f964e2621e4e305626b54f6e57e36d50b4a",
+        "inputState": "DoesNotExist",
+        "inputVersion": null,
+        "inputDigest": null,
+        "inputOwner": null,
+        "outputState": "ObjectWrite",
+        "outputVersion": "2",
+        "outputDigest": "oNQd9VSgafMkfU5uJ8sM5b3JFCrycDbRCUD2uQxQHsT",
+        "outputOwner": {
+          "ObjectOwner": "0xf0ecbebb1e6839981f105a23a52bb32923b7e9ffd1b31d98e33c73707d0e9e3f",
+          "$kind": "ObjectOwner"
+        },
+        "idOperation": "Created"
+      },
+      {
+        "objectId": "0xf0ecbebb1e6839981f105a23a52bb32923b7e9ffd1b31d98e33c73707d0e9e3f",
+        "inputState": "DoesNotExist",
+        "inputVersion": null,
+        "inputDigest": null,
+        "inputOwner": null,
+        "outputState": "ObjectWrite",
+        "outputVersion": "2",
+        "outputDigest": "DKgPzh2WFmrTB25KRhNCFDpvfCPQEhjY4XLN14T4U8uP",
+        "outputOwner": {
+          "Shared": {
+            "initialSharedVersion": "2"
+          },
+          "$kind": "Shared"
+        },
+        "idOperation": "Created"
+      },
+      {
+        "objectId": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "inputState": "Exists",
+        "inputVersion": "1",
+        "inputDigest": "EU8yiWayWDwniDBr8n5FHyeYAiU5UQoEDDyd4oab25C9",
+        "inputOwner": {
+          "AddressOwner": "0xabababababababababababababababababababababababababababababababab",
+          "$kind": "AddressOwner"
+        },
+        "outputState": "ObjectWrite",
+        "outputVersion": "2",
+        "outputDigest": "4feKq4K3kgHUMS2rQ3nrn4FXYLfPZLKe7ix97P8ScauT",
+        "outputOwner": {
+          "AddressOwner": "0xabababababababababababababababababababababababababababababababab",
+          "$kind": "AddressOwner"
+        },
+        "idOperation": "None"
+      }
+    ]
+  },
+  "objectTypes": {
+    "0x624a63119d626cdc8fb5ffcb06f856e94d061884e5f99a8ad74fd332d6082fd3": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<0x900290dc6046a12b61d4ec6bbf45da2d2db67487991ae2562c29829a275031e8::launchpad::PlatformShareKey,u64>",
+    "0x900290dc6046a12b61d4ec6bbf45da2d2db67487991ae2562c29829a275031e8": "package",
+    "0xa323dbe9bc486fc4e4e828b578f5d35e59cc36ca4643f7f219511ffe7fe12868": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<0x900290dc6046a12b61d4ec6bbf45da2d2db67487991ae2562c29829a275031e8::launchpad::FeeSplitKey,0x900290dc6046a12b61d4ec6bbf45da2d2db67487991ae2562c29829a275031e8::launchpad::FeeSplit>",
+    "0xba7d9e317b65fefbff338e3a8340ab4f557e5ca22d2bb6bffc404bb12217005b": "0x900290dc6046a12b61d4ec6bbf45da2d2db67487991ae2562c29829a275031e8::launchpad::AdminCap",
+    "0xde3bd03b7ece5bb655e1045fc7a04f964e2621e4e305626b54f6e57e36d50b4a": "0x0000000000000000000000000000000000000000000000000000000000000002::dynamic_field::Field<0x900290dc6046a12b61d4ec6bbf45da2d2db67487991ae2562c29829a275031e8::launchpad::SupplyCutKey,u64>",
+    "0xf0ecbebb1e6839981f105a23a52bb32923b7e9ffd1b31d98e33c73707d0e9e3f": "0x900290dc6046a12b61d4ec6bbf45da2d2db67487991ae2562c29829a275031e8::launchpad::Launchpad",
+    "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::Coin<0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI>"
+  }
+}

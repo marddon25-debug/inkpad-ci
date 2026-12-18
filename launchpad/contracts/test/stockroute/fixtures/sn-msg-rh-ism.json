@@ -1,0 +1,94 @@
+{
+  "kind": "sn-to-evm",
+  "originTx": "0x006ec7da59378befd2bb138f08bd2386a54c096543895c836b398311b9598fe9",
+  "starknetBlock": 18116209,
+  "nonce": 8555,
+  "origin": 358974494,
+  "destination": 1,
+  "sender": "0x02411565ef1a14decfbe83d2e987cced918cd752508a3d9c55deb67148d14d17",
+  "recipient": "0x000000000000000000000000e24a3dc889621612422a64e6388927901608b91d",
+  "body": "0x000000000000000000000000732fe63200dd4a5eba02ffa11f150a4c81b01e840000000000000000000000000000000000000000000099ac8bc56d40ad74c000",
+  "message": "0x030000216b1565841e02411565ef1a14decfbe83d2e987cced918cd752508a3d9c55deb67148d14d1700000001000000000000000000000000e24a3dc889621612422a64e6388927901608b91d000000000000000000000000732fe63200dd4a5eba02ffa11f150a4c81b01e840000000000000000000000000000000000000000000099ac8bc56d40ad74c000",
+  "messageId": "0xe7593e362d491dcf2aa8476171907febbbec4cef2cd8598a6606bca3a5f75137",
+  "leafIndex": 8557,
+  "ism": "0xc1baD9Fb1C262E6a9f5598a00D106E093102e659",
+  "destRpcBlock": 134297375,
+  "metadata": "0x00000010000000e6000000e6000000e600000010000000d6000000000000000003ef761dcfda2295d2f5e7b698df51d380162cbe1cfa5b1f48fba963808f51f1786e3bd0e1ca4c80c08828a5ebb21dda66a47882e3e2dc33fb19d1e517fc25130000216d2bd29c0fa075361c31a38bf00fa63ad1a8eb4ff97b8718aa70247fb8d296109c2d7ba766197f0c7eae30c86122dac2213bef1d9daa3e61a9b8423771e8ae5ef51c2bb719ee0fa0871536c54bc9468a01693f3b45589afa334e3deaeee1299642b81ae38068ca92a808f464faff86d1080b97c26b63fb2b695aa1defaf6de8ae3a41c",
+  "tree": {
+    "ism": "0xc1baD9Fb1C262E6a9f5598a00D106E093102e659",
+    "type": "aggregation",
+    "threshold": 2,
+    "modules": [
+      "0x0BEE351Ff1Ff83eabF42DE0951e855d5050f4E60",
+      "0x8790b451968AB10FF87Fd95c1B7A337C7cC0A8Cc"
+    ],
+    "subs": [
+      {
+        "ism": "0x0BEE351Ff1Ff83eabF42DE0951e855d5050f4E60",
+        "type": "routing",
+        "next": {
+          "ism": "0x49701cF4708dbf279F9B4B9612820A3e05039fc1",
+          "type": "aggregation",
+          "threshold": 1,
+          "modules": [
+            "0x8E69D7DF21712EF0979750B87dffc4205ea69eD6",
+            "0xb214feD157f0851c6E608aA76f9C9652fcAfaF71"
+          ],
+          "subs": [
+            {
+              "ism": "0x8E69D7DF21712EF0979750B87dffc4205ea69eD6",
+              "type": "messageIdMultisig",
+              "threshold": 2,
+              "validators": [
+                "0x5450447aeE7B544c462C9352bEF7cAD049B0C2Dc",
+                "0xA5962eFA3ec138Bf7CA8f7fDe86b7ee32E24bf03",
+                "0xb3AC35d3988bca8C2fFD195b1c6bee18536B317b"
+              ],
+              "signers": [
+                "0x5450447aeE7B544c462C9352bEF7cAD049B0C2Dc",
+                "0xA5962eFA3ec138Bf7CA8f7fDe86b7ee32E24bf03"
+              ]
+            },
+            null
+          ]
+        }
+      },
+      {
+        "ism": "0x8790b451968AB10FF87Fd95c1B7A337C7cC0A8Cc",
+        "type": "null (pausable / trusted)"
+      }
+    ]
+  },
+  "checkpoints": {
+    "0xa5962efa3ec138bf7ca8f7fde86b7ee32e24bf03": {
+      "url": "https://storage.googleapis.com/hyperlane-mainnet3-validator-0/starknet",
+      "root": "0x786e3bd0e1ca4c80c08828a5ebb21dda66a47882e3e2dc33fb19d1e517fc2513",
+      "index": 8557,
+      "merkleHook": "0x03ef761dcfda2295d2f5e7b698df51d380162cbe1cfa5b1f48fba963808f51f1",
+      "messageId": "0xe7593e362d491dcf2aa8476171907febbbec4cef2cd8598a6606bca3a5f75137",
+      "signature": "0x2bb719ee0fa0871536c54bc9468a01693f3b45589afa334e3deaeee1299642b81ae38068ca92a808f464faff86d1080b97c26b63fb2b695aa1defaf6de8ae3a41c",
+      "signer": "0xA5962eFA3ec138Bf7CA8f7fDe86b7ee32E24bf03",
+      "ok": true
+    },
+    "0x5450447aee7b544c462c9352bef7cad049b0c2dc": {
+      "url": "https://zpl-hyperlane-v3-starknet.s3.eu-central-1.amazonaws.com",
+      "root": "0x786e3bd0e1ca4c80c08828a5ebb21dda66a47882e3e2dc33fb19d1e517fc2513",
+      "index": 8557,
+      "merkleHook": "0x03ef761dcfda2295d2f5e7b698df51d380162cbe1cfa5b1f48fba963808f51f1",
+      "messageId": "0xe7593e362d491dcf2aa8476171907febbbec4cef2cd8598a6606bca3a5f75137",
+      "signature": "0x2bd29c0fa075361c31a38bf00fa63ad1a8eb4ff97b8718aa70247fb8d296109c2d7ba766197f0c7eae30c86122dac2213bef1d9daa3e61a9b8423771e8ae5ef51c",
+      "signer": "0x5450447aeE7B544c462C9352bEF7cAD049B0C2Dc",
+      "ok": true
+    },
+    "0xb3ac35d3988bca8c2ffd195b1c6bee18536b317b": {
+      "url": "https://can-outrun-imperial-starships-v3-starknet.s3.eu-west-1.amazonaws.com",
+      "root": "0x786e3bd0e1ca4c80c08828a5ebb21dda66a47882e3e2dc33fb19d1e517fc2513",
+      "index": 8557,
+      "merkleHook": "0x03ef761dcfda2295d2f5e7b698df51d380162cbe1cfa5b1f48fba963808f51f1",
+      "messageId": "0xe7593e362d491dcf2aa8476171907febbbec4cef2cd8598a6606bca3a5f75137",
+      "signature": "0xa8cfe9d510695a8444748a9c0e4dd5c725d8b0cb126a6b29b9966b4f036d97ac183919c70ea40d52dcd7defd6d03cef8be24ad29a27df4150a1495113d255a601c",
+      "signer": "0xb3AC35d3988bca8C2fFD195b1c6bee18536B317b",
+      "ok": true
+    }
+  }
+}

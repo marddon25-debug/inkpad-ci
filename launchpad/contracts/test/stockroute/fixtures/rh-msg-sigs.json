@@ -1,0 +1,50 @@
+{
+  "kind": "rh-origin",
+  "originTx": "0x5b3614cb50a1ba8a746f5c1472a23dbae3c09401a20854ae10dbe074341b1496",
+  "block": 134300176,
+  "message": "0x03000036ca000012370000000000000000000000004aaff8cfb43e2cefbbbf4c133c934db6ba7e4c1400002105000000000000000000000000d9dc65a40e70517da5f4f5cb1f9e5d4b59aa2910040000000000000000000000000000000000000000000000000000000000002a2700006b19eece0000000000000000000000000000000000000000000000009b40f2501389a0ff000000000000000000000000e19e65f939207da0d4a2c084273ce1d7da89a0ba0000000000000000000000000000000000000000000091de2a07bb508cbd183d",
+  "messageId": "0x1fec291270e3326e0d41e4e6618e476c6bc15e4cb87c41dc6b5651ebdf5f3126",
+  "leafIndex": 14024,
+  "checkpoints": {
+    "0xa5962efa3ec138bf7ca8f7fde86b7ee32e24bf03": {
+      "url": "https://storage.googleapis.com/hyperlane-mainnet3-validator-0/robinhood",
+      "root": "0x45e8485a6c878b844ee95cf03534ce8374ed36d5a138c47d98f372e2816968de",
+      "index": 14024,
+      "merkleHook": "0x000000000000000000000000f16e63b42df7f2676b373979120bbf7e6298f473",
+      "messageId": "0x1fec291270e3326e0d41e4e6618e476c6bc15e4cb87c41dc6b5651ebdf5f3126",
+      "signature": "0xfbca2184528ef72701eb593620266abc0c6a3522cb36564883e7e3c4a03fdc0b0c494fb9b29bf2f7931b84ee66ee8ba0472dd1215aa678e794ea8805f32007141b",
+      "signer": "0xA5962eFA3ec138Bf7CA8f7fDe86b7ee32E24bf03",
+      "ok": true
+    },
+    "0x4f977a59fdc2d9e39f6d780a84d5b4add1495a36": {
+      "url": "https://hyperlane-validator-signatures-robinhood.s3.ap-northeast-2.amazonaws.com",
+      "root": "0x45e8485a6c878b844ee95cf03534ce8374ed36d5a138c47d98f372e2816968de",
+      "index": 14024,
+      "merkleHook": "0x000000000000000000000000f16e63b42df7f2676b373979120bbf7e6298f473",
+      "messageId": "0x1fec291270e3326e0d41e4e6618e476c6bc15e4cb87c41dc6b5651ebdf5f3126",
+      "signature": "0x60adb2be152ad97310b95e513ca009cbd170ad393c8105c3617684c77f93f6221d9280cf178ccadc5a1300dd99ad77148cf27c101ddcbf3bf25c6b410a24ec361b",
+      "signer": "0x4f977A59fDc2D9e39f6D780A84D5b4aDD1495a36",
+      "ok": true
+    },
+    "0xc9ec22da8648563a42882dfe3dcfc004e2d1e842": {
+      "url": "https://hyperlane-validator-robinhood-signatures.s3.eu-central-1.amazonaws.com",
+      "root": "0x45e8485a6c878b844ee95cf03534ce8374ed36d5a138c47d98f372e2816968de",
+      "index": 14024,
+      "merkleHook": "0x000000000000000000000000f16e63b42df7f2676b373979120bbf7e6298f473",
+      "messageId": "0x1fec291270e3326e0d41e4e6618e476c6bc15e4cb87c41dc6b5651ebdf5f3126",
+      "signature": "0x1b2408fb6c705e187665965ebe5ffeedfaf9cc76799932001bfd799c15b9bf680546f7022adb678d9ccdea005d8bc3398c616edc91446287d45f2c403208949d1c",
+      "signer": "0xc9eC22da8648563A42882dfE3dCFc004e2D1E842",
+      "ok": true
+    },
+    "0xa2adc5fb1ecdbb65a4ffdc92a6fb6210a5181eee": {
+      "url": "https://hyperlane-validator-enigma-signatures-robinhood.s3.eu-central-1.amazonaws.com",
+      "root": "0x45e8485a6c878b844ee95cf03534ce8374ed36d5a138c47d98f372e2816968de",
+      "index": 14024,
+      "merkleHook": "0x000000000000000000000000f16e63b42df7f2676b373979120bbf7e6298f473",
+      "messageId": "0x1fec291270e3326e0d41e4e6618e476c6bc15e4cb87c41dc6b5651ebdf5f3126",
+      "signature": "0x3440c938e71711798fec7d9a08976d73d599c9cfc44b854f9086460453e2cc4b14917dd3e4d173159d10b3c7909763192bb075331681f09bc63f8ff225f67f461c",
+      "signer": "0xa2AdC5fB1ECdBB65a4FfDc92A6FB6210a5181eee",
+      "ok": true
+    }
+  }
+}

@@ -1,0 +1,1165 @@
+{
+ "chainId": 130,
+ "key": "unichain-mainnet",
+ "label": "Unichain",
+ "rpc": [
+  {
+   "url": "https://mainnet.unichain.org",
+   "chainIdOk": true,
+   "chainIdResult": 130,
+   "getLogs2000": "OK 412 logs 675ms",
+   "getLogs5000": "OK 634 logs 298ms",
+   "getLogs10000": "OK 1726 logs 992ms",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "OK bal+code",
+    "head-100000": "OK bal+code"
+   },
+   "burst40": "32/40 ok in 10128ms first err: ERR fetch failed",
+   "note": "Official (Uniswap Labs). 10k-block filtered getLogs OK; state at head-1k/10k/100k/1M/10M all answered (archive). 32/40 on a 40-call parallel burst (rest 'fetch failed' - soft rate limit)."
+  },
+  {
+   "url": "https://unichain-rpc.publicnode.com",
+   "chainIdOk": true,
+   "chainIdResult": 130,
+   "getLogs2000": "OK 404 logs 268ms",
+   "getLogs5000": "OK 631 logs 234ms",
+   "getLogs10000": "ERR 403 {\"code\":-32602,\"message\":\"Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode\"}",
+   "history": {
+    "head-1000": "ERR 403 {\"code\":-32602,\"message\":\"Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode\"}",
+    "head-10000": "ERR 403 {\"code\":-32602,\"message\":\"Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode\"}",
+    "head-100000": "ERR 403 {\"code\":-32602,\"message\":\"Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode\"}"
+   },
+   "burst40": "36/40 ok in 10268ms first err: ERR fetch failed",
+   "note": "getLogs 2k/5k OK, 10k = 403 'Archive requests require a personal token'; ANY historical state (head-1000) refused - NOT usable as a fork source."
+  },
+  {
+   "url": "https://unichain.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 130,
+   "getLogs2000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs5000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs10000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "OK bal+code",
+    "head-100000": "OK bal+code"
+   },
+   "burst40": "40/40 ok in 9300ms",
+   "note": "Archive state OK, but eth_getLogs refused even at 2,000 blocks ('ranges over 10000 blocks are not supported on free plan', misleading message)."
+  },
+  {
+   "url": "https://130.rpc.thirdweb.com",
+   "chainIdOk": true,
+   "chainIdResult": 130,
+   "getLogs2000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32005,\"message\":\"Log response size exceeded. Maximum allowed number of requested blocks is 1000\"}",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "OK bal+code",
+    "head-100000": "OK bal+code"
+   },
+   "burst40": "34/40 ok in 8855ms first err: 429 You are using a public-good RPC with strict rate limits. To lift these limits you can obtain an api key for free at ",
+   "note": "Archive state OK; eth_getLogs max 1,000 blocks; 429 under burst."
+  },
+  {
+   "url": "https://unichain.api.onfinality.io/public",
+   "chainIdOk": true,
+   "chainIdResult": 130,
+   "getLogs2000": "ERR 429 {\"code\":-32029,\"message\":\"Too Many Requests, Please apply an OnFinality API key or contact us to receive a higher rate limit\"}",
+   "getLogs5000": "ERR 429 {\"code\":-32029,\"message\":\"Too Many Requests, Please apply an OnFinality API key or contact us to receive a higher rate limit\"}",
+   "getLogs10000": "ERR 429 {\"code\":-32029,\"message\":\"Too Many Requests, Please apply an OnFinality API key or contact us to receive a higher rate limit\"}",
+   "history": {
+    "head-1000": "ERR 200 {\"code\":-32602,\"message\":\"Invalid params\",\"data\":\"invalid digit found in string at line 1 column 7\"}",
+    "head-10000": "ERR 429 {\"code\":-32029,\"message\":\"Too Many Requests, Please apply an OnFinality API key or contact us to receive a higher rate limit\"}",
+    "head-100000": "ERR 429 {\"code\":-32029,\"message\":\"Too Many Requests, Please apply an OnFinality API key or contact us to receive a higher rate limit\"}"
+   },
+   "burst40": "0/40 ok in 10264ms first err: 429 {\"code\":-32029,\"message\":\"Too Many Requests, Please apply an OnFinality API key or contact us to receive a higher ra",
+   "note": "429 'Too Many Requests' on nearly every call - unusable keyless."
+  },
+  {
+   "url": "https://unichain.blockscout.com/api/eth-rpc",
+   "chainIdOk": true,
+   "chainIdResult": 130,
+   "getLogs2000": "OK 399 logs 435ms",
+   "getLogs5000": "OK 620 logs 474ms",
+   "getLogs10000": "OK 1000 logs 957ms",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "OK bal+code",
+    "head-100000": "OK bal+code"
+   },
+   "burst40": "40/40 ok in 2831ms",
+   "note": "Blockscout shim: archive state OK, getLogs OK but truncated at 1,000 logs per response."
+  },
+  {
+   "url": "https://rpc.therpc.io/unichain",
+   "chainIdOk": false,
+   "chainIdResult": "ERR fetch failed",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "history": {
+    "head-1000": null,
+    "head-10000": null,
+    "head-100000": null
+   },
+   "burst40": null,
+   "note": "Did not answer (fetch failed)."
+  },
+  {
+   "url": "https://unichain.gateway.tenderly.co",
+   "chainIdOk": true,
+   "chainIdResult": 130,
+   "getLogs2000": "OK 400 logs 188ms",
+   "getLogs5000": "OK 617 logs 166ms",
+   "getLogs10000": "OK 1687 logs 208ms",
+   "history": {
+    "head-1000": "OK bal+code",
+    "head-10000": "OK bal+code",
+    "head-100000": "OK bal+code"
+   },
+   "burst40": "40/40 ok in 3128ms",
+   "note": "Tenderly public gateway: 10k getLogs OK, archive state at -1k/-10k/-100k/-1M/-10M OK, 40/40 burst in 3.1 s - best fork source (anvil fork on :8710 verified getPool + WETH deposit)."
+  }
+ ],
+ "explorer": "https://uniscan.xyz",
+ "blockscout": "https://unichain.blockscout.com",
+ "blockscoutNote": "Blockscout /api/v2/stats 200 (average_block_time 1000 ms). /api/eth-rpc answers keyless eth_getLogs and historical state, 40/40 burst OK, BUT it silently truncates at 1,000 logs per response (a 10k-block WETH Transfer query returned exactly 1000 vs 1726 on the official RPC) - page by smaller windows or use the official RPC for log scans.",
+ "geckoTerminal": "unichain",
+ "dexscreener": "unichain",
+ "v3": {
+  "protocol": "Uniswap v3 (Uniswap Labs official)",
+  "factory": "0x1F98400000000000000000000000000000000003",
+  "tickSpacing100": 1,
+  "tickSpacing500": 10,
+  "tickSpacing2500": 0,
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "owner": "0x2BAD8182C09F50c8318d769245beA52C32Be46CD",
+  "factoryCodeBytes": 24535,
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "swapCallback": "uniswapV3SwapCallback(int256,int256,bytes) 0xfa461e33",
+  "poolInitCodeHash": "0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54",
+  "poolInitCodeHashIsUniswapCanonical": true,
+  "referencePool": {
+   "pair": "0x4200000000000000000000000000000000000006/0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+   "fee": 3000,
+   "pool": "0x8927058918e3CFf6F55EfE45A58db1be1F069E49",
+   "poolFactory": "0x1F98400000000000000000000000000000000003",
+   "liquidity": "193901673907424808",
+   "slot0Fields": 7
+  },
+  "checkedPools": [
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+    "fee": 3000,
+    "pool": "0x8927058918e3CFf6F55EfE45A58db1be1F069E49",
+    "poolFactory": "0x1F98400000000000000000000000000000000003",
+    "token0": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+    "token1": "0x4200000000000000000000000000000000000006",
+    "tickSpacing": 60,
+    "slot0Fields": 7,
+    "slot0": [
+     "1579240345410825237817207300687460",
+     "198012",
+     "439",
+     "601",
+     "601",
+     "0",
+     "true"
+    ],
+    "liquidity": "193901673907424808",
+    "codeBytes": 22142,
+    "callbacksInBytecode": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "pancakeV3SwapCallback_23a69e75": false,
+     "algebraMintCallback_3dd657c5": false,
+     "swapExactTokensForTokensSupportingFeeOnTransferTokens_d163c066": false
+    },
+    "create2WithUniswapInitHash": "0x8927058918e3CFf6F55EfE45A58db1be1F069E49",
+    "initCodeHashIsUniswapCanonical": true
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+    "fee": 500,
+    "pool": "0x65081CB48d74A32e9CCfED75164b8c09972DBcF1",
+    "poolFactory": "0x1F98400000000000000000000000000000000003",
+    "token0": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+    "token1": "0x4200000000000000000000000000000000000006",
+    "tickSpacing": 10,
+    "slot0Fields": 7,
+    "slot0": [
+     "1580195312905065464567983188738048",
+     "198024",
+     "399",
+     "2000",
+     "2000",
+     "0",
+     "true"
+    ],
+    "liquidity": "750938282702114",
+    "codeBytes": 22142,
+    "callbacksInBytecode": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "pancakeV3SwapCallback_23a69e75": false,
+     "algebraMintCallback_3dd657c5": false,
+     "swapExactTokensForTokensSupportingFeeOnTransferTokens_d163c066": false
+    },
+    "create2WithUniswapInitHash": "0x65081CB48d74A32e9CCfED75164b8c09972DBcF1",
+    "initCodeHashIsUniswapCanonical": true
+   },
+   {
+    "pair": "0x078D782b760474a361dDA0AF3839290b0EF57AD6/0x15d0e0c55a3e7ee67152ad7e89acf164253ff68d",
+    "fee": 3000,
+    "pool": "0x5d3e7f5dA38FBf476E8B36E3b90D02FC4C1A08C3",
+    "poolFactory": "0x1F98400000000000000000000000000000000003",
+    "token0": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+    "token1": "0x15D0e0c55a3E7eE67152aD7E89acf164253Ff68d",
+    "tickSpacing": 60,
+    "slot0Fields": 7,
+    "slot0": [
+     "8656743991706309243838566633289368",
+     "232041",
+     "31",
+     "1000",
+     "1000",
+     "0",
+     "true"
+    ],
+    "liquidity": "8430750596726018124",
+    "codeBytes": 22142,
+    "callbacksInBytecode": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "pancakeV3SwapCallback_23a69e75": false,
+     "algebraMintCallback_3dd657c5": false,
+     "swapExactTokensForTokensSupportingFeeOnTransferTokens_d163c066": false
+    },
+    "create2WithUniswapInitHash": "0x5d3e7f5dA38FBf476E8B36E3b90D02FC4C1A08C3",
+    "initCodeHashIsUniswapCanonical": true
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x8f187aA05619a017077f5308904739877ce9eA21",
+    "fee": 3000,
+    "pool": "0xd49174DbA635489C67fA628864C2D0d04824eBd8",
+    "poolFactory": "0x1F98400000000000000000000000000000000003",
+    "token0": "0x4200000000000000000000000000000000000006",
+    "token1": "0x8f187aA05619a017077f5308904739877ce9eA21",
+    "tickSpacing": 60,
+    "slot0Fields": 7,
+    "slot0": [
+     "1463105865293169112618528524356",
+     "58322",
+     "262",
+     "601",
+     "601",
+     "0",
+     "true"
+    ],
+    "liquidity": "94437606838894863407",
+    "codeBytes": 22142,
+    "callbacksInBytecode": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "pancakeV3SwapCallback_23a69e75": false,
+     "algebraMintCallback_3dd657c5": false,
+     "swapExactTokensForTokensSupportingFeeOnTransferTokens_d163c066": false
+    },
+    "create2WithUniswapInitHash": "0xd49174DbA635489C67fA628864C2D0d04824eBd8",
+    "initCodeHashIsUniswapCanonical": true
+   }
+  ],
+  "periphery": {
+   "NonfungiblePositionManager": "0x943e6e07a7e8e791dafc44083e54041d743c46e9",
+   "QuoterV2": "0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658",
+   "SwapRouter02": "0x73855d06de49d0fe4a9c42636ba96c62da12ff9c"
+  },
+  "peripheryFactoryCheck": {
+   "NonfungiblePositionManager": true,
+   "QuoterV2": true,
+   "SwapRouter02": true
+  },
+  "peripheryDetail": {
+   "NonfungiblePositionManager": {
+    "address": "0x943e6e07a7e8e791dafc44083e54041d743c46e9",
+    "codeBytes": "24384",
+    "factory": "0x1F98400000000000000000000000000000000003",
+    "WETH9": "0x4200000000000000000000000000000000000006"
+   },
+   "QuoterV2": {
+    "address": "0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658",
+    "codeBytes": "8273",
+    "factory": "0x1F98400000000000000000000000000000000003",
+    "WETH9": "0x4200000000000000000000000000000000000006"
+   },
+   "SwapRouter02": {
+    "address": "0x73855d06de49d0fe4a9c42636ba96c62da12ff9c",
+    "codeBytes": "24497",
+    "factory": "0x1F98400000000000000000000000000000000003",
+    "WETH9": "0x4200000000000000000000000000000000000006",
+    "factoryV2": "0x1F98400000000000000000000000000000000002"
+   }
+  },
+  "source": "Uniswap docs v3 Unichain deployments (developers.uniswap.org) + Uniswap/contracts deployments/json/130.json (QuoterV2/SwapRouter02 constructor args name factory 0x1f98...0003); verified on chain: 0.3% tier = 60, pool.factory() == factory, slot0 7 fields, standard callbacks, canonical pool init hash."
+ },
+ "weth": {
+  "address": "0x4200000000000000000000000000000000000006",
+  "name": "Wrapped Ether",
+  "symbol": "WETH",
+  "decimals": 18,
+  "totalSupply": "2525463255773441393698",
+  "depositSimulation": "OK: eth_call deposit() with value 1e15 from 0xa627..4444 (balance state-override) returned 0x (no revert); estimateGas deposit() = 45312; also re-checked on an anvil fork (:8710)",
+  "note": "OP-stack predeploy WETH9 0x4200...0006"
+ },
+ "v2": {
+  "protocol": "Uniswap v2 (Uniswap Labs official)",
+  "factory": "0x1F98400000000000000000000000000000000002",
+  "router": "0x284f11109359a7e1306c3e447ef14d38400063ff",
+  "allPairs": 1046223,
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": 996999,
+  "swapFee": "0.30% (router math 996999)",
+  "pairInitCodeHashIsUniswapCanonical": true,
+  "factoryINIT_CODE_PAIR_HASH": null,
+  "factoryINIT_CODE_PAIR_HASHNote": "factory does not expose INIT_CODE_PAIR_HASH() (reverts) - canonical UniswapV2Factory; init hash 0x96e8ac42...845f proven by CREATE2-recomputing every reference pair address",
+  "feeTo": "0x0000000000000000000000000000000000000000",
+  "feeToSetter": "0x2BAD8182C09F50c8318d769245beA52C32Be46CD",
+  "routerHasFoTSwaps": true,
+  "routerFoTEvidence": "PUSH4 0x5c11d795 swapExactTokensForTokensSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256) found in router runtime",
+  "referencePairs": [
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+    "address": "0x8cBf356eCF5aE7035583543479996250178527F4",
+    "token0": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+    "reserves": [
+     "187351253",
+     "74266959473528548",
+     "1791816007"
+    ],
+    "canonicalCreate2": true,
+    "pairCodeBytes": 11293,
+    "pairHasSelectors": {
+     "getReserves()": true,
+     "token0()": true,
+     "mint(address)": true,
+     "sync()": true,
+     "skim(address)": true,
+     "swap(uint256,uint256,address,bytes)": true
+    }
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x9151434b16b9763660705744891fA906F660EcC5",
+    "address": "0x4C24843BFA1A5dBc7E078a12F27957AE98BD2b80",
+    "token0": "0x4200000000000000000000000000000000000006",
+    "reserves": [
+     "11744331135171",
+     "32148",
+     "1790584952"
+    ],
+    "canonicalCreate2": true,
+    "pairCodeBytes": 11293,
+    "pairHasSelectors": {
+     "getReserves()": true,
+     "token0()": true,
+     "mint(address)": true,
+     "sync()": true,
+     "skim(address)": true,
+     "swap(uint256,uint256,address,bytes)": true
+    }
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x8f187aA05619a017077f5308904739877ce9eA21",
+    "address": "0x79443F8403c3EbD7a06c5374140C5a863bdA8059",
+    "token0": "0x4200000000000000000000000000000000000006",
+    "reserves": [
+     "475794833135955601",
+     "161886465237041973787",
+     "1791821969"
+    ],
+    "canonicalCreate2": true,
+    "pairCodeBytes": 11293,
+    "pairHasSelectors": {
+     "getReserves()": true,
+     "token0()": true,
+     "mint(address)": true,
+     "sync()": true,
+     "skim(address)": true,
+     "swap(uint256,uint256,address,bytes)": true
+    }
+   },
+   {
+    "pair": "0x4200000000000000000000000000000000000006/0x0555e30da8f98308edb960aa94c0db47230d2b9c",
+    "address": "0x03144418D7d40C2ABe757d6dc5b2909556CEB2F5",
+    "token0": "0x0555E30da8f98308EdB960aa94C0Db47230d2B9c",
+    "reserves": [
+     "7",
+     "2825718286894",
+     "1789669591"
+    ],
+    "canonicalCreate2": true,
+    "pairCodeBytes": 11293,
+    "pairHasSelectors": {
+     "getReserves()": true,
+     "token0()": true,
+     "mint(address)": true,
+     "sync()": true,
+     "skim(address)": true,
+     "swap(uint256,uint256,address,bytes)": true
+    }
+   }
+  ],
+  "largestPairVsWrappedNative": {
+   "pair": "UNI/WETH",
+   "address": "0x79443F8403c3EbD7a06c5374140C5a863bdA8059",
+   "reserveUsd": 2394,
+   "note": "GeckoTerminal uniswap-v2-unichain top pool; WETH/USDC v2 0x8cBf356eCF5aE7035583543479996250178527F4 ~$372"
+  },
+  "source": "Uniswap docs v2 deployments table (Unichain: factory 0x1f98400000000000000000000000000000000002, router 0x284f11109359a7e1306c3e447ef14d38400063ff) + deployments/json/130.json (UniswapV2Router02; SwapRouter02.factoryV2 == 0x1F98...0002); verified on chain.",
+  "faithfulness": "Canonical Uniswap v2 (Labs deployment, canonical init hash, 0.30% fee, FoT router). Faithful but nearly EMPTY: 1,046,223 pairs exist yet the deepest WETH pair is UNI/WETH (~$2.4k); WETH/USDC v2 holds ~$372."
+ },
+ "v2Alternatives": [
+  {
+   "protocol": "Velodrome v2 (Unichain)",
+   "factory": "0x31832f2a97Fd20664D76Cc421207669b55CE4BC0",
+   "router": null,
+   "allPairs": null,
+   "note": "Solidly-style pools (stable() flag, different pair/router ABI) and ~$7 total liquidity on GeckoTerminal - not v2-ABI compatible, not chosen."
+  }
+ ],
+ "v3Alternatives": [
+  {
+   "protocol": "Velodrome Slipstream (CL)",
+   "factory": "0x04625B046C69577EfC40e6c0Bb83CDBAfab5a55F",
+   "note": "Pools are EIP-1167 clones keyed by tickSpacing (getPool(a,b,tickSpacing), tickSpacingToFee(100)=500), not fee tiers; feeAmountTickSpacing(3000) reverts; deepest pool USDC/WETH ~$39k. Not chosen: official Uniswap v3 exists."
+  },
+  {
+   "protocol": "Uniswap v4 (PoolManager 0x1F98400000000000000000000000000000000004)",
+   "note": "Most Unichain liquidity is on v4 (USDC/ETH 0.05% $3.7M, WBTC/ETH $2.5M) but it is a singleton with unlock/hook callbacks, not the v3 pool ABI - not usable by the pad."
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0x4200000000000000000000000000000000000006",
+   "symbol": "WETH",
+   "decimals": 18,
+   "name": "Wrapped Ether",
+   "priceUsd": 2513.17,
+   "pool": "0x8927058918e3cff6f55efe45a58db1be1f069e49",
+   "poolName": "USDC / WETH 0.3%",
+   "dex": "uniswap-v3-unichain",
+   "liquidityUsd": 786997,
+   "poolVolume24hUsd": 298492,
+   "tokenTotalReserveUsd": 442826
+  },
+  {
+   "address": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USDC",
+   "priceUsd": 1.0015633582,
+   "pool": "0x5d3e7f5da38fbf476e8b36e3b90d02fc4c1a08c3",
+   "poolName": "USDC / HYPE 0.3%",
+   "dex": "uniswap-v3-unichain",
+   "liquidityUsd": 7737830,
+   "poolVolume24hUsd": 3371264,
+   "tokenTotalReserveUsd": 4942753,
+   "note": "Native Circle USDC on Unichain (symbol exactly 'USDC')."
+  },
+  {
+   "address": "0x9151434b16b9763660705744891fA906F660EcC5",
+   "symbol": "USD₮0",
+   "decimals": 6,
+   "name": "USD₮0",
+   "priceUsd": 0.9986066901,
+   "pool": "0x04b7dd024db64cfbe325191c818266e4776918cd9eaf021c26949a859e654b16",
+   "poolName": "USD0 / ETH 0.05%",
+   "dex": "uniswap-v4-unichain",
+   "liquidityUsd": 787449,
+   "poolVolume24hUsd": 163887,
+   "tokenTotalReserveUsd": 318575,
+   "note": "USDT0 (LayerZero OFT Tether). On-chain symbol is 'USD₮0' (U+20AE TUGRIK SIGN, non-ASCII); GeckoTerminal renders it 'USD0' - do not confuse with Usual's USD0. Best pool is v4 (vs native ETH); its v3 USDC/USDT0 0.01% pool holds only ~$2.5k."
+  },
+  {
+   "address": "0x0555e30da8f98308edb960aa94c0db47230d2b9c",
+   "symbol": "WBTC",
+   "decimals": 8,
+   "name": "Wrapped BTC",
+   "priceUsd": 82464.5841869508,
+   "pool": "0x51f9d63dda41107d6513047f7ed18133346ce4f3f4c4faf899151d8939b3496e",
+   "poolName": "WBTC / ETH 0.05%",
+   "dex": "uniswap-v4-unichain",
+   "liquidityUsd": 2461766,
+   "poolVolume24hUsd": 422869,
+   "tokenTotalReserveUsd": 3260755,
+   "note": "The deep WBTC on Unichain (v4 WBTC/ETH $2.5M, WBTC/USDC $1.6M). A second token also named 'Wrapped BTC'/WBTC exists at 0x927b51f2... - excluded."
+  },
+  {
+   "address": "0x15d0e0c55a3e7ee67152ad7e89acf164253ff68d",
+   "symbol": "HYPE",
+   "decimals": 18,
+   "name": "HYPE",
+   "priceUsd": 83.6438497601,
+   "pool": "0x5d3e7f5da38fbf476e8b36e3b90d02fc4c1a08c3",
+   "poolName": "USDC / HYPE 0.3%",
+   "dex": "uniswap-v3-unichain",
+   "liquidityUsd": 7737830,
+   "poolVolume24hUsd": 3371264,
+   "tokenTotalReserveUsd": 5766716,
+   "note": "HYPE on Unichain; its USDC/HYPE 0.3% Uniswap v3 pool is the deepest v3 pool on the chain (~$7.7M, ~$3.4M/24h)."
+  },
+  {
+   "address": "0x8f187aA05619a017077f5308904739877ce9eA21",
+   "symbol": "UNI",
+   "decimals": 18,
+   "name": "Uniswap",
+   "priceUsd": 7.3800955902,
+   "pool": "0xb2f3bbaf23e0197ec2e6f9ab730d00aaf26a9119ecd583bbb9ef3146b4afa248",
+   "poolName": "UNI / ETH 0.3%",
+   "dex": "uniswap-v4-unichain",
+   "liquidityUsd": 222836,
+   "poolVolume24hUsd": 25357,
+   "tokenTotalReserveUsd": 231612
+  },
+  {
+   "address": "0xbde8a5331e8ac4831cf8ea9e42e229219eafab97",
+   "symbol": "SOL",
+   "decimals": 9,
+   "name": "Wrapped SOL",
+   "priceUsd": 107.8300499758,
+   "pool": "0x75b19237e8069600566be945953c5fd815cdfb26bd3972821d0ae8d6b7d5e51d",
+   "poolName": "USDC / SOL 0.03%",
+   "dex": "uniswap-v4-unichain",
+   "liquidityUsd": 337412,
+   "poolVolume24hUsd": 12689,
+   "tokenTotalReserveUsd": 48000,
+   "note": "Wrapped SOL with 9 decimals (not 18) - fine as a quote but price math must use 9."
+  },
+  {
+   "address": "0x7dcc39b4d1c53cb31e1abc0e358b43987fef80f7",
+   "symbol": "weETH",
+   "decimals": 18,
+   "name": "Wrapped eETH",
+   "priceUsd": 2791.283654682,
+   "pool": "0xbb1e92b6f31285d432d9f9462ebc4a003dfe26d9bc47d44543a12d457f1d22f1",
+   "poolName": "weETH / ETH 0.01%",
+   "dex": "uniswap-v4-unichain",
+   "liquidityUsd": 81219,
+   "poolVolume24hUsd": 208,
+   "tokenTotalReserveUsd": 311528,
+   "note": "LST (non-rebasing wrapper). Thin: best Uniswap pool weETH/ETH v4 ~$81k with ~$200/24h volume; a Bunni pool reports ~$1M but at an inconsistent price - ignored. Optional quote."
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "address": "0x588ce4f028d8e7b53b687865d6a67b3a54c75518",
+   "symbol": "USDT",
+   "reason": "legacy bridged 'Tether USD'; best pool USDC/USDT 0.05% v3 ~$25k (< $50k). USDT0 0x9151... is the USDT choice."
+  },
+  {
+   "address": "0x927b51f251480a681271180da4de28d44ec4afb8",
+   "symbol": "WBTC",
+   "reason": "second 'Wrapped BTC' token; its $79M WBTC/AG pool has zero volume (fake reserve); real depth ~$114k; duplicate symbol with the deep WBTC 0x0555... - excluded to avoid ambiguity."
+  },
+  {
+   "address": "0xc02fe7317d4eb8753a02c35fe019786854a92001",
+   "symbol": "wstETH",
+   "reason": "best pool wstETH/ETH v4 ~$50k (at the threshold), GeckoTerminal token total reserve ~$40k - excluded as too thin."
+  },
+  {
+   "address": "0x2615a94df961278dcbc41fb0a54fec5f10a693ae",
+   "symbol": "XRP",
+   "reason": "Universal XRP; ~$30k total reserve."
+  },
+  {
+   "address": "0x12e96c2bfea6e835cf8dd38a5834fa61cf723736",
+   "symbol": "DOGE",
+   "reason": "Universal DOGE; ~$17k total reserve."
+  },
+  {
+   "address": "0x20cab320a855b39f724131c69424240519573f81",
+   "symbol": "DAI",
+   "reason": "~$1.8k total reserve."
+  },
+  {
+   "address": "0x2416092f143378750bb29b79ed961ab195cceea5",
+   "symbol": "ezETH",
+   "reason": "~$2.5k total reserve, zero volume."
+  },
+  {
+   "address": "0x0000000000000000000000000000000000000000",
+   "symbol": "ETH (native, v4)",
+   "reason": "native ETH as a v4 currency is not an ERC-20; WETH listed instead."
+  }
+ ],
+ "quotesMethod": "Candidates from GeckoTerminal /networks/unichain/pools (top + by volume) and /tokens/multi (total_reserve_in_usd), then /tokens/{address}/pools; symbol/decimals/name from on-chain symbol()/decimals()/name() (cast, https://mainnet.unichain.org); pool = largest-reserve pool with real 24h volume against another listed quote (or native ETH on v4) whose implied price matches GeckoTerminal; fake-reserve pools (e.g. $990M UTH2/USDC.e, $79M WBTC/AG with zero volume) ignored; wrapped native first. Prices are GeckoTerminal (off-chain) at generation time.",
+ "chainState": {
+  "key": "unichain-mainnet",
+  "rpc": "https://mainnet.unichain.org",
+  "measuredAt": "2026-10-12T17:30:00Z",
+  "blockNumber": 61077834,
+  "blockTimestamp": 1791826193,
+  "blockGasLimit": 60000000,
+  "baseFeePerGasGwei": 0.0005,
+  "gasPriceGwei": 0.0015,
+  "maxPriorityFeePerGasGwei": 0.001,
+  "gasPriceWei": "1500000",
+  "blockTimeSec": 1,
+  "blockTimeEvidence": "timestamps of head and head-10000 differ by exactly 10000 s; Blockscout average_block_time 1000 ms (Flashblocks give ~200 ms preconfirmations on top)"
+ },
+ "recommended": {
+  "rpcUrl": "https://mainnet.unichain.org",
+  "logRpcUrl": "https://mainnet.unichain.org",
+  "logStep": 9000,
+  "note": "10k-block filtered getLogs verified on mainnet.unichain.org and unichain.gateway.tenderly.co; avoid publicnode (no history), drpc/thirdweb (getLogs limits) and Blockscout eth-rpc (1,000-log truncation) for scans.",
+  "fromBlock": 61077834,
+  "fromBlockNote": "head at generation time - set to the deploy block once deployed"
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "clz_osaka": true,
+  "clzResult": "0x00000000000000000000000000000000000000000000000000000000000000ff",
+  "eip1559": true,
+  "eip170": "24,576 enforced (24,577-byte runtime -> ERR {\"code\":-32003,\"message\":\"EVM error: CreateContractSizeLimit\"})",
+  "create20480Estimate": 4185918,
+  "create24576Estimate": 5012361
+ },
+ "gotchas": [
+  "PER-TX GAS CAP 16,777,216 (2^24, EIP-7825 via the Superchain Osaka/Fusaka upgrade) is live: eth_estimateGas of an unbounded loop -> 'out of gas: gas required exceeds: 16777216'; a 13.1M-gas burner estimates fine (0xc84788) but a ~23.6M-gas burner is refused by eth_estimateGas while plain eth_call with gas 30M still executes it (eth_call is not capped - do not trust eth_call as proof a tx fits). Keep every deploy tx <= 16,777,216 gas limit including forge's estimate multiplier (estimate x1.3 must stay under 2^24, i.e. raw estimate <= ~12.9M).",
+  "Osaka EVM active (CLZ returns 255 for clz(1)); PUSH0, MCOPY, TSTORE OK. EIP-170 24,576-byte runtime limit enforced ('EVM error: CreateContractSizeLimit' at 24,577).",
+  "Uniswap v2 here is canonical but EMPTY (deepest WETH pair ~$2.4k; WETH/USDC ~$372; WETH/USDT0 holds dust). Curve graduation into v2 will create effectively fresh pairs - fine for CurveGraduator (it uses getPair/createPair + mint) but there is no external v2 liquidity for routing; the real liquidity lives on Uniswap v4 and the v3 USDC/HYPE + USDC/WETH 0.3% pools.",
+  "USDT0 on-chain symbol is 'USD₮0' (non-ASCII U+20AE). Any UI/env code that matches quote symbols by ASCII string (e.g. 'USDT0') will miss it; GeckoTerminal shows it as 'USD0'. Key quotes by address.",
+  "Two different tokens are called 'Wrapped BTC'/WBTC (0x0555e30d... deep, 0x927b51f2... thin with a fake $79M pool). Use 0x0555e30da8f98308edb960aa94c0db47230d2b9c.",
+  "SOL quote has 9 decimals; USDC/USDT0 6; WBTC 8.",
+  "Fork source: publicnode refuses all historical state ('Archive requests require a personal token') and drpc refuses even 2k-block getLogs - use unichain.gateway.tenderly.co (or the official RPC, which soft-limits bursts: 32/40 parallel calls OK).",
+  "Blockscout /api/eth-rpc truncates getLogs at 1,000 results silently.",
+  "Fees are negligible (base fee 0.0005 gwei floor); the L1 data fee is a small add-on; WETH is the OP predeploy 0x4200...0006."
+ ],
+ "evidence": [
+  {
+   "label": "eth_chainId",
+   "cmd": "cast chain-id --rpc-url https://mainnet.unichain.org",
+   "out": "130"
+  },
+  {
+   "label": "v3 factory codesize",
+   "cmd": "cast codesize 0x1F98400000000000000000000000000000000003 --rpc-url https://mainnet.unichain.org",
+   "out": "24535"
+  },
+  {
+   "label": "owner @ 0x1F98400000000000000000000000000000000003",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000003 'owner()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x2BAD8182C09F50c8318d769245beA52C32Be46CD"
+  },
+  {
+   "label": "feeAmountTickSpacing(100)",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000003 'feeAmountTickSpacing(uint24)(int24)' 100 --rpc-url https://mainnet.unichain.org",
+   "out": "1"
+  },
+  {
+   "label": "feeAmountTickSpacing(500)",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000003 'feeAmountTickSpacing(uint24)(int24)' 500 --rpc-url https://mainnet.unichain.org",
+   "out": "10"
+  },
+  {
+   "label": "feeAmountTickSpacing(2500)",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000003 'feeAmountTickSpacing(uint24)(int24)' 2500 --rpc-url https://mainnet.unichain.org",
+   "out": "0"
+  },
+  {
+   "label": "feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000003 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://mainnet.unichain.org",
+   "out": "60"
+  },
+  {
+   "label": "feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000003 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://mainnet.unichain.org",
+   "out": "200"
+  },
+  {
+   "label": "getPool @ 0x1F98400000000000000000000000000000000003",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000003 'getPool(address,address,uint24)(address)' 0x4200000000000000000000000000000000000006 0x078D782b760474a361dDA0AF3839290b0EF57AD6 3000 --rpc-url https://mainnet.unichain.org",
+   "out": "0x8927058918e3CFf6F55EfE45A58db1be1F069E49"
+  },
+  {
+   "label": "factory @ 0x8927058918e3CFf6F55EfE45A58db1be1F069E49",
+   "cmd": "cast call 0x8927058918e3CFf6F55EfE45A58db1be1F069E49 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000003"
+  },
+  {
+   "label": "slot0 @ 0x8927058918e3CFf6F55EfE45A58db1be1F069E49",
+   "cmd": "cast call 0x8927058918e3CFf6F55EfE45A58db1be1F069E49 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)' --rpc-url https://mainnet.unichain.org",
+   "out": "1579240345410825237817207300687460 [1.579e33]\n198012 [1.98e5]\n439\n601\n601\n0\ntrue"
+  },
+  {
+   "label": "getPool @ 0x1F98400000000000000000000000000000000003",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000003 'getPool(address,address,uint24)(address)' 0x4200000000000000000000000000000000000006 0x078D782b760474a361dDA0AF3839290b0EF57AD6 500 --rpc-url https://mainnet.unichain.org",
+   "out": "0x65081CB48d74A32e9CCfED75164b8c09972DBcF1"
+  },
+  {
+   "label": "factory @ 0x65081CB48d74A32e9CCfED75164b8c09972DBcF1",
+   "cmd": "cast call 0x65081CB48d74A32e9CCfED75164b8c09972DBcF1 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000003"
+  },
+  {
+   "label": "slot0 @ 0x65081CB48d74A32e9CCfED75164b8c09972DBcF1",
+   "cmd": "cast call 0x65081CB48d74A32e9CCfED75164b8c09972DBcF1 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)' --rpc-url https://mainnet.unichain.org",
+   "out": "1580195312905065464567983188738048 [1.58e33]\n198024 [1.98e5]\n399\n2000\n2000\n0\ntrue"
+  },
+  {
+   "label": "getPool @ 0x1F98400000000000000000000000000000000003",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000003 'getPool(address,address,uint24)(address)' 0x078D782b760474a361dDA0AF3839290b0EF57AD6 0x15d0e0c55a3e7ee67152ad7e89acf164253ff68d 3000 --rpc-url https://mainnet.unichain.org",
+   "out": "0x5d3e7f5dA38FBf476E8B36E3b90D02FC4C1A08C3"
+  },
+  {
+   "label": "factory @ 0x5d3e7f5dA38FBf476E8B36E3b90D02FC4C1A08C3",
+   "cmd": "cast call 0x5d3e7f5dA38FBf476E8B36E3b90D02FC4C1A08C3 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000003"
+  },
+  {
+   "label": "slot0 @ 0x5d3e7f5dA38FBf476E8B36E3b90D02FC4C1A08C3",
+   "cmd": "cast call 0x5d3e7f5dA38FBf476E8B36E3b90D02FC4C1A08C3 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)' --rpc-url https://mainnet.unichain.org",
+   "out": "8656743991706309243838566633289368 [8.656e33]\n232041 [2.32e5]\n31\n1000\n1000\n0\ntrue"
+  },
+  {
+   "label": "getPool @ 0x1F98400000000000000000000000000000000003",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000003 'getPool(address,address,uint24)(address)' 0x4200000000000000000000000000000000000006 0x8f187aA05619a017077f5308904739877ce9eA21 3000 --rpc-url https://mainnet.unichain.org",
+   "out": "0xd49174DbA635489C67fA628864C2D0d04824eBd8"
+  },
+  {
+   "label": "factory @ 0xd49174DbA635489C67fA628864C2D0d04824eBd8",
+   "cmd": "cast call 0xd49174DbA635489C67fA628864C2D0d04824eBd8 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000003"
+  },
+  {
+   "label": "slot0 @ 0xd49174DbA635489C67fA628864C2D0d04824eBd8",
+   "cmd": "cast call 0xd49174DbA635489C67fA628864C2D0d04824eBd8 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)' --rpc-url https://mainnet.unichain.org",
+   "out": "1463105865293169112618528524356 [1.463e30]\n58322 [5.832e4]\n262\n601\n601\n0\ntrue"
+  },
+  {
+   "label": "NonfungiblePositionManager codesize",
+   "cmd": "cast codesize 0x943e6e07a7e8e791dafc44083e54041d743c46e9 --rpc-url https://mainnet.unichain.org",
+   "out": "24384"
+  },
+  {
+   "label": "factory @ 0x943e6e07a7e8e791dafc44083e54041d743c46e9",
+   "cmd": "cast call 0x943e6e07a7e8e791dafc44083e54041d743c46e9 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000003"
+  },
+  {
+   "label": "WETH9 @ 0x943e6e07a7e8e791dafc44083e54041d743c46e9",
+   "cmd": "cast call 0x943e6e07a7e8e791dafc44083e54041d743c46e9 'WETH9()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x4200000000000000000000000000000000000006"
+  },
+  {
+   "label": "QuoterV2 codesize",
+   "cmd": "cast codesize 0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658 --rpc-url https://mainnet.unichain.org",
+   "out": "8273"
+  },
+  {
+   "label": "factory @ 0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658",
+   "cmd": "cast call 0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000003"
+  },
+  {
+   "label": "WETH9 @ 0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658",
+   "cmd": "cast call 0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658 'WETH9()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x4200000000000000000000000000000000000006"
+  },
+  {
+   "label": "SwapRouter02 codesize",
+   "cmd": "cast codesize 0x73855d06de49d0fe4a9c42636ba96c62da12ff9c --rpc-url https://mainnet.unichain.org",
+   "out": "24497"
+  },
+  {
+   "label": "factory @ 0x73855d06de49d0fe4a9c42636ba96c62da12ff9c",
+   "cmd": "cast call 0x73855d06de49d0fe4a9c42636ba96c62da12ff9c 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000003"
+  },
+  {
+   "label": "WETH9 @ 0x73855d06de49d0fe4a9c42636ba96c62da12ff9c",
+   "cmd": "cast call 0x73855d06de49d0fe4a9c42636ba96c62da12ff9c 'WETH9()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x4200000000000000000000000000000000000006"
+  },
+  {
+   "label": "factoryV2 @ 0x73855d06de49d0fe4a9c42636ba96c62da12ff9c",
+   "cmd": "cast call 0x73855d06de49d0fe4a9c42636ba96c62da12ff9c 'factoryV2()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000002"
+  },
+  {
+   "label": "symbol @ 0x4200000000000000000000000000000000000006",
+   "cmd": "cast call 0x4200000000000000000000000000000000000006 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"WETH\""
+  },
+  {
+   "label": "WETH deposit() eth_call with value 1e15 + balance override",
+   "cmd": "cast call 0x4200000000000000000000000000000000000006 'deposit()' --value 1000000000000000 --from 0xa6274c9b22C127143B201294EDdc51C344444444 --override-balance 0xa6274c9b22C127143B201294EDdc51C344444444:1000000000000000000 --rpc-url https://mainnet.unichain.org",
+   "out": "0x"
+  },
+  {
+   "label": "WETH deposit() estimateGas from a funded address",
+   "cmd": "cast estimate 0x4200000000000000000000000000000000000006 'deposit()' --value 1000000000000000 --from 0x4200000000000000000000000000000000000006 --rpc-url https://mainnet.unichain.org",
+   "out": "45312"
+  },
+  {
+   "label": "v2 factory codesize",
+   "cmd": "cast codesize 0x1F98400000000000000000000000000000000002 --rpc-url https://mainnet.unichain.org",
+   "out": "13859"
+  },
+  {
+   "label": "v2 router codesize",
+   "cmd": "cast codesize 0x284f11109359a7e1306c3e447ef14d38400063ff --rpc-url https://mainnet.unichain.org",
+   "out": "21902"
+  },
+  {
+   "label": "allPairsLength @ 0x1F98400000000000000000000000000000000002",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000002 'allPairsLength()(uint256)' --rpc-url https://mainnet.unichain.org",
+   "out": "1046223 [1.046e6]"
+  },
+  {
+   "label": "feeTo @ 0x1F98400000000000000000000000000000000002",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000002 'feeTo()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x0000000000000000000000000000000000000000"
+  },
+  {
+   "label": "feeToSetter @ 0x1F98400000000000000000000000000000000002",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000002 'feeToSetter()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x2BAD8182C09F50c8318d769245beA52C32Be46CD"
+  },
+  {
+   "label": "INIT_CODE_PAIR_HASH @ 0x1F98400000000000000000000000000000000002",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000002 'INIT_CODE_PAIR_HASH()(bytes32)' --rpc-url https://mainnet.unichain.org",
+   "out": "ERR Error: server returned an error response: error code 3: execution reverted"
+  },
+  {
+   "label": "factory @ 0x284f11109359a7e1306c3e447ef14d38400063ff",
+   "cmd": "cast call 0x284f11109359a7e1306c3e447ef14d38400063ff 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000002"
+  },
+  {
+   "label": "WETH @ 0x284f11109359a7e1306c3e447ef14d38400063ff",
+   "cmd": "cast call 0x284f11109359a7e1306c3e447ef14d38400063ff 'WETH()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x4200000000000000000000000000000000000006"
+  },
+  {
+   "label": "getAmountOut @ 0x284f11109359a7e1306c3e447ef14d38400063ff",
+   "cmd": "cast call 0x284f11109359a7e1306c3e447ef14d38400063ff 'getAmountOut(uint256,uint256,uint256)(uint256)' 1000000 1000000000000000000 1000000000000000000 --rpc-url https://mainnet.unichain.org",
+   "out": "996999 [9.969e5]"
+  },
+  {
+   "label": "getPair @ 0x1F98400000000000000000000000000000000002",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000002 'getPair(address,address)(address)' 0x4200000000000000000000000000000000000006 0x078D782b760474a361dDA0AF3839290b0EF57AD6 --rpc-url https://mainnet.unichain.org",
+   "out": "0x8cBf356eCF5aE7035583543479996250178527F4"
+  },
+  {
+   "label": "getReserves @ 0x8cBf356eCF5aE7035583543479996250178527F4",
+   "cmd": "cast call 0x8cBf356eCF5aE7035583543479996250178527F4 'getReserves()(uint112,uint112,uint32)' --rpc-url https://mainnet.unichain.org",
+   "out": "187351253 [1.873e8]\n74266959473528548 [7.426e16]\n1791816007 [1.791e9]"
+  },
+  {
+   "label": "factory @ 0x8cBf356eCF5aE7035583543479996250178527F4",
+   "cmd": "cast call 0x8cBf356eCF5aE7035583543479996250178527F4 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000002"
+  },
+  {
+   "label": "getPair @ 0x1F98400000000000000000000000000000000002",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000002 'getPair(address,address)(address)' 0x4200000000000000000000000000000000000006 0x9151434b16b9763660705744891fA906F660EcC5 --rpc-url https://mainnet.unichain.org",
+   "out": "0x4C24843BFA1A5dBc7E078a12F27957AE98BD2b80"
+  },
+  {
+   "label": "getReserves @ 0x4C24843BFA1A5dBc7E078a12F27957AE98BD2b80",
+   "cmd": "cast call 0x4C24843BFA1A5dBc7E078a12F27957AE98BD2b80 'getReserves()(uint112,uint112,uint32)' --rpc-url https://mainnet.unichain.org",
+   "out": "11744331135171 [1.174e13]\n32148 [3.214e4]\n1790584952 [1.79e9]"
+  },
+  {
+   "label": "factory @ 0x4C24843BFA1A5dBc7E078a12F27957AE98BD2b80",
+   "cmd": "cast call 0x4C24843BFA1A5dBc7E078a12F27957AE98BD2b80 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000002"
+  },
+  {
+   "label": "getPair @ 0x1F98400000000000000000000000000000000002",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000002 'getPair(address,address)(address)' 0x4200000000000000000000000000000000000006 0x8f187aA05619a017077f5308904739877ce9eA21 --rpc-url https://mainnet.unichain.org",
+   "out": "0x79443F8403c3EbD7a06c5374140C5a863bdA8059"
+  },
+  {
+   "label": "getReserves @ 0x79443F8403c3EbD7a06c5374140C5a863bdA8059",
+   "cmd": "cast call 0x79443F8403c3EbD7a06c5374140C5a863bdA8059 'getReserves()(uint112,uint112,uint32)' --rpc-url https://mainnet.unichain.org",
+   "out": "475794833135955601 [4.757e17]\n161886465237041973787 [1.618e20]\n1791821969 [1.791e9]"
+  },
+  {
+   "label": "factory @ 0x79443F8403c3EbD7a06c5374140C5a863bdA8059",
+   "cmd": "cast call 0x79443F8403c3EbD7a06c5374140C5a863bdA8059 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000002"
+  },
+  {
+   "label": "getPair @ 0x1F98400000000000000000000000000000000002",
+   "cmd": "cast call 0x1F98400000000000000000000000000000000002 'getPair(address,address)(address)' 0x4200000000000000000000000000000000000006 0x0555e30da8f98308edb960aa94c0db47230d2b9c --rpc-url https://mainnet.unichain.org",
+   "out": "0x03144418D7d40C2ABe757d6dc5b2909556CEB2F5"
+  },
+  {
+   "label": "getReserves @ 0x03144418D7d40C2ABe757d6dc5b2909556CEB2F5",
+   "cmd": "cast call 0x03144418D7d40C2ABe757d6dc5b2909556CEB2F5 'getReserves()(uint112,uint112,uint32)' --rpc-url https://mainnet.unichain.org",
+   "out": "7\n2825718286894 [2.825e12]\n1789669591 [1.789e9]"
+  },
+  {
+   "label": "factory @ 0x03144418D7d40C2ABe757d6dc5b2909556CEB2F5",
+   "cmd": "cast call 0x03144418D7d40C2ABe757d6dc5b2909556CEB2F5 'factory()(address)' --rpc-url https://mainnet.unichain.org",
+   "out": "0x1F98400000000000000000000000000000000002"
+  },
+  {
+   "label": "symbol @ 0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+   "cmd": "cast call 0x078D782b760474a361dDA0AF3839290b0EF57AD6 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"USDC\""
+  },
+  {
+   "label": "symbol @ 0x9151434b16b9763660705744891fA906F660EcC5",
+   "cmd": "cast call 0x9151434b16b9763660705744891fA906F660EcC5 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"USD₮0\""
+  },
+  {
+   "label": "symbol @ 0x588ce4f028d8e7b53b687865d6a67b3a54c75518",
+   "cmd": "cast call 0x588ce4f028d8e7b53b687865d6a67b3a54c75518 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"USDT\""
+  },
+  {
+   "label": "symbol @ 0x15d0e0c55a3e7ee67152ad7e89acf164253ff68d",
+   "cmd": "cast call 0x15d0e0c55a3e7ee67152ad7e89acf164253ff68d 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"HYPE\""
+  },
+  {
+   "label": "symbol @ 0x0555e30da8f98308edb960aa94c0db47230d2b9c",
+   "cmd": "cast call 0x0555e30da8f98308edb960aa94c0db47230d2b9c 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"WBTC\""
+  },
+  {
+   "label": "symbol @ 0x927b51f251480a681271180da4de28d44ec4afb8",
+   "cmd": "cast call 0x927b51f251480a681271180da4de28d44ec4afb8 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"WBTC\""
+  },
+  {
+   "label": "symbol @ 0x8f187aA05619a017077f5308904739877ce9eA21",
+   "cmd": "cast call 0x8f187aA05619a017077f5308904739877ce9eA21 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"UNI\""
+  },
+  {
+   "label": "symbol @ 0x7dcc39b4d1c53cb31e1abc0e358b43987fef80f7",
+   "cmd": "cast call 0x7dcc39b4d1c53cb31e1abc0e358b43987fef80f7 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"weETH\""
+  },
+  {
+   "label": "symbol @ 0xc02fe7317d4eb8753a02c35fe019786854a92001",
+   "cmd": "cast call 0xc02fe7317d4eb8753a02c35fe019786854a92001 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"wstETH\""
+  },
+  {
+   "label": "symbol @ 0xbde8a5331e8ac4831cf8ea9e42e229219eafab97",
+   "cmd": "cast call 0xbde8a5331e8ac4831cf8ea9e42e229219eafab97 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"SOL\""
+  },
+  {
+   "label": "symbol @ 0x2615a94df961278dcbc41fb0a54fec5f10a693ae",
+   "cmd": "cast call 0x2615a94df961278dcbc41fb0a54fec5f10a693ae 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"XRP\""
+  },
+  {
+   "label": "symbol @ 0x20cab320a855b39f724131c69424240519573f81",
+   "cmd": "cast call 0x20cab320a855b39f724131c69424240519573f81 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"DAI\""
+  },
+  {
+   "label": "symbol @ 0x2416092f143378750bb29b79ed961ab195cceea5",
+   "cmd": "cast call 0x2416092f143378750bb29b79ed961ab195cceea5 'symbol()(string)' --rpc-url https://mainnet.unichain.org",
+   "out": "\"ezETH\""
+  },
+  {
+   "label": "Multicall3 codesize",
+   "cmd": "cast codesize 0xcA11bde05977b3631167028862bE2a173976CA11 --rpc-url https://mainnet.unichain.org",
+   "out": "3808"
+  },
+  {
+   "label": "eth_gasPrice",
+   "cmd": "cast gas-price --rpc-url https://mainnet.unichain.org",
+   "out": "1500000"
+  },
+  {
+   "label": "eth_maxPriorityFeePerGas",
+   "cmd": "cast rpc eth_maxPriorityFeePerGas --rpc-url https://mainnet.unichain.org",
+   "out": "\"0xf4240\""
+  },
+  {
+   "label": "GasPriceOracle codesize",
+   "cmd": "cast codesize 0x420000000000000000000000000000000000000F --rpc-url https://mainnet.unichain.org",
+   "out": "2059"
+  },
+  {
+   "label": "l1BaseFee @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'l1BaseFee()(uint256)' --rpc-url https://mainnet.unichain.org",
+   "out": "297251187 [2.972e8]"
+  },
+  {
+   "label": "blobBaseFee @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'blobBaseFee()(uint256)' --rpc-url https://mainnet.unichain.org",
+   "out": "18380167 [1.838e7]"
+  },
+  {
+   "label": "isFjord @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'isFjord()(bool)' --rpc-url https://mainnet.unichain.org",
+   "out": "true"
+  },
+  {
+   "label": "isIsthmus @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'isIsthmus()(bool)' --rpc-url https://mainnet.unichain.org",
+   "out": "true"
+  },
+  {
+   "label": "getL1FeeUpperBound @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'getL1FeeUpperBound(uint256)(uint256)' 20600 --rpc-url https://mainnet.unichain.org",
+   "out": "451740877573 [4.517e11]"
+  },
+  {
+   "label": "getL1FeeUpperBound @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'getL1FeeUpperBound(uint256)(uint256)' 200 --rpc-url https://mainnet.unichain.org",
+   "out": "5105141012 [5.105e9]"
+  },
+  {
+   "label": "operatorFeeScalar @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'operatorFeeScalar()(uint32)' --rpc-url https://mainnet.unichain.org",
+   "out": "ERR Error: server returned an error response: error code 3: execution reverted"
+  },
+  {
+   "label": "operatorFeeConstant @ 0x420000000000000000000000000000000000000F",
+   "cmd": "cast call 0x420000000000000000000000000000000000000F 'operatorFeeConstant()(uint64)' --rpc-url https://mainnet.unichain.org",
+   "out": "ERR Error: server returned an error response: error code 3: execution reverted"
+  },
+  {
+   "label": "per-tx gas cap: estimateGas of an infinite loop (state-override code 0x5b600056), no gas given",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_estimateGas [{from:0xa6274c9b22C127143B201294EDdc51C344444444,to:0x..c0},latest,{0x..c0:{code:0x5b600056}}]",
+   "out": "ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}"
+  },
+  {
+   "label": "per-tx gas cap: estimateGas of a ~13.1M-gas burner (500k iterations)",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_estimateGas [{from,to:0x..c1},latest,{0x..c1:{code:burn(500000)}}]",
+   "out": "0xc84788"
+  },
+  {
+   "label": "per-tx gas cap: estimateGas of a ~23.6M-gas burner (900k iterations)",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_estimateGas [{from,to:0x..c1},latest,{0x..c1:{code:burn(900000)}}]",
+   "out": "ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}"
+  },
+  {
+   "label": "eth_call of the same ~23.6M-gas burner with gas 30,000,000 (eth_call is NOT capped)",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_call [{from,to:0x..c1,gas:30000000},latest,override]",
+   "out": "0x"
+  },
+  {
+   "label": "eth_call infinite loop with gas 16777217 (accepted, runs out of gas at the given limit)",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_call [{from,to:0x..c0,gas:0x1000001},latest,override]",
+   "out": "ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777217\"}"
+  },
+  {
+   "label": "PUSH0 (create 0x5f5ff3)",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_call [{from,data:0x5f5ff3},latest]",
+   "out": "0x"
+  },
+  {
+   "label": "MCOPY (create 0x6001600060005e5f5ff3)",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_call [{from,data:...5e...},latest]",
+   "out": "0x"
+  },
+  {
+   "label": "TSTORE (create 0x600160005d5f5ff3)",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_call [{from,data:...5d...},latest]",
+   "out": "0x"
+  },
+  {
+   "label": "CLZ Osaka (create 0x60011e60005260206000f3 -> clz(1)=255)",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_call [{from,data:...1e...},latest]",
+   "out": "0x00000000000000000000000000000000000000000000000000000000000000ff"
+  },
+  {
+   "label": "estimateGas create returning 20,480-byte runtime (0x6150006000f3) from 0xa627..4444",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_estimateGas [{from:0xa6274c9b22C127143B201294EDdc51C344444444,data:0x6150006000f3}]",
+   "out": "0x3fdf3e"
+  },
+  {
+   "label": "estimateGas create returning 24,576-byte runtime",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_estimateGas [{from,data:0x6160006000f3}]",
+   "out": "0x4c7b89"
+  },
+  {
+   "label": "EIP-170: estimateGas create returning 24,577-byte runtime",
+   "cmd": "JSON-RPC https://mainnet.unichain.org eth_estimateGas [{from,data:0x6160016000f3}]",
+   "out": "ERR {\"code\":-32003,\"message\":\"EVM error: CreateContractSizeLimit\"}"
+  },
+  {
+   "label": "block time",
+   "cmd": "cast block <head> -f timestamp minus cast block <head-10000> -f timestamp (mainnet.unichain.org)",
+   "out": "10000 s / 10000 blocks = 1.0 s"
+  },
+  {
+   "label": "Router FoT selector",
+   "cmd": "cast code 0x284f11109359a7e1306c3e447ef14d38400063ff --rpc-url https://mainnet.unichain.org | grep -o 635c11d795",
+   "out": "635c11d795"
+  },
+  {
+   "label": "history depth",
+   "cmd": "cast balance 0x4200000000000000000000000000000000000006 --block <head-10000000> --rpc-url https://unichain.gateway.tenderly.co",
+   "out": "2716909801747113160091 (also OK at head-1M; same on mainnet.unichain.org)"
+  },
+  {
+   "label": "anvil fork sanity (local only)",
+   "cmd": "anvil --fork-url https://unichain.gateway.tenderly.co --port 8710; cast call 0x1F98..0003 getPool(WETH,USDC,3000); cast estimate WETH deposit() --value 1e15",
+   "out": "chainId 130, getPool=0x8927058918e3CFf6F55EfE45A58db1be1F069E49, depositEstimate=44932"
+  },
+  {
+   "label": "Slipstream factory (alternative)",
+   "cmd": "cast call 0x5438e884c621d5db08fa605b53ca04c5b33a623a 'factory()(address)'; cast call <f> 'tickSpacingToFee(int24)(uint24)' 100; cast call <f> 'feeAmountTickSpacing(uint24)(int24)' 3000",
+   "out": "0x04625B046C69577EfC40e6c0Bb83CDBAfab5a55F / 500 / execution reverted"
+  },
+  {
+   "label": "Sourcify",
+   "cmd": "curl https://sourcify.dev/server/chains | select chainId 130",
+   "out": "{'name': 'Unichain Mainnet', 'chainId': 130, 'supported': True}"
+  }
+ ],
+ "forkSource": "https://unichain.gateway.tenderly.co",
+ "liveRpc": "https://mainnet.unichain.org",
+ "altRpc": "https://unichain.gateway.tenderly.co",
+ "sourcify": {
+  "supported": true,
+  "evidence": "https://sourcify.dev/server/chains -> {name:'Unichain Mainnet', chainId:130, supported:true, etherscanAPI:true}"
+ },
+ "multicall3": true,
+ "multicall3CodeBytes": 3808,
+ "perTxGasCap": 16777216,
+ "nativeSymbol": "ETH",
+ "nativePriceUsd": 2513.17,
+ "usdtChoice": "0x9151434b16b9763660705744891fA906F660EcC5",
+ "gasModel": "OP Stack (Superchain) L2, ETH gas. EIP-1559 base fee pinned at the 0.0005 gwei floor (blocks ~1% full), eth_gasPrice 0.0015 gwei, suggested tip 0.001 gwei; plus the OP L1 data fee (GasPriceOracle 0x42..0F, Fjord+Isthmus active; getL1FeeUpperBound(20600 bytes) = 4.5e-7 ETH). A 20 KB deploy (4.19M gas) costs ~6.3e-6 ETH L2 + <=4.5e-7 ETH L1 (~$0.02). Per-tx gas cap 16,777,216 (EIP-7825). Block gas limit 60M, 1 s blocks, Flashblocks preconfs.",
+ "color": "#F50DB4",
+ "logoNote": "Official Unichain brand assets (pink 'U' mark) via unichain.org brand/press kit and docs.unichain.org; also the chain icon used on uniscan.xyz / unichain.blockscout.com. Not downloaded.",
+ "l1FeeOracle": {
+  "address": "0x420000000000000000000000000000000000000F",
+  "isFjord": true,
+  "isIsthmus": true,
+  "l1BaseFeeWei": "297251187",
+  "blobBaseFeeWei": "18380167",
+  "getL1FeeUpperBound_20600bytes_wei": "451740877573",
+  "getL1FeeUpperBound_200bytes_wei": "5105141012"
+ },
+ "generatedAt": "2026-10-12T17:30:00Z"
+}

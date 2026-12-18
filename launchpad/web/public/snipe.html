@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snipe the launch · STARKPad</title>
+<meta name="description" content="A real STARKPad launch, replayed in 45 seconds. You get $100. Buy at launch and it's $651. Be late and you're exit liquidity.">
+<meta name="theme-color" content="#070727">
+<link rel="icon" href="starkpad-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="starkpad-180.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Could you have sniped it?">
+<meta property="og:description" content="A real STARKPad launch, replayed in 45 seconds. $100 in. Launch buyers made 6.5x. What do you make?">
+<meta property="og:url" content="https://starkpad.fun/launchpad/snipe.html">
+<meta property="og:image" content="https://starkpad.fun/launchpad/snipe-og.png">
+<meta property="og:site_name" content="STARKPad">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://starkpad.fun/launchpad/snipe-og.png">
+<style>
+:root{--bg:#070727;--card:#0d0d48;--line:#25256a;--text:#FAFAFA;--muted:#A9A9D6;--faint:#7C7CA8;--accent:#EC796B;--up:#3DDC97;--dn:#FF7A86;--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;--sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font:15px/1.4 var(--sans);-webkit-tap-highlight-color:transparent}
+body{display:flex;justify-content:center}
+.app{width:100%;max-width:520px;height:100dvh;display:flex;flex-direction:column;padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 8px}
+.brand{display:flex;align-items:center;gap:8px;color:var(--text);text-decoration:none;font-weight:800;font-size:18px;letter-spacing:-.2px}
+.brand img{height:28px;border-radius:7px}
+.clock{font:700 22px var(--mono)}
+.clock.low{color:var(--dn)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:7px 9px}
+.stat b{display:block;font:700 17px var(--mono);white-space:nowrap}
+.stat span{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.6px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.chartwrap{position:relative;flex:1;min-height:180px;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+.pos{position:absolute;left:10px;top:8px;font:600 12px var(--mono);color:var(--muted)}
+.count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 96px var(--mono);color:var(--accent)}
+.count[hidden]{display:none}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+button{font:800 18px var(--sans);border:0;border-radius:14px;padding:20px 10px;color:#070727;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.35}
+.buy{background:var(--up)}.sell{background:var(--dn)}
+.overlay{position:fixed;inset:0;background:rgba(7,7,39,.95);display:flex;align-items:center;justify-content:center;padding:18px;z-index:5;overflow:auto}
+.overlay[hidden]{display:none}
+.panel{width:100%;max-width:460px;text-align:center}
+.panel h1{font-size:34px;line-height:1.1;margin:12px 0 8px;letter-spacing:-.5px}
+.panel p{color:var(--muted);margin-bottom:6px}
+.rules{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0}
+.rules div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 6px}
+.rules b{display:block;font:800 21px var(--mono)}
+.rules span{font-size:12px;color:var(--faint)}
+.cta{display:block;width:100%;background:var(--accent);margin-top:10px}
+.ghost{display:block;width:100%;background:transparent;color:var(--text);border:1px solid var(--line);margin-top:8px;font-size:16px;padding:14px}
+a.ghost{text-decoration:none;font-weight:800;border-radius:14px}
+.big{font:800 44px var(--mono);margin:6px 0}
+.rank{display:inline-block;background:var(--accent);color:#070727;font-weight:800;border-radius:999px;padding:4px 14px;margin-bottom:4px}
+.card{width:100%;border-radius:12px;border:1px solid var(--line);margin:10px 0 4px}
+.small{font-size:12px;color:var(--faint);margin-top:12px}
+.friend{color:var(--accent);font-weight:700}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a class="brand" href="/launchpad/starknet"><img src="starkpad-icon.svg" alt="">STARKPad</a>
+    <div class="clock" id="clock">0:45</div>
+  </header>
+  <div class="stats">
+    <div class="stat"><span>You have</span><b id="eq">$100</b></div>
+    <div class="stat"><span>Market cap</span><b id="mc">$5.8K</b></div>
+    <div class="stat"><span>Since launch</span><b id="el">0 min</b></div>
+  </div>
+  <div class="chartwrap"><canvas id="cv"></canvas><div class="pos" id="pos">In cash</div><div class="count" id="count" hidden>3</div></div>
+  <div class="controls">
+    <button class="buy" id="bBuy" disabled>BUY</button>
+    <button class="sell" id="bSell" disabled>SELL</button>
+  </div>
+</div>
+
+<div class="overlay" id="intro">
+  <div class="panel">
+    <a class="brand" href="/launchpad/starknet" style="justify-content:center"><img src="starkpad-icon.svg" alt="">STARKPad</a>
+    <h1>Could you have sniped it?</h1>
+    <p>This is the real $STARKPERPS launch on STARKPad, replayed in 45 seconds. You get $100.</p>
+    <div class="rules">
+      <div><b class="up">$651</b><span>bought at launch, held</span></div>
+      <div><b class="dn">$167</b><span>bought 40 min late</span></div>
+      <div><b>$1,105</b><span>best possible</span></div>
+    </div>
+    <p id="friend" class="friend" hidden></p>
+    <button class="cta" id="bStart">Start</button>
+    <p class="small">A game on a real past chart: 5.8K to 40K market cap, 12 to 14 Dec 2026. 3% fee per trade, like the real pool. No money, no sign-up. Past prices say nothing about future ones.</p>
+  </div>
+</div>
+
+<div class="overlay" id="result" hidden>
+  <div class="panel">
+    <div class="rank" id="rRank"></div>
+    <div class="big" id="rEq"></div>
+    <p id="rLine"></p>
+    <img class="card" id="rCard" alt="Your result card">
+    <button class="cta" id="bShare">Share and challenge a friend</button>
+    <button class="ghost" id="bAgain">Play again</button>
+    <a class="ghost" href="/launchpad/starknet">See live launches on STARKPad</a>
+    <p class="small">Real chart: $STARKPERPS, launched 12 Dec 2026 on STARKPad. Only minutes with trades are shown. Your $100 does not move the price here; on-chain it would.</p>
+  </div>
+</div>
+
+<script>
+(() => {
+  // [seconds since launch, open, high, low, close] in market cap USD: every minute that had trades, launch to 14 Dec 2026
+  const DATA = [[0,5798,5798,5798,5798],[1740,5798,7478,5798,7478],[1800,7478,7843,7478,7843],[1860,7843,7979,7843,7979],[1920,7979,8471,7979,8463],[1980,8463,22637,8463,21635],[2040,21635,22602,21635,22602],[2340,22602,22602,20956,20956],[2520,20956,21910,20956,21910],[2700,21910,21927,21910,21927],[2760,21927,21927,21700,21700],[2820,21700,21737,21700,21737],[2880,21737,21743,21737,21743],[3000,21743,21753,21743,21746],[3060,21746,21775,21625,21775],[3120,21775,21775,21774,21774],[3540,21774,23750,21774,23750],[4080,23750,23750,23612,23612],[4380,23612,23612,23602,23602],[5100,23602,23602,23401,23565],[5160,23565,23938,23565,23938],[5400,23938,24033,23938,24033],[5460,24033,24033,23979,23979],[5940,23979,24166,23979,24166],[6480,24166,24167,24095,24167],[6600,24167,24581,24167,24581],[6660,24581,24659,24581,24659],[6840,24659,24754,24659,24744],[6900,24744,24876,24744,24876],[7020,24876,25025,24876,24975],[7380,24975,25144,24975,25144],[7680,25144,25144,24996,25009],[7860,25009,25009,24905,24959],[8220,24959,24959,24902,24902],[8280,24902,24902,24798,24798],[8340,24798,24798,24752,24752],[8400,24752,24752,24699,24699],[8460,24699,24984,24699,24984],[8880,24984,24984,24984,24984],[8940,24984,25000,24984,25000],[9180,25000,25185,25000,25185],[10080,25185,25403,25185,25403],[10140,25403,28218,25403,28218],[10260,28218,28557,28218,28557],[10740,28557,28653,28557,28653],[10980,28653,28704,28653,28704],[11100,28704,28704,28563,28563],[11340,28563,29993,28521,29993],[11460,29993,30007,29993,30007],[11520,30007,30007,29962,29962],[11640,29962,30052,29962,30052],[11760,30052,30186,30052,30186],[12060,30186,30290,30186,30290],[12600,30290,30290,30256,30256],[13080,30256,30267,30256,30267],[13320,30267,30292,30267,30292],[13500,30292,30395,30292,30395],[14400,30395,30557,30395,30557],[14520,30557,31286,30557,31286],[16560,31286,31309,31286,31309],[16860,31309,31309,30979,30979],[17280,30979,31084,30979,31084],[17460,31084,31084,30989,31006],[18180,31006,31006,30665,30665],[19260,30665,30665,30533,30533],[19440,30533,30533,25840,25840],[23280,25840,25840,25775,25775],[25800,25775,25775,25480,25480],[28140,25480,25480,25101,25101],[28260,25101,25101,25074,25074],[46260,25074,25257,24883,25246],[46440,25246,26619,25246,26441],[46560,26441,27507,26441,26978],[47700,26978,27422,26978,27422],[50100,27422,27724,27422,27724],[50520,27724,27724,27526,27526],[60600,27526,27526,27252,27297],[60720,27297,27574,27266,27564],[69540,27564,27564,20462,21683],[69600,21683,21683,20416,20416],[70560,20416,21281,20416,21281],[70620,21281,21522,21281,21522],[70680,21522,22516,21522,21669],[70740,21669,26393,21669,25906],[70800,25906,27086,25906,26804],[70860,26804,27145,26804,27145],[70920,27145,27199,27145,27189],[71160,27189,27189,27084,27084],[90360,27084,27084,26661,26661],[90660,26661,26661,26565,26565],[94500,26565,26977,26565,26977],[94980,26977,27347,26977,27347],[95520,27347,27347,25075,25075],[95580,25075,25075,23946,23946],[96060,23946,25308,23916,25308],[96120,25308,26285,25308,26285],[96300,26285,26285,26028,26028],[96420,26028,26634,26028,26634],[97140,26634,26908,26634,26908],[115500,26908,27928,26908,27697],[158160,27697,27821,27697,27821],[166200,27821,27821,27812,27812],[166320,27812,37100,27812,37055],[171060,37055,37975,37055,37975],[171180,37975,37988,37975,37988],[171240,37988,38040,37988,38040],[171420,38040,38966,36305,38966],[171540,38966,39361,36872,39361],[173460,39361,39361,38383,39172],[208200,39172,39172,36669,38961],[229080,38961,39303,36127,39021],[233340,39021,40147,37374,40147]];
+  const SECS = 45, START = 100, FEE = 0.03, HOLD = 651, BEST = 1105;
+  const N = DATA.length, TICKS = 4, TICK_MS = (SECS * 1000) / (N * TICKS);
+  const $ = (id) => document.getElementById(id);
+  const usd = (v) => '$' + v.toLocaleString('en-US', { maximumFractionDigits: v < 1000 ? 0 : 0 });
+  const cap = (v) => '$' + (v / 1000).toFixed(1) + 'K';
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const candles = DATA.map((d) => ({ t: d[0], open: d[1], high: d[2], low: d[3], close: d[4] }));
+  let st = null, timer = null;
+
+  const qs = new URLSearchParams(location.search), friend = qs.get('p');
+  if (friend && /^\$[\d,]{1,6}$/.test(friend)) { $('friend').hidden = false; $('friend').textContent = `A friend turned $100 into ${friend}. Beat them.`; }
+
+  const path = (c) => (c.close >= c.open ? [c.open, c.low, c.high, c.close] : [c.open, c.high, c.low, c.close]);
+  const worth = () => (st.tok ? st.tok * st.price * (1 - FEE) : st.cash); // what you'd walk away with right now
+
+  function trade(buy) {
+    if (!st || st.done || !st.live) return;
+    if (buy && st.cash > 0) { st.tok = (st.cash * (1 - FEE)) / st.price; st.cash = 0; st.entry = st.price; st.marks.push({ k: 'B', i: st.i, p: st.price }); st.buys++; }
+    else if (!buy && st.tok > 0) { st.cash = st.tok * st.price * (1 - FEE); st.tok = 0; st.marks.push({ k: 'S', i: st.i, p: st.price }); }
+    else return;
+    if (navigator.vibrate) try { navigator.vibrate(10); } catch (e) { /* not allowed yet */ }
+    ui();
+  }
+
+  function step() {
+    const c = candles[st.i], sub = st.t % TICKS;
+    st.price = path(c)[sub];
+    if (sub === 0) st.shown.push({ open: c.open, high: c.open, low: c.open, close: c.open });
+    const cur = st.shown[st.shown.length - 1];
+    cur.high = Math.max(cur.high, st.price); cur.low = Math.min(cur.low, st.price); cur.close = st.price;
+    st.t++;
+    if (sub === TICKS - 1) st.i++;
+    if (st.i >= N) { st.done = true; clearInterval(timer); timer = null; ui(); setTimeout(showResult, 500); return; }
+    ui();
+  }
+
+  function ui() {
+    const w = worth(), c = candles[Math.min(st.i, N - 1)];
+    $('eq').textContent = usd(w); $('eq').className = w >= START ? 'up' : 'dn';
+    $('mc').textContent = cap(st.price);
+    const mins = c.t / 60;
+    $('el').textContent = mins < 90 ? `${Math.round(mins)} min` : mins < 2880 ? `${(mins / 60).toFixed(1)} h` : `${(mins / 1440).toFixed(1)} days`;
+    const left = Math.max(0, SECS - (st.t * TICK_MS) / 1000);
+    $('clock').textContent = `0:${String(Math.ceil(left)).padStart(2, '0')}`;
+    $('clock').className = 'clock' + (left <= 8 ? ' low' : '');
+    $('pos').textContent = st.tok ? `Holding since ${cap(st.entry)} · ${((st.price / st.entry - 1) * 100).toFixed(0)}%` : 'In cash';
+    $('bBuy').disabled = !st.live || st.done || !st.cash;
+    $('bSell').disabled = !st.live || st.done || !st.tok;
+    draw(ctx, cv, st.shown, st.marks);
+  }
+
+  function draw(g, canvas, shown, marks, W, H) {
+    const live = !W; // the on-screen chart is cleared; the share card keeps its solid panel (a see-through PNG posts as white)
+    if (!W) {
+      const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(r.width * dpr)) { canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr); }
+      W = canvas.width; H = canvas.height;
+    }
+    if (live) g.clearRect(0, 0, W, H);
+    if (!shown.length) return;
+    const pad = H * 0.1, s = W / 1000;
+    let lo = Infinity, hi = -Infinity;
+    for (const c of shown) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
+    const span = Math.max(hi - lo, hi * 0.08), mid = (hi + lo) / 2;
+    lo = mid - span / 2; hi = mid + span / 2;
+    const y = (p) => pad + (1 - (p - lo) / (hi - lo)) * (H - 2 * pad);
+    const slot = W / N, bw = Math.max(1, slot * 0.66);
+    for (let k = 0; k < shown.length; k++) {
+      const c = shown[k], x = k * slot + slot / 2, upC = c.close >= c.open;
+      g.strokeStyle = g.fillStyle = upC ? '#3DDC97' : '#FF7A86';
+      g.lineWidth = Math.max(1, slot * 0.14);
+      g.beginPath(); g.moveTo(x, y(c.high)); g.lineTo(x, y(c.low)); g.stroke();
+      const top = y(Math.max(c.open, c.close));
+      g.fillRect(x - bw / 2, top, bw, Math.max(1.5 * s, y(Math.min(c.open, c.close)) - top));
+    }
+    const last = shown[shown.length - 1];
+    g.setLineDash([6 * s, 6 * s]); g.lineWidth = 1.5 * s; g.strokeStyle = 'rgba(250,250,250,.45)';
+    g.beginPath(); g.moveTo(0, y(last.close)); g.lineTo(W, y(last.close)); g.stroke(); g.setLineDash([]);
+    for (const m of marks) {
+      if (m.i >= shown.length) continue;
+      const x = m.i * slot + slot / 2, yy = y(m.p), r = 9 * s + 3;
+      g.fillStyle = m.k === 'B' ? '#3DDC97' : '#FF7A86'; g.strokeStyle = '#070727'; g.lineWidth = 2 * s;
+      g.beginPath();
+      if (m.k === 'B') { g.moveTo(x, yy + r * 0.3); g.lineTo(x - r, yy + r * 1.9); g.lineTo(x + r, yy + r * 1.9); }
+      else { g.moveTo(x, yy - r * 0.3); g.lineTo(x - r, yy - r * 1.9); g.lineTo(x + r, yy - r * 1.9); }
+      g.closePath(); g.fill(); g.stroke();
+    }
+  }
+
+  function rankOf(w) {
+    if (w > HOLD) return ['Better than the snipers', `You beat buying at launch and holding ($${HOLD}). Best possible was $${BEST.toLocaleString('en-US')}.`];
+    if (w >= 400) return ['Sniper', `You were in early. Launch buyers who held made $${HOLD}.`];
+    if (w >= 150) return ['Late, but paid', `You got a piece of it. Launch buyers who held made $${HOLD}.`];
+    if (w > 100) return ['Barely green', `You caught the crumbs. Launch buyers who held made $${HOLD}.`];
+    if (w === 100 && !st.buys) return ['Watched it go', `You never bought. It went 6.9x without you.`];
+    return ['Exit liquidity', `You lost money on a coin that went 6.9x. Launch buyers made $${HOLD}.`];
+  }
+
+  function cardImage(w, rank) {
+    const W = 1200, H = 675, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#070727'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#0d0d48'; g.fillRect(40, 190, W - 80, 430);
+    g.save(); g.translate(40, 190); draw(g, null, st.shown, st.marks, W - 80, 430); g.restore();
+    g.fillStyle = w >= START ? '#3DDC97' : '#FF7A86'; g.font = '800 64px Menlo, monospace'; g.textAlign = 'right';
+    g.fillText(`$100 > ${usd(w)}`, W - 48, 100);
+    g.textAlign = 'left'; g.fillStyle = '#EC796B'; g.font = '800 54px Inter, Arial, sans-serif';
+    g.fillText(rank.toUpperCase(), 48, 98);
+    g.font = '600 26px Inter, Arial, sans-serif'; g.fillStyle = '#A9A9D6';
+    g.fillText('The real $STARKPERPS launch, replayed in 45 seconds', 48, 150);
+    g.textAlign = 'right'; g.fillStyle = '#FAFAFA'; g.font = '700 26px Inter, Arial, sans-serif';
+    g.fillText('starkpad.fun', W - 48, 150);
+    return c;
+  }
+
+  function showResult() {
+    const w = Math.round(worth()), [rank, line] = rankOf(w);
+    $('rRank').textContent = rank;
+    $('rEq').textContent = `$100 → ${usd(w)}`; $('rEq').className = 'big ' + (w >= START ? 'up' : 'dn');
+    $('rLine').textContent = line;
+    st.final = w; st.card = cardImage(w, rank);
+    $('rCard').src = st.card.toDataURL('image/png');
+    $('result').hidden = false;
+  }
+
+  $('bShare').onclick = async () => {
+    const w = usd(st.final);
+    const text = `turned $100 into ${w} sniping a real launch replay. launch buyers made $${HOLD}. your turn:`;
+    const url = `https://starkpad.fun/launchpad/snipe.html?p=${encodeURIComponent(w)}`;
+    try {
+      const blob = await new Promise((r) => st.card.toBlob(r, 'image/png'));
+      const file = new File([blob], 'starkpad-snipe.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `${text} ${url}` }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = $('rCard').src; a.download = 'starkpad-snipe.png'; a.click();
+    window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
+  };
+
+  function start() {
+    $('intro').hidden = true; $('result').hidden = true;
+    st = { i: 0, t: 0, shown: [], marks: [], price: candles[0].open, cash: START, tok: 0, entry: 0, buys: 0, live: false, done: false };
+    ui();
+    // 3, 2, 1: the launch opens on GO and the first pump is over two seconds later
+    let n = 3; $('count').hidden = false; $('count').textContent = n;
+    const cd = setInterval(() => {
+      n--;
+      if (n > 0) { $('count').textContent = n; return; }
+      clearInterval(cd); $('count').hidden = true; st.live = true; ui();
+      timer = setInterval(step, TICK_MS);
+    }, 700);
+  }
+  $('bStart').onclick = start;
+  $('bAgain').onclick = start;
+  $('bBuy').onclick = () => trade(true);
+  $('bSell').onclick = () => trade(false);
+  addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'b') trade(true); else if (e.key === 'ArrowDown' || e.key === 's') trade(false); });
+  addEventListener('resize', () => st && draw(ctx, cv, st.shown, st.marks));
+})();
+</script>
+</body>
+</html>

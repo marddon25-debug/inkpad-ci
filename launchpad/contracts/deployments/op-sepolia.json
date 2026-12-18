@@ -1,0 +1,29 @@
+{
+  "chainId": 11155420,
+  "key": "op-sepolia",
+  "rpcUrl": "https://sepolia.optimism.io",
+  "baseSymbol": "WETH",
+  "baseDecimals": 18,
+  "fromBlock": 46649889,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0xAffC71fa27C3b345A131db6fEB3EeC335772D970",
+    "weth": "0x1A1d5c2Cd713901cD9Ad0c0F2dd050213e417e89",
+    "launchpad": "0x504E3D4b353C0B7d05Ad74552D276dd17f0747a5",
+    "locker": "0xc3BA4756505aaf1AC0a239759563FA78d6Dba415",
+    "presaleVault": "0x07e43507B8d88f2ab2bb0E985a5F8b20D5f20462",
+    "router": "0x9F4A61A02984FF06FE65004b5a72c3fa4B6Cd3bB"
+  },
+  "quotes": [
+    { "address": "0x1A1d5c2Cd713901cD9Ad0c0F2dd050213e417e89", "symbol": "WETH", "decimals": 18 },
+    { "address": "0x5e582bd9A98c846AF91c9B90649e9cA8d4e6B33C", "symbol": "USDC", "decimals": 6 },
+    { "address": "0x4821D64E815395a9C38BD262A75b34f2fE5c7A63", "symbol": "USDT", "decimals": 6 }
+  ],
+  "demoTokens": [
+    "0x40F9cECaFd562A78AC836353819Cd273c54B32C6",
+    "0x26956055257f3635c7Eb10060DEB0eE30126F091",
+    "0x377a3D7EB08378935a6d7BFe328ED873C632F127",
+    "0x65cf56127Fe415dc56734e987Ba9E71Ce8685D18",
+    "0x68a7291660c459194Eb8D5a897693E36741fe6A4"
+  ]
+}

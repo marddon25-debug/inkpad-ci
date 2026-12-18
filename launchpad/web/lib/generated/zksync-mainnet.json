@@ -1,0 +1,25 @@
+{
+  "deployment": {
+    "chainId": 324,
+    "key": "zksync-mainnet",
+    "fromBlock": 72522300,
+    "contracts": {
+      "launchpad": "0x88d51231356B060B0B6Ae2450fef3f43fEa7A3d0",
+      "locker": "0x9DC9D3aD450591E69230f294c8Ad9d2d40335E68",
+      "router": "0x99608689802113C93D4D9d1A4D3f90c1aeBF3B65",
+      "presaleVault": "0x28a7dC83E341Ee16e04D2228a4F32bFF41715e4c",
+      "curveGraduator": "0xeaf01418144918FE517137864fc661210C14b3C3",
+      "curveV2Locker": "0x9C3f1D869a69Af80F05C94583F57111b7850a8F8",
+      "bundler": "0x2b37cE442379b52772eC4c05ad2350a7c7772802",
+      "quoter": "0x183060a31fd09896A59933884d1e4e1A8dbbD643",
+      "swapRouter": "0xE902E1e2b32B106c755db4A914C2033D9D29bd7B",
+      "cappedSwapRouter": "0x5B01b6190e5D55ca9AD04940d145f63D72c7ADca"
+    },
+    "platformOwner": "0xa6274c9b22C127143B201294EDdc51C344444444",
+    "feeRecipient": "0xa6274c9b22C127143B201294EDdc51C344444444",
+    "minCurveVirtualBase": "410000000000000000",
+    "tradeFeeBps": 10,
+    "creationFee": "0",
+    "creatorLpFeeBps": 5000
+  }
+}

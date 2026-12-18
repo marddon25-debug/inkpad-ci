@@ -1,0 +1,399 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+test = "test"
+script = "script"
+
+# We mix Solidity 0.7.6 (Uniswap v3-core) with our own 0.8.x contracts.
+# auto_detect_solc lets Foundry pick a matching compiler per file, and
+# "berlin" is the newest EVM version solc 0.7.6 accepts — also safe for
+# 0.8.x and supported on every target chain (Anvil, Arc, Monad, ...).
+auto_detect_solc = true
+evm_version = "berlin"
+optimizer = true
+# Tuned for deployment SIZE, not per-call gas: the Launchpad orchestrator packs a
+# lot of logic and sits near the 24576-byte EIP-170 limit, so bias the optimizer
+# toward smaller bytecode. Trades a little runtime gas for headroom.
+optimizer_runs = 40
+# Our 0.8.x code uses the IR pipeline (needed for the big LaunchParams decode).
+# The 0.7.6 vendor (Uniswap v3-core + wrappers) can't use IR ("modifiers not
+# implemented" in 0.7.6), so it's restricted back to the legacy pipeline below.
+via_ir = true
+ffi = true
+fs_permissions = [{ access = "read-write", path = "./" }]
+
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "ds-test/=lib/forge-std/lib/ds-test/src/",
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "@uniswap/v3-core/=lib/v3-core/",
+  "v4-core/=lib/v4-core/",
+  "@uniswap/v4-core/=lib/v4-core/",
+  # Solmate imports include their own `src/` segment (for example
+  # `solmate/src/auth/Owned.sol`), so the remapping must stop at the package root.
+  # Pointing at `lib/solmate/src/` produced `src/src/...` resolution warnings in every
+  # v4 build even though another compilation unit happened to keep the build alive.
+  "solmate/=lib/solmate/",
+  # v4-core imports "solmate/src/..." while OUR code imports "solmate/...". Same prefix,
+  # two different roots - so scope v4's to its own vendored copy. Foundry applies the
+  # context-prefixed form only to files under that path.
+  "lib/v4-core/:solmate/=lib/v4-core/lib/solmate/",
+  "lib/v4-periphery/:solmate/=lib/v4-core/lib/solmate/",
+  # LayerZero V2 (omnichain OFT) — installed via npm into node_modules
+  "@layerzerolabs/oapp-evm/=node_modules/@layerzerolabs/oapp-evm/",
+  "@layerzerolabs/oft-evm/=node_modules/@layerzerolabs/oft-evm/",
+  "@layerzerolabs/lz-evm-protocol-v2/=node_modules/@layerzerolabs/lz-evm-protocol-v2/",
+  "@layerzerolabs/lz-evm-messagelib-v2/=node_modules/@layerzerolabs/lz-evm-messagelib-v2/",
+  "@layerzerolabs/lz-evm-v1-0.7/=node_modules/@layerzerolabs/lz-evm-v1-0.7/",
+  "@layerzerolabs/test-devtools-evm-foundry/=node_modules/@layerzerolabs/test-devtools-evm-foundry/",
+  "solidity-bytes-utils/=node_modules/solidity-bytes-utils/",
+]
+
+[[profile.default.additional_compiler_profiles]]
+name = "legacy"
+via_ir = false
+
+# ── Uniswap v4 needs a DIFFERENT compiler profile than the rest of the repo ──
+# v3-core is solc 0.7.6 and pins the project at "berlin". v4-core requires Cancun (its
+# flash accounting uses TSTORE/TLOAD, which do not exist before it) and only fits under
+# EIP-170 with via_ir plus a very high optimizer_runs - stock settings overflow the
+# 24,576-byte limit. Foundry compiles each restricted path as its own unit, so the two
+# can coexist; cross-version calls are plain CALLs through interfaces at runtime.
+[[profile.default.additional_compiler_profiles]]
+name = "v4"
+evm_version = "cancun"
+via_ir = true
+optimizer_runs = 44444444
+
+[[profile.default.additional_compiler_profiles]]
+name = "v4-app"
+evm_version = "cancun"
+via_ir = true
+optimizer_runs = 800
+
+[[profile.default.compilation_restrictions]]
+paths = "lib/v3-core/**"
+via_ir = false
+
+[[profile.default.compilation_restrictions]]
+paths = "src/vendor/**"
+via_ir = false
+
+# Stock route B (RhStockRoute, RhKeeperRelay, SStockGuardIsm, the boxes): the owner's deploy page signs the EXACT
+# creation code in web/lib/generated/stockDeployArtifacts.json, the build that was audited and rehearsed on the fork:
+# solc 0.8.35. `pragma ^0.8.24` + auto_detect_solc picks the newest solc INSTALLED on the machine, so a CI runner with
+# only 0.8.26 in ~/.svm built different code (found 2026-12-11: RhStockRoute 3 bytes shorter, every offset moved).
+# Pinning the version here makes every machine compile (and install) the same compiler for these files.
+[[profile.default.compilation_restrictions]]
+paths = "src/stockroute/**"
+version = "=0.8.35"
+
+# See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
+
+# v4-core, v4-periphery and our own v4 code are ONE compilation unit whenever our code
+# imports theirs, so all three must carry IDENTICAL settings - Foundry rejects a unit
+# whose files disagree. These are v4-core's own required settings: Cancun for TSTORE/TLOAD,
+# and via_ir + very high optimizer_runs, without which PoolManager exceeds EIP-170.
+[[profile.default.compilation_restrictions]]
+paths = "lib/v4-core/**"
+evm_version = "cancun"
+via_ir = true
+optimizer_runs = 44444444
+
+[[profile.default.compilation_restrictions]]
+paths = "lib/v4-periphery/**"
+evm_version = "cancun"
+via_ir = true
+optimizer_runs = 44444444
+
+[[profile.default.compilation_restrictions]]
+paths = "test-v4/**"
+evm_version = "cancun"
+via_ir = true
+optimizer_runs = 44444444
+
+[[profile.default.compilation_restrictions]]
+paths = "src/v4/**"
+evm_version = "cancun"
+via_ir = true
+optimizer_runs = 44444444
+
+# ── v4 test profile ──
+# compilation_restrictions control how files are COMPILED; the EVM the tests EXECUTE on
+# comes from the profile itself. v4 needs a Cancun runtime for TSTORE, but flipping the
+# default profile to cancun would recompile our already-deployed v3 contracts to different
+# bytecode and break their on-chain verification. So v4 tests run under their own profile:
+#   FOUNDRY_PROFILE=v4 forge test --match-path 'test/TaxHookV4.t.sol'
+[profile.v4]
+src = "src"
+test = "test-v4"
+# ── THE ONE LINE THAT ACTUALLY CLOSES THE ARTIFACT TRAP ──────────────────────────────────
+# A SEPARATE ARTIFACT DIRECTORY. Everything below narrows what the v4 profile compiles our
+# code AS; this decides where it PUTS it, and it is the only half that holds without a list
+# somebody has to remember to extend. Before it, `out/` was shared, and a `FOUNDRY_PROFILE=v4`
+# build overwrote 71 of the 92 runtime bytecodes the two profiles have in common - measured,
+# not estimated - including `Launchpad` (17,726 -> 24,699, OVER the 24,576 EIP-170 limit),
+# `VaultFactory` (18,223 -> 24,058), `CurveGraduator`, `V2Launcher`, `V2LaunchToken`,
+# `V2DividendRouter`, `V2LpLocker`, `V2TokenDeployer`, `LaunchTokenDeployer`, `LaunchRouter`,
+# `PlatformLocker`, `TimelockLocker`, `PoolSnapper`, `PresaleVault`, and every one of
+# lib/v3-core's libraries and the six deploy scripts.
+#
+# `script/prove-v3-dividend.mjs` reads `out/` and DEPLOYS what it finds there; so does
+# `sync-web-abis.mjs`, and `web/lib/server/verifyContract.ts` compares against it. With one
+# `out/` any of them could be handed bytecode nobody wrote, and the failure is silent. With
+# two, a v4 build cannot reach the default profile's artifacts at all.
+out = "out-v4"
+evm_version = "cancun"
+auto_detect_solc = true
+optimizer = true
+optimizer_runs = 44444444
+via_ir = true
+ffi = true
+fs_permissions = [{ access = "read-write", path = "./" }]
+
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "ds-test/=lib/forge-std/lib/ds-test/src/",
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "@uniswap/v3-core/=lib/v3-core/",
+  "v4-core/=lib/v4-core/",
+  "@uniswap/v4-core/=lib/v4-core/",
+  "solmate/=lib/solmate/",
+  # v4-core imports "solmate/src/..." while OUR code imports "solmate/...". Same prefix,
+  # two different roots - so scope v4's to its own vendored copy. Foundry applies the
+  # context-prefixed form only to files under that path.
+  "lib/v4-core/:solmate/=lib/v4-core/lib/solmate/",
+  "lib/v4-periphery/:solmate/=lib/v4-core/lib/solmate/",
+  # LayerZero V2 (omnichain OFT) — installed via npm into node_modules
+  "@layerzerolabs/oapp-evm/=node_modules/@layerzerolabs/oapp-evm/",
+  "@layerzerolabs/oft-evm/=node_modules/@layerzerolabs/oft-evm/",
+  "@layerzerolabs/lz-evm-protocol-v2/=node_modules/@layerzerolabs/lz-evm-protocol-v2/",
+  "@layerzerolabs/lz-evm-messagelib-v2/=node_modules/@layerzerolabs/lz-evm-messagelib-v2/",
+  "@layerzerolabs/lz-evm-v1-0.7/=node_modules/@layerzerolabs/lz-evm-v1-0.7/",
+  "@layerzerolabs/test-devtools-evm-foundry/=node_modules/@layerzerolabs/test-devtools-evm-foundry/",
+  "solidity-bytes-utils/=node_modules/solidity-bytes-utils/",
+]
+
+# ── THE v4 PROFILE HAS TO COMPILE THE REST OF THE TREE THE WAY THE REST OF THE TREE IS
+#    COMPILED ────────────────────────────────────────────────────────────────────────────
+# `[profile.v4]` sets `src = "src"`, so it sweeps every one of our contracts, not just the v4
+# ones - and `compilation_restrictions` are PER PROFILE, so none of the ones declared under
+# `[profile.default]` applied here. Everything therefore got v4-core's own settings: cancun,
+# via_ir, optimizer_runs 44444444.
+#
+# TWO THINGS BREAK WHEN THAT HAPPENS.
+#
+#  1. `FOUNDRY_PROFILE=v4 forge test` failed to compile src/v3/V3DividendRouter.sol with
+#     "Variable _3 is 1 too deep in the stack" out of the Yul-to-EVM transform. MEASURED,
+#     because the obvious diagnosis is wrong: it is NOT optimizer_runs 44444444. Compiling the
+#     same file at berlin + via_ir + 44444444 SUCCEEDS; compiling it at cancun + via_ir + 40
+#     FAILS. The extra stack slot comes from the EVM VERSION, not from the inlining.
+#
+#  2. THE ARTIFACT TRAP, which is worse because it is silent - and WHICH THIS BLOCK USED TO
+#     GET WRONG IN BOTH DIRECTIONS. The note here named `V3DividendRouter.json`, and
+#     `V4_HOOK_FROZEN.md` and `web/lib/server/verifyContract.ts` both name
+#     `out/LaunchToken.sol/LaunchToken.json`. Measured on this tree by hashing every
+#     `deployedBytecode.object` under a default `forge build --force` and then under
+#     `FOUNDRY_PROFILE=v4 forge build --force`:
+#
+#         92 artifacts exist under both profiles
+#         71 of them had DIFFERENT runtime bytecode
+#         LaunchToken.json was NOT one of them - AND THAT IS NOT LUCK
+#
+#     `LaunchToken.sol` is compiled under three compiler profiles at once here (0.8.26 for the
+#     v4 unit, 0.8.35 and 0.8.35+app for ours), and when that happens Foundry does NOT write
+#     the plain name at all: `out-v4/LaunchToken.sol/` holds `LaunchToken.0.8.26.json`,
+#     `LaunchToken.0.8.35.json` and `LaunchToken.0.8.35.app.json`. `Launchpad.sol`, compiled
+#     under ONE profile per build, keeps the plain `Launchpad.json` and is overwritten. So the
+#     one file every warning in this repo names is the one file that was never at risk, and the
+#     file the deploy path actually reads was.
+#
+#     The 71 include `Launchpad` (17,726 -> 24,699 bytes, i.e. OVER EIP-170 and undeployable),
+#     `VaultFactory` (18,223 -> 24,058), `CurveGraduator`, `V2Launcher`, `V2LaunchToken`,
+#     `V2DividendRouter`, `V2LpLocker`, `V2TokenDeployer`, `LaunchTokenDeployer`,
+#     `LaunchRouter`, `PlatformLocker`, `TimelockLocker`, `PoolSnapper`, `PresaleVault`, every
+#     library in lib/v3-core (`UniswapV3Pool`, `TickMath`, `SwapMath`, `FullMath`, ...) and all
+#     six deploy scripts. The restrictions that existed covered `src/v3/**` only, and the two
+#     `via_ir = false` ones set the pipeline but NOT the EVM version, so v3-core still came out
+#     of a cancun compiler. The `app` additional_compiler_profile the note called "mirroring
+#     [profile.default]" was referenced by no restriction at all and did nothing.
+#
+# THE FIX IS `out = "out-v4"` ABOVE, AND IT IS DELIBERATELY NOT THIS LIST - because THIS LIST
+# CANNOT BE THE FIX, and that is a measured statement rather than a preference. Widening the
+# restrictions to cover `src/*.sol` was tried and it does not build:
+#
+#     Error (6243): The "tload" instruction is only available for Cancun-compatible VMs
+#                   (you are currently compiling for "berlin")
+#
+# `test-v4/TaxHookV4.t.sol` imports `../src/RewardsVault.sol` and `test-v4/V4Launch.t.sol`
+# imports `../src/LaunchToken.sol` and `../src/LaunchTokenFactory.sol`, and those tests EXECUTE
+# on a Cancun EVM. So the v4 profile has to compile some of our own contracts at cancun; that
+# is not an oversight to be closed, it is what the v4 suite is. 28 of the 92 shared artifacts
+# still differ between `out/` and `out-v4/` for exactly that reason, and they are ALLOWED to,
+# because they are no longer in the same directory. The same argument applies to `script/**`
+# (DeployMainnet and SimulateCurve share forge-std with the v4 tests) - pinning it reproduces
+# the same error.
+#
+# What the restrictions below still buy is (1), the stack-too-deep: `src/v3/**` must be
+# COMPILED the way it is compiled everywhere else or `FOUNDRY_PROFILE=v4 forge build` fails
+# outright. `src/v2/**` joins it because nothing in test-v4 touches it, so it can be pinned and
+# a pinned file is one fewer place a stray artifact can differ at all.
+#
+# `paths` globs are listed one directory at a time rather than as `src/**` because `src/v4/**`
+# has to stay on cancun and Foundry has no "except" form. `lib/v3-core/**` and `src/vendor/**`
+# additionally carry `via_ir = false`: they are solc 0.7.6, which cannot use the IR pipeline
+# ("Unimplemented feature: Modifiers not implemented yet"). Both now also carry
+# `evm_version = "berlin"`, which they did not before - that omission is why every v3-core
+# library came out of a cancun compiler under this profile.
+#
+# HOW TO CHECK IT, rather than trusting it: snapshot `deployedBytecode.object` for every
+# artifact under a default `forge build --force`, run `FOUNDRY_PROFILE=v4 forge build --force`,
+# and compare `out/` against the snapshot. Measured after this change: 218 artifacts, 0
+# different. Before it: 92 shared, 71 different.
+#
+# AND STILL FINISH WITH A DEFAULT-PROFILE `forge build --force`. Not because `out/` can be
+# clobbered any more, but because `out/` is what the deploy scripts, the prove-* scripts and
+# `sync-web-abis.mjs` read, and a stale `out/` is its own bug.
+
+# The two compiler profiles the restrictions below have to be satisfiable BY. A restriction is
+# not a setting - it is a filter, and Foundry errors with "Missing profile satisfying settings
+# restrictions" if no declared profile matches it. `legacy` carries the EVM VERSION as well as
+# the pipeline for exactly that reason: it used to inherit cancun from `[profile.v4]`, which is
+# what let the 0.7.6 vendor code come out of a cancun compiler here and out of a berlin one
+# under `[profile.default]`.
+[[profile.v4.additional_compiler_profiles]]
+name = "legacy"
+evm_version = "berlin"
+via_ir = false
+optimizer_runs = 40
+
+[[profile.v4.additional_compiler_profiles]]
+name = "app"
+evm_version = "berlin"
+via_ir = true
+optimizer_runs = 40
+
+[[profile.v4.compilation_restrictions]]
+paths = "lib/v3-core/**"
+evm_version = "berlin"
+via_ir = false
+optimizer_runs = 40
+
+[[profile.v4.compilation_restrictions]]
+paths = "src/vendor/**"
+evm_version = "berlin"
+via_ir = false
+optimizer_runs = 40
+
+
+[[profile.v4.compilation_restrictions]]
+paths = "src/v2/**"
+evm_version = "berlin"
+via_ir = true
+optimizer_runs = 40
+
+[[profile.v4.compilation_restrictions]]
+paths = "src/v3/**"
+evm_version = "berlin"
+via_ir = true
+optimizer_runs = 40
+
+# CommunityTreasury (opt-in holder-governed bundle treasury) is 26.4 KB at v4-core's 44,444,444 runs - OVER EIP-170 -
+# and 19.3 KB at the repo's 40. Nothing in it needs cancun, so pin it to the `app` profile (berlin, via_ir, 40):
+# `out-v4/CommunityTreasury.sol/` then holds the same deployable bytecode as `out/`.
+[[profile.v4.compilation_restrictions]]
+paths = "src/arc/community/**"
+evm_version = "berlin"
+via_ir = true
+optimizer_runs = 40
+
+
+
+
+
+# ── EXECUTE ON A NEWER EVM, COMPILE EXACTLY AS DEFAULT (pad v3.1 eight, 2026-10-15) ──
+# `forge script` SIMULATES every transaction in its own EVM at the profile's `evm_version`, and the
+# default profile is berlin (solc 0.7.6 v3-core). A chain whose wrapped native uses PUSH0 (Berachain's
+# WBERA) makes that simulation die `NotActivated` on WBERA.decimals() inside DeployMainnet - before
+# anything is sent. This profile EXECUTES on cancun but COMPILES every file the deploy scripts touch
+# at berlin with the default settings, via compilation_restrictions: measured 2026-10-15, the runtime
+# bytecode of every deployed contract (Launchpad 24,073 B, LaunchRouter, PresaleVault, VaultFactory,
+# CurveGraduator, V2LpLocker, TimelockLocker, PoolSnapper, LaunchTokenDeployer, LaunchToken,
+# LaunchBundler, ArcSwapRouter, MiniQuoterV2, CappedSwapRouter) is byte-identical to `out/`, so
+# Sourcify verification and every other chain's audit trail are unaffected. Its own out-execnew/
+# keeps it from clobbering `out/`. Used by ops/pad-v3.1-2026-10-09/deploy.sh (EXEC_NEW chains).
+[profile.execnew]
+src = "src"
+out = "out-execnew"
+# UniRouter / PairBuyIntent use transient storage (tstore/tload) and are deployed only from /owner (browser), never by
+# these scripts. Under this profile the berlin glob "src/*.sol" also matches every src subfolder (forge globs let `*`
+# cross `/`), so they landed on a berlin compiler and every `forge script` here failed to compile (found 2026-11-03 by
+# the ElysPad deploy). Skipped instead of re-globbing, so every pad contract still compiles byte-identical to out/.
+skip = ["src/v4/router/*.sol"]
+test = "test"
+script = "script"
+libs = ["lib"]
+auto_detect_solc = true
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 40
+via_ir = true
+ffi = true
+fs_permissions = [{ access = "read-write", path = "./" }]
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "ds-test/=lib/forge-std/lib/ds-test/src/",
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "@uniswap/v3-core/=lib/v3-core/",
+  "v4-core/=lib/v4-core/",
+  "@uniswap/v4-core/=lib/v4-core/",
+  "solmate/=lib/solmate/",
+  "lib/v4-core/:solmate/=lib/v4-core/lib/solmate/",
+  "lib/v4-periphery/:solmate/=lib/v4-core/lib/solmate/",
+  "@layerzerolabs/oapp-evm/=node_modules/@layerzerolabs/oapp-evm/",
+  "@layerzerolabs/oft-evm/=node_modules/@layerzerolabs/oft-evm/",
+  "@layerzerolabs/lz-evm-protocol-v2/=node_modules/@layerzerolabs/lz-evm-protocol-v2/",
+  "@layerzerolabs/lz-evm-messagelib-v2/=node_modules/@layerzerolabs/lz-evm-messagelib-v2/",
+  "@layerzerolabs/lz-evm-v1-0.7/=node_modules/@layerzerolabs/lz-evm-v1-0.7/",
+  "@layerzerolabs/test-devtools-evm-foundry/=node_modules/@layerzerolabs/test-devtools-evm-foundry/",
+  "solidity-bytes-utils/=node_modules/solidity-bytes-utils/",
+]
+[[profile.execnew.additional_compiler_profiles]]
+name = "berlin-ir"
+evm_version = "berlin"
+via_ir = true
+optimizer_runs = 40
+[[profile.execnew.additional_compiler_profiles]]
+name = "berlin-legacy"
+evm_version = "berlin"
+via_ir = false
+optimizer_runs = 40
+[[profile.execnew.compilation_restrictions]]
+paths = "lib/v3-core/**"
+evm_version = "berlin"
+via_ir = false
+[[profile.execnew.compilation_restrictions]]
+paths = "src/vendor/**"
+evm_version = "berlin"
+via_ir = false
+[[profile.execnew.compilation_restrictions]]
+paths = "src/*.sol"
+evm_version = "berlin"
+via_ir = true
+[[profile.execnew.compilation_restrictions]]
+paths = "src/{lib,libraries,interfaces,v2,v3}/**"
+evm_version = "berlin"
+via_ir = true
+[[profile.execnew.compilation_restrictions]]
+paths = "script/**"
+evm_version = "berlin"
+via_ir = true
+[[profile.execnew.compilation_restrictions]]
+paths = "lib/openzeppelin-contracts/**"
+evm_version = "berlin"
+via_ir = true
+[[profile.execnew.compilation_restrictions]]
+paths = "lib/forge-std/**"
+evm_version = "berlin"
+via_ir = true

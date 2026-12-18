@@ -1,0 +1,69 @@
+/* The live Featured row on STARKPad's Discover (owner 2026-12-10: "this section needs to be attractive, not sleepy"):
+   components/starknet/FeaturedCard.tsx, FeaturedSide.tsx and TekVettedSection.tsx. Kept here, not in app/globals.css.
+   Every figure flash runs only on a real update (a landed trade, a new poll); the one ambient motion is the hero's brand
+   edge. Each moves transform, opacity or colour on its own element, so nothing reflows. Under prefers-reduced-motion
+   nothing moves: the components switch to the static "still" classes (lib/starknet/featuredLive.ts fxClass) and the
+   block at the end stops every animation here for the first paint, before the script knows the setting. */
+
+/* ── the hero's edge: a brand-gradient hairline with one slow beam of coral light going round it ─────────────────── */
+.edge {
+  background: linear-gradient(150deg, rgb(236 121 107 / 0.6), rgb(255 255 255 / 0.08) 36%, rgb(255 255 255 / 0.05) 64%, rgb(124 108 240 / 0.5));
+}
+.beam {
+  position: absolute; left: 50%; top: 50%; width: 170%; aspect-ratio: 1 / 1;
+  background: conic-gradient(from 0deg, transparent 0turn 0.66turn, rgb(236 121 107 / 0) 0.7turn, rgb(255 178 164 / 0.95) 0.82turn, rgb(236 121 107 / 0) 0.92turn, transparent 1turn);
+  transform: translate(-50%, -50%) rotate(0deg);
+  animation: sp-feat-beam 9s linear infinite;
+  will-change: transform;
+}
+@keyframes sp-feat-beam { to { transform: translate(-50%, -50%) rotate(360deg); } }
+
+/* ── a live figure that just moved: green / red for a beat, back to its own colour (colour only: a glow would be clipped
+   by the figure's truncation box). A and B are the same keyframes, so a back-to-back move restarts the flash (the parity
+   alternates). ─────────────────────────────────────────────────── */
+.upA { animation: sp-feat-up-a 1.2s ease-out; }
+.upB { animation: sp-feat-up-b 1.2s ease-out; }
+.downA { animation: sp-feat-down-a 1.2s ease-out; }
+.downB { animation: sp-feat-down-b 1.2s ease-out; }
+@keyframes sp-feat-up-a { 0%, 30% { color: #14f195; } }
+@keyframes sp-feat-up-b { 0%, 30% { color: #14f195; } }
+@keyframes sp-feat-down-a { 0%, 30% { color: #ff5f6d; } }
+@keyframes sp-feat-down-b { 0%, 30% { color: #ff5f6d; } }
+.upStill { color: #14f195; }
+.downStill { color: #ff5f6d; }
+
+/* ── a Trending row whose numbers just changed: a tint and an edge mark that fade out ──────────────────────────────── */
+.rowUpA { animation: sp-feat-row-up-a 1.4s ease-out; }
+.rowUpB { animation: sp-feat-row-up-b 1.4s ease-out; }
+.rowDownA { animation: sp-feat-row-down-a 1.4s ease-out; }
+.rowDownB { animation: sp-feat-row-down-b 1.4s ease-out; }
+@keyframes sp-feat-row-up-a { 0%, 25% { background-color: rgb(20 241 149 / 0.11); box-shadow: inset 2px 0 0 #14f195; } }
+@keyframes sp-feat-row-up-b { 0%, 25% { background-color: rgb(20 241 149 / 0.11); box-shadow: inset 2px 0 0 #14f195; } }
+@keyframes sp-feat-row-down-a { 0%, 25% { background-color: rgb(255 95 109 / 0.1); box-shadow: inset 2px 0 0 #ff5f6d; } }
+@keyframes sp-feat-row-down-b { 0%, 25% { background-color: rgb(255 95 109 / 0.1); box-shadow: inset 2px 0 0 #ff5f6d; } }
+.rowUpStill { background-color: rgb(20 241 149 / 0.09); box-shadow: inset 2px 0 0 #14f195; }
+.rowDownStill { background-color: rgb(255 95 109 / 0.08); box-shadow: inset 2px 0 0 #ff5f6d; }
+
+/* ── the hero's price line: drawn in left to right once, when its recorded points first arrive ─────────────────────── */
+.draw { animation: sp-feat-draw 1.1s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes sp-feat-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+/* its last point appears as the line reaches it */
+.dotIn { animation: sp-feat-dot-in 0.3s ease-out 0.85s both; }
+@keyframes sp-feat-dot-in { from { opacity: 0; } to { opacity: 1; } }
+/* the line's last point rings once per landed trade */
+.ping { animation: sp-feat-ping 1.2s cubic-bezier(0, 0, 0.2, 1) both; }
+@keyframes sp-feat-ping { from { transform: scale(1); opacity: 0.85; } to { transform: scale(3.4); opacity: 0; } }
+
+/* ── TEK: the vault's dot grid, faded out towards the edges ────────────────────────────────────────────────────────── */
+.dots {
+  background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.09) 1px, transparent 0);
+  background-size: 14px 14px;
+  -webkit-mask-image: radial-gradient(120% 90% at 50% 30%, #000 25%, transparent 75%);
+  mask-image: radial-gradient(120% 90% at 50% 30%, #000 25%, transparent 75%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beam { display: none; animation: none; }
+  .upA, .upB, .downA, .downB, .rowUpA, .rowUpB, .rowDownA, .rowDownB, .draw, .dotIn, .ping { animation: none; }
+  .ping { opacity: 0; }
+}

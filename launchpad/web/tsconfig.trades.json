@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": ".next-trades/cache/tsconfig.trades.tsbuildinfo"
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next-trades/types/**/*.ts"],
+  "exclude": ["node_modules", ".next-trades/dev", ".next", ".next-fly"]
+}

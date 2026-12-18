@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+broadcast/
+cache/
+out/
+# The v4 profile's own artifact directory - see foundry.toml. Separate from out/ so a
+# `FOUNDRY_PROFILE=v4` build cannot overwrite the bytecode the deploy and prove scripts read.
+out-v4/
+deployments/bsc-fork-apppath.json
+deployments/bsc-fork-lockproof.json
+# DAO deploy: its own build dirs (keeps the shared out/ untouched) and its deployer key
+out-dao/
+cache-dao/
+.secrets/

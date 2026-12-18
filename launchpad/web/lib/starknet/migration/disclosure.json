@@ -1,0 +1,13 @@
+{
+  "note": "Generated at launch from the real snapshot (R, the owner-linked leaves) and the old pool's state, with ops/migration-sim/model.mjs. null = unknown, shown as -.",
+  "priceBlock": null,
+  "pauser": null,
+  "ownerLinkedTokens": null,
+  "teamPctSupply": null,
+  "circulatingPct": { "all": null, "p70": null, "p40": null },
+  "bidsTeamPct": { "all": null, "p70": null, "p40": null },
+  "strkArrives": {
+    "p70": { "withRun": null, "withoutRun": null, "changePct": null },
+    "p40": { "withRun": null, "withoutRun": null, "changePct": null }
+  }
+}

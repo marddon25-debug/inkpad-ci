@@ -1,0 +1,229 @@
+// INK Launcher's site rules, offline: its name, hosts and paths, the shared site-name switch, tabs, the board, portfolio and
+// referral helpers, and brand rules over every INK Launcher file. The pages themselves run in a real browser on an Ink fork
+// in ci/inkpad-e2e.mjs.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { register } from "node:module";
+register(new URL("./ts-esm-hook.mjs", import.meta.url));
+
+const WEB = fileURLToPath(new URL("../", import.meta.url));
+const src = (p) => readFileSync(join(WEB, p), "utf8");
+const walk = (d) => readdirSync(join(WEB, d)).flatMap((f) => (statSync(join(WEB, d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
+const FILES = [...walk("app/(inkpad)"), ...walk("components/inkpad"), ...walk("lib/inkpad")];
+
+const I = await import("../lib/inkpad/site.ts");
+const S = await import("../lib/site.ts");
+const B = await import("../lib/inkpad/board.ts");
+const P = await import("../lib/inkpad/portfolio.ts");
+const R = await import("../lib/inkpad/referral.ts");
+
+test("the name and the chain: INK Launcher on Ink mainnet", () => {
+  assert.equal(I.INKPAD.name, "INK Launcher");
+  assert.equal(I.INKPAD.chainKey, "ink-mainnet");
+  assert.equal(I.INKPAD.chainId, 57073);
+  assert.equal(I.INKPAD.home, "/ink");
+  assert.equal(I.INKPAD.explorer, "https://explorer.inkonchain.com");
+});
+
+test("hosts: one setting; only plain hostnames count", () => {
+  assert.deepEqual(I.inkpadHosts(""), ["inkpad.localhost"]);
+  assert.deepEqual(I.inkpadHosts(" InkPad.example , www.inkpad.example,*.evil.com,https://x.com,a.com:80,"), ["inkpad.localhost", "inkpad.example", "www.inkpad.example"]);
+  assert.ok(I.isInkpadHost("inkpad.example:443", I.inkpadHosts("inkpad.example")));
+  assert.ok(!I.isInkpadHost("unipad.club", I.inkpadHosts("inkpad.example")));
+});
+
+test("paths: /ink and below, with or without the basePath; not /inky", () => {
+  for (const p of ["/ink", "/ink/", "/launchpad/ink", "/launchpad/ink/token/0xabc?x=1", "/ink/docs#a"]) assert.ok(I.isInkpadPath(p), p);
+  for (const p of ["/", "/inky", "/launchpad/inkwell", "/zk", "/launchpad/starknet"]) assert.ok(!I.isInkpadPath(p), p);
+});
+
+test("the shared site name: INK Launcher on /ink pages and its own hosts, the others unchanged", () => {
+  assert.equal(S.siteNameFor("unipad.club", "/launchpad/ink"), "INK Launcher");
+  assert.equal(S.siteNameFor("inkpad.localhost", "/"), "INK Launcher");
+  assert.equal(S.siteNameFor("starkpad.fun", "/"), "STARKPad");
+  assert.equal(S.siteNameFor("unipad.club", "/launchpad/zk"), "ZKPad");
+  assert.equal(S.siteNameFor("unipad.club", "/launchpad"), "UniPad");
+  // lib/site.ts takes no imports, and its copy of INK Launcher's host and path tests agrees with lib/inkpad/site.ts
+  assert.doesNotMatch(src("lib/site.ts"), /^import /m);
+  for (const p of ["/ink", "/launchpad/ink/x", "/inky", "/"]) assert.equal(S.isInkpadPathHere(p), I.isInkpadPath(p), p);
+  for (const h of ["inkpad.localhost", "x.com"]) assert.equal(S.isInkpadHostHere(h), I.isInkpadHost(h), h);
+});
+
+test("tabs and token links", () => {
+  assert.deepEqual(I.inkLinks("0x" + "1".repeat(40), "1").map((l) => l.label), ["Discover", "Launch", "Portfolio", "Bridge", "Airdrop", "Referrals", "Docs"]);
+  // a switched-off feature has no tab at all
+  assert.deepEqual(I.inkLinks("", "1").map((l) => l.label), ["Discover", "Launch", "Portfolio", "Bridge", "Referrals", "Docs"]);
+  assert.deepEqual(I.inkLinks("", "").map((l) => l.label), ["Discover", "Launch", "Portfolio", "Bridge", "Docs"]);
+  assert.deepEqual(I.inkLinks("", "0").map((l) => l.label), ["Discover", "Launch", "Portfolio", "Bridge", "Docs"]);
+  assert.equal(I.inkReferralsOn(undefined), false);
+  assert.deepEqual(I.inkLinks(undefined).map((l) => l.label), I.INKPAD_LINKS.map((l) => l.label));
+  assert.equal(I.inkActiveTab("/ink/token/0xabc"), "/ink");
+  assert.equal(I.inkActiveTab("/ink/portfolio/"), "/ink/portfolio");
+  assert.equal(I.inkActiveTab("/ink/launch?x"), "/ink/launch");
+  assert.equal(I.inkTokenHref("0x" + "a".repeat(40)), `/ink/token/0x${"a".repeat(40)}`);
+  assert.equal(I.inkTokenHref("0x12"), null);
+  assert.match(I.INKPAD_PREPAINT, /data-inkpad/);
+  for (const l of I.INKPAD_LINKS) {
+    const dir = l.href === "/ink" ? "app/(inkpad)/ink" : `app/(inkpad)${l.href}`;
+    assert.ok(statSync(join(WEB, dir, "page.tsx")).isFile(), `${l.href} has a page`);
+  }
+});
+
+test("board: search, order, progress", () => {
+  const rows = [
+    { address: "0x" + "1".repeat(40), name: "Alpha", symbol: "ALP", createdAt: 10, mode: "CURVE", graduated: false, progressBps: 5000, mcapUsd: 100, mcapBase: 1, stats: { volume24hUsd: 5, holders: 3, createdAt: 10 } },
+    { address: "0x" + "2".repeat(40), name: "Beta", symbol: "BET", createdAt: 20, mode: "CURVE", graduated: true, progressBps: 10000, mcapUsd: 10, mcapBase: 1, stats: { volume24hUsd: 50, holders: 9, createdAt: 20 } },
+  ];
+  assert.deepEqual(B.inkFilter(rows, "bet").map((r) => r.symbol), ["BET"]);
+  assert.deepEqual(B.inkFilter(rows, "0x1111").map((r) => r.symbol), ["ALP"]);
+  assert.equal(B.inkSort(rows, "new")[0].symbol, "BET");
+  assert.ok(B.INK_SORTS.some((s) => s.label === "Trending"));
+  assert.equal(B.inkSort(rows, "top")[0].symbol, "ALP");
+  assert.equal(B.inkSort(rows, "volume")[0].symbol, "BET");
+  assert.equal(B.inkProgressPct(rows[0]), 50);
+  assert.equal(B.inkProgressPct(rows[1]), null);
+});
+
+test("portfolio: what did not read is '-', never 0; tokens largest value first", () => {
+  const v = P.inkPortfolioRows({
+    address: "0x", ethBalance: 1.5, wethBalance: 0.5, more: 2,
+    holdings: [
+      { address: "0x" + "1".repeat(40), symbol: "A", name: "A", balance: 10, priceUsd: 1 },
+      { address: "0x" + "2".repeat(40), symbol: "B", name: "B", balance: 1, priceUsd: 100 },
+      { address: "0x" + "3".repeat(40), symbol: "C", name: "C", balance: 5 },
+      { address: "0x" + "4".repeat(40), symbol: "Z", name: "Z", balance: 0 },
+    ],
+  });
+  assert.equal(v.eth, "2 ETH (incl. WETH)");
+  assert.deepEqual(v.rows.map((r) => r.symbol), ["B", "A", "C"]);
+  assert.equal(v.rows[2].valueUsd, null);
+  assert.equal(v.more, 2);
+  const u = P.inkPortfolioRows({ address: "0x", ethBalance: null, wethBalance: null, holdings: [], unread: ["native", "holdings"] });
+  assert.equal(u.eth, "-");
+  assert.equal(u.unreadHoldings, true);
+});
+
+test("referrals: the link lands on INK Launcher; owed amounts listed largest first", () => {
+  const w = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+  assert.equal(R.inkReferralLink("https://inkpad.example", "/launchpad/ink", w), `https://inkpad.example/launchpad/ink?ref=${w.toLowerCase()}`);
+  assert.equal(R.inkReferralLink("https://inkpad.example", "/ink", "0x12"), "");
+  assert.equal(R.inkReferralLink("javascript:alert(1)", "/ink", w), "");
+  assert.deepEqual(R.inkOwedLines({ USDC: 1, ETH: 2, X: 0, Y: -1 }), ["2 ETH", "1 USDC"]);
+  assert.deepEqual(R.inkOwedLines(null), []);
+});
+
+test("a launch shows only after its receipt; trades come from the landed history", () => {
+  const form = src("components/inkpad/InkLaunchForm.tsx");
+  assert.match(form, /waitForTransactionReceipt|waitForReceipt|receipt/);
+  assert.match(form, /data-ink-launched/);
+  const page = src("components/inkpad/InkTokenPage.tsx");
+  assert.match(page, /\/trades/);
+});
+
+test("brand rules on every INK Launcher file: no other site's name in what a visitor reads, no emoji, no long dash", () => {
+  const OTHER = new RegExp("\\b(UniPad|STARKPad|ZKPad|ElysPad|" + "ARC" + "Pad|ZKsync)\\b");
+  for (const f of FILES) {
+    const s = src(f);
+    // visible text: JSX text and string literals, not comments
+    const code = s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+    assert.doesNotMatch(code, OTHER, `${f} names another site`);
+    assert.doesNotMatch(s, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u, `${f} has an emoji`);
+    assert.doesNotMatch(code, /—/, `${f} has a long dash in its text`);
+  }
+});
+
+test("external links open safely", () => {
+  for (const f of FILES.filter((f) => f.endsWith(".tsx"))) {
+    const s = src(f);
+    for (const m of s.matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)) assert.match(m[0], /rel="[^"]*\bnoreferrer\b[^"]*"|rel="[^"]*\bnoopener\b[^"]*"/, `${f}: ${m[0].slice(0, 80)}`);
+  }
+});
+
+test("every wallet prompt on INK Launcher names INK Launcher (patches/web-shared.patch)", () => {
+  // referral bind: the browser signs "INK Launcher referral" on INK Launcher pages; the server accepts that label and the old one
+  const client = src("lib/client/referral.ts");
+  assert.match(client, /siteNameFor\(window\.location\.host, window\.location\.pathname\) === "INK Launcher" \? "INK Launcher"/);
+  const server = src("lib/server/referrals.ts");
+  assert.match(server, /REFERRAL_LABELS = \["0xvault\.fun", "INK Launcher"\]/);
+  const route = src("app/api/referral/route.ts");
+  assert.doesNotMatch(route, /referralBindMessage\(/, "every bind check goes through verifyBind (both labels)");
+  assert.equal((route.match(/await verifyBind\(/g) ?? []).length, 4);
+  // the phone-wallet connect sheet (WalletConnect metadata)
+  assert.match(src("lib/wagmi.ts"), /name: "INK Launcher", description: "Launch and trade on Ink"/);
+});
+
+test("the pool venue and its fee are worded from chain readings only", async () => {
+  const V = await import("../lib/inkpad/venue.ts");
+  assert.equal(V.inkPoolVenue(true, "Uniswap"), "Uniswap v4");
+  assert.equal(V.inkPoolVenue(false, "Uniswap"), "Uniswap v2");
+  assert.equal(V.inkPoolVenue(false, "Uniswap v2"), "Uniswap v2");
+  assert.equal(V.inkPoolVenue(null, "Uniswap"), "the pool");
+  assert.equal(V.inkPoolFeeText(0), "0%");
+  assert.equal(V.inkPoolFeeText(3000), "0.3%");
+  assert.equal(V.inkPoolFeeText(null), "-");
+  assert.equal(V.inkPoolFeeText(-1), "-");
+  // the facts hook reads the venue's own lock and fee and never assumes them
+  const hook = readFileSync(new URL("../components/inkpad/useInkPad.ts", import.meta.url), "utf8");
+  assert.match(hook, /function LOCK_DURATION\(\) view returns \(uint64\)/);
+  assert.match(hook, /function LP_FEE\(\) view returns \(uint24\)/);
+  assert.match(hook, /v4Venue: null, poolFeePpm: null/);
+});
+
+test("liquidity and creator-tax lines say what the contracts do (review P1 to P4)", async () => {
+  const V = await import("../lib/inkpad/venue.ts");
+  // PadV4Venue.unlockLiquidity pays the platform the whole position: never "released to the creator", never just "held"
+  assert.equal(V.inkLockLine({ v4: true, onCurve: false, date: "Mar 18, 2027" }), "Locked until Mar 18, 2027, then the platform can withdraw all of it");
+  assert.equal(V.inkLockLine({ v4: true, onCurve: false }), "Locked for 90 days, then the platform can withdraw all of it");
+  assert.match(V.inkLockLine({ v4: true, onCurve: true }), /when the curve graduates, then the platform can withdraw all of it$/);
+  assert.equal(V.inkLockLine({ v4: false, onCurve: false }), null);
+  assert.equal(V.inkLockLine({ v4: null, onCurve: false }), null);
+  assert.equal(V.inkLpAfterLine(true, "LP locked 90 days, then released to the creator"), V.INK_LP_AFTER_PLATFORM);
+  assert.equal(V.inkLpAfterLine(false, "x"), "x");
+  assert.equal(V.inkLpAfterLine(null, null), null);
+  // the platform's share of creator tax is stated, with the figure only when it was read
+  assert.equal(V.inkCreatorTaxNote(0), "Paid to you. The platform can take a share of it (none of it now), at most half.");
+  assert.equal(V.inkCreatorTaxNote(2500), "Paid to you. The platform can take a share of it (25% of it now), at most half.");
+  assert.equal(V.inkCreatorTaxNote(null), "Paid to you. The platform can take a share of it, at most half.");
+  const page = src("components/inkpad/InkTokenPage.tsx");
+  assert.match(page, /inkLockLine\(\{ v4: facts\.v4Venue, onCurve/);
+  assert.match(page, /function unlockTimeOf\(address token\) view returns \(uint64\)/);
+  const form = src("components/inkpad/InkLaunchForm.tsx");
+  assert.match(form, /inkCreatorTaxNote\(facts\.creatorTaxPlatformBps\)/);
+  assert.doesNotMatch(form, /paid to you\./);
+  // the lock shown is the venue's, not the v3 locker's MIN_LOCK
+  const hook = src("components/inkpad/useInkPad.ts");
+  assert.match(hook, /minLockSec: venue\.v4 === true \? 90 \* 86_400/);
+  assert.match(hook, /function platformShareBps\(\) view returns \(uint16\)/);
+  for (const f of ["components/inkpad/InkLaunchForm.tsx", "components/inkpad/InkPadFacts.tsx", "app/(inkpad)/ink/docs/page.tsx"]) {
+    assert.doesNotMatch(src(f), /released to the creator|held by the platform/i, f);
+  }
+});
+
+test("INK Launcher's own domain is the one in ci/inkpad.env, and the site answers to it", () => {
+  // the overlay keeps ci/ beside web/; the CI checkout keeps it at the repository root
+  const at = ["../../ci/inkpad.env", "../../../ci/inkpad.env"].map((p) => new URL(p, import.meta.url)).find((u) => { try { return statSync(u).isFile(); } catch { return false; } });
+  assert.ok(at, "ci/inkpad.env not found");
+  const env = readFileSync(at, "utf8");
+  const hosts = /^INKPAD_HOSTS=(.+)$/m.exec(env)?.[1] ?? "";
+  assert.equal(hosts, "inklauncher.fun,www.inklauncher.fun");
+  const list = I.inkpadHosts(hosts);
+  for (const h of ["inklauncher.fun", "www.inklauncher.fun", "inklauncher.fun:443"]) assert.ok(I.isInkpadHost(h, list), h);
+  for (const h of ["inklauncher.fun.evil.com", "xinklauncher.fun", "starkpad.fun"]) assert.ok(!I.isInkpadHost(h, list), h);
+});
+
+test("orders: an Ink order opens on INK Launcher's token page, other chains keep theirs", () => {
+  const t = "0x" + "ab".repeat(20);
+  assert.equal(I.inkOrderPath("ink-mainnet", t), `/ink/token/${t}`);
+  assert.equal(I.inkOrderPath("arc-mainnet", t), null);
+  assert.equal(I.inkOrderPath("ink-mainnet", "nope"), null);
+  assert.equal(I.inkOrderPath(null, t), null);
+  // the token page offers the order tabs and lists the wallet's orders; the layout carries the alert
+  const page = readFileSync(new URL("../components/inkpad/InkTokenPage.tsx", import.meta.url), "utf8");
+  assert.ok(!/orders=\{false\}/.test(page), "the trade box keeps its order tabs");
+  assert.match(page, /TokenOrdersPanel maker=\{me\}/);
+  const layout = readFileSync(new URL("../app/(inkpad)/ink/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /<OrderAlerts \/>/);
+});

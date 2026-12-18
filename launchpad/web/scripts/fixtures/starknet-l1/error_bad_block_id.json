@@ -1,0 +1,21 @@
+{
+  "name": "error_bad_block_id",
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getBlock",
+    "params": {
+      "block_id": "pending"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32602,
+      "message": "Invalid params",
+      "data": "block_id: hex must start with 0x at line 1 column 22"
+    }
+  }
+}

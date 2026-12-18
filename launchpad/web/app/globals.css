@@ -1,0 +1,2386 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  /* accent = the active chain's colors (set at runtime by ChainProvider).
+     Defaults to Base blue -> cyan for first paint. */
+  /* ── Pad brand constants ────────────────────────────────────────────────────────
+     Verbatim from the brand pack tokens file. These are the
+     brand's own values and must not be re-mixed here; everything else in this file is
+     derived FROM them, so a brand refresh is one block to update. */
+  --brand-midnight: #000b24;
+  --brand-navy: #052950;
+  --brand-steel: #416d91;
+  --brand-halo: #d9c9b1;   /* warm glow - restrained, per the guide */
+  --brand-light: #d5e0e7;
+  --brand-accent: #acc6e9;
+
+  /* accent = the ACTIVE CHAIN's colors (set at runtime by ChainProvider), deliberately kept
+     after the rebrand: on a product where picking the wrong network costs money, the
+     at-a-glance "which chain am I on" signal is worth more than absolute brand uniformity.
+     Pad owns the shell; the chain owns the accent. Defaults to the brand accent so the
+     first paint is Pad rather than a foreign blue. */
+  --acc-rgb: 172 198 233;
+  --acc2-rgb: 65 109 145;
+  --ui-rgb: var(--acc-rgb);
+  --ui2-rgb: var(--acc2-rgb);
+  /* The brand gradient is midnight -> navy -> steel. A dense trading UI cannot carry a full
+     steel floor without washing out every panel edge, so the page runs midnight -> navy and
+     steel appears as the halo/edge treatment instead. Same axis, same family, readable. */
+  --page-top: #000b24;
+  --page-mid: #01102a;
+  --page-bottom: #02182f;
+  --surface-rgb: 4 22 44;
+  --surface-strong-rgb: 7 32 60;
+  --font-sans: var(--font-dmsans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-dmsans), var(--font-sans);
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* ── Depth (the 3D pass, 2026-10) ────────────────────────────────────────────────────────
+     One light model for every surface on every site: light from above. Each raised surface gets
+     a top highlight, a rim (lighter top edge, darker bottom edge), and a stack of soft shadows
+     (contact, near, far). The far shadow carries a trace of the site's own accent (--ui-rgb), so
+     UniPad's panels glow faintly pink, Pad's steel, STARKPad's coral. Recessed surfaces
+     (inputs, segmented tracks) invert it: shade at the top, a hairline of light at the bottom. */
+  --hl: rgb(255 255 255 / 0.075);            /* top highlight */
+  --rim-top: rgb(255 255 255 / 0.11);
+  --rim-side: rgb(255 255 255 / 0.065);
+  --rim-bottom: rgb(0 0 0 / 0.32);
+  --depth-1: 0 1px 1px rgb(0 0 0 / 0.32), 0 3px 8px -3px rgb(0 0 0 / 0.5);
+  --depth-2: 0 1px 1px rgb(0 0 0 / 0.3), 0 6px 14px -6px rgb(0 0 0 / 0.55), 0 22px 48px -26px rgb(0 0 0 / 0.9);
+  --depth-3: 0 2px 2px rgb(0 0 0 / 0.28), 0 12px 24px -10px rgb(0 0 0 / 0.6), 0 36px 80px -40px rgb(0 0 0 / 0.95);
+  --well: inset 0 2px 5px rgb(0 0 0 / 0.38), inset 0 1px 1px rgb(0 0 0 / 0.3), 0 1px 0 rgb(255 255 255 / 0.045);
+  --spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The default. Follows the active chain's accent over the Pad navy shell. */
+html[data-theme="classic"] {
+  --ui-rgb: var(--acc-rgb);
+  --ui2-rgb: var(--acc2-rgb);
+  --page-top: #000b24;
+  --page-mid: #01102a;
+  --page-bottom: #02182f;
+  --surface-rgb: 4 22 44;
+  --surface-strong-rgb: 7 32 60;
+}
+
+html[data-theme="midnight"] {
+  --ui-rgb: 139 92 246;
+  --ui2-rgb: 56 189 248;
+  --page-top: #0d0a19;
+  --page-mid: #070711;
+  --page-bottom: #05060a;
+  --surface-rgb: 10 9 19;
+  --surface-strong-rgb: 14 12 25;
+}
+
+html[data-theme="carbon"] {
+  --ui-rgb: 226 232 240;
+  --ui2-rgb: 100 116 139;
+  --page-top: #0c0e11;
+  --page-mid: #07090b;
+  --page-bottom: #050607;
+  --surface-rgb: 10 12 14;
+  --surface-strong-rgb: 15 17 20;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 6rem;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 150;
+  transform: translateY(-200%);
+  border-radius: 0.625rem;
+  padding: 0.75rem 1rem;
+  background: rgb(var(--surface-strong-rgb));
+  color: #fff;
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+body {
+  /* Obsidian base - near-black with a faint warm-to-cool depth wash + a top glow
+     tinted by the active chain. Distinct, premium, and it recolors per network. */
+  background-color: #05070b;
+  color: #f7f8fa;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: -0.006em;
+  /* a long unbroken word (a contract function name, a URL, an address) wraps instead of pushing
+     the page sideways on a phone (/terms ran 100 px past a 320 px screen) */
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: rgb(var(--ui-rgb) / .3);
+  color: #fff;
+}
+/* The depth wash lives on its own fixed layer instead of `background-attachment:
+   fixed` on <body> - same picture, but the gradients are rasterized once instead of
+   being repainted on every scroll frame. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background-image:
+    radial-gradient(90% 65% at 50% -10%, rgb(var(--ui-rgb) / 0.12), transparent 58%),
+    radial-gradient(65% 50% at 100% 72%, rgb(var(--ui2-rgb) / 0.045), transparent 70%),
+    linear-gradient(180deg, var(--page-top) 0%, var(--page-mid) 48%, var(--page-bottom) 100%);
+}
+
+/* Keyboard focus: one visible ring everywhere, in the active chain accent. Mouse
+   users never see it (:focus-visible), keyboard users always do. */
+:focus-visible {
+  outline: 2px solid rgb(var(--ui-rgb) / 0.9);
+  outline-offset: 2px;
+}
+
+/* animated gradient-mesh backdrop - recolors with the active chain */
+.bg-mesh {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bg-mesh::before,
+.bg-mesh::after {
+  content: "";
+  position: absolute;
+  width: 60vw;
+  height: 60vw;
+  border-radius: 50%;
+  filter: blur(120px);
+  opacity: 0.26;
+  transition: background 0.6s ease;
+}
+.bg-mesh::before {
+  top: -22vw;
+  left: 50%;
+  transform: translateX(-50%);
+  background: radial-gradient(circle, rgb(var(--ui-rgb) / 0.28), transparent 60%);
+  animation: floaty 20s ease-in-out infinite;
+}
+.bg-mesh::after {
+  bottom: -25vw;
+  right: -10vw;
+  background: radial-gradient(circle, rgb(var(--ui2-rgb) / 0.2), transparent 60%);
+  animation: floaty 26s ease-in-out infinite reverse;
+}
+
+/* signature aurora ribbon - a slow, wide conic sweep behind everything */
+.bg-aurora {
+  position: fixed;
+  inset: -30% -10% auto -10%;
+  height: 70vh;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.08;
+  filter: blur(90px);
+  background: conic-gradient(from 180deg at 50% 50%, transparent 0deg, rgb(var(--ui-rgb) / 0.28) 70deg, transparent 150deg, rgb(var(--ui2-rgb) / 0.22) 250deg, transparent 330deg);
+  animation: auroraSpin 40s linear infinite;
+}
+
+/* fine film grain for a premium, non-flat finish. No mix-blend-mode: blending a
+   full-viewport fixed layer forces the whole page to re-composite: at this opacity
+   plain alpha looks the same and costs nothing. */
+.bg-grain {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes auroraSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Kill the ambient background animations outright... */
+  .bg-aurora,
+  .bg-mesh::before,
+  .bg-mesh::after {
+    animation: none;
+  }
+  /* ...and neutralize every other CSS animation/transition (Tailwind animate-*,
+     spinners, shimmer, pulse dots) so the whole app honors the OS setting. Framer
+     Motion components additionally respect it via <MotionConfig reducedMotion="user">. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--ui-rgb) / .22) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgb(var(--ui-rgb) / .22);
+  border-radius: 8px;
+}
+
+@layer components {
+  /* A raised glass panel: top sheen, bevelled rim (light top edge, dark bottom edge), layered
+     shadow with a trace of the site's accent underneath. */
+  .glass {
+    @apply rounded-[16px] border backdrop-blur-xl;
+    border-color: var(--rim-top) var(--rim-side) var(--rim-bottom);
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 0.045), rgb(255 255 255 / 0) 38%),
+      rgb(var(--surface-rgb) / .84);
+    box-shadow:
+      inset 0 1px 0 var(--hl),
+      inset 0 -1px 0 rgb(0 0 0 / 0.22),
+      var(--depth-2),
+      0 30px 70px -48px rgb(var(--ui-rgb) / 0.28);
+  }
+  .card {
+    @apply glass;
+  }
+  /* Buttons are physical: they rise a pixel under the pointer and press IN when clicked (the
+     drop shadow collapses into an inset one). Transform and shadow only. */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2.5 text-sm font-semibold disabled:pointer-events-none disabled:opacity-40;
+    letter-spacing: -0.015em;
+    transition: transform .18s var(--spring), box-shadow .18s ease, filter .18s ease, background-color .18s ease, border-color .18s ease, color .18s ease;
+  }
+  .btn:active { transform: translateY(1px) scale(.99); transition-duration: .06s; }
+  /* touch devices: never ship a tap target under 44px (WCAG 2.5.5), however small the text is */
+  @media (pointer: coarse) {
+    .btn {
+      min-height: 44px;
+    }
+  }
+  /* The one big, confident call to action per screen (trade, swap, launch). */
+  .btn-lg {
+    @apply min-h-[48px] rounded-[12px] px-5 py-3 text-[15px];
+  }
+  .btn-primary {
+    @apply btn text-ink;
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / .26), rgb(255 255 255 / 0) 55%),
+      linear-gradient(120deg, rgb(var(--ui-rgb)), rgb(var(--ui2-rgb)));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / .5),
+      inset 0 -2px 0 rgb(0 0 0 / .16),
+      0 1px 1px rgb(0 0 0 / .35),
+      0 3px 0 -1px rgb(var(--ui2-rgb) / .5),
+      0 14px 28px -14px rgb(var(--ui-rgb) / .85);
+  }
+  .btn-primary:hover {
+    filter: brightness(1.06) saturate(1.05);
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / .55),
+      inset 0 -2px 0 rgb(0 0 0 / .16),
+      0 1px 1px rgb(0 0 0 / .35),
+      0 4px 0 -1px rgb(var(--ui2-rgb) / .5),
+      0 18px 34px -14px rgb(var(--ui-rgb) / .8);
+  }
+  .btn-primary:active {
+    transform: translateY(1px);
+    filter: brightness(.98);
+    box-shadow: inset 0 2px 5px rgb(0 0 0 / .28), inset 0 -1px 0 rgb(255 255 255 / .18), 0 4px 12px -8px rgb(var(--ui-rgb) / .7);
+  }
+  .btn-violet {
+    @apply btn text-ink;
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / .24), rgb(255 255 255 / 0) 55%),
+      linear-gradient(135deg, rgb(var(--ui2-rgb)), rgb(var(--ui-rgb)));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), inset 0 -2px 0 rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .3), 0 10px 24px -10px rgb(var(--ui2-rgb) / 0.55);
+  }
+  .btn-violet:active { box-shadow: inset 0 2px 5px rgb(0 0 0 / .28), 0 4px 10px -8px rgb(var(--ui2-rgb) / .6); }
+  .btn-violet:hover {
+    filter: brightness(1.08);
+  }
+  /* A secondary button is a raised glass key. */
+  .btn-ghost {
+    @apply btn border text-fg;
+    border-color: rgb(255 255 255 / .13) rgb(255 255 255 / .08) rgb(0 0 0 / .3);
+    background: linear-gradient(180deg, rgb(255 255 255 / .065), rgb(255 255 255 / .018));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), var(--depth-1);
+  }
+  .btn-ghost:hover {
+    transform: translateY(-1px);
+    border-color: rgb(255 255 255 / .22) rgb(255 255 255 / .13) rgb(0 0 0 / .3);
+    background: linear-gradient(180deg, rgb(255 255 255 / .09), rgb(255 255 255 / .03));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .09), 0 1px 1px rgb(0 0 0 / .3), 0 8px 18px -8px rgb(0 0 0 / .6), 0 10px 24px -14px rgb(var(--ui-rgb) / .35);
+  }
+  .btn-ghost:active {
+    transform: translateY(1px);
+    background: linear-gradient(180deg, rgb(0 0 0 / .12), rgb(255 255 255 / .02));
+    box-shadow: inset 0 2px 4px rgb(0 0 0 / .35), 0 1px 0 rgb(255 255 255 / .04);
+  }
+  .btn-danger {
+    @apply btn text-white;
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / .22), rgb(255 255 255 / 0) 55%),
+      linear-gradient(135deg, #ff5f6d, #ff3d7f);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .4), inset 0 -2px 0 rgb(0 0 0 / .16), 0 1px 1px rgb(0 0 0 / .3), 0 10px 24px -12px rgb(255 61 127 / .7);
+  }
+  .btn-danger:active { box-shadow: inset 0 2px 5px rgb(0 0 0 / .3), 0 4px 10px -8px rgb(255 61 127 / .6); }
+  /* Fields are recessed wells: shade at the top inside, a hairline of light under the bottom edge. */
+  .input {
+    @apply w-full rounded-[10px] border bg-black/25 px-3.5 py-2.5 text-sm font-medium text-white outline-none transition placeholder:font-normal placeholder:text-white/35 focus:bg-black/40;
+    border-color: rgb(0 0 0 / .35) rgb(255 255 255 / .07) rgb(255 255 255 / .1);
+    box-shadow: var(--well);
+    caret-color: rgb(var(--ui-rgb));
+  }
+  .input:focus {
+    border-color: rgb(var(--ui-rgb) / .58);
+    box-shadow: var(--well), 0 0 0 3px rgb(var(--ui-rgb) / .1), 0 0 22px -6px rgb(var(--ui-rgb) / .45);
+  }
+  select.input {
+    color-scheme: dark;
+  }
+  /* compact button, for in-card actions (was hand-rolled as `px-3 py-1.5 text-xs`) */
+  .btn-sm {
+    @apply min-h-9 px-3 py-1.5 text-[13px];
+  }
+  /* ...still a full 44px target under a finger */
+  @media (pointer: coarse) {
+    .btn-sm { min-height: 44px; }
+    .chart-chip { min-height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] font-medium uppercase tracking-[0.045em];
+    background-image: linear-gradient(180deg, rgb(255 255 255 / .07), rgb(255 255 255 / 0) 60%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 1px 1px rgb(0 0 0 / .25);
+  }
+  /* chip tones - the same 4 border/bg/text triples were re-typed all over the app */
+  .chip-ok {
+    @apply chip border-up/30 bg-up/10 text-up;
+  }
+  .chip-warn {
+    @apply chip border-warn/30 bg-warn/10 text-warn;
+  }
+  .chip-bad {
+    @apply chip border-danger/40 bg-danger/10 text-danger;
+  }
+  .chip-mut {
+    @apply chip border-white/10 bg-white/[0.04] text-mut;
+  }
+  .label {
+    @apply font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-mut;
+  }
+  /* secondary copy: one size (11px) for every hint/caption in the app, so the type
+     scale is 11 / 12 / 14 instead of 10 / 11 / 12 / 14 */
+  .hint {
+    @apply text-[13px] leading-relaxed text-mut;
+  }
+  /* numeric: figures never reflow when a value ticks */
+  .num {
+    @apply font-mono tabular-nums;
+  }
+  /* the small bordered fact tile repeated across panels */
+  .tile {
+    @apply rounded-lg border px-2.5 py-2;
+    border-color: rgb(255 255 255 / .08) rgb(255 255 255 / .05) rgb(0 0 0 / .25);
+    background: linear-gradient(180deg, rgb(255 255 255 / .035), rgb(255 255 255 / .012));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .04), 0 1px 1px rgb(0 0 0 / .22);
+  }
+  .text-gradient {
+    background: linear-gradient(115deg, rgb(var(--ui-rgb)) 10%, rgb(var(--ui2-rgb)) 76%, #fff 125%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .eyebrow {
+    @apply font-mono text-[11px] font-semibold uppercase tracking-[0.15em];
+    color: rgb(var(--ui-rgb));
+  }
+  .eyebrow-chip {
+    @apply inline-flex items-center gap-2 rounded-full border px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-white/70;
+    border-color: rgb(255 255 255 / .12) rgb(255 255 255 / .07) rgb(0 0 0 / .3);
+    background: linear-gradient(180deg, rgb(255 255 255 / .06), rgb(255 255 255 / .015));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), var(--depth-1);
+  }
+  /* The header floats: a glass slab with a bevelled rim, deep shadow and an accent underglow. */
+  .nav-shell {
+    border: 1px solid;
+    border-color: var(--rim-top) var(--rim-side) var(--rim-bottom);
+    border-radius: 14px;
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / .05), rgb(255 255 255 / 0) 60%),
+      rgb(var(--surface-rgb) / .82);
+    box-shadow:
+      inset 0 1px 0 var(--hl),
+      inset 0 -1px 0 rgb(0 0 0 / .25),
+      var(--depth-2),
+      0 18px 40px -30px rgb(var(--ui-rgb) / .4);
+    backdrop-filter: blur(24px) saturate(120%);
+  }
+  /* Small header keys (theme, menu, network): raised, pressing in. */
+  .nav-control {
+    border: 1px solid;
+    border-color: rgb(255 255 255 / .1) rgb(255 255 255 / .065) rgb(0 0 0 / .3);
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgb(255 255 255 / .055), rgb(255 255 255 / .012));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), var(--depth-1);
+    transition: transform .18s var(--spring), box-shadow .18s ease, border-color .18s ease, color .18s ease;
+  }
+  .nav-control:hover { transform: translateY(-1px); }
+  .nav-control:active { transform: translateY(1px); box-shadow: inset 0 2px 4px rgb(0 0 0 / .35); }
+  /* The active page's pill in the header: a raised key lit in the accent. */
+  .nav-pill {
+    border: 1px solid;
+    border-color: rgb(255 255 255 / .13) rgb(255 255 255 / .07) rgb(0 0 0 / .3);
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / .09), rgb(255 255 255 / .02)),
+      rgb(var(--ui-rgb) / .06);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 1px 1px rgb(0 0 0 / .3), 0 6px 16px -8px rgb(var(--ui-rgb) / .45);
+  }
+  .popover-panel {
+    border: 1px solid;
+    border-color: rgb(255 255 255 / .12) rgb(255 255 255 / .075) rgb(0 0 0 / .35);
+    border-radius: 14px;
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 30%),
+      rgb(var(--surface-strong-rgb) / .98);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), var(--depth-3), 0 30px 70px -40px rgb(var(--ui-rgb) / .35);
+    backdrop-filter: blur(24px);
+  }
+  .brand-mark {
+    border: 1px solid rgb(var(--ui-rgb) / .4);
+    border-radius: 10px;
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / .16), rgb(255 255 255 / 0) 55%),
+      linear-gradient(145deg, rgb(var(--ui-rgb) / .28), rgb(var(--ui2-rgb) / .08));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .3), 0 0 28px -10px rgb(var(--ui-rgb) / .85), 0 4px 10px -4px rgb(0 0 0 / .6);
+  }
+  .hero-grid {
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / .04), rgb(255 255 255 / 0) 30%),
+      radial-gradient(70% 100% at 0% 0%, rgb(var(--ui-rgb) / .13), transparent 60%),
+      radial-gradient(55% 80% at 100% 30%, rgb(var(--ui2-rgb) / .08), transparent 65%),
+      linear-gradient(145deg, rgb(var(--surface-strong-rgb) / .68), rgb(var(--surface-rgb) / .45) 58%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), inset 0 -1px 0 rgb(0 0 0 / .25), var(--depth-3), 0 40px 110px -70px rgb(var(--ui-rgb) / .45);
+  }
+  /* The hero's positioning line (UniPad, Pad, STARKPad): one confident sentence under the title. */
+  .hero-tagline {
+    @apply max-w-xl text-[15px] font-medium leading-6 text-white/85 sm:text-base;
+    letter-spacing: -.012em;
+    text-wrap: pretty;
+    padding-left: 14px;
+    position: relative;
+  }
+  .hero-tagline::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: .3em;
+    bottom: .3em;
+    width: 3px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, rgb(var(--ui-rgb)), rgb(var(--ui2-rgb)));
+    box-shadow: 0 0 12px rgb(var(--ui-rgb) / .6);
+  }
+  .hero-grid-lines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: .2;
+    mask-image: linear-gradient(to bottom, black, transparent 88%);
+    background-size: 56px 56px;
+    background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+  }
+  .launch-console {
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / .04), rgb(255 255 255 / 0) 30%),
+      linear-gradient(160deg, rgb(var(--surface-strong-rgb) / .94), rgb(var(--surface-rgb) / .86));
+    box-shadow: inset 0 1px 0 var(--hl), inset 0 -1px 0 rgb(0 0 0 / .22), var(--depth-2), 0 30px 70px -48px rgb(var(--ui-rgb) / .3);
+  }
+  .market-surface {
+    background: linear-gradient(160deg, rgba(255,255,255,.03), rgba(255,255,255,.009));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), var(--depth-2);
+  }
+  .footer-shell {
+    border: 1px solid rgba(255,255,255,.065);
+    background: linear-gradient(145deg, rgba(255,255,255,.025), rgba(255,255,255,.008));
+  }
+  .footer-link {
+    /* 32 px tall hit area (the text alone was 18 px, under any touch guideline); the negative
+       margin keeps the visual rhythm of the row unchanged. */
+    @apply -my-1.5 inline-flex min-h-[32px] items-center text-[13px] font-medium text-white/55 transition hover:text-white;
+  }
+  .hero-title {
+    max-width: 780px;
+    font-family: var(--font-display);
+    /* Retuned for DM Sans. The previous clamp/tracking was set against Inter Tight, a
+       CONDENSED face: at the same size DM Sans runs materially wider and -.065em is past
+       where its letterforms stay open, so the hero broke from two lines to four and the
+       counters started closing up. Smaller cap, gentler vw slope, tracking backed off to
+       where DM Sans still reads as deliberate rather than squeezed. */
+    font-size: clamp(2.3rem, 5.4vw, 4.4rem);
+    font-weight: 700;
+    line-height: .98;
+    letter-spacing: -.032em;
+    text-wrap: balance;
+  }
+  .hero-copy {
+    @apply max-w-lg text-sm leading-6 text-white/50 sm:text-[15px];
+    letter-spacing: -.012em;
+  }
+  .section-title {
+    @apply font-display text-[22px] font-semibold text-white;
+    letter-spacing: -.02em; /* DM Sans is wider than the old condensed face; see .hero-title */
+  }
+  .stat-value {
+    @apply font-mono text-lg font-medium text-white sm:text-xl;
+    letter-spacing: -.04em;
+  }
+  .theme-accent {
+    color: rgb(var(--ui-rgb));
+  }
+  .theme-dot {
+    background: rgb(var(--ui-rgb));
+    box-shadow: 0 0 14px rgb(var(--ui-rgb) / .7);
+  }
+  .filter-button {
+    @apply rounded-lg px-3 py-2 text-[13px] font-semibold capitalize text-mut transition;
+  }
+  .filter-button:hover {
+    color: #fff;
+  }
+  .filter-button[aria-pressed="true"] {
+    color: #06070a;
+    background: linear-gradient(180deg, rgb(255 255 255 / .28), rgb(255 255 255 / 0) 60%), rgb(var(--ui-rgb));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), inset 0 -1px 0 rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .3), 0 6px 16px -8px rgb(var(--ui-rgb) / .8);
+  }
+
+  /* ── UX building blocks (2026-10 pass) ───────────────────────────────────────────────
+     Shared by every site: each one paints in the site's own --ui accent, so Pad, STARKPad
+     and UniPad keep their own palette without a per-site copy of the component. */
+
+  /* Segmented control: one row of mutually exclusive options (Buy/Sell, slippage, tabs). */
+  .seg {
+    @apply flex gap-1 rounded-[12px] border bg-black/25 p-1;
+    border-color: rgb(0 0 0 / .35) rgb(255 255 255 / .06) rgb(255 255 255 / .09);
+    box-shadow: var(--well);
+  }
+  .seg-btn {
+    @apply flex min-h-[36px] flex-1 items-center justify-center rounded-[9px] px-2 text-[13px] font-semibold text-mut transition-[color,background-color,box-shadow] duration-150;
+  }
+  @media (pointer: coarse) {
+    .seg-btn { min-height: 44px; }
+  }
+  .seg-btn:hover { color: #fff; background: rgba(255,255,255,.035); }
+  .seg-btn[aria-pressed="true"],
+  .seg-btn[aria-selected="true"] {
+    color: #fff;
+    background: linear-gradient(180deg, rgb(255 255 255 / .1), rgb(255 255 255 / .015)), rgb(var(--ui-rgb) / .16);
+    box-shadow: inset 0 0 0 1px rgb(var(--ui-rgb) / .45), inset 0 1px 0 rgb(255 255 255 / .12), 0 1px 1px rgb(0 0 0 / .35), 0 6px 14px -8px rgb(var(--ui-rgb) / .6);
+  }
+  .seg-btn:disabled { @apply pointer-events-none opacity-40; }
+
+  /* Underlined tabs for a panel's sections (Trades / Holders / Community). */
+  .tabs {
+    @apply flex gap-1 overflow-x-auto border-b border-white/[0.07];
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    @apply relative -mb-px inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 text-[14px] font-semibold text-mut transition-colors;
+  }
+  .tab:hover { color: #fff; }
+  .tab[aria-selected="true"] {
+    color: #fff;
+    border-bottom-color: rgb(var(--ui-rgb));
+    background: linear-gradient(0deg, rgb(var(--ui-rgb) / .12), rgb(var(--ui-rgb) / 0) 75%);
+    text-shadow: 0 0 18px rgb(var(--ui-rgb) / .45);
+  }
+  .tab-count {
+    @apply rounded-full bg-white/[0.07] px-1.5 py-px font-mono text-[11px] font-medium text-mut;
+  }
+
+  /* A card you can open: lifts a little and lights its edge in the accent. */
+  /* A card you can open is a physical tile: it rises toward you, leans toward the pointer
+     (MedalMotion writes --px / --py on it) and catches a glare where the pointer is. */
+  .card-link {
+    position: relative;
+    transition: transform .5s var(--spring), border-color .2s ease-out, box-shadow .25s ease-out;
+  }
+  .card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(420px circle at calc((var(--px, 0) + .5) * 100%) calc((var(--py, 0) + .5) * 100%), rgb(255 255 255 / .075), rgb(255 255 255 / 0) 45%);
+    transition: opacity .3s ease;
+  }
+  .card-link:hover {
+    transform: perspective(1000px) translate3d(0, -4px, 0) rotateX(calc(var(--py, 0) * -5deg)) rotateY(calc(var(--px, 0) * 6deg));
+    border-color: rgb(var(--ui-rgb) / .32);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / .09),
+      inset 0 -1px 0 rgb(0 0 0 / .22),
+      0 2px 2px rgb(0 0 0 / .3),
+      0 18px 30px -16px rgb(0 0 0 / .8),
+      0 30px 60px -30px rgb(var(--ui-rgb) / .55);
+  }
+  .card-link[data-tilting] { transition-duration: .14s, .2s, .25s; }
+  .card-link:hover::after { opacity: 1; }
+  .card-link:active { transform: perspective(1000px) translate3d(0, -1px, 0) scale(.995); transition-duration: .08s; }
+
+  /* Status chips: live / new / hot / graduated, one shape. */
+  .chip-live {
+    @apply chip border-up/30 bg-up/10 text-up;
+  }
+  .chip-live::before {
+    content: "";
+    @apply h-1.5 w-1.5 rounded-full bg-up;
+    box-shadow: 0 0 0 0 rgb(20 241 149 / .6);
+    animation: liveRing 2s ease-out infinite;
+  }
+  .chip-new {
+    @apply chip border-acc/35 bg-acc/10 text-acc;
+  }
+  .chip-hot {
+    @apply chip border-warn/35 bg-warn/10 text-warn;
+  }
+  .chip-grad {
+    @apply chip border-acc2/45 bg-acc2/15 text-white;
+  }
+
+  /* Big trade amount field: the number is the hero, the asset sits on the right. */
+  .amount-box {
+    @apply flex items-center gap-3 rounded-[14px] border bg-black/25 px-3.5 py-1.5 transition-[border-color,box-shadow];
+    border-color: rgb(0 0 0 / .35) rgb(255 255 255 / .07) rgb(255 255 255 / .1);
+    box-shadow: var(--well);
+  }
+  .amount-box:focus-within {
+    border-color: rgb(var(--ui-rgb) / .55);
+    box-shadow: var(--well), 0 0 0 3px rgb(var(--ui-rgb) / .1), 0 0 24px -8px rgb(var(--ui-rgb) / .5);
+  }
+  .amount-input {
+    @apply min-h-[44px] w-full min-w-0 bg-transparent font-mono text-[26px] font-medium leading-none tracking-[-0.03em] text-white outline-none placeholder:text-white/20;
+  }
+
+  /* Key / value line under a CTA (fee, slippage, minimum). */
+  .kv {
+    @apply flex items-center justify-between gap-3 text-[12px];
+  }
+  .kv > :first-child { @apply text-mut; }
+  .kv > :last-child { @apply truncate font-mono tabular-nums text-white/85; }
+
+  /* Mobile sticky action bar (token pages). Clears the home indicator. */
+  .sticky-bar {
+    @apply fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.1] px-3 pt-2.5;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, rgb(255 255 255 / .05), rgb(255 255 255 / 0) 40%), rgb(var(--surface-strong-rgb) / .94);
+    backdrop-filter: blur(18px) saturate(130%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 -18px 40px -24px rgba(0,0,0,.9);
+  }
+}
+
+@keyframes liveRing {
+  0% { box-shadow: 0 0 0 0 rgb(20 241 149 / .55); }
+  70%, 100% { box-shadow: 0 0 0 5px rgb(20 241 149 / 0); }
+}
+
+/* A figure that just changed: a short tint in the direction it moved, then back. */
+@keyframes tickUp { 0% { color: #14f195; text-shadow: 0 0 18px rgb(20 241 149 / .45); } 100% { color: inherit; text-shadow: none; } }
+@keyframes tickDown { 0% { color: #ff5f6d; text-shadow: 0 0 18px rgb(255 95 109 / .45); } 100% { color: inherit; text-shadow: none; } }
+.tick-up { animation: tickUp .9s ease-out; }
+.tick-down { animation: tickDown .9s ease-out; }
+
+/* Progress fills grow in from zero the first time they paint. */
+@keyframes fillIn { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.fill-in { transform-origin: left center; animation: fillIn .8s cubic-bezier(.22,1,.36,1) both; }
+
+/* Launch forms outside /create (STARKPad's LaunchForm, the /dev pro launch): the same target
+   sizes the create studio already enforces. 40px with a mouse, 44px under a finger, and 16px
+   input text on a phone so iOS never zooms the page when a field takes focus. */
+.sp-form button, .form-studio button { min-height: 40px; }
+.sp-form .input, .form-studio .input { min-height: 44px; }
+@media (pointer: coarse) {
+  .sp-form button, .form-studio button { min-height: 44px; }
+  .sp-form .input, .form-studio .input { font-size: 16px; }
+  /* Trade panels (ArcVenueTrade, TradePanel, their TradeSummary) live on the token page, outside
+     the /create .studio scope, so their .input fields (amount, custom slippage) would otherwise be
+     14px/12px and make iOS Safari zoom the page on focus. 16px on a phone stops the zoom. */
+  .trade-panel .input { font-size: 16px; }
+  /* Every text field on a touch screen (search, swap, bridge, OTC, bundle, order tickets, comments):
+     below 16px iOS Safari zooms the whole page on focus and leaves it zoomed. !important: the fields'
+     own text-[12px]..text-[15px] utilities would otherwise win. */
+  /* (only fields set SMALLER than 16px: the big 26-30px amount fields keep their size) */
+  input:is(.input, .text-xs, .text-sm, .text-\[10px\], .text-\[11px\], .text-\[12px\], .text-\[13px\], .text-\[14px\], .text-\[15px\]),
+  select, textarea { font-size: 16px !important; }
+}
+
+/* FINGER-SIZED CONTROLS, every page (touch screens only; a mouse keeps the compact layout). 40 px floors (were 36).
+   Measured on live 2026-10-31 at 375 px: pill toggles at 22-28 px, 13 px checkboxes, 11 px icon-only
+   copy buttons, 16-20 px back links and <summary> rows across ~40 pages. Floors, never fixed sizes, so a
+   control that is already big is untouched; text inside paragraphs and table cells is left inline. */
+@media (pointer: coarse) {
+  /* pill / chip buttons and tabs (px/py utility pills: filters, timeframes, chain chips, percent presets) */
+  button:where([class*="rounded"]):where([class*="py-0"], [class*="py-1"], [class*="h-7"], [class*="h-6"]),
+  [role="tab"] { min-height: 40px; }
+  /* (and as wide as tall: "1%", "5%" presets were 28 px wide) */
+  button:where([class*="rounded"]):where([class*="py-0"], [class*="py-1"]) { min-width: 40px; }
+  /* chips that are controls (filters, live/unconfirmed product links) */
+  .chip:is(button, a[href], [role="button"]) { min-height: 40px; }
+  /* `.tap`: a text link or button kept at its text size, with an invisible 40 px hit area around it
+     (inline "send elsewhere", "clear", explorer addresses, "See all"). Never on an absolutely placed control. */
+  .tap { position: relative; }
+  .tap::after { content: ""; position: absolute; inset: min(0px, calc(50% - 20px)); }
+  /* icon-only buttons and links (copy, explorer, close): a 40 px square around the glyph */
+  /* (sizes only, never `display`: that would beat `hidden` and show icons meant to be hidden on phones) */
+  :where(button, a):has(> svg:only-child):not(p *, td *) { min-width: 40px; min-height: 40px; }
+  /* standalone links laid out as boxes (back links, nav rows, table-of-contents rows) */
+  a:where([class~="flex"], [class~="inline-flex"]):not(p *, td *, li > p *) { min-height: 40px; }
+  /* collapsible section headers */
+  summary { padding-block: 10px; }
+  /* checkboxes and radios: bigger box (their <label> usually widens the hit area too) */
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
+  /* and the label row around one is a 40 px tall target (inline labels keep their line) */
+  label:has(> input:is([type="checkbox"], [type="radio"])) { min-height: 40px; }
+  /* compact text fields and selects (token address, per-wallet amount, sort/status pickers: 31-37 px) */
+  input.input, select { min-height: 40px; }
+  /* footer links: 40 px under a finger; their -my-1.5 keeps rows apart (targets never overlap) */
+  .footer-link { min-height: 40px; min-width: 40px; justify-content: center; }
+}
+.sp-form .amount-box:focus-within { border-color: rgb(236 121 107 / .6); box-shadow: 0 0 0 3px rgb(236 121 107 / .12); }
+
+/* Page and panel entrance: a short rise, once. */
+@keyframes riseIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise-in { animation: riseIn .35s cubic-bezier(.22,1,.36,1) both; }
+
+/* Legacy views used 9–11px metadata extensively. Keep their hierarchy while enforcing
+   a readable floor across the product without inflating primary controls. */
+.text-\[9px\],
+.text-\[10px\] {
+  font-size: 0.75rem;
+}
+/* (the half-pixel sizes too: 9.5/10.5 px labels measured under the 11 px floor on 2026-12-07) */
+.text-\[9\.5px\],
+.text-\[10\.5px\] {
+  font-size: 0.6875rem;
+}
+
+.text-\[11px\] {
+  font-size: 0.8125rem;
+}
+
+details.polish-disclosure > summary {
+  list-style: none;
+}
+
+details.polish-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.polish-disclosure[open] .disclosure-caret {
+  transform: rotate(180deg);
+}
+
+/* skeleton shimmer */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+  animation: shimmer 1.6s infinite;
+}
+
+/* ── STARKPad (/starknet only) ────────────────────────────────────────────────────────────
+   Starknet's own palette over the WHOLE page while the route is open: navy floor (#0C0C4F
+   family), coral (#EC796B) accent, red-orange (#FE4A3C) second accent. !important because the
+   chain provider writes --acc-rgb inline on <html>; this route is not on any chain of its. Set
+   and removed by components/starknet/StarkpadTheme.tsx, so leaving the route restores Pad. */
+html[data-snpad] {
+  --acc-rgb: 236 121 107 !important;
+  --acc2-rgb: 254 74 60 !important;
+  --ui-rgb: 236 121 107 !important;
+  --ui2-rgb: 254 74 60 !important;
+  --page-top: #0c0c4f !important;
+  --page-mid: #08083a !important;
+  --page-bottom: #050526 !important;
+  --surface-rgb: 14 14 66 !important;
+  --surface-strong-rgb: 22 22 92 !important;
+}
+html[data-snpad] body { background-color: #070727; }
+/* Bridge widget tokens (components/starknet/Bridge*, NetPicker, TokenPicker): STARKPad's by default. */
+:root { --panel: #0d0d48; --cta-a: #EC796B; --cta-b: #F4A48B; --cta-ink: #1a0b08; }
+
+html[data-snpad] .brand-mark { background: none; border: 0; box-shadow: none; }
+/* A Starknet token page on a phone: its fixed Buy / Sell bar must not cover the footer's last line
+   (the page's own bottom padding sat above the footer, so the footer still went under the bar). */
+@media (max-width: 639px) {
+  html[data-snpad] body:has(#sp-buybar) { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+/* STARKPad's phone bottom bar (components/starknet/PhoneNav.tsx, /starknet under 768 px): the page's last line and the
+   big-buy toast stay above it. */
+@media (max-width: 767.98px) {
+  html[data-snpad] body:has(#sp-phonenav) { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  body:has(#sp-phonenav) [data-sp-bigbuy] { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+/* The big-buy toast (components/starknet/BigBuyToasts.tsx) sits above that bar (shown below lg), never over Buy. */
+@media (max-width: 1023px) {
+  body:has(#sp-buybar) [data-sp-bigbuy] { bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+/* While an amount is being typed in the trade box (the on-screen keyboard is up), the fixed Buy / Sell bar steps aside:
+   it only scrolls to this box, and over a keyboard it would cover the amount field or the box's own Buy button. The
+   field keeps room under it when the browser scrolls it into view. */
+@media (max-width: 1023px) {
+  body:has(#trade :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea):focus) #sp-buybar { display: none; }
+  #trade :is(input, textarea) { scroll-margin-block: 96px 132px; }
+}
+/* STARKPad's /starknet pages on wide screens (owner 2026-12-07): the site's containers (nav, trending line, referral
+   strip, main, footer: every max-w-7xl) widen to about 1760 px at 1920 and 2200 px at 2560, 80 px each side. Keyed on a
+   marker the /starknet layout renders in its HTML (no script: no width jump at hydration). Under 1440 px nothing changes. */
+@media (min-width: 1440px) {
+  body:has([data-sp-wide]) .max-w-7xl { max-width: min(2200px, calc(100vw - 160px)); }
+}
+/* A landed trade on a market card (components/starknet/MarketGrid.tsx): a glow (opacity only) and a short shake
+   (transform only), so nothing reflows. Big buy: a stronger, longer pulse. Sell: a subtle red edge. Reduced motion:
+   the colour fade alone. */
+[data-sp-flash] { position: relative; }
+[data-sp-flash]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; }
+[data-sp-flash="buy"]::after { box-shadow: 0 0 0 1.5px rgba(62, 224, 143, 0.9), 0 0 18px 2px rgba(62, 224, 143, 0.45); animation: sp-flash-glow 1s ease-out; }
+[data-sp-flash="big"]::after { box-shadow: 0 0 0 2px rgba(62, 224, 143, 1), 0 0 30px 6px rgba(62, 224, 143, 0.6); animation: sp-flash-pulse 3s ease-out; }
+[data-sp-flash="sell"]::after { box-shadow: inset 0 0 0 1px rgba(255, 92, 92, 0.55); animation: sp-flash-glow 1s ease-out; }
+[data-sp-flash="buy"] { animation: sp-flash-shake 0.45s ease-in-out; }
+[data-sp-flash="big"] { animation: sp-flash-shake 0.6s ease-in-out 2; }
+@keyframes sp-flash-glow { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sp-flash-pulse { 0% { opacity: 0; } 8% { opacity: 1; } 25% { opacity: 0.5; } 42% { opacity: 1; } 60% { opacity: 0.5; } 78% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sp-flash-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-2px); } 40% { transform: translateX(2px); } 60% { transform: translateX(-1.5px); } 80% { transform: translateX(1px); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-sp-flash] { animation: none !important; }
+  [data-sp-flash]::after { animation: sp-trade-soft-a 1s ease-out !important; }
+  [data-sp-flash="big"]::after, [data-sp-flash="buy"]::after { box-shadow: inset 0 0 0 1.5px rgba(62, 224, 143, 0.6); }
+  /* the big-buy pulse and its outer glow ran on under reduced motion: one soft fade of a thin inner edge instead */
+}
+/* Every landed trade (owner 2026-12-07: "on every single buy or sell ... a flashy green highlight or red"): the token's
+   card, trending chip and terminal header glow ~600 ms with a border pulse (lib/starknet/tradeFlash.ts: at most 3 per
+   second per card). The value's -0 / -1 parity alternates between two identical keyframes so a back-to-back trade
+   restarts the glow. Opacity only (no reflow); reduced motion: a soft tint fade, no pulse. */
+[data-sp-trade] { position: relative; }
+[data-sp-trade]::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; z-index: 1; }
+[data-sp-trade^="buy"]::before { box-shadow: 0 0 0 2px rgba(62, 224, 143, 0.95), 0 0 22px 4px rgba(62, 224, 143, 0.5); background: rgba(62, 224, 143, 0.08); }
+[data-sp-trade^="sell"]::before { box-shadow: 0 0 0 2px rgba(255, 92, 92, 0.95), 0 0 22px 4px rgba(255, 92, 92, 0.45); background: rgba(255, 92, 92, 0.08); }
+[data-sp-trade$="-0"]::before { animation: sp-trade-a 600ms ease-out; }
+[data-sp-trade$="-1"]::before { animation: sp-trade-b 600ms ease-out; }
+@keyframes sp-trade-a { 0% { opacity: 0; } 18% { opacity: 1; } 42% { opacity: 0.55; } 62% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sp-trade-b { 0% { opacity: 0; } 18% { opacity: 1; } 42% { opacity: 0.55; } 62% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-sp-trade^="buy"]::before { box-shadow: inset 0 0 0 1px rgba(62, 224, 143, 0.5); background: rgba(62, 224, 143, 0.07); }
+  [data-sp-trade^="sell"]::before { box-shadow: inset 0 0 0 1px rgba(255, 92, 92, 0.5); background: rgba(255, 92, 92, 0.07); }
+  [data-sp-trade$="-0"]::before { animation: sp-trade-soft-a 600ms ease-out; }
+  [data-sp-trade$="-1"]::before { animation: sp-trade-soft-b 600ms ease-out; }
+}
+@keyframes sp-trade-soft-a { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sp-trade-soft-b { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+/* Buys on Discover's cards and rows (owner 2026-12-09: "if there are buys, it needs to be flashy on their cards"): the
+   glow holds ~1.6 s in three beats, brighter, over a green wash, while one band of light crosses the card and the
+   buy's size pops at its top edge (.sp-buy-tag). Sells keep the short red glow above. Opacity / transform, plus the
+   band's background position on that one card; reduced motion: the soft tint only, no band, the tag just fades. */
+[data-grid-card][data-sp-trade^="buy"]::before, [data-featured-card][data-sp-trade^="buy"]::before, [data-market-row][data-sp-trade^="buy"]::before {
+  box-shadow: 0 0 0 2.5px rgba(62, 224, 143, 1), 0 0 34px 8px rgba(62, 224, 143, 0.55), inset 0 0 40px rgba(62, 224, 143, 0.16);
+  background: linear-gradient(180deg, rgba(62, 224, 143, 0.17), rgba(62, 224, 143, 0.04));
+}
+[data-grid-card][data-sp-trade="buy-0"]::before, [data-featured-card][data-sp-trade="buy-0"]::before, [data-market-row][data-sp-trade="buy-0"]::before { animation: sp-buy-a 1600ms ease-out; }
+[data-grid-card][data-sp-trade="buy-1"]::before, [data-featured-card][data-sp-trade="buy-1"]::before, [data-market-row][data-sp-trade="buy-1"]::before { animation: sp-buy-b 1600ms ease-out; }
+@keyframes sp-buy-a { 0% { opacity: 0; } 7% { opacity: 1; } 24% { opacity: 0.45; } 38% { opacity: 1; } 55% { opacity: 0.5; } 70% { opacity: 0.95; } 100% { opacity: 0; } }
+@keyframes sp-buy-b { 0% { opacity: 0; } 7% { opacity: 1; } 24% { opacity: 0.45; } 38% { opacity: 1; } 55% { opacity: 0.5; } 70% { opacity: 0.95; } 100% { opacity: 0; } }
+[data-grid-card][data-sp-trade^="buy"]:not([data-sp-flash])::after, [data-featured-card][data-sp-trade^="buy"]:not([data-sp-flash])::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
+  background: linear-gradient(105deg, transparent 42%, rgba(120, 255, 190, 0.20) 50%, transparent 58%) no-repeat; background-size: 260% 100%;
+}
+[data-grid-card][data-sp-trade="buy-0"]:not([data-sp-flash])::after, [data-featured-card][data-sp-trade="buy-0"]:not([data-sp-flash])::after { animation: sp-buy-sweep-a 900ms ease-out both; }
+[data-grid-card][data-sp-trade="buy-1"]:not([data-sp-flash])::after, [data-featured-card][data-sp-trade="buy-1"]:not([data-sp-flash])::after { animation: sp-buy-sweep-b 900ms ease-out both; }
+@keyframes sp-buy-sweep-a { 0% { background-position: 130% 0; opacity: 1; } 100% { background-position: -60% 0; opacity: 0; } }
+@keyframes sp-buy-sweep-b { 0% { background-position: 130% 0; opacity: 1; } 100% { background-position: -60% 0; opacity: 0; } }
+.sp-buy-tag { animation: sp-buy-tag 1600ms cubic-bezier(.2, .9, .3, 1.2) both; transform-origin: 100% 100%; }
+@keyframes sp-buy-tag { 0% { opacity: 0; transform: translateY(8px) scale(.7); } 12% { opacity: 1; transform: translateY(0) scale(1.08); } 20% { transform: translateY(0) scale(1); } 78% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-6px) scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-grid-card][data-sp-trade^="buy"]::before, [data-featured-card][data-sp-trade^="buy"]::before, [data-market-row][data-sp-trade^="buy"]::before { box-shadow: inset 0 0 0 1.5px rgba(62, 224, 143, 0.6); background: rgba(62, 224, 143, 0.09); }
+  [data-grid-card][data-sp-trade="buy-0"]::before, [data-featured-card][data-sp-trade="buy-0"]::before, [data-market-row][data-sp-trade="buy-0"]::before { animation: sp-trade-soft-a 1600ms ease-out; }
+  [data-grid-card][data-sp-trade="buy-1"]::before, [data-featured-card][data-sp-trade="buy-1"]::before, [data-market-row][data-sp-trade="buy-1"]::before { animation: sp-trade-soft-b 1600ms ease-out; }
+  [data-grid-card][data-sp-trade^="buy"]:not([data-sp-flash])::after, [data-featured-card][data-sp-trade^="buy"]:not([data-sp-flash])::after { display: none; }
+  .sp-buy-tag { animation: sp-trade-soft-a 1600ms ease-out both; }
+}
+/* STARKPad's trending ticker (components/starknet/StarkpadTrendingBar.tsx): the list twice in one track, moved half its
+   width (one copy) per loop by a transform only, so the seam never shows and nothing reflows. Paused on hover, keyboard
+   focus or a touch (data-paused). Reduced motion: still, scrolled by hand with snap, one copy. */
+/* STARKPad TEK showcase (owner 2026-12-08): a slow light sweep across the blurred STARKPerps lockup. Transform only
+   (no repaint of the blurred layer); absent under reduced motion. */
+.sp-tek-sheen { position: absolute; top: 0; bottom: 0; left: 0; width: 42%; pointer-events: none; background: linear-gradient(105deg, transparent, rgb(255 255 255 / .12), transparent); transform: translateX(-130%); animation: sp-tek-sheen 6.5s ease-in-out infinite; }
+@keyframes sp-tek-sheen { 0%, 30% { transform: translateX(-130%); } 72%, 100% { transform: translateX(360%); } }
+@media (prefers-reduced-motion: reduce) { .sp-tek-sheen { display: none; animation: none; } }
+/* the strip's edges fade out: a chip cut by the edge mid-scroll never shows as a stray glyph (owner 2026-12-16: a
+   lone "%" beside STARKPerps was the tail of a chip the left edge had clipped) */
+.sp-marquee { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.sp-marquee-track { animation: sp-marquee var(--sp-marquee-s, 30s) linear infinite; will-change: transform; }
+.sp-marquee:hover .sp-marquee-track, .sp-marquee:focus-within .sp-marquee-track, .sp-marquee[data-paused] .sp-marquee-track { animation-play-state: paused; }
+@keyframes sp-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .sp-marquee { overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .sp-marquee::-webkit-scrollbar { display: none; }
+  .sp-marquee-track { animation: none; }
+  .sp-marquee-copy { display: none; }
+  .sp-marquee li { scroll-snap-align: start; }
+}
+/* The same for any token page's sticky Buy / Sell bar (shown below lg). */
+@media (max-width: 1023px) {
+  body:has(#token-buybar) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
+
+/* ── UniPad (unipad.family / unipad.app only) ─────────────────────────────────────────────
+   UniPad keeps Pad's theme structure with its own palette, "Wave": an ink-violet floor,
+   pink (#FF4FB0) accent, mint (#5EE9C5) second accent. html[data-site] is set before first paint
+   by the inline script in app/layout.tsx, so pad.club and starkpad.fun never match any of this.
+   Only the default theme's floor is repainted (Midnight and Carbon stay what a visitor picked),
+   and STARKPad's pages keep STARKPad's palette (html[data-snpad] wins with !important).
+   Contrast on the ink floor: pink text 6.4:1, ink label on the pink CTA 6.4:1 (WCAG AA). */
+html[data-site="unipad"] {
+  --acc-rgb: 255 79 176;
+  --acc2-rgb: 94 233 197;
+}
+html[data-site="unipad"]:not([data-snpad]) {
+  /* bridge widgets' CTA (STARKPad's coral by default, see :root above) */
+  --cta-a: #FF4FB0;
+  --cta-b: #FF8FC8;
+  --cta-ink: #0D0B24;
+}
+/* The primary CTA stays pink end to end (pink -> light pink); mint is the second accent, not a CTA. */
+html[data-site="unipad"]:not([data-snpad]) .btn-primary {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / .26), rgb(255 255 255 / 0) 55%),
+    linear-gradient(120deg, #FF4FB0, #FF8FC8);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .5),
+    inset 0 -2px 0 rgb(120 0 60 / .18),
+    0 1px 1px rgb(0 0 0 / .35),
+    0 3px 0 -1px rgb(196 40 128 / .75),
+    0 14px 28px -14px rgb(255 79 176 / .85);
+}
+html[data-site="unipad"]:not([data-snpad]) .btn-primary:hover {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .55),
+    inset 0 -2px 0 rgb(120 0 60 / .18),
+    0 1px 1px rgb(0 0 0 / .35),
+    0 4px 0 -1px rgb(196 40 128 / .75),
+    0 18px 34px -14px rgb(255 79 176 / .8);
+}
+html[data-site="unipad"]:not([data-snpad]) .btn-primary:active {
+  box-shadow: inset 0 2px 5px rgb(120 0 60 / .35), inset 0 -1px 0 rgb(255 255 255 / .2), 0 4px 12px -8px rgb(255 79 176 / .7);
+}
+/* Keyboard focus in mint: visible on the ink floor (12.8:1) and on the pink CTA itself. */
+html[data-site="unipad"]:not([data-snpad]) :focus-visible { outline-color: rgb(94 233 197 / 0.95); }
+/* Text fields draw their OWN focus (a pink border + soft glow): the outline ring on top of it made two
+   rings in two colours around every search box. One ring, the field's. */
+html[data-site="unipad"] :is(input, textarea, select):focus-visible { outline: none; }
+html[data-site="unipad"] :is(input[type="checkbox"], input[type="radio"], input[type="range"]):focus-visible { outline: 2px solid rgb(255 79 176 / .7); outline-offset: 2px; }
+html[data-site="unipad"]:not([data-snpad]) .input:focus {
+  border-color: rgb(255 79 176 / .6);
+  box-shadow: 0 0 0 3px rgb(255 79 176 / .12);
+}
+html[data-site="unipad"][data-theme="classic"] {
+  --page-top: #0b0920;
+  --page-mid: #08071a;
+  --page-bottom: #060514;
+  --surface-rgb: 15 13 38;
+  --surface-strong-rgb: 23 20 54;
+}
+html[data-site="unipad"][data-theme="classic"]:not([data-snpad]) body { background-color: #060514; }
+/* Each site's own mark and name, both in the HTML, one shown: no flash of the other brand. */
+html:not([data-site="unipad"]) .only-unipad { display: none !important; }
+html[data-site="unipad"] .only-pad { display: none !important; }
+/* ElysPad (elyspad.fun): UniPad's theme with its own name and mark (html[data-brand], lib/site.ts). */
+html:not([data-brand="elyspad"]) .only-elyspad { display: none !important; }
+html[data-brand="elyspad"] .not-elyspad { display: none !important; }
+/* The Elysium site (elysium.unipad.club): UniPad's layout in the official ElysPad logo's palette (owner 2026-11-03: "put
+   this logo there and the branding as well"; colours sampled from assets/brand/elyspad-logo-source.png): blue primary
+   #34b7dd, mint accent #97fce4, gold highlight #f4c76a, deep-teal ground #04171b with the logo's warm glow. The CTA is
+   blue with deep-teal ink (7.6:1). */
+html[data-site="unipad"][data-brand="elyspad"] {
+  --acc-rgb: 52 183 221;
+  --acc2-rgb: 151 252 228;
+  --ui-rgb: 52 183 221;
+  --ui2-rgb: 151 252 228;
+  --surface-rgb: 7 28 34;
+  --surface-strong-rgb: 4 23 27;
+  --gold-rgb: 244 199 106;
+  --cta-a: #34b7dd;
+  --cta-b: #97fce4;
+  --cta-ink: #04171b;
+}
+html[data-site="unipad"][data-brand="elyspad"] body {
+  background:
+    radial-gradient(60% 45% at 72% -5%, rgb(244 199 106 / 0.10), transparent 65%),
+    radial-gradient(120% 60% at 50% -10%, rgb(52 183 221 / 0.12), transparent 60%),
+    linear-gradient(180deg, #071c22, #04171b 60%, #04171b);
+}
+html[data-site="unipad"][data-brand="elyspad"]:not([data-snpad]) .btn-primary {
+  color: #04171b;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / .26), rgb(255 255 255 / 0) 55%),
+    linear-gradient(120deg, #34b7dd, #6fd8ee);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .5),
+    inset 0 -2px 0 rgb(0 0 0 / .16),
+    0 1px 1px rgb(0 0 0 / .35),
+    0 3px 0 -1px rgb(36 120 146 / .8),
+    0 14px 28px -14px rgb(52 183 221 / .85);
+}
+html[data-site="unipad"][data-brand="elyspad"]:not([data-snpad]) :focus-visible { outline-color: rgb(151 252 228 / 0.95); }
+
+/* ── Medallions (components/Medal.tsx, components/MedalMotion.tsx) ───────────────────────────
+   Every chain / token logo sits on a small struck-coin "medallion": dark glass face from the
+   site's OWN surface tokens (UniPad ink-violet, STARKPad navy, Pad navy), a top-left highlight,
+   a hairline rim in the brand colour, bounce light from below, and a soft drop shadow. The face
+   is always dark, so a mark reads the same on ink, navy or a light panel. The mark itself is
+   never recoloured: only the #medal-emboss filter's soft shadow and top-edge hairline touch it.
+   Motion is transform / opacity only, and every loop runs only inside [data-ambient][data-inview]
+   (on screen, tab visible, motion allowed: MedalMotion's useAmbient). */
+.medal {
+  --mc: 139 144 160;
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 30%;
+  vertical-align: middle;
+}
+.medal--coin { border-radius: 9999px; }
+.medal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 90% at 28% 8%, rgb(255 255 255 / 0.17), rgb(255 255 255 / 0) 52%),
+    radial-gradient(95% 70% at 50% 112%, rgb(var(--mc) / 0.28), rgb(var(--mc) / 0) 72%),
+    linear-gradient(158deg, rgb(var(--surface-strong-rgb)) 0%, rgb(var(--surface-rgb)) 58%, rgb(var(--surface-rgb)) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    inset 0 -1px 0 rgb(0 0 0 / 0.45),
+    inset 0 0 0 1px rgb(var(--mc) / 0.32),
+    0 1px 1.5px rgb(0 0 0 / 0.45),
+    0 8px 18px -9px rgb(0 0 0 / 0.75),
+    0 6px 16px -10px rgb(var(--mc) / 0.55);
+}
+.medal-glyph {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  filter: url(#medal-emboss);
+}
+/* 16-20 px logos: the same face, lighter; no sheen, no tilt, no SVG filter. */
+.medal--sm::after {
+  background:
+    radial-gradient(120% 90% at 28% 8%, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0) 55%),
+    linear-gradient(158deg, rgb(var(--surface-strong-rgb)), rgb(var(--surface-rgb)));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 0 0 1px rgb(var(--mc) / 0.34),
+    0 1px 2px rgb(0 0 0 / 0.45);
+}
+.medal--sm .medal-glyph { filter: drop-shadow(0 0.5px 0.5px rgb(0 0 0 / 0.5)); }
+
+/* Coming soon: neutral rim, the mark mapped into a light grey band (grayscale alone sent dark
+   brand colours to near-black on a dark ground), and nothing moves. */
+.medal--muted::after { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(255 255 255 / 0.09), 0 1px 2px rgb(0 0 0 / 0.4); }
+.medal--muted .medal-glyph,
+.mark-muted { filter: grayscale(1) contrast(0.62) brightness(1.24); opacity: 0.62; }
+
+/* Specular band: parked off the face; follows the pointer on a tilt host, or sweeps once on hover. */
+.sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.sheen::before {
+  content: "";
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: 0;
+  width: 46%;
+  background: linear-gradient(100deg, rgb(255 255 255 / 0), rgb(255 255 255 / 0.26) 50%, rgb(255 255 255 / 0));
+  opacity: 0;
+  transform: translate3d(-130%, 0, 0) skewX(-16deg);
+}
+:is(.sheen-host:hover, .sheen-host:focus-visible) .sheen::before {
+  opacity: 1;
+  transform: translate3d(330%, 0, 0) skewX(-16deg);
+  transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.2s ease;
+}
+
+/* 3D tilt toward the pointer (MedalMotion writes --px / --py on the nearest [data-tilt] host). */
+.medal--tilt {
+  transform: perspective(240px) rotateX(calc(var(--py, 0) * -26deg)) rotateY(calc(var(--px, 0) * 30deg));
+  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.medal--tilt .medal-glyph {
+  transform: translate3d(calc(var(--px, 0) * 2.4px), calc(var(--py, 0) * 2.4px), 0);
+  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:is([data-tilting] .medal--tilt, .medal--tilt[data-tilting]),
+:is([data-tilting] .medal--tilt, .medal--tilt[data-tilting]) .medal-glyph { transition-duration: 0.14s; }
+:is([data-tilting] .medal--tilt, .medal--tilt[data-tilting]) .sheen::before {
+  opacity: 0.95;
+  transform: translate3d(calc((var(--px, 0) + 0.5) * 300% - 110%), 0, 0) skewX(-16deg);
+  transition: transform 0.14s linear, opacity 0.25s ease;
+}
+
+/* Live networks: a soft glow in the brand colour that breathes (behind the face: z -1). */
+.medal--live::before {
+  content: "";
+  position: absolute;
+  inset: -34%;
+  z-index: -1;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, rgb(var(--mc) / 0.5), rgb(var(--mc) / 0.16) 55%, rgb(var(--mc) / 0));
+  opacity: 0.3;
+  transform: scale(0.84);
+  pointer-events: none;
+}
+[data-ambient][data-inview] .medal--live::before {
+  animation: medalBreathe 4.6s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -0.42s);
+  will-change: transform, opacity;
+}
+@keyframes medalBreathe {
+  0%, 100% { opacity: 0.3; transform: scale(0.84); }
+  50% { opacity: 0.85; transform: scale(1.02); }
+}
+
+/* The UniPad hub's "One place" wall: a plane of coins, each one its own magnet (useMagnetic in
+   MedalMotion): the coins near the pointer tilt, rise and lean toward it with a distance falloff,
+   the far ones stay calm. A slow diagonal wave of float runs across the live ones and a light
+   passes over them in the same wave. Coming soon coins stay muted and still under the wave, but
+   still answer the pointer. */
+.chainwall-cell { display: block; aspect-ratio: 1; }
+/* The wall's own slab: a recessed glass tray the coins sit in, rimmed in the site accent. */
+.chainwall {
+  border: 1px solid;
+  border-color: rgb(var(--acc-rgb) / 0.22) rgb(var(--acc-rgb) / 0.12) rgb(0 0 0 / 0.35);
+  background:
+    radial-gradient(80% 60% at 50% 0%, rgb(var(--acc-rgb) / 0.07), rgb(var(--acc-rgb) / 0) 70%),
+    linear-gradient(180deg, rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.02));
+  box-shadow:
+    inset 0 2px 10px rgb(0 0 0 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.05),
+    0 1px 0 rgb(255 255 255 / 0.05),
+    0 24px 60px -40px rgb(var(--acc-rgb) / 0.55);
+}
+[data-ambient][data-inview] .chainwall-cell--live {
+  animation: medalFloat 6.4s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -0.38s);
+  will-change: transform;
+}
+@keyframes medalFloat {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -3px, 0); }
+}
+[data-ambient][data-inview]:not([data-tilting]) .chainwall-cell--live .sheen::before {
+  animation: medalGlint 9s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 0.22s);
+}
+@keyframes medalGlint {
+  0%, 62% { opacity: 0; transform: translate3d(-130%, 0, 0) skewX(-16deg); }
+  66% { opacity: 0.9; }
+  76%, 100% { opacity: 0; transform: translate3d(330%, 0, 0) skewX(-16deg); }
+}
+/* UniPad's own mark over the wall: a slow halo in its pink. */
+.chainwall-mark { position: relative; isolation: isolate; display: inline-grid; }
+.chainwall-mark::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  z-index: -1;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, rgb(var(--acc-rgb) / 0.4), rgb(var(--acc-rgb) / 0));
+  opacity: 0.45;
+  pointer-events: none;
+}
+[data-ambient][data-inview] .chainwall-mark::before { animation: medalBreathe 5.2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Static depth only: no tilt, no wave, no glow loop, no sheen sweep. */
+  .medal--tilt, .medal--tilt .medal-glyph, .magnet-body { transform: none !important; transition: none !important; }
+  .medal--live::before, .chainwall-cell--live, .chainwall-mark::before, .sheen::before { animation: none !important; }
+  .sheen::before { display: none; }
+}
+
+/* ── Magnets (useMagnetic in components/MedalMotion.tsx) ───────────────────────────────────────
+   Every [data-magnet] cell is measured, never moved; its first child (.magnet-body) carries the
+   spring-driven transform, written straight to style.transform once per frame while anything is
+   moving and never otherwise. A cell close to the pointer gets [data-near]: it comes forward in the
+   stacking order, its rim brightens and a glint crosses its face. */
+.magnet-body { display: block; width: 100%; height: 100%; transform-origin: 50% 60%; }
+[data-magnet-live] .magnet-body { will-change: transform; }
+[data-magnet] { position: relative; }
+[data-magnet][data-near] { z-index: 2; }
+[data-near] .medal::after {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    inset 0 -1px 0 rgb(0 0 0 / 0.45),
+    inset 0 0 0 1px rgb(var(--mc) / 0.6),
+    0 2px 3px rgb(0 0 0 / 0.45),
+    0 14px 26px -10px rgb(0 0 0 / 0.8),
+    0 10px 26px -8px rgb(var(--mc) / 0.75);
+}
+[data-near] .sheen::before {
+  animation: none !important;
+  opacity: 0.9;
+  transform: translate3d(240%, 0, 0) skewX(-16deg);
+  transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.2s ease;
+}
+
+/* ── Icons (components/icons.tsx) ──────────────────────────────────────────────────────────────
+   A one-pixel contact shadow under every icon of 16 px and up: lifts the glossy duotone glyphs off
+   the surface. Below 16 px the shadow would blur the strokes, so those stay crisp and flat. */
+.ico { flex-shrink: 0; }
+/* 3D lift: a tight contact shadow plus a soft ambient one, so every icon sits above the surface. */
+/* The extruded edge: a crisp copy of the icon one step down in its own colour, darkened (its "side"),
+   then a soft ambient shadow under that. Line glyphs get the same edge at a smaller step. */
+.ico-d { filter: drop-shadow(0 1.4px 0 color-mix(in srgb, currentColor 42%, #000)) drop-shadow(0 3px 3px rgb(0 0 0 / 0.38)); }
+.ico:not(.ico-d) { filter: drop-shadow(0 1px 0 color-mix(in srgb, currentColor 42%, #000)) drop-shadow(0 1.5px 1px rgb(0 0 0 / 0.35)); }
+
+/* ── The network rail (components/NetworkPicker.tsx ChipRail) ───────────────────────────────────
+   The one place networks are listed on a page: a horizontally scrolling row of 3D chips with snap,
+   edge fades that appear only where there is more to scroll, and arrow keys on a desktop pointer.
+   Live networks first; Coming soon chips trail the row, muted. */
+.chip-rail { position: relative; }
+.chip-rail-track {
+  --fade-l: 0px;
+  --fade-r: 0px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 12px;
+  scrollbar-width: none;
+  padding: 6px 4px 10px;
+  margin: -6px -4px -6px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+}
+.chip-rail-track::-webkit-scrollbar { display: none; }
+.chip-rail[data-more-start] .chip-rail-track { --fade-l: 44px; }
+.chip-rail[data-more-end] .chip-rail-track { --fade-r: 44px; }
+.chip-rail-track > * { scroll-snap-align: start; }
+.chip-rail-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  display: none;
+  width: 34px;
+  height: 34px;
+  margin-top: -19px;
+  place-items: center;
+  border-radius: 9999px;
+  border: 1px solid;
+  border-color: rgb(255 255 255 / .16) rgb(255 255 255 / .09) rgb(0 0 0 / .35);
+  color: #fff;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / .1), rgb(255 255 255 / .02)),
+    rgb(var(--surface-strong-rgb) / .96);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), var(--depth-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s ease, transform .18s var(--spring), box-shadow .18s ease;
+}
+.chip-rail-arrow.is-prev { left: -6px; }
+.chip-rail-arrow.is-next { right: -6px; }
+.chip-rail-arrow:hover { transform: translateY(-1px) scale(1.04); box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), var(--depth-2), 0 8px 20px -8px rgb(var(--ui-rgb) / .55); }
+.chip-rail-arrow:active { transform: translateY(1px) scale(.97); box-shadow: inset 0 2px 4px rgb(0 0 0 / .4); }
+@media (hover: hover) and (pointer: fine) and (min-width: 640px) {
+  .chip-rail-arrow { display: grid; }
+  .chip-rail[data-more-start] .chip-rail-arrow.is-prev,
+  .chip-rail[data-more-end] .chip-rail-arrow.is-next { opacity: 1; pointer-events: auto; }
+}
+
+/* One network chip: a raised glass key with its logo coin; the selected one is lit in the accent. */
+.net-chip {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  white-space: nowrap;
+  border-radius: 9999px;
+  border: 1px solid;
+  border-color: rgb(255 255 255 / .12) rgb(255 255 255 / .07) rgb(0 0 0 / .32);
+  padding: 4px 13px 4px 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgb(var(--mut-rgb, 143 166 190));
+  background: linear-gradient(180deg, rgb(255 255 255 / .06), rgb(255 255 255 / .015));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 1px 1px rgb(0 0 0 / .3), 0 4px 10px -6px rgb(0 0 0 / .6);
+  transition: transform .2s var(--spring), box-shadow .2s ease, border-color .2s ease, color .2s ease, background-color .2s ease;
+}
+.net-chip.is-text { padding-left: 14px; }
+.net-chip:hover { color: #fff; transform: translateY(-1px); border-color: rgb(255 255 255 / .2) rgb(255 255 255 / .11) rgb(0 0 0 / .32); box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 1px 1px rgb(0 0 0 / .3), 0 8px 16px -8px rgb(0 0 0 / .7), 0 8px 20px -12px rgb(var(--ui-rgb) / .5); }
+.net-chip:active { transform: translateY(1px); box-shadow: inset 0 2px 4px rgb(0 0 0 / .35); }
+.net-chip[aria-pressed="true"] {
+  color: #fff;
+  border-color: rgb(var(--ui-rgb) / .62) rgb(var(--ui-rgb) / .45) rgb(var(--ui-rgb) / .3);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / .12), rgb(255 255 255 / .02)),
+    rgb(var(--ui-rgb) / .16);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .16),
+    inset 0 0 14px -4px rgb(var(--ui-rgb) / .45),
+    0 1px 1px rgb(0 0 0 / .35),
+    0 8px 22px -10px rgb(var(--ui-rgb) / .8);
+}
+.net-chip .net-chip-count { font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .58); }
+.net-chip[aria-pressed="true"] .net-chip-count { color: rgb(var(--ui-rgb)); }
+/* Coming soon: flat, muted, not a key. */
+.net-chip.is-soon {
+  cursor: not-allowed;
+  color: rgb(255 255 255 / .36);
+  border-color: rgb(255 255 255 / .05);
+  border-style: dashed;
+  background: rgb(255 255 255 / .012);
+  box-shadow: none;
+  transform: none;
+}
+.chip-rail-sep { flex-shrink: 0; align-self: stretch; width: 1px; margin: 6px 4px; background: linear-gradient(180deg, transparent, rgb(255 255 255 / .14), transparent); }
+
+/* The Launch flow's network step: the same 3D language as the rail, as tiles. */
+.net-tile {
+  position: relative;
+  border: 1px solid;
+  border-color: rgb(255 255 255 / .11) rgb(255 255 255 / .065) rgb(0 0 0 / .3);
+  background: linear-gradient(180deg, rgb(255 255 255 / .055), rgb(255 255 255 / .012));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 1px 1px rgb(0 0 0 / .3), 0 6px 14px -8px rgb(0 0 0 / .65);
+  transition: transform .2s var(--spring), box-shadow .2s ease, border-color .2s ease, background-color .2s ease;
+}
+.net-tile:hover { transform: translateY(-2px); border-color: rgb(255 255 255 / .2) rgb(255 255 255 / .11) rgb(0 0 0 / .3); box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 2px 2px rgb(0 0 0 / .3), 0 14px 26px -12px rgb(0 0 0 / .75), 0 12px 26px -16px rgb(var(--ui-rgb) / .5); }
+.net-tile:active { transform: translateY(1px); box-shadow: inset 0 2px 5px rgb(0 0 0 / .35); }
+.net-tile[aria-pressed="true"] {
+  border-color: rgb(var(--ui-rgb) / .62) rgb(var(--ui-rgb) / .45) rgb(var(--ui-rgb) / .3);
+  background: linear-gradient(180deg, rgb(255 255 255 / .1), rgb(255 255 255 / .02)), rgb(var(--ui-rgb) / .12);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), inset 0 0 18px -6px rgb(var(--ui-rgb) / .5), 0 2px 2px rgb(0 0 0 / .3), 0 12px 28px -12px rgb(var(--ui-rgb) / .75);
+}
+
+/* The empty state's icon sits in a small raised medallion. */
+.empty-medal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  border: 1px solid;
+  border-color: rgb(255 255 255 / .14) rgb(255 255 255 / .08) rgb(0 0 0 / .35);
+  background:
+    radial-gradient(120% 90% at 28% 8%, rgb(255 255 255 / .16), rgb(255 255 255 / 0) 52%),
+    radial-gradient(95% 70% at 50% 112%, rgb(var(--ui-rgb) / .3), rgb(var(--ui-rgb) / 0) 72%),
+    linear-gradient(158deg, rgb(var(--surface-strong-rgb)), rgb(var(--surface-rgb)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), inset 0 -1px 0 rgb(0 0 0 / .4), 0 10px 22px -10px rgb(0 0 0 / .8), 0 8px 24px -10px rgb(var(--ui-rgb) / .55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Depth stays, motion goes: no lift, tilt or press travel anywhere. */
+  .card-link, .card-link:hover, .card-link:active,
+  .btn:hover, .btn:active, .btn-primary:hover, .btn-primary:active, .btn-ghost:hover, .btn-ghost:active,
+  .nav-control:hover, .nav-control:active, .net-chip:hover, .net-chip:active, .net-tile:hover, .net-tile:active,
+  .chip-rail-arrow:hover, .chip-rail-arrow:active { transform: none !important; }
+  .card-link::after, [data-near] .sheen::before { display: none; }
+}
+
+
+/* ── Smoothness: crisp type, smooth scrolling and soft state changes everywhere ─────────────────── */
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  :where(a, button, summary, [role="tab"], [role="button"], input, select, textarea) {
+    transition: color .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .22s ease, opacity .18s ease;
+  }
+  :where(button, [role="button"]):not(:disabled):active { transform: translateY(0.5px); }
+}
+
+/* Every text field: one focus treatment (pink border + soft glow), whatever its own classes. The outline is
+   removed for fields above, so this is their only ring - never two (audit 2026-10-24). */
+html[data-site="unipad"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus-visible {
+  border-color: rgb(255 79 176 / .6);
+  box-shadow: 0 0 0 3px rgb(255 79 176 / .12);
+}
+/* A grid column never grows past its track because of a wide child (the token page scrolled sideways on
+   phones: 579 px of content in a 375 px screen). */
+.grid > * { min-width: 0; }
+/* Live numbers don't jitter as digits change. */
+.font-mono, .num, .tabular-nums { font-variant-numeric: tabular-nums; }
+/* One page-title style on every page. */
+.page-title { font-family: var(--font-display); font-size: 1.5rem; line-height: 2rem; font-weight: 650; letter-spacing: -0.01em; color: rgb(var(--fg-rgb, 255 255 255)); }
+
+/* ── 3D v2 (owner 2026-11-02: "make things look in 3d and good"), UniPad only ─────────────────────────
+   Same light model (from above, a touch from the left), more of it: panels read as lit slabs with a thick
+   dark lower edge, the pink CTA is a keycap that travels when pressed, stat tiles lean toward the pointer. */
+html[data-site="unipad"] {
+  --hl: rgb(255 255 255 / 0.14);
+  --rim-top: rgb(255 255 255 / 0.2);
+  --rim-side: rgb(255 255 255 / 0.08);
+  --rim-bottom: rgb(0 0 0 / 0.5);
+  /* contact, a thin pink-lit lower edge (the slab's thickness), near and far shadow */
+  --depth-2: 0 1px 1px rgb(0 0 0 / 0.35), 0 4px 0 -2px rgb(var(--ui-rgb) / 0.16), 0 10px 20px -8px rgb(0 0 0 / 0.65), 0 28px 60px -28px rgb(0 0 0 / 0.95);
+}
+/* A convex lit face: brightest at the top left, shading toward the bottom edge. */
+html[data-site="unipad"] .glass {
+  background:
+    radial-gradient(140% 100% at 0% 0%, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0) 45%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 40%, rgb(0 0 0 / 0.14)),
+    rgb(var(--surface-rgb) / 0.86);
+}
+/* The pink CTA: a keycap with a 4px pressed-pink base that sinks to 1px under the finger. */
+html[data-site="unipad"]:not([data-snpad]) .btn-primary {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 -2px 0 rgb(120 0 60 / 0.18),
+    0 4px 0 rgb(176 30 108),
+    0 5px 2px rgb(0 0 0 / 0.35),
+    0 16px 30px -12px rgb(255 79 176 / 0.75);
+}
+html[data-site="unipad"]:not([data-snpad]) .btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.6),
+    inset 0 -2px 0 rgb(120 0 60 / 0.18),
+    0 5px 0 rgb(176 30 108),
+    0 6px 3px rgb(0 0 0 / 0.35),
+    0 20px 36px -12px rgb(255 79 176 / 0.8);
+}
+html[data-site="unipad"]:not([data-snpad]) .btn-primary:active {
+  transform: translateY(3px);
+  box-shadow: inset 0 2px 5px rgb(120 0 60 / 0.35), inset 0 -1px 0 rgb(255 255 255 / 0.2), 0 1px 0 rgb(176 30 108), 0 4px 10px -6px rgb(255 79 176 / 0.6);
+}
+html[data-site="unipad"]:not([data-snpad]) .btn-primary:disabled { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 2px 0 rgb(176 30 108 / 0.6); }
+/* Secondary keys get a dark base edge too. */
+html[data-site="unipad"] .btn-ghost { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 2px 0 rgb(0 0 0 / 0.45), 0 6px 14px -8px rgb(0 0 0 / 0.6); }
+html[data-site="unipad"] .btn-ghost:active { box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.35), 0 0 0 rgb(0 0 0 / 0.45); }
+/* Stat tiles (components/ui.tsx Stat, a [data-tilt] host): lean toward the pointer, rise a little. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html[data-site="unipad"] .tile3d {
+    transition: transform 0.5s var(--spring), box-shadow 0.25s ease-out;
+  }
+  html[data-site="unipad"] .tile3d:hover {
+    transform: perspective(700px) translate3d(0, -2px, 0) rotateX(calc(var(--py, 0) * -6deg)) rotateY(calc(var(--px, 0) * 7deg));
+    box-shadow: inset 0 1px 0 var(--hl), 0 2px 0 -1px rgb(0 0 0 / 0.55), 0 14px 26px -12px rgb(0 0 0 / 0.75), 0 20px 40px -24px rgb(var(--ui-rgb) / 0.5);
+  }
+  html[data-site="unipad"] .tile3d[data-tilting] { transition-duration: 0.14s, 0.25s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-site="unipad"]:not([data-snpad]) .btn-primary:hover,
+  html[data-site="unipad"]:not([data-snpad]) .btn-primary:active { transform: none; }
+}
+
+/* ── MODERN look (owner 2026-11-11: "make better theme ... make them modern themes") ─────────────────────────
+   One token layer over everything above, on <html data-look="modern"> (app/layout.tsx; NEXT_PUBLIC_LOOK=3d brings the
+   previous 3D look back with no other change). Every site keeps its own name, mark and accent: UniPad pink, ElysPad blue
+   (data-brand="elyspad"), STARKPad coral (data-snpad). What changes is the material:
+   - deep, near-neutral surfaces in three elevation steps (s1 card, s2 raised / hover, s3 pressed / selected), each site's hue
+     kept as a trace only;
+   - flat faces, a 1px soft border, small soft shadows; no keycaps, no tilt, no glass blur on cards (blur stays on the sticky
+     nav and bars only, where content scrolls under them: also cheaper to paint);
+   - one radius scale (cards 14, controls 10, chips 6), calm hover / pressed states, a visible 2px focus ring;
+   - the ambient aurora / mesh / grain layers off (three full-screen fixed layers less to composite).
+   Text contrast on s1: fg 15:1, muted 7:1, accent text 5.9:1+, up 11:1, down 6:1 (WCAG AA for body text). */
+html[data-look="modern"] {
+  --r-card: 14px;
+  --r-ctl: 10px;
+  --r-chip: 6px;
+  --line: rgb(255 255 255 / 0.075);
+  --line-strong: rgb(255 255 255 / 0.13);
+  --s1-rgb: var(--surface-rgb);
+  --s2-rgb: var(--surface-strong-rgb);
+  --s3-rgb: var(--surface-strong-rgb);
+  --hl: rgb(255 255 255 / 0.04);
+  --rim-top: var(--line);
+  --rim-side: var(--line);
+  --rim-bottom: var(--line);
+  --depth-1: 0 1px 2px rgb(0 0 0 / 0.3);
+  --depth-2: 0 1px 2px rgb(0 0 0 / 0.28), 0 8px 24px -16px rgb(0 0 0 / 0.7);
+  --depth-3: 0 2px 4px rgb(0 0 0 / 0.3), 0 20px 48px -20px rgb(0 0 0 / 0.85);
+  --well: inset 0 1px 2px rgb(0 0 0 / 0.25);
+  /* tailwind's panel / panel2 (bg-panel2/40 behind the chart, …) follow the site's surfaces instead of Pad navy */
+  --panel-rgb: var(--surface-rgb);
+  --panel2-rgb: var(--surface-strong-rgb);
+}
+/* UniPad: ink with a violet trace */
+html[data-look="modern"][data-site="unipad"][data-theme="classic"] {
+  --page-top: #0c0b16;
+  --page-mid: #09090f;
+  --page-bottom: #08080d;
+  --surface-rgb: 17 16 27;
+  --surface-strong-rgb: 24 23 37;
+  --s3-rgb: 32 30 48;
+  --mut-rgb: 163 161 188;
+  --fg-rgb: 238 237 245;
+  --line-rgb: 44 42 64;
+}
+html[data-look="modern"][data-site="unipad"][data-theme="classic"]:not([data-snpad]) body { background-color: #08080d; }
+/* ElysPad: deep teal-black */
+html[data-look="modern"][data-site="unipad"][data-brand="elyspad"] {
+  --page-top: #081619;
+  --page-mid: #061113;
+  --page-bottom: #050e10;
+  --surface-rgb: 11 25 29;
+  --surface-strong-rgb: 16 34 39;
+  --s3-rgb: 22 44 50;
+  --mut-rgb: 150 180 186;
+  --fg-rgb: 232 244 245;
+  --line-rgb: 30 56 62;
+}
+html[data-look="modern"][data-site="unipad"][data-brand="elyspad"] body {
+  background: radial-gradient(90% 50% at 50% -12%, rgb(52 183 221 / 0.08), transparent 60%), #050e10;
+}
+/* STARKPad: deep navy (the route theme sets its vars with !important, so these do too) */
+html[data-look="modern"][data-snpad] {
+  --page-top: #0b0b26 !important;
+  --page-mid: #08081c !important;
+  --page-bottom: #070718 !important;
+  --surface-rgb: 16 16 42 !important;
+  --surface-strong-rgb: 23 23 56 !important;
+  --s3-rgb: 31 31 72;
+  --mut-rgb: 168 168 204;
+  --fg-rgb: 238 238 250;
+  --line-rgb: 40 40 84;
+}
+html[data-look="modern"][data-snpad] body { background-color: #070718; }
+
+/* the page floor: one quiet glow at the top in the site's accent, nothing animated */
+html[data-look="modern"] .bg-aurora,
+html[data-look="modern"] .bg-mesh,
+html[data-look="modern"] .bg-grain { display: none; }
+html[data-look="modern"] body::before {
+  background-image:
+    radial-gradient(80% 45% at 50% -12%, rgb(var(--ui-rgb) / 0.075), transparent 60%),
+    linear-gradient(180deg, var(--page-top) 0%, var(--page-mid) 40%, var(--page-bottom) 100%);
+}
+
+/* surfaces */
+html[data-look="modern"] .glass,
+html[data-look="modern"][data-site="unipad"] .glass {
+  border-radius: var(--r-card);
+  border: 1px solid var(--line);
+  background: rgb(var(--s1-rgb));
+  box-shadow: var(--depth-2);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-look="modern"] .tile {
+  border-radius: var(--r-ctl);
+  border: 1px solid var(--line);
+  background: rgb(255 255 255 / 0.025);
+  box-shadow: none;
+}
+html[data-look="modern"] .launch-console,
+html[data-look="modern"] .market-surface {
+  background: rgb(var(--s1-rgb));
+  box-shadow: var(--depth-2);
+}
+html[data-look="modern"] .hero-grid {
+  background:
+    radial-gradient(70% 90% at 0% 0%, rgb(var(--ui-rgb) / 0.10), transparent 60%),
+    rgb(var(--s1-rgb));
+  box-shadow: var(--depth-2);
+}
+html[data-look="modern"] .hero-grid-lines { opacity: 0.12; }
+html[data-look="modern"] .hero-tagline::before { box-shadow: none; }
+html[data-look="modern"] .footer-shell { border-color: var(--line); background: rgb(var(--s1-rgb) / 0.6); }
+html[data-look="modern"] .popover-panel {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: rgb(var(--s2-rgb));
+  box-shadow: var(--depth-3);
+}
+html[data-look="modern"] .nav-shell {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: rgb(var(--s1-rgb) / 0.82);
+  box-shadow: var(--depth-1);
+  backdrop-filter: blur(16px) saturate(120%);
+}
+html[data-look="modern"] .sticky-bar {
+  border-top: 1px solid var(--line-strong);
+  background: rgb(var(--s2-rgb) / 0.94);
+  box-shadow: 0 -10px 30px -20px rgb(0 0 0 / 0.9);
+}
+html[data-look="modern"] .nav-control {
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: rgb(255 255 255 / 0.035);
+  box-shadow: none;
+}
+html[data-look="modern"] .nav-control:hover { transform: none; border-color: var(--line-strong); background: rgb(255 255 255 / 0.06); }
+html[data-look="modern"] .nav-control:active { transform: scale(0.97); box-shadow: none; }
+html[data-look="modern"] .nav-pill {
+  border: 1px solid rgb(var(--ui-rgb) / 0.28);
+  background: rgb(var(--ui-rgb) / 0.12);
+  box-shadow: none;
+}
+html[data-look="modern"] .brand-mark { box-shadow: none; }
+
+/* buttons: solid, flat, a small press */
+html[data-look="modern"] .btn { border-radius: var(--r-ctl); transition: background-color .15s ease, border-color .15s ease, color .15s ease, filter .15s ease, transform .1s ease; }
+html[data-look="modern"] .btn:active { transform: scale(0.98); }
+html[data-look="modern"] .btn-lg { border-radius: 12px; }
+html[data-look="modern"] .btn-primary,
+html[data-look="modern"][data-site="unipad"]:not([data-snpad]) .btn-primary,
+html[data-look="modern"][data-site="unipad"][data-brand="elyspad"]:not([data-snpad]) .btn-primary {
+  background: rgb(var(--ui-rgb));
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 6px 18px -10px rgb(var(--ui-rgb) / 0.7);
+}
+html[data-look="modern"] .btn-primary:hover,
+html[data-look="modern"][data-site="unipad"]:not([data-snpad]) .btn-primary:hover {
+  transform: none;
+  filter: brightness(1.08);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.2) inset, 0 8px 22px -10px rgb(var(--ui-rgb) / 0.8);
+}
+html[data-look="modern"] .btn-primary:active,
+html[data-look="modern"][data-site="unipad"]:not([data-snpad]) .btn-primary:active {
+  transform: scale(0.98);
+  filter: brightness(0.96);
+  box-shadow: none;
+}
+html[data-look="modern"][data-site="unipad"]:not([data-snpad]) .btn-primary:disabled { box-shadow: none; }
+html[data-look="modern"] .btn-violet { background: rgb(var(--ui2-rgb)); box-shadow: none; }
+html[data-look="modern"] .btn-violet:active { box-shadow: none; }
+html[data-look="modern"] .btn-danger { background: #f0475a; box-shadow: none; }
+html[data-look="modern"] .btn-danger:active { box-shadow: none; }
+html[data-look="modern"] .btn-ghost,
+html[data-look="modern"][data-site="unipad"] .btn-ghost {
+  border: 1px solid var(--line-strong);
+  background: rgb(255 255 255 / 0.04);
+  box-shadow: none;
+}
+html[data-look="modern"] .btn-ghost:hover { transform: none; border-color: rgb(255 255 255 / 0.2); background: rgb(255 255 255 / 0.075); box-shadow: none; }
+html[data-look="modern"] .btn-ghost:active,
+html[data-look="modern"][data-site="unipad"] .btn-ghost:active { transform: scale(0.98); background: rgb(255 255 255 / 0.03); box-shadow: none; }
+html[data-look="modern"] .filter-button[aria-pressed="true"] { background: rgb(var(--ui-rgb)); box-shadow: none; }
+
+/* fields: one darker well, one ring */
+html[data-look="modern"] .input,
+html[data-look="modern"] .amount-box,
+html[data-look="modern"] .seg {
+  border: 1px solid var(--line);
+  background: rgb(0 0 0 / 0.28);
+  box-shadow: var(--well);
+}
+html[data-look="modern"] .input { border-radius: var(--r-ctl); }
+html[data-look="modern"] .input:hover,
+html[data-look="modern"] .amount-box:hover { border-color: var(--line-strong); }
+html[data-look="modern"] .input:focus,
+html[data-look="modern"][data-site="unipad"]:not([data-snpad]) .input:focus,
+html[data-look="modern"] .amount-box:focus-within,
+html[data-look="modern"][data-site="unipad"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus-visible {
+  border-color: rgb(var(--ui-rgb) / 0.7);
+  box-shadow: 0 0 0 3px rgb(var(--ui-rgb) / 0.16);
+}
+
+/* segmented controls and tabs */
+html[data-look="modern"] .seg-btn[aria-pressed="true"],
+html[data-look="modern"] .seg-btn[aria-selected="true"] {
+  color: #fff;
+  background: rgb(var(--s3-rgb));
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 1px 2px rgb(0 0 0 / 0.3);
+}
+html[data-look="modern"] .seg-btn:hover { background: rgb(255 255 255 / 0.04); }
+html[data-look="modern"] .tabs { border-bottom-color: var(--line); }
+html[data-look="modern"] .tab[aria-selected="true"] { background: none; text-shadow: none; }
+
+/* chips: flat */
+html[data-look="modern"] .chip { border-radius: var(--r-chip); background-image: none; box-shadow: none; }
+html[data-look="modern"] .eyebrow-chip { border: 1px solid var(--line-strong); background: rgb(255 255 255 / 0.035); box-shadow: none; }
+html[data-look="modern"] .theme-dot { box-shadow: none; }
+
+/* cards you can open: a lift and a brighter edge, no tilt or glare */
+html[data-look="modern"] .card-link { transition: transform .2s ease, border-color .2s ease, background-color .2s ease; }
+html[data-look="modern"] .card-link::after { display: none; }
+html[data-look="modern"] .card-link:hover {
+  transform: translateY(-2px);
+  border-color: rgb(var(--ui-rgb) / 0.35);
+  box-shadow: var(--depth-2);
+}
+html[data-look="modern"] .card-link:active { transform: translateY(0); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html[data-look="modern"][data-site="unipad"] .tile3d:hover { transform: none; box-shadow: none; border-color: var(--line-strong); }
+}
+
+/* skeletons: the surface's own tone, a slower calmer sweep */
+html[data-look="modern"] .skeleton { background: rgb(255 255 255 / 0.045); border-radius: var(--r-ctl); }
+html[data-look="modern"] .skeleton::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.05), transparent); animation-duration: 2s; }
+
+/* focus: one 2px ring in the second accent everywhere (fields keep their own ring above) */
+html[data-look="modern"] :focus-visible { outline-offset: 2px; }
+
+/* Header wallet control before hydration (components/wallet/WalletButton.tsx): exactly one of the two is shown.
+   html[data-wallet-saved] is set before paint when this browser remembers a wallet (lib/client/earlyInput.ts). */
+html[data-wallet-saved] .wallet-pre-connect { display: none !important; }
+html:not([data-wallet-saved]) .wallet-pre-saved { display: none !important; }
+
+/* ── Terminal: landed-trade flashes (lib/tapeFlash.ts; owner 2026-12-07 "when buys land, it needs to be flashy").
+   Only transform and opacity animate (nothing shifts the layout); reduced motion keeps a plain colour fade. ── */
+@keyframes tp-glow { from { opacity: 1; } to { opacity: 0; } }
+@keyframes tp-slide { from { transform: translateY(-8px); opacity: .35; } to { transform: none; opacity: 1; } }
+@keyframes tp-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 50% { transform: translateX(3px); } 75% { transform: translateX(-2px); } }
+@keyframes tp-pop { from { transform: scale(1.14); } to { transform: scale(1); } }
+@keyframes tp-ring-k { from { transform: translate(-50%, -50%) scale(.4); opacity: 1; } to { transform: translate(-50%, -50%) scale(2.6); opacity: 0; } }
+/* Tape rows (owner 2026-12-09: "trades needs to be designed better"; it replaces the 2026-12-07 full-row tint, which
+   read as heavy stripes). A row sits on the neutral surface and no cell is tinted by side: the side reads from a 2px
+   bar on the row's leading edge (here) and from the Buy / Sell pill, the USD colour and the size bar (in the markup).
+   The theme's own up / down / accent tokens only, through @apply. A big trade gets a taller bar; the user's own trade
+   a very soft accent wash; the arrival flash sits on top of all of it. */
+tr.tp-buy > td:first-child, tr.tp-sell > td:first-child { position: relative; }
+tr.tp-buy > td:first-child::before, tr.tp-sell > td:first-child::before { content: ""; position: absolute; inset-inline-start: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; pointer-events: none; }
+tr.tp-buy > td:first-child::before { @apply bg-up; }
+tr.tp-sell > td:first-child::before { @apply bg-down; }
+tr.tp-big > td:first-child::before { top: 3px; bottom: 3px; }
+tr.tp-flash { animation: tp-slide .35s ease-out; }
+tr.tp-flash > td { position: relative; }
+tr.tp-flash > td::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; animation: tp-glow 1.2s ease-out; }
+tr.tp-flash-buy > td::after { @apply bg-up/30; }
+tr.tp-flash-sell > td::after { @apply bg-down/30; }
+tr.tp-flash-big { animation: tp-slide .35s ease-out, tp-shake .45s .35s ease-in-out; }
+tr.tp-flash-big > td::after { @apply bg-up/50; animation-duration: 1.6s; }
+tr.tp-mine > td { @apply bg-acc/[0.06]; }
+/* Owner 2026-12-09: "make each trade round shaped, a modern one" + "with trade highlight, green or red, depends if buy
+   or sell". Each trade is its own rounded pill with a gap around it (so the tint never reads as stripes): a soft wash
+   of the side's colour, brighter under the pointer and stronger for a big trade. */
+table[data-tape-table] { border-collapse: separate; border-spacing: 0 5px; }
+table[data-tape-table] > tbody > tr > td { border: 0; transition: background-color .15s ease; }
+table[data-tape-table] > tbody > tr > td:first-child { border-start-start-radius: 12px; border-end-start-radius: 12px; }
+table[data-tape-table] > tbody > tr > td:last-child { border-start-end-radius: 12px; border-end-end-radius: 12px; }
+table[data-tape-table] tr.tp-buy > td { @apply bg-up/[0.07]; }
+table[data-tape-table] tr.tp-sell > td { @apply bg-down/[0.07]; }
+table[data-tape-table] tr.tp-buy:hover > td { @apply bg-up/[0.13]; }
+table[data-tape-table] tr.tp-sell:hover > td { @apply bg-down/[0.13]; }
+table[data-tape-table] tr.tp-buy.tp-big > td { @apply bg-up/[0.14]; }
+table[data-tape-table] tr.tp-sell.tp-big > td { @apply bg-down/[0.14]; }
+table[data-tape-table] tr.tp-buy > td:first-child::before, table[data-tape-table] tr.tp-sell > td:first-child::before { inset-inline-start: 5px; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; }
+table[data-tape-table] tr.tp-flash > td::after { border-radius: inherit; }
+.tp-tick { position: relative; display: inline-block; animation: tp-pop .35s ease-out; }
+.tp-tick::after { content: ""; position: absolute; inset: -2px -6px; border-radius: 8px; pointer-events: none; opacity: 0; animation: tp-glow .9s ease-out; }
+.tp-tick-up::after { background: rgba(62, 224, 143, .28); }
+.tp-tick-down::after { background: rgba(236, 107, 107, .28); }
+.tp-bump { display: inline-block; animation: tp-pop .35s ease-out; }
+.tp-ring { animation: tp-ring-k .9s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  tr.tp-flash, tr.tp-flash-big, .tp-tick, .tp-bump, .tp-ring { animation: none; }
+}
+
+/* ── STARKPad motion (owner 2026-12-09: "fancy and moving like starkperps.xyz") ─────────────────────────────────────
+   Entrances use @starting-style transitions, not animations: the card roots already run the trade-flash animation
+   (data-sp-flash), and swapping animation-name back would replay an entrance on every trade. The scroll reveal runs on
+   the card's inner link (opacity + scale only; its own hover lift is Tailwind's transform), so none of them fight. Off
+   under reduced motion; a browser without @starting-style or view timelines shows the page exactly as before. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-market-body] > *, [data-featured-count] > *, [data-market-cards] > *, [data-featured-side], [data-live-swaps] {
+    transition: opacity .45s cubic-bezier(.2, .7, .2, 1), translate .45s cubic-bezier(.2, .7, .2, 1);
+  }
+  [data-market-body] > :nth-child(2), [data-featured-count] > :nth-child(2), [data-market-cards] > :nth-child(2) { transition-delay: 50ms; }
+  [data-market-body] > :nth-child(3), [data-featured-count] > :nth-child(3), [data-market-cards] > :nth-child(3) { transition-delay: 100ms; }
+  [data-market-body] > :nth-child(4), [data-market-cards] > :nth-child(4) { transition-delay: 150ms; }
+  [data-market-cards] > :nth-child(5) { transition-delay: 200ms; }
+  [data-market-cards] > :nth-child(6) { transition-delay: 250ms; }
+  [data-market-cards] > :nth-child(n+7) { transition-delay: 300ms; }
+  [data-live-dot] { animation: sp-live-dot 1.6s ease-out infinite; }
+}
+@starting-style {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-market-body] > *, [data-featured-count] > *, [data-market-cards] > *, [data-featured-side], [data-live-swaps] { opacity: 0; translate: 0 14px; }
+  }
+}
+/* hover: the lifted card's edge picks up the accent */
+@media (hover: hover) {
+  [data-grid-card]:hover > a, [data-featured-card]:hover > a {
+    box-shadow: 0 18px 40px -24px rgb(0 0 0 / .85), 0 14px 34px -20px rgb(236 121 107 / .4), 0 0 0 1px rgb(236 121 107 / .2);
+  }
+}
+/* cards further down rise in as they scroll into view */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-market-cards] > [data-grid-card] > a {
+      animation: sp-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
+@keyframes sp-reveal { from { opacity: 0; scale: .955; } to { opacity: 1; scale: 1; } }
+@keyframes sp-live-dot {
+  0% { box-shadow: 0 0 0 0 rgb(62 224 143 / .6); }
+  70%, 100% { box-shadow: 0 0 0 6px rgb(62 224 143 / 0); }
+}
+
+/* ── GLASS look, STARKPad (owner 2026-12-15: "premium and glassy ... don't make things look heavy in the eye") ──────────
+   One layer over the modern look, on STARKPad pages only (html[data-snpad]); UniPad, ElysPad and ZKPad are untouched.
+   The glass is a material, not a filter: a translucent face (a faint top-to-bottom sheen over the site's own navy), a
+   hairline edge with a lighter top, one soft shadow, and a page floor with three still glows for it to sit on.
+   Cards never blur what is behind them (a phone would pay for every one); blur stays on the three surfaces content
+   scrolls under: the header, the fixed bottom bars and open menus. Tokens:
+     surface  --glass-fill over --glass-tint      edge    --line / --line-strong + --glass-edge (inner top light)
+     shadow   --glass-shadow                      blur    --glass-blur (bars and menus only)
+     radius   --r-card 18 / --r-ctl 12 / --r-chip 8      spacing --sp-gap (between panels) / --sp-pad (inside one)
+     type     --t-micro 11 / --t-small 12 / --t-body 13 / --t-lead 15 / --t-title 20 / --t-hero 26
+   No accent is set here, nothing tilts, nothing animates. Reduced transparency: opaque faces, no blur. */
+html[data-look="modern"][data-snpad] {
+  --r-card: 18px;
+  --r-ctl: 12px;
+  --r-chip: 8px;
+  --line: rgb(255 255 255 / 0.06);
+  --line-strong: rgb(255 255 255 / 0.115);
+  --glass-fill: linear-gradient(180deg, rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.018) 46%, rgb(255 255 255 / 0.01));
+  --glass-tint: rgb(var(--s1-rgb) / 0.64);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.07);
+  --glass-shadow: 0 1px 1px rgb(0 0 0 / 0.16), 0 24px 48px -32px rgb(0 0 0 / 0.85);
+  --glass-blur: 16px;
+  --depth-1: 0 1px 2px rgb(0 0 0 / 0.22);
+  --depth-2: var(--glass-shadow);
+  --well: inset 0 1px 2px rgb(0 0 0 / 0.2);
+  --sp-gap: 1rem;
+  --sp-pad: 1rem;
+  --t-micro: 0.6875rem;
+  --t-small: 0.75rem;
+  --t-body: 0.8125rem;
+  --t-lead: 0.9375rem;
+  --t-title: 1.25rem;
+  --t-hero: 1.625rem;
+}
+@media (min-width: 640px) {
+  html[data-look="modern"][data-snpad] { --sp-gap: 1.25rem; --sp-pad: 1.25rem; }
+}
+/* the floor: coral light top left, violet top right, a blue rise from the bottom; one fixed layer, painted once */
+html[data-look="modern"][data-snpad] body::before {
+  background-image:
+    radial-gradient(58% 36% at 10% -6%, rgb(var(--ui-rgb) / 0.12), transparent 64%),
+    radial-gradient(46% 32% at 94% 2%, rgb(118 102 255 / 0.13), transparent 66%),
+    radial-gradient(80% 42% at 50% 110%, rgb(70 84 230 / 0.11), transparent 62%),
+    linear-gradient(180deg, var(--page-top) 0%, var(--page-mid) 40%, var(--page-bottom) 100%);
+}
+
+/* surfaces */
+html[data-look="modern"][data-snpad] .glass {
+  border-color: var(--line);
+  background: var(--glass-fill), var(--glass-tint);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+}
+html[data-look="modern"][data-snpad] .tile {
+  border-color: transparent;
+  background: rgb(255 255 255 / 0.035);
+}
+html[data-look="modern"][data-snpad] .launch-console,
+html[data-look="modern"][data-snpad] .market-surface {
+  background: var(--glass-fill), var(--glass-tint);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+}
+html[data-look="modern"][data-snpad] .footer-shell { border-color: var(--line); background: rgb(255 255 255 / 0.02); }
+/* the three blurred surfaces: header, fixed bars, open menus */
+html[data-look="modern"][data-snpad] .nav-shell {
+  border-color: var(--line-strong);
+  background: var(--glass-fill), rgb(var(--s1-rgb) / 0.6);
+  box-shadow: var(--glass-edge), 0 14px 34px -26px rgb(0 0 0 / 0.9);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+}
+html[data-look="modern"][data-snpad] .sticky-bar,
+html[data-look="modern"][data-snpad] #sp-buybar {
+  border-top: 1px solid var(--line-strong);
+  background: var(--glass-fill), rgb(var(--s2-rgb) / 0.72);
+  box-shadow: var(--glass-edge), 0 -16px 36px -24px rgb(0 0 0 / 0.9);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+}
+html[data-look="modern"][data-snpad] .popover-panel {
+  border-color: var(--line-strong);
+  background: var(--glass-fill), rgb(var(--s2-rgb) / 0.86);
+  box-shadow: var(--glass-edge), var(--depth-3);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+}
+
+/* controls: glass keys, softer wells */
+html[data-look="modern"][data-snpad] .nav-control { border-color: var(--line); background: rgb(255 255 255 / 0.04); }
+html[data-look="modern"][data-snpad] .btn-ghost {
+  border-color: var(--line-strong);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.03));
+  box-shadow: var(--glass-edge);
+}
+html[data-look="modern"][data-snpad] .btn-ghost:hover { border-color: rgb(255 255 255 / 0.2); background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.05)); box-shadow: var(--glass-edge); }
+html[data-look="modern"][data-snpad] .btn-primary {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0) 60%), linear-gradient(100deg, rgb(var(--ui-rgb)), rgb(var(--ui2-rgb)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 10px 26px -14px rgb(var(--ui-rgb) / 0.8);
+}
+html[data-look="modern"][data-snpad] .input,
+html[data-look="modern"][data-snpad] .amount-box,
+html[data-look="modern"][data-snpad] .seg {
+  border-color: var(--line);
+  background: rgb(0 0 0 / 0.2);
+}
+html[data-look="modern"][data-snpad] .seg-btn[aria-pressed="true"],
+html[data-look="modern"][data-snpad] .seg-btn[aria-selected="true"] {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.06));
+  box-shadow: var(--glass-edge), 0 1px 2px rgb(0 0 0 / 0.25);
+}
+html[data-look="modern"][data-snpad] .tabs { border-bottom-color: transparent; }
+html[data-look="modern"][data-snpad] .tab { font-size: var(--t-body); }
+html[data-look="modern"][data-snpad] .tab-count { background: rgb(255 255 255 / 0.06); }
+html[data-look="modern"][data-snpad] .chip { border-color: transparent; }
+html[data-look="modern"][data-snpad] .chip-mut { background: rgb(255 255 255 / 0.05); }
+/* quieter small print: labels stop shouting (less tracking, sentence weight), hints one step lighter */
+html[data-look="modern"][data-snpad] .label { font-family: var(--font-sans); font-size: var(--t-micro); font-weight: 600; letter-spacing: 0.06em; color: rgb(var(--mut-rgb) / 0.85); }
+html[data-look="modern"][data-snpad] .hint { font-size: var(--t-small); color: rgb(var(--mut-rgb) / 0.85); }
+html[data-look="modern"][data-snpad] .section-title { font-size: var(--t-title); }
+html[data-look="modern"][data-snpad] .skeleton { background: rgb(255 255 255 / 0.04); }
+
+/* ── the token page (app/(site)/terminal/[address]/page.tsx), by its own data- hooks ── */
+/* header: a little more air, the figures row parted by space instead of a rule */
+html[data-look="modern"][data-snpad] [data-terminal-header] { padding: var(--sp-pad); }
+html[data-look="modern"][data-snpad] [data-terminal-stats] { border-top-color: var(--line); }
+html[data-look="modern"][data-snpad] [data-terminal-stats] dt { font-size: var(--t-micro); letter-spacing: 0.02em; }
+html[data-look="modern"][data-snpad] [data-terminal-stats] dd { font-size: var(--t-body); }
+/* 5M / 1H / 6H / 24H: borderless glass keys; the picked one lifts instead of turning coral */
+html[data-look="modern"][data-snpad] [aria-label="Time window"] > button {
+  border-color: transparent;
+  border-radius: var(--r-ctl);
+  background: rgb(255 255 255 / 0.03);
+}
+html[data-look="modern"][data-snpad] [aria-label="Time window"] > button:hover { background: rgb(255 255 255 / 0.055); }
+html[data-look="modern"][data-snpad] [aria-label="Time window"] > button[aria-pressed="true"] {
+  border-color: var(--line-strong);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.045));
+  box-shadow: var(--glass-edge);
+}
+/* trades: the filter is a soft glass track; rows keep their side wash, a touch lighter, with a calmer header */
+html[data-look="modern"][data-snpad] [data-tape-filter] { border-color: transparent; border-radius: 10px; background: rgb(255 255 255 / 0.04); }
+html[data-look="modern"][data-snpad] [data-tape-filter] > button { border-radius: 8px; }
+html[data-look="modern"][data-snpad] table[data-tape-table] thead tr { letter-spacing: 0.06em; color: rgb(var(--mut-rgb) / 0.75); }
+html[data-look="modern"][data-snpad] [data-tape-more] { border-color: transparent; background: rgb(255 255 255 / 0.035); }
+html[data-look="modern"][data-snpad] [data-tape-more]:hover { background: rgb(255 255 255 / 0.06); }
+/* the trade box: Buy / Sell is a glass track, the inner boxes lose their outlines */
+html[data-look="modern"][data-snpad] [data-swap-toggle] { border-radius: 14px; background: rgb(0 0 0 / 0.22); box-shadow: var(--well); }
+html[data-look="modern"][data-snpad] [data-swap-toggle] > button { border-radius: 10px; }
+html[data-look="modern"][data-snpad] [data-swap-toggle] > button[aria-selected="true"] { box-shadow: var(--glass-edge); }
+html[data-look="modern"][data-snpad] [data-swap-receive] { border-color: transparent; background: rgb(255 255 255 / 0.035); }
+html[data-look="modern"][data-snpad] [data-terminal-more] { font-size: var(--t-body); color: rgb(var(--mut-rgb)); }
+html[data-look="modern"][data-snpad] [data-terminal-more]:hover { color: rgb(var(--fg-rgb)); }
+
+/* lighter rows (owner 2026-12-15: "lighter rows"): the side wash stays, at about half strength; the row under the
+   pointer and a big trade step up from there. The edge bar, the pill and the amount colour still say the side. */
+html[data-look="modern"][data-snpad] table[data-tape-table] tr.tp-buy > td { background-color: rgb(20 241 149 / 0.035); }
+html[data-look="modern"][data-snpad] table[data-tape-table] tr.tp-sell > td { background-color: rgb(255 95 109 / 0.035); }
+html[data-look="modern"][data-snpad] table[data-tape-table] tr.tp-buy:hover > td { background-color: rgb(20 241 149 / 0.08); }
+html[data-look="modern"][data-snpad] table[data-tape-table] tr.tp-sell:hover > td { background-color: rgb(255 95 109 / 0.08); }
+html[data-look="modern"][data-snpad] table[data-tape-table] tr.tp-buy.tp-big > td { background-color: rgb(20 241 149 / 0.09); }
+html[data-look="modern"][data-snpad] table[data-tape-table] tr.tp-sell.tp-big > td { background-color: rgb(255 95 109 / 0.09); }
+/* the trade box's small print (reserve line, one-tap, terms, bundle) reads one step quieter than its figures */
+html[data-look="modern"][data-snpad] #trade :is([data-strk-reserve], [data-sn-bundle-link]) { color: rgb(var(--mut-rgb) / 0.8); }
+/* the trade box's inner boxes (pay panel, summary, position row, size chips: components/starknet/SwapBox.tsx and the
+   cards it mounts) are told apart by their fill, not by an outline: hairline white borders are dropped, the coral and
+   warning ones kept. Matched by their Tailwind border class so no component needs a second class for it. */
+html[data-look="modern"][data-snpad] #trade :where([class*="border-white/[0.0"]):not(button) { border-color: transparent; }
+html[data-look="modern"][data-snpad] #trade :where(button[class*="border-white/[0.0"]) { border-color: transparent; background-color: rgb(255 255 255 / 0.045); }
+html[data-look="modern"][data-snpad] #trade :where(button[class*="border-white/[0.0"]):hover { background-color: rgb(255 255 255 / 0.075); }
+
+/* ── the board (components/starknet/MarketGrid.tsx, MarketList.tsx, PhoneBoard.tsx), by its own data- hooks ── */
+/* grid cards: a glass face with the inner top light instead of a flat fill and a full outline */
+html[data-look="modern"][data-snpad] [data-grid-card] > a {
+  border-color: var(--line);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-edge);
+}
+@media (hover: hover) {
+  html[data-look="modern"][data-snpad] [data-grid-card]:hover > a {
+    border-color: var(--line-strong);
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.075), rgb(255 255 255 / 0.03));
+    box-shadow: var(--glass-edge), 0 18px 40px -24px rgb(0 0 0 / 0.85), 0 14px 34px -22px rgb(var(--ui-rgb) / 0.35);
+  }
+}
+/* the list: one glass panel, fainter rules between rows */
+html[data-look="modern"][data-snpad] [data-market-rows] {
+  border-color: var(--line);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-edge);
+}
+html[data-look="modern"][data-snpad] [data-market-rows] > li + li { border-top-color: rgb(255 255 255 / 0.04); }
+/* toolbar: the view switch and the phone's filter panel lose their outlines; the section rule goes hairline */
+html[data-look="modern"][data-snpad] [data-market-toolbar] [aria-label="View"] { border-color: transparent; background: rgb(255 255 255 / 0.04); }
+html[data-look="modern"][data-snpad] [data-market-body] > div:first-child { border-bottom-color: var(--line); }
+html[data-look="modern"][data-snpad] [data-phone-panel] { border-color: transparent; background: rgb(255 255 255 / 0.04); }
+html[data-look="modern"][data-snpad] [data-market-count] { color: rgb(var(--mut-rgb) / 0.8); }
+/* the phone list's header stays on one line at 375 px: the sparkline's own "24h" label yields below 380 px */
+html[data-look="modern"][data-snpad] [data-phone-count] { font-size: 11px; gap: 8px; color: rgb(var(--mut-rgb) / 0.8); }
+html[data-look="modern"][data-snpad] [data-phone-count] span { white-space: nowrap; }
+@media (max-width: 379px) {
+  html[data-look="modern"][data-snpad] [data-phone-count] > span:last-child > span:first-child { display: none; }
+}
+/* portfolio: hairline rules between holdings, the orders box told apart by fill */
+html[data-look="modern"][data-snpad] [data-portfolio-list] > li + li { border-top-color: var(--line); }
+html[data-look="modern"][data-snpad] [data-portfolio-orders] { border-color: transparent; background: rgb(255 255 255 / 0.03); }
+
+/* ── the launch form (components/starknet/LaunchForm.tsx, LaunchReview.tsx, LaunchSuccess.tsx), by its own data- hooks:
+   inner boxes are told apart by a soft fill, not a second outline inside the card ── */
+html[data-look="modern"][data-snpad] [data-cost-box] { border-color: var(--line); }
+html[data-look="modern"][data-snpad] [data-fees-step] { border-color: transparent; background: rgb(255 255 255 / 0.03); }
+html[data-look="modern"][data-snpad] [data-phone-summary] { color: rgb(var(--mut-rgb) / 0.85); }
+/* toasts (components/Toast.tsx): the glass radius and inner top light; the fill stays solid so text reads over a chart */
+html[data-look="modern"][data-snpad] [role="status"][aria-live="polite"] > [class*="backdrop-blur"] {
+  border-radius: var(--r-ctl);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--glass-edge), 0 18px 40px -20px rgb(0 0 0 / 0.9);
+}
+/* phone trades list: the size mark behind the USD amount is drawn as a thin bar under the number. As a block it read
+   as a stray dark patch beside small trades (its width is the trade's size, unchanged). */
+@media (max-width: 639px) {
+  html[data-look="modern"][data-snpad] table[data-tape-table] [data-tape-size] { top: auto; bottom: 3px; height: 2px; border-radius: 1px; inset-inline-end: 8px; }
+  html[data-look="modern"][data-snpad] table[data-tape-table] [data-tape-size][class*="bg-up"] { background: rgb(20 241 149 / 0.5); }
+  html[data-look="modern"][data-snpad] table[data-tape-table] [data-tape-size][class*="bg-down"] { background: rgb(255 95 109 / 0.5); }
+}
+/* ── AURORA, STARKPad (owner 2026-12-15 picked "Aurora glass, refined": "go for it") ─────────────────────────────────
+   A second layer over the GLASS look above, same scope. What it adds: stronger lights on the page floor with one slow
+   drift (transform only, off for reduced motion), deeper glass with a brighter top edge, lit coral and green buttons,
+   a gradient-edged featured row, coral pills for the picked list, and a floating tab bar on phones.
+   Still no blur on cards: only the header, the fixed bars and open menus blur. */
+html[data-look="modern"][data-snpad] {
+  --r-card: 22px;
+  --r-ctl: 14px;
+  --r-chip: 10px;
+  --line: rgb(255 255 255 / 0.065);
+  --line-strong: rgb(255 255 255 / 0.13);
+  --glass-fill: linear-gradient(180deg, rgb(255 255 255 / 0.085), rgb(255 255 255 / 0.03) 46%, rgb(255 255 255 / 0.02));
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.15);
+  --glass-shadow: 0 1px 1px rgb(0 0 0 / 0.16), 0 26px 54px -34px rgb(0 0 0 / 0.95);
+  --aurora-vio: 139 92 246;
+  --aurora-up: 20 241 149;
+  --aurora-lit: linear-gradient(180deg, #ffa699, rgb(var(--ui-rgb)));
+  --aurora-ink: #200c08;
+}
+/* the floor: the three lights, brighter, on a layer larger than the screen so it can drift without showing an edge */
+html[data-look="modern"][data-snpad] body::before {
+  inset: -12% -18%;
+  background-image:
+    radial-gradient(40% 30% at 20% 12%, rgb(var(--ui-rgb) / 0.26), transparent 70%),
+    radial-gradient(36% 28% at 84% 18%, rgb(var(--aurora-vio) / 0.27), transparent 70%),
+    radial-gradient(44% 30% at 50% 94%, rgb(var(--aurora-up) / 0.08), transparent 70%),
+    linear-gradient(180deg, var(--page-top) 0%, var(--page-mid) 40%, var(--page-bottom) 100%);
+  animation: aurora-drift 28s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes aurora-drift { to { transform: translate3d(3%, 2%, 0) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-look="modern"][data-snpad] body::before { animation: none; }
+}
+
+/* buttons: a lit face, dark ink, a coloured glow underneath */
+html[data-look="modern"][data-snpad] .btn-primary {
+  color: var(--aurora-ink);
+  background: var(--aurora-lit);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), inset 0 -1px 0 rgb(0 0 0 / 0.12), 0 12px 30px -12px rgb(var(--ui-rgb) / 0.8);
+}
+html[data-look="modern"][data-snpad] .btn-ghost { border-color: transparent; box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.065); }
+html[data-look="modern"][data-snpad] .nav-control { border-color: transparent; background: var(--glass-fill); box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.06); }
+html[data-look="modern"][data-snpad] .input,
+html[data-look="modern"][data-snpad] .amount-box,
+html[data-look="modern"][data-snpad] .seg { background: rgb(0 0 0 / 0.3); }
+
+/* ── phone board (components/starknet/PhoneBoard.tsx) ── */
+/* the picked list is a coral pill; the others are quiet glass */
+html[data-look="modern"][data-snpad] [data-phone-chip] { border-color: transparent; background: rgb(255 255 255 / 0.05); font-weight: 600; }
+html[data-look="modern"][data-snpad] [data-phone-chip][aria-pressed="true"] {
+  color: var(--aurora-ink);
+  background: var(--aurora-lit);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 10px 24px -12px rgb(var(--ui-rgb) / 0.85);
+}
+html[data-look="modern"][data-snpad] [data-phone-filter] { border-color: transparent; background: var(--glass-fill); box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.06); }
+/* featured rows: a lit gradient edge (coral to violet to green) around a deep face, with a coral glow under it */
+html[data-look="modern"][data-snpad] [data-phone-row="featured"] {
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background:
+    radial-gradient(70% 120% at 0% 0%, rgb(var(--ui-rgb) / 0.16), transparent 62%) padding-box,
+    linear-gradient(160deg, #1b1538, #0f0e30 55%, #0d1230) padding-box,
+    linear-gradient(120deg, rgb(var(--ui-rgb) / 0.95), rgb(var(--aurora-vio) / 0.7) 50%, rgb(var(--aurora-up) / 0.45)) border-box;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 22px 44px -30px rgb(var(--ui-rgb) / 0.75);
+}
+html[data-look="modern"][data-snpad] [data-phone-pins] { gap: 8px; }
+/* the ranked list is one glass card with hairlines between rows; the top three ranks are coral */
+html[data-look="modern"][data-snpad] [data-phone-list] {
+  border-radius: var(--r-card);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.055), var(--glass-shadow);
+  overflow: hidden;
+}
+html[data-look="modern"][data-snpad] [data-phone-list] > li + li { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05); }
+html[data-look="modern"][data-snpad] [data-phone-list] > li:nth-child(-n + 3) [data-phone-rank] { color: rgb(var(--ui-rgb)); font-weight: 600; }
+/* 24h change reads as a tinted pill */
+html[data-look="modern"][data-snpad] [data-phone-chg] { display: inline-block; margin-top: 2px; padding: 1px 7px; border-radius: 99px; font-weight: 600; }
+html[data-look="modern"][data-snpad] [data-phone-chg].text-up { background: rgb(var(--aurora-up) / 0.12); }
+html[data-look="modern"][data-snpad] [data-phone-chg].text-down { background: rgb(255 95 109 / 0.12); }
+
+/* ── phone tab bar (components/starknet/PhoneNav.tsx): a floating glass pill with the raised Launch button ── */
+@media (max-width: 767.98px) {
+  html[data-look="modern"][data-snpad] [data-phone-nav-bar] {
+    inset-inline: 10px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    padding-bottom: 0;
+    border: 0;
+    border-radius: 24px;
+    background: rgb(16 16 50 / 0.72);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 22px 44px -14px rgb(0 0 0 / 0.85);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  }
+  html[data-look="modern"][data-snpad] [data-phone-nav][aria-current="page"] svg { filter: drop-shadow(0 0 7px rgb(var(--ui-rgb) / 0.8)); }
+  html[data-look="modern"][data-snpad] [data-phone-nav="launch"] > span:first-child {
+    border-radius: 18px;
+    background: var(--aurora-lit);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 0 0 4px rgb(6 6 32), 0 14px 30px -8px rgb(var(--ui-rgb) / 0.9);
+  }
+  html[data-look="modern"][data-snpad] [data-phone-nav="launch"] > span:first-child svg { filter: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-look="modern"][data-snpad] [data-phone-nav-bar] { background: rgb(14 14 44 / 0.98); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-look="modern"][data-snpad] [data-phone-nav-bar] { background: rgb(14 14 44 / 0.97); }
+}
+html[data-look="modern"][data-snpad] body:has(#sp-phonenav) { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+/* ── AURORA, token page ── */
+/* the price is the headline; figures sit in soft tiles on a phone */
+html[data-look="modern"][data-snpad] [data-terminal-header] { border-radius: var(--r-card); }
+html[data-look="modern"][data-snpad] [data-terminal-price] > :first-child { letter-spacing: -0.02em; }
+html[data-look="modern"][data-snpad] [data-terminal-stats] dt { letter-spacing: 0; color: rgb(var(--mut-rgb) / 0.9); }
+@media (max-width: 639px) {
+  html[data-look="modern"][data-snpad] [data-terminal-stats] { gap: 8px; border-top: 0; padding-top: 4px; }
+  html[data-look="modern"][data-snpad] [data-terminal-stats] > div { padding: 9px 10px 8px; border-radius: 14px; background: rgb(255 255 255 / 0.04); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07); }
+}
+/* Buy / Sell: the picked side is a lit key */
+html[data-look="modern"][data-snpad] [data-swap-toggle] { background: rgb(0 0 0 / 0.32); }
+html[data-look="modern"][data-snpad] [data-swap-toggle] > button[aria-selected="true"][class*="text-up"] {
+  color: #03140c;
+  background: linear-gradient(180deg, #6dfac4, rgb(var(--aurora-up)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 8px 20px -10px rgb(var(--aurora-up) / 0.8);
+}
+html[data-look="modern"][data-snpad] [data-swap-toggle] > button[aria-selected="true"][class*="text-down"] {
+  color: #2a0509;
+  background: linear-gradient(180deg, #ff9aa3, rgb(255 95 109));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 8px 20px -10px rgb(255 95 109 / 0.8);
+}
+/* the phone buy bar: a rounded glass sheet, a lit green Buy, a glass Sell */
+html[data-look="modern"][data-snpad] #sp-buybar { border-top: 0; border-radius: 22px 22px 0 0; background: rgb(10 10 38 / 0.74); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.13), 0 -16px 36px -24px rgb(0 0 0 / 0.9); }
+html[data-look="modern"][data-snpad] #sp-buybar > button { border-radius: 14px; min-height: 48px; }
+html[data-look="modern"][data-snpad] #sp-buybar > button:first-child { color: #03140c; background: linear-gradient(180deg, #6dfac4, rgb(var(--aurora-up))) !important; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.12), 0 12px 30px -12px rgb(var(--aurora-up) / 0.65); }
+html[data-look="modern"][data-snpad] #sp-buybar > button:last-child { border-color: transparent; background: var(--glass-fill); box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.065); }
+/* trades: the side reads as a pill, the filter's picked key lifts */
+html[data-look="modern"][data-snpad] [data-tape-filter] { background: rgb(0 0 0 / 0.28); }
+html[data-look="modern"][data-snpad] [data-tape-filter] > button[aria-pressed="true"] { background: rgb(255 255 255 / 0.1); box-shadow: var(--glass-edge); }
+@media (prefers-reduced-transparency: reduce) {
+  html[data-look="modern"][data-snpad] #sp-buybar { background: rgb(14 14 44 / 0.98); }
+}
+/* ── AURORA, launch form (components/starknet/LaunchForm.tsx, TokenBasics.tsx), scoped to .sp-form ── */
+/* picked choices (tax, fee tier) are lit coral keys; the others quiet glass */
+html[data-look="modern"][data-snpad] .sp-form :is(button[role="radio"], button[aria-pressed]) { border-color: transparent; border-radius: var(--r-ctl); background: rgb(255 255 255 / 0.045); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); }
+html[data-look="modern"][data-snpad] .sp-form :is(button[role="radio"][aria-checked="true"], button[aria-pressed="true"]) {
+  color: var(--aurora-ink) !important;
+  background: var(--aurora-lit);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 10px 24px -12px rgb(var(--ui-rgb) / 0.85);
+}
+/* the image drop zone: a softer dashed edge on a dark well */
+html[data-look="modern"][data-snpad] .sp-form [data-token-basics] label[class*="border-dashed"] { border-width: 1.5px; border-color: rgb(255 255 255 / 0.18); border-radius: 18px; background: rgb(0 0 0 / 0.2); }
+/* sliders: a thicker track, a white thumb with a coral halo */
+html[data-look="modern"][data-snpad] .sp-form input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent !important; box-shadow: none; border: 0; }
+html[data-look="modern"][data-snpad] .sp-form input[type="range"]::-webkit-slider-runnable-track { height: 8px; border-radius: 9px; background: linear-gradient(90deg, rgb(var(--aurora-vio) / 0.55), rgb(var(--ui-rgb) / 0.75)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); }
+html[data-look="modern"][data-snpad] .sp-form input[type="range"]::-moz-range-track { height: 8px; border-radius: 9px; background: linear-gradient(90deg, rgb(var(--aurora-vio) / 0.55), rgb(var(--ui-rgb) / 0.75)); }
+html[data-look="modern"][data-snpad] .sp-form input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px rgb(var(--ui-rgb) / 0.25), 0 4px 12px rgb(0 0 0 / 0.5); }
+html[data-look="modern"][data-snpad] .sp-form input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px rgb(var(--ui-rgb) / 0.25), 0 4px 12px rgb(0 0 0 / 0.5); }
+/* the Fees card and the launch button */
+html[data-look="modern"][data-snpad] .sp-form [data-fees-step] { border-radius: 18px; background: rgb(0 0 0 / 0.18); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05); }
+html[data-look="modern"][data-snpad] .sp-form .btn-primary { border-radius: 16px; }
+/* ── AURORA, portfolio (components/starknet/Portfolio.tsx) ── */
+html[data-look="modern"][data-snpad] [data-portfolio-list] { border-radius: 18px; background: rgb(255 255 255 / 0.03); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07); overflow: hidden; }
+html[data-look="modern"][data-snpad] [data-portfolio-orders] { border-radius: 18px; }
+/* ── AURORA, desktop board (FeaturedCard, FeaturedSide, MarketGrid toolbar, PinnedFeatured, MarketList, LiveSwapsStrip) ── */
+/* the featured card: a lit gradient edge (coral, violet, green) and a coral glow under it; the market cap is the headline */
+html[data-look="modern"][data-snpad] [data-featured-card] {
+  border: 1px solid transparent;
+  border-radius: 26px;
+  background:
+    radial-gradient(70% 55% at 0% 0%, rgb(var(--ui-rgb) / 0.2), transparent 62%) padding-box,
+    radial-gradient(60% 50% at 100% 0%, rgb(var(--aurora-vio) / 0.18), transparent 60%) padding-box,
+    linear-gradient(160deg, #1b1538, #0f0e30 55%, #0d1230) padding-box,
+    linear-gradient(135deg, rgb(var(--ui-rgb) / 0.95), rgb(var(--aurora-vio) / 0.7) 45%, rgb(var(--aurora-up) / 0.45)) border-box;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 34px 80px -40px rgb(var(--ui-rgb) / 0.6);
+}
+html[data-look="modern"][data-snpad] [data-featured-card] > a,
+html[data-look="modern"][data-snpad] [data-featured-edge] { border-radius: 25px; }
+html[data-look="modern"][data-snpad] [data-featured-card] > a { border-color: transparent; background: transparent; }
+html[data-look="modern"][data-snpad] [data-hero-mcap] { font-size: 44px; letter-spacing: -0.035em; }
+html[data-look="modern"][data-snpad] [data-hero-change] { border-radius: 99px; box-shadow: none; }
+html[data-look="modern"][data-snpad] [data-hero-stats] { border-color: transparent; border-radius: 16px; background: rgb(0 0 0 / 0.26); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); }
+html[data-look="modern"][data-snpad] [data-quick-buy] { border-color: transparent; border-radius: 14px; background: rgb(0 0 0 / 0.26); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); }
+/* the side list: one deep glass card; its picked tab lifts */
+html[data-look="modern"][data-snpad] [data-featured-side] { border-color: transparent; border-radius: 26px; background: var(--glass-fill); box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.055), var(--glass-shadow); }
+html[data-look="modern"][data-snpad] [data-side-tab][aria-pressed="true"] { background: rgb(255 255 255 / 0.11); box-shadow: var(--glass-edge); }
+/* list pickers: the picked preset is a coral pill, pair and view keys lift */
+html[data-look="modern"][data-snpad] [data-market-preset] { border-radius: 99px; padding-inline: 14px; }
+html[data-look="modern"][data-snpad] [data-market-preset][aria-pressed="true"] {
+  color: var(--aurora-ink);
+  background: var(--aurora-lit);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 10px 24px -12px rgb(var(--ui-rgb) / 0.85);
+}
+html[data-look="modern"][data-snpad] [data-market-preset][aria-pressed="true"] * { color: inherit; opacity: 0.8; }
+html[data-look="modern"][data-snpad] :is([data-quote-chip], [data-view-btn])[aria-pressed="true"] { background: rgb(255 255 255 / 0.11); box-shadow: var(--glass-edge); }
+/* promoted strip above the list: the same lit edge as the phone's featured rows */
+html[data-look="modern"][data-snpad] [data-pinned-featured] { border-color: transparent; border-radius: 22px; background: rgb(var(--ui-rgb) / 0.035); box-shadow: inset 0 0 0 1px rgb(var(--ui-rgb) / 0.16); }
+html[data-look="modern"][data-snpad] [data-pinned-row] {
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background:
+    linear-gradient(160deg, #1b1538, #0f0e30 55%, #0d1230) padding-box,
+    linear-gradient(120deg, rgb(var(--ui-rgb) / 0.85), rgb(var(--aurora-vio) / 0.6) 50%, rgb(var(--aurora-up) / 0.4)) border-box;
+}
+/* the list and the live strip: rounder glass, with a soft shadow under the list */
+html[data-look="modern"][data-snpad] [data-market-rows] { border-color: transparent; border-radius: var(--r-card); box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.055), var(--glass-shadow); overflow: hidden; }
+html[data-look="modern"][data-snpad] [data-live-swaps] { border-color: transparent; border-radius: 99px; background: rgb(255 255 255 / 0.035); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05); }
+/* ── AURORA, token page, second pass (desktop and phone): price, time windows, chart frame, trade box ── */
+/* the price is the page's headline on wide screens */
+@media (min-width: 640px) {
+  html[data-look="modern"][data-snpad] [data-terminal-price] > [data-price-tick] { font-size: 34px; line-height: 1.05; letter-spacing: -0.035em; }
+}
+/* 5M / 1H / 6H / 24H: glass tiles; the picked one gets the lit gradient edge */
+html[data-look="modern"][data-snpad] [aria-label="Time window"] > button { border-radius: 16px; background: var(--glass-fill); box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.05); }
+html[data-look="modern"][data-snpad] [aria-label="Time window"] > button[aria-pressed="true"] {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(160deg, #1b1538, #0f0e30 55%, #0d1230) padding-box,
+    linear-gradient(120deg, rgb(var(--ui-rgb) / 0.9), rgb(var(--aurora-vio) / 0.65) 50%, rgb(var(--aurora-up) / 0.45)) border-box;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 18px 36px -26px rgb(var(--ui-rgb) / 0.7);
+}
+html[data-look="modern"][data-snpad] [data-win-counts] { font-size: 11px; }
+/* the chart sits in a dark well with a faint green light from the top; its unit keys light up coral when picked */
+html[data-look="modern"][data-snpad] [data-price-chart] {
+  border-color: transparent;
+  border-radius: 16px;
+  background: radial-gradient(90% 55% at 50% 0%, rgb(var(--aurora-up) / 0.06), transparent 70%), rgb(0 0 0 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+}
+html[data-look="modern"][data-snpad] [data-chart-units] { border-color: transparent; border-radius: 11px; background: rgb(0 0 0 / 0.28); }
+html[data-look="modern"][data-snpad] [data-chart-units] button { border-radius: 8px; }
+/* the trade box: Market / Limit tabs lift, the summary is a dark well, the orders box rounds to match */
+html[data-look="modern"][data-snpad] [data-trade-tabs] [role="tab"][aria-selected="true"]:not([data-swap-toggle] *) { background: rgb(255 255 255 / 0.11); box-shadow: var(--glass-edge); }
+html[data-look="modern"][data-snpad] [data-trade-summary] { border-color: transparent; border-radius: 16px; background: rgb(0 0 0 / 0.26); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05); }
+html[data-look="modern"][data-snpad] [data-swap-fixed] { border-color: transparent; box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.06); }
+html[data-look="modern"][data-snpad] [data-sn-orders] { border-color: transparent; border-radius: 18px; background: rgb(255 255 255 / 0.03); }
+html[data-look="modern"][data-snpad] [data-tape-side] { border-radius: 7px; }
+/* ── AURORA, launch form, second pass: every step is its own dark card, the preview gets the lit edge ── */
+html[data-look="modern"][data-snpad] .sp-form :is([data-pair-row], [data-tax-choice], [data-mcap-slider]) { padding: 12px; border-radius: 18px; background: rgb(0 0 0 / 0.18); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05); }
+html[data-look="modern"][data-snpad] .sp-form [data-launch-section] { border-color: transparent; border-radius: 18px; background: rgb(0 0 0 / 0.18); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05); }
+html[data-look="modern"][data-snpad] .sp-form [data-launch-section][class*="border-warn"] { box-shadow: inset 0 0 0 1px rgb(var(--warn-rgb, 255 184 77) / 0.45); }
+/* desktop preview: the token strip is a lit card, the summary a dark well */
+html[data-look="modern"][data-snpad] .sp-form [data-launch-preview] > div:first-child {
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background:
+    linear-gradient(160deg, #1b1538, #0f0e30) padding-box,
+    linear-gradient(135deg, rgb(var(--ui-rgb) / 0.85), rgb(var(--aurora-vio) / 0.55)) border-box;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 22px 44px -30px rgb(var(--ui-rgb) / 0.7);
+}
+html[data-look="modern"][data-snpad] .sp-form [data-cost-box] { border-color: transparent; border-radius: 18px; background: rgb(0 0 0 / 0.22); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05); }
+/* ── AURORA, shared pieces: dialogs, the bridge's pickers, the footer's token block ── */
+/* dialogs (token picker, wallet picker, review sheets): a deep solid card with the lit top edge; solid so text reads */
+html[data-look="modern"][data-snpad] [role="dialog"][aria-modal="true"] > div[class*="bg-[var(--panel)]"] {
+  border-color: transparent;
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.015) 40%), linear-gradient(160deg, #1a1640, #0f0e30 60%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 40px 80px -30px rgb(0 0 0 / 0.9), 0 30px 70px -40px rgb(var(--ui-rgb) / 0.45);
+}
+/* network and token pickers: glass pills; the swap-direction key is a raised glass square */
+html[data-look="modern"][data-snpad] [role="tabpanel"] button:is([aria-label^="Network:"], [aria-label^="Token:"]) { border-color: transparent; background: rgb(255 255 255 / 0.07); box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.06); }
+html[data-look="modern"][data-snpad] [role="tabpanel"] button[aria-label="Swap from and to"] { border-color: transparent; border-radius: 13px; background: #15153e; box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 0 0 4px rgb(12 12 40 / 0.9); }
+/* the footer's $STARKPAD block */
+html[data-look="modern"][data-snpad] [data-starkpad-token] { border-color: transparent; border-radius: 18px; background: var(--glass-fill); box-shadow: var(--glass-edge), inset 0 0 0 1px rgb(255 255 255 / 0.055); }
+/* ── AURORA, last pieces: numbered launch steps, split and order bars, the docs page ── */
+/* launch steps: "Your token" is 1 (its own badge); the next steps count on from it */
+html[data-look="modern"][data-snpad] .sp-form { counter-reset: sp-step 1; }
+html[data-look="modern"][data-snpad] .sp-form :is([data-pair-row], [data-tax-choice], [data-mcap-slider], [data-fees-step]) { counter-increment: sp-step; }
+html[data-look="modern"][data-snpad] .sp-form :is([data-pair-row] > span:first-child, [data-tax-choice] > span:first-child, [data-mcap-slider] > div:first-child > span:first-child, [data-fees-step] > h3)::before {
+  content: counter(sp-step); display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; vertical-align: -4px;
+  border-radius: 50%; font-size: 11px; font-weight: 700; line-height: 1; color: var(--aurora-ink); background: var(--aurora-lit); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+html[data-look="modern"][data-snpad] .sp-form section > div:first-child > span[aria-hidden].rounded-full:first-child { color: var(--aurora-ink); background: var(--aurora-lit); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5); }
+/* the holders / you bar, and an order's rounds done */
+html[data-look="modern"][data-snpad] [data-holder-split-bar] > span:first-child { background: linear-gradient(90deg, rgb(var(--aurora-up) / 0.7), rgb(var(--aurora-up))); }
+html[data-look="modern"][data-snpad] [data-holder-split-bar] > span:last-child { background: linear-gradient(90deg, #ffa699, rgb(var(--ui-rgb))); }
+html[data-look="modern"][data-snpad] [data-order-progress] > span { background: linear-gradient(90deg, rgb(var(--aurora-vio)), rgb(var(--ui-rgb))); }
+/* docs: one dark card per section, a small lit bar before each heading */
+html[data-look="modern"][data-snpad] [data-docs] > * + * { margin-top: 12px; }
+html[data-look="modern"][data-snpad] [data-docs-section] { padding: 14px; border-radius: 18px; background: rgb(0 0 0 / 0.18); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05); }
+html[data-look="modern"][data-snpad] [data-docs-section] > h2 { display: flex; align-items: center; gap: 8px; color: rgb(var(--fg-rgb, 255 255 255)); }
+html[data-look="modern"][data-snpad] [data-docs-section] > h2::before { content: ""; width: 4px; height: 16px; border-radius: 4px; background: var(--aurora-lit); }
+html[data-look="modern"][data-snpad] [data-docs-section] [data-contract] { padding: 6px 8px; border-radius: 10px; background: rgb(0 0 0 / 0.22); }
+/* phones: a smaller blur radius (the cost grows with it) */
+@media (max-width: 767.98px) {
+  html[data-look="modern"][data-snpad] { --glass-blur: 12px; }
+}
+/* people who asked for less transparency (and browsers with no backdrop-filter) get solid faces */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-look="modern"][data-snpad] { --glass-tint: rgb(var(--s1-rgb)); }
+  html[data-look="modern"][data-snpad] :is(.nav-shell, .sticky-bar, #sp-buybar, .popover-panel) {
+    background: rgb(var(--s2-rgb));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-look="modern"][data-snpad] :is(.nav-shell, .sticky-bar, #sp-buybar, .popover-panel) { background: rgb(var(--s2-rgb) / 0.97); }
+}

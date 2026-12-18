@@ -1,0 +1,858 @@
+{
+ "constants": {
+  "SN_SWAP_FEE_BPS": 100,
+  "DEFAULT_ONCHAIN_PLATFORM_FEE_BPS": 100,
+  "MAX_ONCHAIN_PLATFORM_FEE_BPS": 600,
+  "STARKPAD_FEE_BPS": 100,
+  "STARKPAD_SUPPLY_BPS": 50,
+  "STARKPAD_SWAP_FEE_BPS": 100,
+  "BRIDGE_FEE_BPS": 100,
+  "BRIDGE_FEE_CAP_BPS": 100,
+  "SN_REFERRAL_PCT": 20,
+  "curve": {
+   "protocolFeeBps": 100,
+   "creatorFeeBps": 30,
+   "lpCreatorShareBps": 8000
+  },
+  "v6": {
+   "minBps": 100,
+   "maxBps": 600,
+   "defaultBps": 100
+  },
+  "tiers": {
+   "1": {
+    "fee": "3402823669209384634633746074317682114",
+    "tickSpacing": 19802
+   },
+   "0.3": {
+    "fee": "1020847100762815390390123822295304634",
+    "tickSpacing": 5982
+   }
+  },
+  "feeKey": [
+   {
+    "t": "1",
+    "x": 0,
+    "p": 100,
+    "fee": "6805647338418769269267492148635364228n",
+    "tickSpacing": 39221
+   },
+   {
+    "t": "0.3",
+    "x": 0,
+    "p": 100,
+    "fee": "4423670769972200025023869896612986748n",
+    "tickSpacing": 25668
+   },
+   {
+    "t": "1",
+    "x": 200,
+    "p": 100,
+    "fee": "13611294676837538538534984297270728457n",
+    "tickSpacing": 76961
+   },
+   {
+    "t": "0.3",
+    "x": 0,
+    "p": 20,
+    "fee": "1701411834604692317316873037158841056n",
+    "tickSpacing": 9950
+   }
+  ]
+ },
+ "server": {
+  "feeConfig": {
+   "bps": 100,
+   "starknet": "0x06c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+   "evm": "0x4444444444444444444444444444444444444444"
+  },
+  "swapFeeBps": 100,
+  "appSwapFee": {
+   "bps": 100,
+   "starknet": "0x06c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+   "evm": "0x4444444444444444444444444444444444444444"
+  },
+  "supplyShareBps": 50,
+  "swapFeeForPlain": {
+   "bps": 100,
+   "starknet": "0x06c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+   "evm": "0x4444444444444444444444444444444444444444",
+   "onchainBps": null
+  },
+  "swapFeeForOnchain": {
+   "bps": 100,
+   "starknet": "0x06c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+   "evm": "0x4444444444444444444444444444444444444444",
+   "onchainBps": 100
+  },
+  "bundleAppFee": {
+   "bps": 100,
+   "amount": "300000000000000000n",
+   "to": "0x06c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5"
+  },
+  "bundleAppFeeDust": null
+ },
+ "bridge": {
+  "bps": 100,
+  "of1000Usdc": "10000000n",
+  "of1Eth": "10000000000000000n",
+  "line": {
+   "label": "Platform fee (1%)",
+   "usd": 0.1,
+   "kind": "fee",
+   "note": "10 USDC, in the transaction you sign"
+  },
+  "arrivalSwap": {
+   "route": "ekubo",
+   "platformFee": {
+    "bps": 100,
+    "on": "input",
+    "amount": "1000000000000000000",
+    "kind": "bridge"
+   },
+   "onchainPlatformBps": null,
+   "buy": {
+    "address": "0x00a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "symbol": "MEME",
+    "decimals": 18,
+    "expected": "198000000000000000000",
+    "minimum": "196020000000000000000"
+   },
+   "calls": [
+    {
+     "to": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+     "fn": "transfer",
+     "cd": [
+      "0x6c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+      "0xde0b6b3a7640000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+     "fn": "transfer",
+     "cd": [
+      "0x199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+      "0x55de6a779bbac0000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "swap",
+     "cd": [
+      "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+      "0x28f5c28f5c28f5c28f5c28f5c28f5c2",
+      "0x4e20",
+      "0x6c90ced674399bf62eb83b6288e16c62c5e5a33819ce903452d8b278e739d52",
+      "0x6906a28c000000000000000000000000",
+      "0xfffe696227de541a",
+      "0x0",
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+      "0x55de6a779bbac0000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear_minimum_to_recipient",
+     "cd": [
+      "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "0xaa052ef7108120000",
+      "0x0",
+      "0xd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear",
+     "cd": [
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d"
+     ]
+    }
+   ]
+  }
+ },
+ "swaps": {
+  "plain100": {
+   "route": "ekubo",
+   "platformFee": {
+    "bps": 100,
+    "on": "input",
+    "amount": "1000000000000000000",
+    "kind": "app"
+   },
+   "onchainPlatformBps": null,
+   "buy": {
+    "address": "0x00a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "symbol": "MEME",
+    "decimals": 18,
+    "expected": "198000000000000000000",
+    "minimum": "196020000000000000000"
+   },
+   "calls": [
+    {
+     "to": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+     "fn": "transfer",
+     "cd": [
+      "0x6c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+      "0xde0b6b3a7640000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+     "fn": "transfer",
+     "cd": [
+      "0x199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+      "0x55de6a779bbac0000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "swap",
+     "cd": [
+      "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+      "0x28f5c28f5c28f5c28f5c28f5c28f5c2",
+      "0x4e20",
+      "0x6c90ced674399bf62eb83b6288e16c62c5e5a33819ce903452d8b278e739d52",
+      "0x6906a28c000000000000000000000000",
+      "0xfffe696227de541a",
+      "0x0",
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+      "0x55de6a779bbac0000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear_minimum_to_recipient",
+     "cd": [
+      "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "0xaa052ef7108120000",
+      "0x0",
+      "0xd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear",
+     "cd": [
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d"
+     ]
+    }
+   ]
+  },
+  "plainDust": {
+   "route": "ekubo",
+   "platformFee": {
+    "bps": 100,
+    "on": "input",
+    "amount": "0",
+    "kind": "app"
+   },
+   "onchainPlatformBps": null,
+   "buy": {
+    "address": "0x00a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "symbol": "MEME",
+    "decimals": 18,
+    "expected": "66",
+    "minimum": "65"
+   },
+   "calls": [
+    {
+     "to": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+     "fn": "transfer",
+     "cd": [
+      "0x199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+      "0x21",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "swap",
+     "cd": [
+      "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+      "0x28f5c28f5c28f5c28f5c28f5c28f5c2",
+      "0x4e20",
+      "0x6c90ced674399bf62eb83b6288e16c62c5e5a33819ce903452d8b278e739d52",
+      "0x6906a28c000000000000000000000000",
+      "0xfffe696227de541a",
+      "0x0",
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+      "0x21",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear_minimum_to_recipient",
+     "cd": [
+      "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "0x41",
+      "0x0",
+      "0xd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear",
+     "cd": [
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d"
+     ]
+    }
+   ]
+  },
+  "onchain100": {
+   "route": "ekubo",
+   "platformFee": {
+    "bps": 100,
+    "on": "input",
+    "amount": "1000000000000000000",
+    "kind": "app"
+   },
+   "onchainPlatformBps": 100,
+   "buy": {
+    "address": "0x00b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "symbol": "MEME",
+    "decimals": 18,
+    "expected": "198000000000000000000",
+    "minimum": "196020000000000000000"
+   },
+   "calls": [
+    {
+     "to": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+     "fn": "transfer",
+     "cd": [
+      "0x6c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+      "0xde0b6b3a7640000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+     "fn": "transfer",
+     "cd": [
+      "0x199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+      "0x55de6a779bbac0000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "swap",
+     "cd": [
+      "0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+      "0x28f5c28f5c28f5c28f5c28f5c28f5c2",
+      "0x4e20",
+      "0x6c90ced674399bf62eb83b6288e16c62c5e5a33819ce903452d8b278e739d52",
+      "0x6906a28c000000000000000000000000",
+      "0xfffe696227de541a",
+      "0x0",
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+      "0x55de6a779bbac0000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear_minimum_to_recipient",
+     "cd": [
+      "0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "0xaa052ef7108120000",
+      "0x0",
+      "0xd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear",
+     "cd": [
+      "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d"
+     ]
+    }
+   ]
+  },
+  "curveBuy": {
+   "calls": [
+    {
+     "to": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+     "fn": "approve",
+     "cd": [
+      "0x47736b80d5bc29516bb11bca8a473127510b960606597b2e04d15083ebacc89",
+      "0x56bc75e2d63100000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x047736b80d5bc29516bb11bca8a473127510b960606597b2e04d15083ebacc89",
+     "fn": "buy_exact_in",
+     "cd": [
+      "0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "0x56bc75e2d63100000",
+      "0x0",
+      "0x14c0973485bf39400000",
+      "0x0",
+      "0xd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+     ]
+    }
+   ],
+   "appFee": null
+  }
+ },
+ "bundles": {
+  "curveBundle": {
+   "calls": [
+    {
+     "to": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+     "fn": "approve",
+     "cd": [
+      "0x47736b80d5bc29516bb11bca8a473127510b960606597b2e04d15083ebacc89",
+      "0x1a0814561fb234b87",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x047736b80d5bc29516bb11bca8a473127510b960606597b2e04d15083ebacc89",
+     "fn": "buy_exact_in_bundle",
+     "cd": [
+      "0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "0x4",
+      "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee1",
+      "0x8ac7230489e80000",
+      "0x0",
+      "0x30cfa42bcb",
+      "0x0",
+      "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee2",
+      "0x8ac7230489e80000",
+      "0x0",
+      "0x30ca9bc76e",
+      "0x0",
+      "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee3",
+      "0x8ac7230489e80000",
+      "0x0",
+      "0x30c5942a4b",
+      "0x0",
+      "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "0x2bdc545d6b4b87",
+      "0x0",
+      "0xf694391",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+     "fn": "transfer",
+     "cd": [
+      "0x6c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+      "0x42a40b19eabdf79",
+      "0x0"
+     ]
+    }
+   ],
+   "appFee": {
+    "bps": 100,
+    "amount": "300123456789012345",
+    "to": "0x06c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+    "on": "top"
+   },
+   "cost": "30312469135690246912",
+   "spend": "30012345678901234567"
+  }
+ },
+ "launches": {
+  "direct": {
+   "token": "0x0335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+   "platformFee": {
+    "bps": 50,
+    "tokens": "5000000000000000000000000",
+    "quote": "250000",
+    "buyBps": 100
+   },
+   "onchainFee": {
+    "locker": "0x007e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8",
+    "platformBps": 100,
+    "taxBps": 0,
+    "tierBps": 100,
+    "poolFeeBps": 200,
+    "range": [
+     100,
+     600
+    ],
+    "launchId": "24"
+   },
+   "price": {
+    "key": {
+     "token0": "0x033068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+     "token1": "0x0335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+     "fee": "6805647338418769269267492148635364228",
+     "tickSpacing": 39221,
+     "extension": "0x7e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8"
+    },
+    "tokenIsToken0": false,
+    "initialTick": 39809315,
+    "lower": -88717902,
+    "upper": 39809315,
+    "startMcapUsd": 5140.94328859825,
+    "startPriceQuote": 0.00000514094328859825
+   },
+   "calls": [
+    {
+     "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+     "fn": "deploy_contract",
+     "cd": [
+      "0x4fc401667f3133aa818dd6c02890658042dbf700a3d29a8b8f468e8697d5824",
+      "0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+      "0x1",
+      "0x16",
+      "0x0",
+      "0x536e617020436f696e",
+      "0x9",
+      "0x0",
+      "0x534e4150",
+      "0x4",
+      "0x33b2e3c9fd0803ce8000000",
+      "0x0",
+      "0x77777777777777777777777777777777777777777777777777777777777777",
+      "0x33068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+      "0x7e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8",
+      "0x5dd3d2f4429af886cd1a3b08289dbcea99a294197e9eb43b0e0325b4b",
+      "0x2e0af29598b407c8716b17f6d2795eca1b471413fa03fb145a5e33722184067",
+      "0x199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+      "0x12c",
+      "0xc8",
+      "0x64",
+      "0x2",
+      "0x4270219d365d6b017231b52e92b3fb5d7c8378b05e9abc97724537a80e93b0f",
+      "0x4273542df1269fb2bad1f8f4505253301547c42f860b03fa3d06ae6915a4e75",
+      "0x1",
+      "0x6c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5"
+     ]
+    },
+    {
+     "to": "0x0335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+     "fn": "transfer",
+     "cd": [
+      "0x6c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+      "0x422ca8b0a00a425000000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+     "fn": "transfer",
+     "cd": [
+      "0x7e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8",
+      "0x295be96e640669720000000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x007e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8",
+     "fn": "launch",
+     "cd": [
+      "0x335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+      "0x33068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+      "0x51eb851eb851eb851eb851eb851eb84",
+      "0x9935",
+      "0x25f7123",
+      "0x0",
+      "0x1388",
+      "0x0",
+      "0x0",
+      "0x64"
+     ]
+    },
+    {
+     "to": "0x033068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+     "fn": "transfer",
+     "cd": [
+      "0x199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+      "0x179a7b0",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "swap",
+     "cd": [
+      "0x33068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+      "0x335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+      "0x51eb851eb851eb851eb851eb851eb84",
+      "0x9935",
+      "0x7e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8",
+      "0x1000196a05dfeb89c",
+      "0x0",
+      "0x0",
+      "0x33068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+      "0x179a7b0",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear_minimum_to_recipient",
+     "cd": [
+      "0x335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+      "0x0",
+      "0x0",
+      "0x77777777777777777777777777777777777777777777777777777777777777"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear",
+     "cd": [
+      "0x33068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb"
+     ]
+    },
+    {
+     "to": "0x033068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+     "fn": "transfer",
+     "cd": [
+      "0x6c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+      "0x3d090",
+      "0x0"
+     ]
+    }
+   ]
+  },
+  "directTier03": {
+   "token": "0x0335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+   "platformFee": {
+    "bps": 50,
+    "tokens": "5000000000000000000000000",
+    "quote": "250000",
+    "buyBps": 100
+   },
+   "onchainFee": {
+    "locker": "0x007e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8",
+    "platformBps": 100,
+    "taxBps": 0,
+    "tierBps": 30,
+    "poolFeeBps": 130,
+    "range": [
+     100,
+     600
+    ],
+    "launchId": "24"
+   },
+   "price": {
+    "key": {
+     "token0": "0x033068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+     "token1": "0x0335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+     "fee": "4423670769972200025023869896612986748",
+     "tickSpacing": 25668,
+     "extension": "0x7e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8"
+    },
+    "tokenIsToken0": false,
+    "initialTick": 39836736,
+    "lower": -88708608,
+    "upper": 39836736,
+    "startMcapUsd": 5001.888772109557,
+    "startPriceQuote": 0.000005001888772109557
+   },
+   "calls": [
+    {
+     "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+     "fn": "deploy_contract",
+     "cd": [
+      "0x4fc401667f3133aa818dd6c02890658042dbf700a3d29a8b8f468e8697d5824",
+      "0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+      "0x1",
+      "0x16",
+      "0x0",
+      "0x536e617020436f696e",
+      "0x9",
+      "0x0",
+      "0x534e4150",
+      "0x4",
+      "0x33b2e3c9fd0803ce8000000",
+      "0x0",
+      "0x77777777777777777777777777777777777777777777777777777777777777",
+      "0x33068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+      "0x7e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8",
+      "0x5dd3d2f4429af886cd1a3b08289dbcea99a294197e9eb43b0e0325b4b",
+      "0x2e0af29598b407c8716b17f6d2795eca1b471413fa03fb145a5e33722184067",
+      "0x199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+      "0x12c",
+      "0xc8",
+      "0x64",
+      "0x2",
+      "0x4270219d365d6b017231b52e92b3fb5d7c8378b05e9abc97724537a80e93b0f",
+      "0x4273542df1269fb2bad1f8f4505253301547c42f860b03fa3d06ae6915a4e75",
+      "0x1",
+      "0x6c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5"
+     ]
+    },
+    {
+     "to": "0x0335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+     "fn": "transfer",
+     "cd": [
+      "0x6c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+      "0x422ca8b0a00a425000000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+     "fn": "transfer",
+     "cd": [
+      "0x7e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8",
+      "0x295be96e640669720000000",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x007e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8",
+     "fn": "launch",
+     "cd": [
+      "0x335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+      "0x33068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+      "0x353f7ced916872b020c49ba5e353f7c",
+      "0x6444",
+      "0x25fdc40",
+      "0x0",
+      "0x1388",
+      "0x0",
+      "0x0",
+      "0x64"
+     ]
+    },
+    {
+     "to": "0x033068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+     "fn": "transfer",
+     "cd": [
+      "0x199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+      "0x179a7b0",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "swap",
+     "cd": [
+      "0x33068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+      "0x335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+      "0x353f7ced916872b020c49ba5e353f7c",
+      "0x6444",
+      "0x7e64319cf296e0a4946d63e9060de28412cd174612d0a2e4c44aa4da27fda8",
+      "0x1000196a05dfeb89c",
+      "0x0",
+      "0x0",
+      "0x33068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+      "0x179a7b0",
+      "0x0"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear_minimum_to_recipient",
+     "cd": [
+      "0x335efb0a950c37aa2b0b1a25823f1bac450b05ca4896a7ddbd5cef8218ff537",
+      "0x0",
+      "0x0",
+      "0x77777777777777777777777777777777777777777777777777777777777777"
+     ]
+    },
+    {
+     "to": "0x0199741822c2dc722f6f605204f35e56dbc23bceed54818168c4c49e4fb8737e",
+     "fn": "clear",
+     "cd": [
+      "0x33068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb"
+     ]
+    },
+    {
+     "to": "0x033068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+     "fn": "transfer",
+     "cd": [
+      "0x6c91769d58d6e13267f79c4e69c4329ae684bfb4e7f66b7af3cca6d1ee83ae5",
+      "0x3d090",
+      "0x0"
+     ]
+    }
+   ]
+  }
+ },
+ "whitepaper": [
+  {
+   "key": "sn-app-fee",
+   "value": "1%",
+   "bps": 100,
+   "who": "You, on top of any on-chain fee. Not on curve trades or your own curve dev buy."
+  },
+  {
+   "key": "sn-supply-fee",
+   "value": "0.5% of supply",
+   "bps": 50,
+   "who": "Goes to the platform at launch: a transfer this app adds to the launch, checked before listing, not a contract rule. Curve launches: coming with the next pad version."
+  },
+  {
+   "key": "sn-curve-protocol",
+   "value": "1%",
+   "bps": 100,
+   "who": "Every buy and sell on the curve. Contract ceiling 2%."
+  },
+  {
+   "key": "sn-curve-creator",
+   "value": "0.3%",
+   "bps": 30,
+   "who": "Every buy and sell on the curve, to the creator. Contract ceiling 1%."
+  },
+  {
+   "key": "sn-anti-snipe",
+   "value": "up to 30%",
+   "bps": 3000,
+   "who": "Early buyers, to the platform. Falls to 0 over at most 1 hour."
+  },
+  {
+   "key": "sn-graduation",
+   "value": "None",
+   "bps": 0,
+   "who": "Every STRK raised goes into the pool (rounding dust aside)."
+  },
+  {
+   "key": "sn-lp-curve",
+   "value": "80%",
+   "bps": 8000,
+   "who": "To the creator; the rest to the platform."
+  },
+  {
+   "key": "sn-pool-tier",
+   "value": "1% or 0.3%",
+   "bps": null,
+   "who": "Every trade in the pool, to the pool's fee split below."
+  },
+  {
+   "key": "sn-locker-platform",
+   "value": "20%",
+   "bps": 2000,
+   "who": "Of the pool fee left after tax. The owner can change it, up to 30%, for every launch in that locker."
+  },
+  {
+   "key": "sn-meme-tax",
+   "value": "0 to 2%",
+   "bps": 200,
+   "who": "Inside the pool fee, to the creator. Up to 50% of its token side can be burned."
+  },
+  {
+   "key": "sn-utility-tax",
+   "value": "0 to 6%",
+   "bps": 600,
+   "who": "Same as above."
+  },
+  {
+   "key": "sn-bridge",
+   "value": "1%",
+   "bps": 100,
+   "who": "You, on the source chain or in the deposit transaction."
+  }
+ ],
+ "appFeeOf100": "1000000000000000000"
+}

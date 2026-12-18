@@ -1,0 +1,29 @@
+{
+  "network": "testnet",
+  "factory": "kQDgXxERLQtlBENIerDx_e35xT8UAXDCadW3y21v-6jnjnQE",
+  "factoryRaw": "0:e05f11112d0b650443487ab0f1fdedf9c53f140170c269d5b7cb6d6ffba8e78e",
+  "owner": "0QAiApy_9lNQm5xqxL6BUELwaIs6WqPwD5iXBTWNP5SPFxU6",
+  "treasury": "0QAiApy_9lNQm5xqxL6BUELwaIs6WqPwD5iXBTWNP5SPFxU6",
+  "minLockSeconds": 3600,
+  "stonfi": {
+    "router": "kQALh-JBBIKK7gr0o4AVf9JZnEsFndqO0qTCyT-D-yBsWk0v",
+    "ptonWallet": "EQBbJjnahBMGbMUJwhAXLn8BiigcGXMJhSC0l7DBhdYABqox"
+  },
+  "jettonWalletCodeHash": "346250c205f56acfb6afa6fe7b76550805d256c6d8e47dd4f94ff672b47d19d3",
+  "jettonMinterCodeHash": "6eb01cd370f25445b7c9b598928e444009c31737334835a956b90bdd92228895",
+  "factoryCodeHash": "505a7c367fd7d0767de86fc6f17f26b321b8cb1a5282b98d100591cb178379d9",
+  "fees": {
+    "tradeFeeBps": 100,
+    "creatorShareBps": 5000,
+    "gradFeeBps": 200,
+    "platformSupplyBps": 100,
+    "createFee": "100000000"
+  },
+  "bounds": {
+    "defaultVirtualTon": "2000000000",
+    "minVirtualTon": "1000000000",
+    "maxVirtualTon": "100000000000000",
+    "lockSeconds": 3600
+  },
+  "deployedAt": "2026-10-29T01:15:59.769Z"
+}

@@ -1,0 +1,609 @@
+{
+ "chainId": 43114,
+ "key": "avalanche-mainnet",
+ "label": "Avalanche C-Chain",
+ "rpc": [
+  {
+   "url": "https://avalanche-c-chain-rpc.publicnode.com",
+   "chainIdOk": true,
+   "chainIdResult": 43114,
+   "getLogs2000": "OK 0 logs 427ms",
+   "getLogs5000": "OK 1 logs 269ms",
+   "getLogs10000": "OK 1 logs 362ms",
+   "note": "Recommended: 10k getLogs OK, stable; eth_estimateGas gas cap 50M."
+  },
+  {
+   "url": "https://api.avax.network/ext/bc/C/rpc",
+   "chainIdOk": true,
+   "chainIdResult": 43114,
+   "getLogs2000": "OK 0 logs 239ms",
+   "getLogs5000": "OK 1 logs 259ms",
+   "getLogs10000": "OK 1 logs 257ms",
+   "note": "Official; 10k getLogs OK, but it sits behind Cloudflare and returned 'error code: 1015' (rate limited) mid-run, which stalled a viem client for minutes - do not use it as the only endpoint."
+  },
+  {
+   "url": "https://avalanche.gateway.tenderly.co",
+   "chainIdOk": true,
+   "chainIdResult": 43114,
+   "getLogs2000": "OK 0 logs 216ms",
+   "getLogs5000": "OK 1 logs 199ms",
+   "getLogs10000": "OK 1 logs 199ms",
+   "note": "10k getLogs OK."
+  },
+  {
+   "url": "https://avalanche.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 43114,
+   "getLogs2000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs5000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "getLogs10000": "ERR 400 {\"message\":\"ranges over 10000 blocks are not supported on free plan\",\"code\":35}",
+   "note": "Free tier refuses 2k getLogs (misleading 'over 10000 blocks' message)."
+  },
+  {
+   "url": "https://1rpc.io/avax/c",
+   "chainIdOk": true,
+   "chainIdResult": 43114,
+   "getLogs2000": "ERR 200 {\"code\":-32602,\"message\":\"eth_getLogs is limited to 0 - 50 blocks range\"}",
+   "getLogs5000": "ERR 200 {\"code\":-32602,\"message\":\"eth_getLogs is limited to 0 - 50 blocks range\"}",
+   "getLogs10000": "ERR 200 {\"code\":-32602,\"message\":\"eth_getLogs is limited to 0 - 50 blocks range\"}",
+   "note": "getLogs capped at 50 blocks."
+  },
+  {
+   "url": "https://avax.meowrpc.com",
+   "chainIdOk": false,
+   "chainIdResult": "ERR  fetch failed",
+   "getLogs2000": null,
+   "getLogs5000": null,
+   "getLogs10000": null,
+   "note": "Did not answer (fetch failed)."
+  }
+ ],
+ "explorer": "https://snowtrace.io",
+ "blockscout": null,
+ "blockscoutNote": "No Blockscout found (avalanche.blockscout.com and avax.blockscout.com both 404). Keyless substitute that WORKS: Routescan's Etherscan-compatible API https://api.routescan.io/v2/network/mainnet/evm/43114/etherscan/api (module=logs&action=getLogs from block 0 answered). snowscan.xyz is the Etherscan-built alternative explorer (API key needed).",
+ "geckoTerminal": "avax",
+ "dexscreener": "avalanche",
+ "v3": {
+  "protocol": "Uniswap v3",
+  "factory": "0x740b1c1de25031C31FF4fC9A62f554A55cdC1baD",
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "tickSpacing500": 10,
+  "tickSpacing100": 1,
+  "owner": "0x47eB0Cf11a1626462Da3C830bCDe64c3F582B5a6",
+  "factoryCodeBytes": 24535,
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "poolInitCodeHashIsUniswapCanonical": true,
+  "referencePool": {
+   "pair": "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7/0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E",
+   "fee": 3000,
+   "pool": "0x0E663593657B064e1baE76d28625Df5D0eBd4421",
+   "poolFactory": "0x740b1c1de25031C31FF4fC9A62f554A55cdC1baD",
+   "liquidity": "28019204401884700"
+  },
+  "periphery": {
+   "NonfungiblePositionManager": "0x655C406EBFa14EE2006250925e54ec43AD184f8B",
+   "QuoterV2": "0xbe0F5544EC67e9B3b2D979aaA43f18Fd87E6257F",
+   "SwapRouter02": "0xbb00FF08d01D300023C629E8fFfFcb65A5a578cE"
+  },
+  "peripheryFactoryCheck": {
+   "NonfungiblePositionManager": true,
+   "QuoterV2": true,
+   "SwapRouter02": true
+  },
+  "source": "Uniswap Labs deployments.json (v3 UniswapV3Factory, chainId 43114, tier labs-supported); verified on chain.",
+  "poolInitCodeHash": "0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54"
+ },
+ "weth": {
+  "address": "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7",
+  "name": "Wrapped AVAX",
+  "symbol": "WAVAX",
+  "decimals": 18,
+  "totalSupply": "17805062650947479691786097",
+  "depositSimulation": "OK: eth_call deposit() with value 1e15 (state-override balance) did not revert"
+ },
+ "v2": {
+  "protocol": "Uniswap v2",
+  "factory": "0x9e5A52f57b3038F1B8EeE45F28b3C1967e22799C",
+  "router": "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24",
+  "allPairs": 12257,
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": 996999,
+  "swapFee": "0.30% (router math)",
+  "pairInitCodeHashIsUniswapCanonical": true,
+  "factoryINIT_CODE_PAIR_HASH": null,
+  "feeTo": "0x0000000000000000000000000000000000000000",
+  "routerHasFoTSwaps": true,
+  "referencePairs": [
+   {
+    "pair": "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7/0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E",
+    "address": "0x6239aE4D661379b71A90c4c79f0a95297342e391",
+    "reserves": [
+     "1940036783382885896",
+     "21312503",
+     1790504659
+    ]
+   },
+   {
+    "pair": "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7/0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7",
+    "address": "0x746C8cb107508033dFb7F6B0E94ec7600Efc99a7",
+    "reserves": [
+     "4444251",
+     "407771867533073332",
+     1790503816
+    ]
+   }
+  ],
+  "source": "Uniswap Labs deployments.json (v2 UniswapV2Factory + Router02, chainId 43114, labs-supported); verified on chain.",
+  "faithfulness": "Canonical Uniswap v2 (Labs-supported deployment; canonical init hash)."
+ },
+ "v2Alternatives": [
+  {
+   "protocol": "Trader Joe v1",
+   "factory": "0x9Ad6C38BE94206cA50bb0d90783181662f0Cfa10",
+   "router": "0x60aE616a2155Ee3d9A68541Ba4544862310933d4",
+   "allPairs": 48845,
+   "note": "NOT Router02-ABI: WETH() reverts (it is WAVAX()), addLiquidityETH/…ETH… selectors absent (AVAX-named). Pair side is v2-compatible (own init hash)."
+  },
+  {
+   "protocol": "Pangolin v2",
+   "factory": "0xefa94DE7a4656D787667C749f7E1223D71E9FD88",
+   "router": "0xE54Ca86531e17Ef3616d22Ca28b0D458b6C89106",
+   "allPairs": 3653,
+   "note": "Same AVAX-named router ABI as Joe v1; WETH() reverts."
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7",
+   "symbol": "WAVAX",
+   "decimals": 18,
+   "name": "Wrapped AVAX",
+   "priceUsd": 11,
+   "pool": "0xff0855a9027f5f5c2bbacc4aac477afbeeefbea9",
+   "poolName": "WETH.e / WAVAX 0.09%",
+   "dex": "pharaoh-exchange-v3",
+   "liquidityUsd": 4200867,
+   "poolVolume24hUsd": 14301819,
+   "tokenTotalReserveUsd": 17015986,
+   "poolCodeBytes": 21609
+  },
+  {
+   "address": "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USD Coin",
+   "priceUsd": 1.00031673201028,
+   "pool": "0x16888ee58e706c253b821eaa637ae9b2cfea255c",
+   "poolName": "USDt / USDC",
+   "dex": "pharaoh-dlmm",
+   "liquidityUsd": 3717423,
+   "poolVolume24hUsd": 85332,
+   "tokenTotalReserveUsd": 8965098,
+   "poolCodeBytes": 97
+  },
+  {
+   "address": "0x152b9d0FdC40C096757F570A51E494bd4b943E50",
+   "symbol": "BTC.b",
+   "decimals": 8,
+   "name": "Bitcoin",
+   "priceUsd": 84365.6778386713,
+   "pool": "0x5ca009013f6b898d134b6798b336a4592f3b4af2",
+   "poolName": "BTC.b / WAVAX 0.05%",
+   "dex": "pharaoh-exchange-v3",
+   "liquidityUsd": 3817801,
+   "poolVolume24hUsd": 5693469,
+   "tokenTotalReserveUsd": 3631675,
+   "poolCodeBytes": 21609
+  },
+  {
+   "address": "0x49D5c2BdFfac6CE2BFdB6640F4F80f226bc10bAB",
+   "symbol": "WETH.e",
+   "decimals": 18,
+   "name": "Wrapped Ether",
+   "priceUsd": 2688.0700450414,
+   "pool": "0xff0855a9027f5f5c2bbacc4aac477afbeeefbea9",
+   "poolName": "WETH.e / WAVAX 0.09%",
+   "dex": "pharaoh-exchange-v3",
+   "liquidityUsd": 4197731,
+   "poolVolume24hUsd": 14309606,
+   "tokenTotalReserveUsd": 3205010,
+   "poolCodeBytes": 21609
+  },
+  {
+   "address": "0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7",
+   "symbol": "USDt",
+   "decimals": 6,
+   "name": "TetherToken",
+   "priceUsd": 0.9989173744,
+   "pool": "0x16888ee58e706c253b821eaa637ae9b2cfea255c",
+   "poolName": "USDt / USDC",
+   "dex": "pharaoh-dlmm",
+   "liquidityUsd": 3717423,
+   "poolVolume24hUsd": 85332,
+   "tokenTotalReserveUsd": 2644318,
+   "poolCodeBytes": 97
+  },
+  {
+   "address": "0x2b2C81e08f1Af8835a78Bb2A90AE924ACE0eA4bE",
+   "symbol": "sAVAX",
+   "decimals": 18,
+   "name": "Staked AVAX",
+   "priceUsd": 14.0861148874,
+   "pool": "0x883ea72c2a46f7acb3820855344c43666c6cc5c0",
+   "poolName": "sAVAX / WAVAX",
+   "dex": "traderjoe-v2-2-avalanche",
+   "liquidityUsd": 112444,
+   "poolVolume24hUsd": 446663,
+   "tokenTotalReserveUsd": 2394294,
+   "poolCodeBytes": 97
+  },
+  {
+   "address": "0x6e84a6216eA6dACC71eE8E6b0a5B7322EEbC0fDd",
+   "symbol": "JOE",
+   "decimals": 18,
+   "name": "JoeToken",
+   "priceUsd": 0.0402896927,
+   "pool": "0x454e67025631c065d3cfad6d71e6892f74487a15",
+   "poolName": "JOE / WAVAX",
+   "dex": "traderjoe",
+   "liquidityUsd": 336865,
+   "poolVolume24hUsd": 26738,
+   "tokenTotalReserveUsd": 1076082,
+   "poolCodeBytes": 8945
+  },
+  {
+   "address": "0xC891EB4cbdEFf6e073e859e987815Ed1505c2ACD",
+   "symbol": "EURC",
+   "decimals": 6,
+   "name": "Euro Coin",
+   "priceUsd": 1.1365180207,
+   "pool": "0x65f83ccacabaac4ed2f80289a02df4d35d744ae8",
+   "poolName": "EUROC / USDC",
+   "dex": "blackhole-v2",
+   "liquidityUsd": 122021,
+   "poolVolume24hUsd": 11083,
+   "tokenTotalReserveUsd": 795847,
+   "poolCodeBytes": 16210
+  },
+  {
+   "address": "0x50b7545627a5162F82A992c33b87aDc75187B218",
+   "symbol": "WBTC.e",
+   "decimals": 8,
+   "name": "Wrapped BTC",
+   "priceUsd": 84307.2711678412,
+   "pool": "0xd5a37dc5c9a396a03dd1136fc76a1a02b1c88ffa",
+   "poolName": "WBTC.e / WAVAX",
+   "dex": "traderjoe",
+   "liquidityUsd": 198224,
+   "poolVolume24hUsd": 11513,
+   "tokenTotalReserveUsd": 394578,
+   "poolCodeBytes": 8945
+  },
+  {
+   "address": "0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a",
+   "symbol": "AUSD",
+   "decimals": 6,
+   "name": "AUSD",
+   "priceUsd": 0.9979060033,
+   "pool": "0x8573f98175d816d520248b5facf40d309b1c9cee",
+   "poolName": "AUSD / USDC",
+   "dex": "traderjoe-v2-2-avalanche",
+   "liquidityUsd": 52794,
+   "poolVolume24hUsd": 27055,
+   "tokenTotalReserveUsd": 381314,
+   "poolCodeBytes": 97
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "address": "0xA7D7079b0FEaD91F3e65f86E8915Cb59c1a4C664",
+   "symbol": "USDC.e",
+   "reason": "legacy bridged USDC; native 0xB97E…8a6E listed"
+  },
+  {
+   "address": "0xc7198437980c041c805A1EDcbA50c1Ce5db95118",
+   "symbol": "USDT.e",
+   "reason": "legacy bridged USDT; native USDt 0x9702…8c7 listed"
+  },
+  {
+   "address": "0xA25EaF2906FA1a3a13EdAc9B9657108Af7B703e3",
+   "symbol": "stAVAX (ggAVAX)",
+   "reason": "best pool ~$8k"
+  },
+  {
+   "address": "0x8729438EB15e2C8B576fCc6AeCdA6A148776C0F5",
+   "symbol": "QI",
+   "reason": "ranked 11th (~$279k); room for 10"
+  },
+  {
+   "address": "0xd586E7F844cEa2F87f50152665BCbc2C279D8d70",
+   "symbol": "DAI.e",
+   "reason": "best pool ~$41k"
+  }
+ ],
+ "quotesMethod": "Candidates from GeckoTerminal /networks/{slug}/tokens/multi (ranked by total_reserve_in_usd) then /networks/{slug}/tokens/{address}/pools; symbol/decimals from on-chain symbol()/decimals(); pool = largest-reserve pool (preferring ones with >= $1k 24h volume) against another listed quote whose implied token price is within 3% of GeckoTerminal's token price; wrapped native first, rest by token total reserve. Prices are GeckoTerminal (off-chain) at generation time.",
+ "chainState": {
+  "key": "avalanche-mainnet",
+  "rpc": "https://avalanche-c-chain-rpc.publicnode.com",
+  "measuredAt": "2026-09-27T15:59:37.647Z",
+  "blockNumber": 96268574,
+  "blockTimestamp": 1790524775,
+  "blockTimeISO": "2026-09-27T15:59:35.000Z",
+  "blockGasLimit": 80000000,
+  "baseFeePerGasGwei": 5.030731734,
+  "gasPriceGwei": 5.030731884,
+  "maxPriorityFeePerGasGwei": 1.5e-7,
+  "gasPriceWei": "5030731884"
+ },
+ "recommended": {
+  "rpcUrl": "https://avalanche-c-chain-rpc.publicnode.com",
+  "logRpcUrl": "https://avalanche-c-chain-rpc.publicnode.com",
+  "logStep": 9000,
+  "note": "api.avax.network also works but Cloudflare-rate-limits (1015).",
+  "fromBlock": 96268574,
+  "fromBlockNote": "head at generation time - set to the deploy block once deployed"
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "clz_osaka": false,
+  "clzResult": "ERR {\"code\":0,\"message\":\"invalid opcode: opcode 0x1e not defined\",\"data\":\"0x\"}",
+  "eip1559": true,
+  "feeHistory": "baseFeePerGas[5] first=5279902772 wei; gasUsedRatio=[0.03625,0.062724225,0.0501094375,0.0063549625]"
+ },
+ "gotchas": [
+  "No per-tx cap below the RPC's 50M estimate cap: eth_estimateGas for a 45.36M-gas CREATE succeeded; block header gasLimit 80,000,000 (ACP-176 dynamic fees). 15-25M deploys are fine.",
+  "Base fee measured at 5 gwei (eth_gasPrice 5.00000015 gwei, suggested tip ~0) - 25M gas ~= 0.125 AVAX (~$1.4 at $11).",
+  "Osaka opcodes NOT active: CLZ -> 'invalid opcode: opcode 0x1e not defined'. PUSH0, MCOPY, TSTORE are fine, so compile for <= prague/cancun (the repo's 'berlin'/'cancun' profiles are safe). EIP-170 24,576 enforced.",
+  "api.avax.network is Cloudflare-fronted and rate limits with 'error code: 1015' (non-JSON body) - keep a second RPC (publicnode) in rotation and treat non-JSON bodies as retryable.",
+  "The chain's big v2 venues (Trader Joe v1, Pangolin) are NOT Uniswap-Router02 ABI; only Uniswap's own v2 deployment is a drop-in.",
+  "No Blockscout; use Routescan's keyless API for full-history logs."
+ ],
+ "evidence": [
+  {
+   "label": "eth_chainId",
+   "cmd": "cast chain-id --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "43114"
+  },
+  {
+   "label": "head block",
+   "cmd": "cast block-number --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "96268249"
+  },
+  {
+   "label": "eth_gasPrice (wei)",
+   "cmd": "cast gas-price --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "5000000150"
+  },
+  {
+   "label": "v3 factory codesize",
+   "cmd": "cast codesize 0x740b1c1de25031C31FF4fC9A62f554A55cdC1baD --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "24535"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0x740b1c1de25031C31FF4fC9A62f554A55cdC1baD 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "60"
+  },
+  {
+   "label": "v3 feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0x740b1c1de25031C31FF4fC9A62f554A55cdC1baD 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "200"
+  },
+  {
+   "label": "v3 factory owner()",
+   "cmd": "cast call 0x740b1c1de25031C31FF4fC9A62f554A55cdC1baD 'owner()(address)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "0x47eB0Cf11a1626462Da3C830bCDe64c3F582B5a6"
+  },
+  {
+   "label": "v3 getPool(wrappedNative, USD-stable, 3000)",
+   "cmd": "cast call 0x740b1c1de25031C31FF4fC9A62f554A55cdC1baD 'getPool(address,address,uint24)(address)' 0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7 0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E 3000 --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "0x0E663593657B064e1baE76d28625Df5D0eBd4421"
+  },
+  {
+   "label": "wrapped native name()",
+   "cmd": "cast call 0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7 'name()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"Wrapped AVAX\""
+  },
+  {
+   "label": "wrapped native symbol()",
+   "cmd": "cast call 0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7 'symbol()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"WAVAX\""
+  },
+  {
+   "label": "wrapped native decimals()",
+   "cmd": "cast call 0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7 'decimals()(uint8)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "18"
+  },
+  {
+   "label": "v2 router factory()",
+   "cmd": "cast call 0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24 'factory()(address)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "0x9e5A52f57b3038F1B8EeE45F28b3C1967e22799C"
+  },
+  {
+   "label": "v2 router WETH()",
+   "cmd": "cast call 0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24 'WETH()(address)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7"
+  },
+  {
+   "label": "v2 factory allPairsLength()",
+   "cmd": "cast call 0x9e5A52f57b3038F1B8EeE45F28b3C1967e22799C 'allPairsLength()(uint256)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "12257 [1.225e4]"
+  },
+  {
+   "label": "v2 router getAmountOut(1e6,1e18,1e18) (996999 = 0.30% fee)",
+   "cmd": "cast call 0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24 'getAmountOut(uint256,uint256,uint256)(uint256)' 1000000 1000000000000000000 1000000000000000000 --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "996999 [9.969e5]"
+  },
+  {
+   "label": "token 0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E symbol()",
+   "cmd": "cast call 0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E 'symbol()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"USDC\""
+  },
+  {
+   "label": "token 0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E decimals()",
+   "cmd": "cast call 0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E 'decimals()(uint8)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "6"
+  },
+  {
+   "label": "token 0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7 symbol()",
+   "cmd": "cast call 0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7 'symbol()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"USDt\""
+  },
+  {
+   "label": "token 0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7 decimals()",
+   "cmd": "cast call 0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7 'decimals()(uint8)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "6"
+  },
+  {
+   "label": "token 0x152b9d0FdC40C096757F570A51E494bd4b943E50 symbol()",
+   "cmd": "cast call 0x152b9d0FdC40C096757F570A51E494bd4b943E50 'symbol()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"BTC.b\""
+  },
+  {
+   "label": "token 0x152b9d0FdC40C096757F570A51E494bd4b943E50 decimals()",
+   "cmd": "cast call 0x152b9d0FdC40C096757F570A51E494bd4b943E50 'decimals()(uint8)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "8"
+  },
+  {
+   "label": "token 0x49D5c2BdFfac6CE2BFdB6640F4F80f226bc10bAB symbol()",
+   "cmd": "cast call 0x49D5c2BdFfac6CE2BFdB6640F4F80f226bc10bAB 'symbol()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"WETH.e\""
+  },
+  {
+   "label": "token 0x49D5c2BdFfac6CE2BFdB6640F4F80f226bc10bAB decimals()",
+   "cmd": "cast call 0x49D5c2BdFfac6CE2BFdB6640F4F80f226bc10bAB 'decimals()(uint8)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "18"
+  },
+  {
+   "label": "token 0x2b2C81e08f1Af8835a78Bb2A90AE924ACE0eA4bE symbol()",
+   "cmd": "cast call 0x2b2C81e08f1Af8835a78Bb2A90AE924ACE0eA4bE 'symbol()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"sAVAX\""
+  },
+  {
+   "label": "token 0x2b2C81e08f1Af8835a78Bb2A90AE924ACE0eA4bE decimals()",
+   "cmd": "cast call 0x2b2C81e08f1Af8835a78Bb2A90AE924ACE0eA4bE 'decimals()(uint8)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "18"
+  },
+  {
+   "label": "token 0x6e84a6216eA6dACC71eE8E6b0a5B7322EEbC0fDd symbol()",
+   "cmd": "cast call 0x6e84a6216eA6dACC71eE8E6b0a5B7322EEbC0fDd 'symbol()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"JOE\""
+  },
+  {
+   "label": "token 0x6e84a6216eA6dACC71eE8E6b0a5B7322EEbC0fDd decimals()",
+   "cmd": "cast call 0x6e84a6216eA6dACC71eE8E6b0a5B7322EEbC0fDd 'decimals()(uint8)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "18"
+  },
+  {
+   "label": "token 0xC891EB4cbdEFf6e073e859e987815Ed1505c2ACD symbol()",
+   "cmd": "cast call 0xC891EB4cbdEFf6e073e859e987815Ed1505c2ACD 'symbol()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"EURC\""
+  },
+  {
+   "label": "token 0xC891EB4cbdEFf6e073e859e987815Ed1505c2ACD decimals()",
+   "cmd": "cast call 0xC891EB4cbdEFf6e073e859e987815Ed1505c2ACD 'decimals()(uint8)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "6"
+  },
+  {
+   "label": "token 0x50b7545627a5162F82A992c33b87aDc75187B218 symbol()",
+   "cmd": "cast call 0x50b7545627a5162F82A992c33b87aDc75187B218 'symbol()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"WBTC.e\""
+  },
+  {
+   "label": "token 0x50b7545627a5162F82A992c33b87aDc75187B218 decimals()",
+   "cmd": "cast call 0x50b7545627a5162F82A992c33b87aDc75187B218 'decimals()(uint8)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "8"
+  },
+  {
+   "label": "token 0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a symbol()",
+   "cmd": "cast call 0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a 'symbol()(string)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "\"AUSD\""
+  },
+  {
+   "label": "token 0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a decimals()",
+   "cmd": "cast call 0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a 'decimals()(uint8)' --rpc-url https://avalanche-c-chain-rpc.publicnode.com",
+   "out": "6"
+  }
+ ],
+ "derivedEvidence": [
+  {
+   "label": "v3 pool 0xfAe3f424a0a47706811521E3ee268f00cFb5c45E fee 500: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0x740b1c1de25031C31FF4fC9A62f554A55cdC1baD",
+    "create2WithUniswapInitHash": "0xfAe3f424a0a47706811521E3ee268f00cFb5c45E",
+    "initCodeHashIsUniswapCanonical": true,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "v3 pool 0x0E663593657B064e1baE76d28625Df5D0eBd4421 fee 3000: pool.factory(), CREATE2 with Uniswap init hash, callback selectors in pool bytecode",
+   "out": {
+    "poolFactory": "0x740b1c1de25031C31FF4fC9A62f554A55cdC1baD",
+    "create2WithUniswapInitHash": "0x0E663593657B064e1baE76d28625Df5D0eBd4421",
+    "initCodeHashIsUniswapCanonical": true,
+    "callbacks": {
+     "uniswapV3MintCallback_d3487997": true,
+     "uniswapV3SwapCallback_fa461e33": true,
+     "uniswapV3FlashCallback_e9cbafb0": true,
+     "pancakeV3MintCallback_99eee9d0": false,
+     "algebraMintCallback_3dd657c5": false
+    }
+   }
+  },
+  {
+   "label": "eth_call CREATE simulation: PUSH0 (EIP-3855, shanghai)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x5f5f5260205ff3\"}' latest --rpc-url https://api.avax.network/ext/bc/C/rpc",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "label": "eth_call CREATE simulation: MCOPY (EIP-5656, cancun)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60205f5f5e60205ff3\"}' latest --rpc-url https://api.avax.network/ext/bc/C/rpc",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "label": "eth_call CREATE simulation: TSTORE/TLOAD (EIP-1153, cancun)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60015f5d5f5c5f5260205ff3\"}' latest --rpc-url https://api.avax.network/ext/bc/C/rpc",
+   "out": "0x0000000000000000000000000000000000000000000000000000000000000001"
+  },
+  {
+   "label": "eth_call CREATE simulation: CLZ (EIP-7939, osaka)",
+   "cmd": "cast rpc eth_call '{\"data\": \"0x60011e5f5260205ff3\"}' latest --rpc-url https://api.avax.network/ext/bc/C/rpc",
+   "out": "ERR {\"code\":0,\"message\":\"invalid opcode: opcode 0x1e not defined\",\"data\":\"0x\"}"
+  },
+  {
+   "label": "estimateGas ~12M-gas create (loop 460000)",
+   "rpc": "https://api.avax.network/ext/bc/C/rpc",
+   "out": "12109727 gas"
+  },
+  {
+   "label": "estimateGas ~17M-gas create (loop 651800) > 2^24",
+   "rpc": "https://api.avax.network/ext/bc/C/rpc",
+   "out": "17136105 gas"
+  },
+  {
+   "label": "estimateGas ~20M-gas create (loop 767200)",
+   "rpc": "https://api.avax.network/ext/bc/C/rpc",
+   "out": "20160318 gas"
+  },
+  {
+   "label": "estimateGas ~26M-gas create (loop 998000)",
+   "rpc": "https://api.avax.network/ext/bc/C/rpc",
+   "out": "26208743 gas"
+  },
+  {
+   "label": "per-tx gas cap probes (gascap.mjs, loop-burning CREATE via eth_estimateGas)",
+   "out": "== arbitrum https://arb1.arbitrum.io/rpc\ntarget ~16.7M (loop 640260): 16868693 gas\ntarget ~16.8M (loop 644106): 16969483 gas\ntarget ~31.0M (loop 1190260): 31282185 gas\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50034734)\"}\n== op https://optimism-rpc.publicnode.com\ntarget ~16.7M (loop 640260): 16777216 gas\ntarget ~16.8M (loop 644106): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~31.0M (loop 1190260): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\n== polygon https://polygon-bor-rpc.publicnode.com\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (33554432)\"}\n== hyperevm https://rpc.hyperliquid.xyz/evm\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~33.0M (loop 1267183): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 30000000\"}\n== plasma https://rpc.plasma.to\ntarget ~16.7M (loop 640260): 16833684 gas\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~36.5M (loop 1401798): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~45.0M (loop 1728722): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 36000000\"}\n== avalanche publicnode\ntarget ~16.8M (loop 644106): 16934473 gas\ntarget ~31.0M (loop 1190260): 31247176 gas\ntarget ~45.0M (loop 1728722): 45358299 gas\ntarget ~60.0M (loop 2305645): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\ntarget ~79.0M (loop 3036414): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\ntarget ~90.0M (loop 3459491): ERR {\"code\":-32000,\"message\":\"gas required exceeds allowance (50000000)\"}\n== polygon tenderly (2nd RPC)\ntarget ~33.0M (loop 1267183): 33263047 gas\ntarget ~34.0M (loop 1305645): ERR {\"code\":3,\"message\":\"gas required exceeds allowance (33554432)\"}\n== op mainnet.optimism.io (2nd RPC)\ntarget ~16.7M (loop 640260): 16777216 gas\ntarget ~16.8M (loop 644106): ERR {\"code\":-32003,\"message\":\"out of gas: gas required exceeds: 16777216\"}\n"
+  }
+ ],
+ "generatedAt": "2026-09-27T15:59:37.647Z"
+}

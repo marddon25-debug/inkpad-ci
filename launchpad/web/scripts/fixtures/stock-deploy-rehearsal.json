@@ -1,0 +1,1326 @@
+{
+ "note": "STARKPad stock route B fork rehearsal 2026-12-11 (docs/STOCK_ROUTE_B_REHEARSAL.md): the real CLI/forge outputs the web deploy console must reproduce byte for byte. Placeholder role addresses; devnet test account 0 as the Starknet deployer.",
+ "roles": {
+  "owner": "0x00000000000000000000000000000000000A11cE",
+  "guardian": "0x0000000000000000000000000000000000009A2d",
+  "pauser": "0x000000000000000000000000000000000000fa05",
+  "feeRecipient": "0x00000000000000000000000000000000000FEE00",
+  "keeper": "0x000000000000000000000000000000000000cEE9",
+  "relayOwner": "0x0000000000000000000000000000000000000e1A"
+ },
+ "plan": {
+  "deployer": "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691",
+  "route": "0x6b182f1488E8EfEb2Eb298155ed5Bd7FF8A14042",
+  "salt": "0x5374524f75746542",
+  "items": [
+   {
+    "what": "SnRhIsm (pinned 3/4 Robinhood validators)",
+    "address": "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x46d251c80927a20d2967b0b6923ee642355c8f596ce8f9e62e910d8b972a639",
+       "0x5374524f75746542",
+       "0x1",
+       "0x7",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691",
+       "0x4",
+       "0x4f977a59fdc2d9e39f6d780a84d5b4add1495a36",
+       "0xa2adc5fb1ecdbb65a4ffdc92a6fb6210a5181eee",
+       "0xa5962efa3ec138bf7ca8f7fde86b7ee32e24bf03",
+       "0xc9ec22da8648563a42882dfe3dcfc004e2d1e842",
+       "0x3"
+      ]
+     },
+     {
+      "to": "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-00-snrhism.toml"
+   },
+   {
+    "what": "ZeroFeeHook (protocol fee 0, max 0)",
+    "address": "0x2cc5b069983604b584e28c4732a07847c8965fe6a608b837d979338bcbdbac9",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x581b6e9286bdf7d09e9fe31ead26d567ae08740641baac61133fad117738318",
+       "0x5374524f75746543",
+       "0x1",
+       "0x7",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691",
+       "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d"
+      ]
+     },
+     {
+      "to": "0x2cc5b069983604b584e28c4732a07847c8965fe6a608b837d979338bcbdbac9",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-01-zerofeehook.toml"
+   },
+   {
+    "what": "S-Global Dollar / S-USDG (6 dp) <- Robinhood 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+    "ticker": "USDG",
+    "token": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+    "router": "0x1209C45AB5b37D26B5ab7De3B7b90b034658D2a4",
+    "address": "0x5cc0720289e0558e2848b8ac42ce9ca29abd73571db59a359af2af605cc13d6",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746552",
+       "0x1",
+       "0xd",
+       "0x6",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d476c6f62616c20446f6c6c6172",
+       "0xf",
+       "0x0",
+       "0x532d55534447",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x5cc0720289e0558e2848b8ac42ce9ca29abd73571db59a359af2af605cc13d6",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0xb5b37d26b5ab7de3b7b90b034658d2a4",
+       "0x1209c45a"
+      ]
+     },
+     {
+      "to": "0x5cc0720289e0558e2848b8ac42ce9ca29abd73571db59a359af2af605cc13d6",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x5cc0720289e0558e2848b8ac42ce9ca29abd73571db59a359af2af605cc13d6",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-02-usdg.toml"
+   },
+   {
+    "what": "S-Apple / S-AAPL (18 dp) <- Robinhood 0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9",
+    "ticker": "AAPL",
+    "token": "0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9",
+    "router": "0xD75c0564f4b057b639f2D1AEBD5Df07a0421bc4F",
+    "address": "0x1f08a5fe965811bb72e0a774eb6c89308d1745b31c3617a39a83a4f7aa35339",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746553",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d4170706c65",
+       "0x7",
+       "0x0",
+       "0x532d4141504c",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x1f08a5fe965811bb72e0a774eb6c89308d1745b31c3617a39a83a4f7aa35339",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0xf4b057b639f2d1aebd5df07a0421bc4f",
+       "0xd75c0564"
+      ]
+     },
+     {
+      "to": "0x1f08a5fe965811bb72e0a774eb6c89308d1745b31c3617a39a83a4f7aa35339",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x1f08a5fe965811bb72e0a774eb6c89308d1745b31c3617a39a83a4f7aa35339",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-03-aapl.toml"
+   },
+   {
+    "what": "S-Coinbase / S-COIN (18 dp) <- Robinhood 0x6330D8C3178a418788dF01a47479c0ce7CCF450b",
+    "ticker": "COIN",
+    "token": "0x6330D8C3178a418788dF01a47479c0ce7CCF450b",
+    "router": "0x07995c62470e9C5947fbB0BFc027835B799151Ea",
+    "address": "0x3dcc23b0204fba3df40724c4d9ae649b17fff02a056731b0e86cc3b6a8a5cbe",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746554",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d436f696e62617365",
+       "0xa",
+       "0x0",
+       "0x532d434f494e",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x3dcc23b0204fba3df40724c4d9ae649b17fff02a056731b0e86cc3b6a8a5cbe",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0x470e9c5947fbb0bfc027835b799151ea",
+       "0x7995c62"
+      ]
+     },
+     {
+      "to": "0x3dcc23b0204fba3df40724c4d9ae649b17fff02a056731b0e86cc3b6a8a5cbe",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x3dcc23b0204fba3df40724c4d9ae649b17fff02a056731b0e86cc3b6a8a5cbe",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-04-coin.toml"
+   },
+   {
+    "what": "S-Costco / S-COST (18 dp) <- Robinhood 0x4EA005168D7F09a7A0Ba9D1DEf21a479950E44C2",
+    "ticker": "COST",
+    "token": "0x4EA005168D7F09a7A0Ba9D1DEf21a479950E44C2",
+    "router": "0xBA618262e498231111bD44D0390C22614414c84a",
+    "address": "0x3b299177134e7c55fb3425ff3ead3a24f66ea5729ea8e665c17dc29f652f374",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746555",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d436f7374636f",
+       "0x8",
+       "0x0",
+       "0x532d434f5354",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x3b299177134e7c55fb3425ff3ead3a24f66ea5729ea8e665c17dc29f652f374",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0xe498231111bd44d0390c22614414c84a",
+       "0xba618262"
+      ]
+     },
+     {
+      "to": "0x3b299177134e7c55fb3425ff3ead3a24f66ea5729ea8e665c17dc29f652f374",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x3b299177134e7c55fb3425ff3ead3a24f66ea5729ea8e665c17dc29f652f374",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-05-cost.toml"
+   },
+   {
+    "what": "S-Circle Internet Group / S-CRCL (18 dp) <- Robinhood 0xdF0992E440dD0be65BD8439b609d6D4366bf1CB5",
+    "ticker": "CRCL",
+    "token": "0xdF0992E440dD0be65BD8439b609d6D4366bf1CB5",
+    "router": "0xd8D3A3D944da4604e4AC2746199E2656cc9AE6AD",
+    "address": "0x6be3f71bdad37dba5294ee1e14cc99a7401d3ebd5f3ffc8822272f895bc51c1",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746556",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d436972636c6520496e7465726e65742047726f7570",
+       "0x17",
+       "0x0",
+       "0x532d4352434c",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x6be3f71bdad37dba5294ee1e14cc99a7401d3ebd5f3ffc8822272f895bc51c1",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0x44da4604e4ac2746199e2656cc9ae6ad",
+       "0xd8d3a3d9"
+      ]
+     },
+     {
+      "to": "0x6be3f71bdad37dba5294ee1e14cc99a7401d3ebd5f3ffc8822272f895bc51c1",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x6be3f71bdad37dba5294ee1e14cc99a7401d3ebd5f3ffc8822272f895bc51c1",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-06-crcl.toml"
+   },
+   {
+    "what": "S-Alphabet Class A / S-GOOGL (18 dp) <- Robinhood 0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+    "ticker": "GOOGL",
+    "token": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+    "router": "0x08422d8f7E83987F60C89241BfF9B3173eEFD36F",
+    "address": "0x595849c5a53adbe34093917bb5a0b4a48a4ef54223f704a0d68e814400360ae",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746557",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d416c70686162657420436c6173732041",
+       "0x12",
+       "0x0",
+       "0x532d474f4f474c",
+       "0x7",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x595849c5a53adbe34093917bb5a0b4a48a4ef54223f704a0d68e814400360ae",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0x7e83987f60c89241bff9b3173eefd36f",
+       "0x8422d8f"
+      ]
+     },
+     {
+      "to": "0x595849c5a53adbe34093917bb5a0b4a48a4ef54223f704a0d68e814400360ae",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x595849c5a53adbe34093917bb5a0b4a48a4ef54223f704a0d68e814400360ae",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-07-googl.toml"
+   },
+   {
+    "what": "S-Meta Platforms / S-META (18 dp) <- Robinhood 0xc0D6457C16Cc70d6790Dd43521C899C87ce02f35",
+    "ticker": "META",
+    "token": "0xc0D6457C16Cc70d6790Dd43521C899C87ce02f35",
+    "router": "0x03A1C415BA8dBD3a1d1504F0150709290f82F290",
+    "address": "0x35c669d55f43c06572609268482b321fc4aece2033e3f0a65da45f5924955d7",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746558",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d4d65746120506c6174666f726d73",
+       "0x10",
+       "0x0",
+       "0x532d4d455441",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x35c669d55f43c06572609268482b321fc4aece2033e3f0a65da45f5924955d7",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0xba8dbd3a1d1504f0150709290f82f290",
+       "0x3a1c415"
+      ]
+     },
+     {
+      "to": "0x35c669d55f43c06572609268482b321fc4aece2033e3f0a65da45f5924955d7",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x35c669d55f43c06572609268482b321fc4aece2033e3f0a65da45f5924955d7",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-08-meta.toml"
+   },
+   {
+    "what": "S-Microsoft / S-MSFT (18 dp) <- Robinhood 0xe93237C50D904957Cf27E7B1133b510C669c2e74",
+    "ticker": "MSFT",
+    "token": "0xe93237C50D904957Cf27E7B1133b510C669c2e74",
+    "router": "0xb3E5ABA1afb946f41bC0F3f7302A29aBf7500212",
+    "address": "0x61bffa08ff29d5747b234819924ae27e9463e49c5906df68590aaffe37b80fd",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746559",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d4d6963726f736f6674",
+       "0xb",
+       "0x0",
+       "0x532d4d534654",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x61bffa08ff29d5747b234819924ae27e9463e49c5906df68590aaffe37b80fd",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0xafb946f41bc0f3f7302a29abf7500212",
+       "0xb3e5aba1"
+      ]
+     },
+     {
+      "to": "0x61bffa08ff29d5747b234819924ae27e9463e49c5906df68590aaffe37b80fd",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x61bffa08ff29d5747b234819924ae27e9463e49c5906df68590aaffe37b80fd",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-09-msft.toml"
+   },
+   {
+    "what": "S-Strategy Inc. / S-MSTR (18 dp) <- Robinhood 0xec262a75e413fAfD0dF80480274532C79D42da09",
+    "ticker": "MSTR",
+    "token": "0xec262a75e413fAfD0dF80480274532C79D42da09",
+    "router": "0x1D22E71bba9ba5fA010754fa7E63456b55A51F91",
+    "address": "0x514ce73f3a32fbd88fa9e38d29732cb63c08682909aaee66e303cc4c2378d92",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f7574655a",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d537472617465677920496e632e",
+       "0xf",
+       "0x0",
+       "0x532d4d535452",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x514ce73f3a32fbd88fa9e38d29732cb63c08682909aaee66e303cc4c2378d92",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0xba9ba5fa010754fa7e63456b55a51f91",
+       "0x1d22e71b"
+      ]
+     },
+     {
+      "to": "0x514ce73f3a32fbd88fa9e38d29732cb63c08682909aaee66e303cc4c2378d92",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x514ce73f3a32fbd88fa9e38d29732cb63c08682909aaee66e303cc4c2378d92",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-10-mstr.toml"
+   },
+   {
+    "what": "S-Micron Technology / S-MU (18 dp) <- Robinhood 0xfF080c8ce2E5feadaCa0Da81314Ae59D232d4afD",
+    "ticker": "MU",
+    "token": "0xfF080c8ce2E5feadaCa0Da81314Ae59D232d4afD",
+    "router": "0x39cD662245E6dAD136003dE5236c13BbCe2F8C81",
+    "address": "0x3a13e880d5cbd0297963d82a9570ef802a2a2e4f637618e08259fce881ce917",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f7574655b",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d4d6963726f6e20546563686e6f6c6f6779",
+       "0x13",
+       "0x0",
+       "0x532d4d55",
+       "0x4",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x3a13e880d5cbd0297963d82a9570ef802a2a2e4f637618e08259fce881ce917",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0x45e6dad136003de5236c13bbce2f8c81",
+       "0x39cd6622"
+      ]
+     },
+     {
+      "to": "0x3a13e880d5cbd0297963d82a9570ef802a2a2e4f637618e08259fce881ce917",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x3a13e880d5cbd0297963d82a9570ef802a2a2e4f637618e08259fce881ce917",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-11-mu.toml"
+   },
+   {
+    "what": "S-NVIDIA / S-NVDA (18 dp) <- Robinhood 0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+    "ticker": "NVDA",
+    "token": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+    "router": "0x4C178564e0F8B78077C1c96FF2136D2dc4c20160",
+    "address": "0x22a0423d0f9b03baae35f22d3712b9c4b9b5d787800dab0fb8c9a7753695046",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f7574655c",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d4e5649444941",
+       "0x8",
+       "0x0",
+       "0x532d4e564441",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x22a0423d0f9b03baae35f22d3712b9c4b9b5d787800dab0fb8c9a7753695046",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0xe0f8b78077c1c96ff2136d2dc4c20160",
+       "0x4c178564"
+      ]
+     },
+     {
+      "to": "0x22a0423d0f9b03baae35f22d3712b9c4b9b5d787800dab0fb8c9a7753695046",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x22a0423d0f9b03baae35f22d3712b9c4b9b5d787800dab0fb8c9a7753695046",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-12-nvda.toml"
+   },
+   {
+    "what": "S-Palantir Technologies / S-PLTR (18 dp) <- Robinhood 0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A",
+    "ticker": "PLTR",
+    "token": "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A",
+    "router": "0xee0E9c5FAa399ceDeF676Dd8aeE8944b1006c5eE",
+    "address": "0x61baa3a565c7d59636906d07b0011ee039b5e849521db525a460f62dd5c0b7c",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f7574655d",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d50616c616e74697220546563686e6f6c6f67696573",
+       "0x17",
+       "0x0",
+       "0x532d504c5452",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x61baa3a565c7d59636906d07b0011ee039b5e849521db525a460f62dd5c0b7c",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0xaa399cedef676dd8aee8944b1006c5ee",
+       "0xee0e9c5f"
+      ]
+     },
+     {
+      "to": "0x61baa3a565c7d59636906d07b0011ee039b5e849521db525a460f62dd5c0b7c",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x61baa3a565c7d59636906d07b0011ee039b5e849521db525a460f62dd5c0b7c",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-13-pltr.toml"
+   },
+   {
+    "what": "S-Invesco QQQ / S-QQQ (18 dp) <- Robinhood 0xD5f3879160bc7c32ebb4dC785F8a4F505888de68",
+    "ticker": "QQQ",
+    "token": "0xD5f3879160bc7c32ebb4dC785F8a4F505888de68",
+    "router": "0xA891AbD9320E36B0c6D0A4ad45BFD0EB2ca180ad",
+    "address": "0x44abfd4474e27b3240439c51eb8ff1331181f13a62f8389552d7980c4668f7f",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f7574655e",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d496e766573636f20515151",
+       "0xd",
+       "0x0",
+       "0x532d515151",
+       "0x5",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x44abfd4474e27b3240439c51eb8ff1331181f13a62f8389552d7980c4668f7f",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0x320e36b0c6d0a4ad45bfd0eb2ca180ad",
+       "0xa891abd9"
+      ]
+     },
+     {
+      "to": "0x44abfd4474e27b3240439c51eb8ff1331181f13a62f8389552d7980c4668f7f",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x44abfd4474e27b3240439c51eb8ff1331181f13a62f8389552d7980c4668f7f",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-14-qqq.toml"
+   },
+   {
+    "what": "S-iShares 0-3 Month Treasury Bond / S-SGOV (18 dp) <- Robinhood 0x92FD66527192E3e61d4DDd13322Aa222DE86F9B5",
+    "ticker": "SGOV",
+    "token": "0x92FD66527192E3e61d4DDd13322Aa222DE86F9B5",
+    "router": "0x03a1499240da4033f5F19B34B30372C7Fd2713Ac",
+    "address": "0x71abeb4d228ce0509c634741ae5be47d4e68c48521fd6c45379cd5b37b96545",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f7574655f",
+       "0x1",
+       "0xe",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x1",
+       "0x532d6953686172657320302d33204d6f6e746820547265617375727920426f",
+       "0x6e64",
+       "0x2",
+       "0x0",
+       "0x532d53474f56",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x71abeb4d228ce0509c634741ae5be47d4e68c48521fd6c45379cd5b37b96545",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0x40da4033f5f19b34b30372c7fd2713ac",
+       "0x3a14992"
+      ]
+     },
+     {
+      "to": "0x71abeb4d228ce0509c634741ae5be47d4e68c48521fd6c45379cd5b37b96545",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x71abeb4d228ce0509c634741ae5be47d4e68c48521fd6c45379cd5b37b96545",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-15-sgov.toml"
+   },
+   {
+    "what": "S-SPDR S&P 500 ETF Trust / S-SPY (18 dp) <- Robinhood 0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+    "ticker": "SPY",
+    "token": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+    "router": "0x4385f1bC0DCA6dC02a79c965c25649AdDacDB3FD",
+    "address": "0x2599308740c55280335d14e9747f2ed81b52ae0feeca22f2c2b119b0dbb9968",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746560",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d53504452205326502035303020455446205472757374",
+       "0x18",
+       "0x0",
+       "0x532d535059",
+       "0x5",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x2599308740c55280335d14e9747f2ed81b52ae0feeca22f2c2b119b0dbb9968",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0xdca6dc02a79c965c25649addacdb3fd",
+       "0x4385f1bc"
+      ]
+     },
+     {
+      "to": "0x2599308740c55280335d14e9747f2ed81b52ae0feeca22f2c2b119b0dbb9968",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x2599308740c55280335d14e9747f2ed81b52ae0feeca22f2c2b119b0dbb9968",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-16-spy.toml"
+   },
+   {
+    "what": "S-Tesla / S-TSLA (18 dp) <- Robinhood 0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+    "ticker": "TSLA",
+    "token": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+    "router": "0x6A4B6Dac6C0aa155cB6feDb1fBa317eED93B2537",
+    "address": "0x119487aa9c2e4eb41d72998275b5389d058d68d7c1e95a73f1a84aa3a7f01f2",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746561",
+       "0x1",
+       "0xd",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x0",
+       "0x532d5465736c61",
+       "0x7",
+       "0x0",
+       "0x532d54534c41",
+       "0x6",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x119487aa9c2e4eb41d72998275b5389d058d68d7c1e95a73f1a84aa3a7f01f2",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0x6c0aa155cb6fedb1fba317eed93b2537",
+       "0x6a4b6dac"
+      ]
+     },
+     {
+      "to": "0x119487aa9c2e4eb41d72998275b5389d058d68d7c1e95a73f1a84aa3a7f01f2",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x119487aa9c2e4eb41d72998275b5389d058d68d7c1e95a73f1a84aa3a7f01f2",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-17-tsla.toml"
+   },
+   {
+    "what": "S-Taiwan Semiconductor Manufacturing / S-TSM (18 dp) <- Robinhood 0x58FfE4a942d3885bAa22D7520691F611EF09e7AA",
+    "ticker": "TSM",
+    "token": "0x58FfE4a942d3885bAa22D7520691F611EF09e7AA",
+    "router": "0x04eA5C67cE68CC7D1C8D4CC56194751be2F81adE",
+    "address": "0x15bd8927bb4c778dd4b460514c4754f2a48167b95e9550100d656366ed4977c",
+    "calls": [
+     {
+      "to": "0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125",
+      "fn": "deploy_contract",
+      "calldata": [
+       "0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d",
+       "0x5374524f75746562",
+       "0x1",
+       "0xe",
+       "0x12",
+       "0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8",
+       "0x0",
+       "0x0",
+       "0x1",
+       "0x532d54616977616e2053656d69636f6e647563746f72204d616e7566616374",
+       "0x7572696e67",
+       "0x5",
+       "0x0",
+       "0x532d54534d",
+       "0x5",
+       "0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869",
+       "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+       "0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691"
+      ]
+     },
+     {
+      "to": "0x15bd8927bb4c778dd4b460514c4754f2a48167b95e9550100d656366ed4977c",
+      "fn": "enroll_remote_routers",
+      "calldata": [
+       "0x1",
+       "0x1237",
+       "0x1",
+       "0xce68cc7d1c8d4cc56194751be2f81ade",
+       "0x4ea5c67"
+      ]
+     },
+     {
+      "to": "0x15bd8927bb4c778dd4b460514c4754f2a48167b95e9550100d656366ed4977c",
+      "fn": "set_destination_gas",
+      "calldata": [
+       "0x0",
+       "0x1",
+       "0x1237",
+       "0x3d090",
+       "0x0",
+       "0x1",
+       "0x1"
+      ]
+     },
+     {
+      "to": "0x15bd8927bb4c778dd4b460514c4754f2a48167b95e9550100d656366ed4977c",
+      "fn": "renounce_ownership",
+      "calldata": []
+     }
+    ],
+    "toml": "/private/tmp/claude-501/s/145277906327/scratchpad/rehearsal/plan/sn-18-tsm.toml"
+   }
+  ],
+  "collisionCheck": "read on Starknet 2026-12-11T15:31:09.117Z: all 19 addresses are free",
+  "snRhIsm": "0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6",
+  "zeroFeeHook": "0x2cc5b069983604b584e28c4732a07847c8965fe6a608b837d979338bcbdbac9"
+ },
+ "tomls": {
+  "sn-00-snrhism.toml": "# SnRhIsm (pinned 3/4 Robinhood validators)\n# expected address 0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\n# sncast --account <OWNER> multicall run --path <OUT>/sn-00-snrhism.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x46d251c80927a20d2967b0b6923ee642355c8f596ce8f9e62e910d8b972a639\", \"0x5374524f75746542\", \"0x1\", \"0x7\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\", \"0x4\", \"0x4f977a59fdc2d9e39f6d780a84d5b4add1495a36\", \"0xa2adc5fb1ecdbb65a4ffdc92a6fb6210a5181eee\", \"0xa5962efa3ec138bf7ca8f7fde86b7ee32e24bf03\", \"0xc9ec22da8648563a42882dfe3dcfc004e2d1e842\", \"0x3\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-01-zerofeehook.toml": "# ZeroFeeHook (protocol fee 0, max 0)\n# expected address 0x2cc5b069983604b584e28c4732a07847c8965fe6a608b837d979338bcbdbac9\n# sncast --account <OWNER> multicall run --path <OUT>/sn-01-zerofeehook.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x581b6e9286bdf7d09e9fe31ead26d567ae08740641baac61133fad117738318\", \"0x5374524f75746543\", \"0x1\", \"0x7\", \"0x0\", \"0x0\", \"0x0\", \"0x0\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\", \"0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x2cc5b069983604b584e28c4732a07847c8965fe6a608b837d979338bcbdbac9\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-02-usdg.toml": "# S-Global Dollar / S-USDG (6 dp) <- Robinhood 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168\n# expected address 0x5cc0720289e0558e2848b8ac42ce9ca29abd73571db59a359af2af605cc13d6\n# sncast --account <OWNER> multicall run --path <OUT>/sn-02-usdg.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746552\", \"0x1\", \"0xd\", \"0x6\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d476c6f62616c20446f6c6c6172\", \"0xf\", \"0x0\", \"0x532d55534447\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x5cc0720289e0558e2848b8ac42ce9ca29abd73571db59a359af2af605cc13d6\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0xb5b37d26b5ab7de3b7b90b034658d2a4\", \"0x1209c45a\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x5cc0720289e0558e2848b8ac42ce9ca29abd73571db59a359af2af605cc13d6\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x5cc0720289e0558e2848b8ac42ce9ca29abd73571db59a359af2af605cc13d6\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-03-aapl.toml": "# S-Apple / S-AAPL (18 dp) <- Robinhood 0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9\n# expected address 0x1f08a5fe965811bb72e0a774eb6c89308d1745b31c3617a39a83a4f7aa35339\n# sncast --account <OWNER> multicall run --path <OUT>/sn-03-aapl.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746553\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d4170706c65\", \"0x7\", \"0x0\", \"0x532d4141504c\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x1f08a5fe965811bb72e0a774eb6c89308d1745b31c3617a39a83a4f7aa35339\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0xf4b057b639f2d1aebd5df07a0421bc4f\", \"0xd75c0564\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x1f08a5fe965811bb72e0a774eb6c89308d1745b31c3617a39a83a4f7aa35339\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x1f08a5fe965811bb72e0a774eb6c89308d1745b31c3617a39a83a4f7aa35339\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-04-coin.toml": "# S-Coinbase / S-COIN (18 dp) <- Robinhood 0x6330D8C3178a418788dF01a47479c0ce7CCF450b\n# expected address 0x3dcc23b0204fba3df40724c4d9ae649b17fff02a056731b0e86cc3b6a8a5cbe\n# sncast --account <OWNER> multicall run --path <OUT>/sn-04-coin.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746554\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d436f696e62617365\", \"0xa\", \"0x0\", \"0x532d434f494e\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x3dcc23b0204fba3df40724c4d9ae649b17fff02a056731b0e86cc3b6a8a5cbe\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0x470e9c5947fbb0bfc027835b799151ea\", \"0x7995c62\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x3dcc23b0204fba3df40724c4d9ae649b17fff02a056731b0e86cc3b6a8a5cbe\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x3dcc23b0204fba3df40724c4d9ae649b17fff02a056731b0e86cc3b6a8a5cbe\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-05-cost.toml": "# S-Costco / S-COST (18 dp) <- Robinhood 0x4EA005168D7F09a7A0Ba9D1DEf21a479950E44C2\n# expected address 0x3b299177134e7c55fb3425ff3ead3a24f66ea5729ea8e665c17dc29f652f374\n# sncast --account <OWNER> multicall run --path <OUT>/sn-05-cost.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746555\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d436f7374636f\", \"0x8\", \"0x0\", \"0x532d434f5354\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x3b299177134e7c55fb3425ff3ead3a24f66ea5729ea8e665c17dc29f652f374\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0xe498231111bd44d0390c22614414c84a\", \"0xba618262\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x3b299177134e7c55fb3425ff3ead3a24f66ea5729ea8e665c17dc29f652f374\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x3b299177134e7c55fb3425ff3ead3a24f66ea5729ea8e665c17dc29f652f374\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-06-crcl.toml": "# S-Circle Internet Group / S-CRCL (18 dp) <- Robinhood 0xdF0992E440dD0be65BD8439b609d6D4366bf1CB5\n# expected address 0x6be3f71bdad37dba5294ee1e14cc99a7401d3ebd5f3ffc8822272f895bc51c1\n# sncast --account <OWNER> multicall run --path <OUT>/sn-06-crcl.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746556\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d436972636c6520496e7465726e65742047726f7570\", \"0x17\", \"0x0\", \"0x532d4352434c\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x6be3f71bdad37dba5294ee1e14cc99a7401d3ebd5f3ffc8822272f895bc51c1\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0x44da4604e4ac2746199e2656cc9ae6ad\", \"0xd8d3a3d9\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x6be3f71bdad37dba5294ee1e14cc99a7401d3ebd5f3ffc8822272f895bc51c1\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x6be3f71bdad37dba5294ee1e14cc99a7401d3ebd5f3ffc8822272f895bc51c1\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-07-googl.toml": "# S-Alphabet Class A / S-GOOGL (18 dp) <- Robinhood 0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3\n# expected address 0x595849c5a53adbe34093917bb5a0b4a48a4ef54223f704a0d68e814400360ae\n# sncast --account <OWNER> multicall run --path <OUT>/sn-07-googl.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746557\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d416c70686162657420436c6173732041\", \"0x12\", \"0x0\", \"0x532d474f4f474c\", \"0x7\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x595849c5a53adbe34093917bb5a0b4a48a4ef54223f704a0d68e814400360ae\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0x7e83987f60c89241bff9b3173eefd36f\", \"0x8422d8f\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x595849c5a53adbe34093917bb5a0b4a48a4ef54223f704a0d68e814400360ae\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x595849c5a53adbe34093917bb5a0b4a48a4ef54223f704a0d68e814400360ae\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-08-meta.toml": "# S-Meta Platforms / S-META (18 dp) <- Robinhood 0xc0D6457C16Cc70d6790Dd43521C899C87ce02f35\n# expected address 0x35c669d55f43c06572609268482b321fc4aece2033e3f0a65da45f5924955d7\n# sncast --account <OWNER> multicall run --path <OUT>/sn-08-meta.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746558\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d4d65746120506c6174666f726d73\", \"0x10\", \"0x0\", \"0x532d4d455441\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x35c669d55f43c06572609268482b321fc4aece2033e3f0a65da45f5924955d7\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0xba8dbd3a1d1504f0150709290f82f290\", \"0x3a1c415\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x35c669d55f43c06572609268482b321fc4aece2033e3f0a65da45f5924955d7\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x35c669d55f43c06572609268482b321fc4aece2033e3f0a65da45f5924955d7\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-09-msft.toml": "# S-Microsoft / S-MSFT (18 dp) <- Robinhood 0xe93237C50D904957Cf27E7B1133b510C669c2e74\n# expected address 0x61bffa08ff29d5747b234819924ae27e9463e49c5906df68590aaffe37b80fd\n# sncast --account <OWNER> multicall run --path <OUT>/sn-09-msft.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746559\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d4d6963726f736f6674\", \"0xb\", \"0x0\", \"0x532d4d534654\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x61bffa08ff29d5747b234819924ae27e9463e49c5906df68590aaffe37b80fd\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0xafb946f41bc0f3f7302a29abf7500212\", \"0xb3e5aba1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x61bffa08ff29d5747b234819924ae27e9463e49c5906df68590aaffe37b80fd\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x61bffa08ff29d5747b234819924ae27e9463e49c5906df68590aaffe37b80fd\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-10-mstr.toml": "# S-Strategy Inc. / S-MSTR (18 dp) <- Robinhood 0xec262a75e413fAfD0dF80480274532C79D42da09\n# expected address 0x514ce73f3a32fbd88fa9e38d29732cb63c08682909aaee66e303cc4c2378d92\n# sncast --account <OWNER> multicall run --path <OUT>/sn-10-mstr.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f7574655a\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d537472617465677920496e632e\", \"0xf\", \"0x0\", \"0x532d4d535452\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x514ce73f3a32fbd88fa9e38d29732cb63c08682909aaee66e303cc4c2378d92\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0xba9ba5fa010754fa7e63456b55a51f91\", \"0x1d22e71b\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x514ce73f3a32fbd88fa9e38d29732cb63c08682909aaee66e303cc4c2378d92\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x514ce73f3a32fbd88fa9e38d29732cb63c08682909aaee66e303cc4c2378d92\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-11-mu.toml": "# S-Micron Technology / S-MU (18 dp) <- Robinhood 0xfF080c8ce2E5feadaCa0Da81314Ae59D232d4afD\n# expected address 0x3a13e880d5cbd0297963d82a9570ef802a2a2e4f637618e08259fce881ce917\n# sncast --account <OWNER> multicall run --path <OUT>/sn-11-mu.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f7574655b\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d4d6963726f6e20546563686e6f6c6f6779\", \"0x13\", \"0x0\", \"0x532d4d55\", \"0x4\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x3a13e880d5cbd0297963d82a9570ef802a2a2e4f637618e08259fce881ce917\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0x45e6dad136003de5236c13bbce2f8c81\", \"0x39cd6622\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x3a13e880d5cbd0297963d82a9570ef802a2a2e4f637618e08259fce881ce917\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x3a13e880d5cbd0297963d82a9570ef802a2a2e4f637618e08259fce881ce917\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-12-nvda.toml": "# S-NVIDIA / S-NVDA (18 dp) <- Robinhood 0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC\n# expected address 0x22a0423d0f9b03baae35f22d3712b9c4b9b5d787800dab0fb8c9a7753695046\n# sncast --account <OWNER> multicall run --path <OUT>/sn-12-nvda.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f7574655c\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d4e5649444941\", \"0x8\", \"0x0\", \"0x532d4e564441\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x22a0423d0f9b03baae35f22d3712b9c4b9b5d787800dab0fb8c9a7753695046\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0xe0f8b78077c1c96ff2136d2dc4c20160\", \"0x4c178564\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x22a0423d0f9b03baae35f22d3712b9c4b9b5d787800dab0fb8c9a7753695046\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x22a0423d0f9b03baae35f22d3712b9c4b9b5d787800dab0fb8c9a7753695046\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-13-pltr.toml": "# S-Palantir Technologies / S-PLTR (18 dp) <- Robinhood 0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A\n# expected address 0x61baa3a565c7d59636906d07b0011ee039b5e849521db525a460f62dd5c0b7c\n# sncast --account <OWNER> multicall run --path <OUT>/sn-13-pltr.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f7574655d\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d50616c616e74697220546563686e6f6c6f67696573\", \"0x17\", \"0x0\", \"0x532d504c5452\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x61baa3a565c7d59636906d07b0011ee039b5e849521db525a460f62dd5c0b7c\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0xaa399cedef676dd8aee8944b1006c5ee\", \"0xee0e9c5f\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x61baa3a565c7d59636906d07b0011ee039b5e849521db525a460f62dd5c0b7c\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x61baa3a565c7d59636906d07b0011ee039b5e849521db525a460f62dd5c0b7c\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-14-qqq.toml": "# S-Invesco QQQ / S-QQQ (18 dp) <- Robinhood 0xD5f3879160bc7c32ebb4dC785F8a4F505888de68\n# expected address 0x44abfd4474e27b3240439c51eb8ff1331181f13a62f8389552d7980c4668f7f\n# sncast --account <OWNER> multicall run --path <OUT>/sn-14-qqq.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f7574655e\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d496e766573636f20515151\", \"0xd\", \"0x0\", \"0x532d515151\", \"0x5\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x44abfd4474e27b3240439c51eb8ff1331181f13a62f8389552d7980c4668f7f\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0x320e36b0c6d0a4ad45bfd0eb2ca180ad\", \"0xa891abd9\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x44abfd4474e27b3240439c51eb8ff1331181f13a62f8389552d7980c4668f7f\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x44abfd4474e27b3240439c51eb8ff1331181f13a62f8389552d7980c4668f7f\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-15-sgov.toml": "# S-iShares 0-3 Month Treasury Bond / S-SGOV (18 dp) <- Robinhood 0x92FD66527192E3e61d4DDd13322Aa222DE86F9B5\n# expected address 0x71abeb4d228ce0509c634741ae5be47d4e68c48521fd6c45379cd5b37b96545\n# sncast --account <OWNER> multicall run --path <OUT>/sn-15-sgov.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f7574655f\", \"0x1\", \"0xe\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x1\", \"0x532d6953686172657320302d33204d6f6e746820547265617375727920426f\", \"0x6e64\", \"0x2\", \"0x0\", \"0x532d53474f56\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x71abeb4d228ce0509c634741ae5be47d4e68c48521fd6c45379cd5b37b96545\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0x40da4033f5f19b34b30372c7fd2713ac\", \"0x3a14992\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x71abeb4d228ce0509c634741ae5be47d4e68c48521fd6c45379cd5b37b96545\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x71abeb4d228ce0509c634741ae5be47d4e68c48521fd6c45379cd5b37b96545\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-16-spy.toml": "# S-SPDR S&P 500 ETF Trust / S-SPY (18 dp) <- Robinhood 0x117cc2133c37B721F49dE2A7a74833232B3B4C0C\n# expected address 0x2599308740c55280335d14e9747f2ed81b52ae0feeca22f2c2b119b0dbb9968\n# sncast --account <OWNER> multicall run --path <OUT>/sn-16-spy.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746560\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d53504452205326502035303020455446205472757374\", \"0x18\", \"0x0\", \"0x532d535059\", \"0x5\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x2599308740c55280335d14e9747f2ed81b52ae0feeca22f2c2b119b0dbb9968\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0xdca6dc02a79c965c25649addacdb3fd\", \"0x4385f1bc\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x2599308740c55280335d14e9747f2ed81b52ae0feeca22f2c2b119b0dbb9968\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x2599308740c55280335d14e9747f2ed81b52ae0feeca22f2c2b119b0dbb9968\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-17-tsla.toml": "# S-Tesla / S-TSLA (18 dp) <- Robinhood 0x322F0929c4625eD5bAd873c95208D54E1c003b2d\n# expected address 0x119487aa9c2e4eb41d72998275b5389d058d68d7c1e95a73f1a84aa3a7f01f2\n# sncast --account <OWNER> multicall run --path <OUT>/sn-17-tsla.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746561\", \"0x1\", \"0xd\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x0\", \"0x532d5465736c61\", \"0x7\", \"0x0\", \"0x532d54534c41\", \"0x6\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x119487aa9c2e4eb41d72998275b5389d058d68d7c1e95a73f1a84aa3a7f01f2\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0x6c0aa155cb6fedb1fba317eed93b2537\", \"0x6a4b6dac\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x119487aa9c2e4eb41d72998275b5389d058d68d7c1e95a73f1a84aa3a7f01f2\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x119487aa9c2e4eb41d72998275b5389d058d68d7c1e95a73f1a84aa3a7f01f2\"\nfunction = \"renounce_ownership\"\ninputs = []\n",
+  "sn-18-tsm.toml": "# S-Taiwan Semiconductor Manufacturing / S-TSM (18 dp) <- Robinhood 0x58FfE4a942d3885bAa22D7520691F611EF09e7AA\n# expected address 0x15bd8927bb4c778dd4b460514c4754f2a48167b95e9550100d656366ed4977c\n# sncast --account <OWNER> multicall run --path <OUT>/sn-18-tsm.toml\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x02ceed65a4bd731034c01113685c831b01c15d7d432f71afb1cf1634b53a2125\"\nfunction = \"deploy_contract\"\ninputs = [\"0x030e4a76333c45038320b6dcd0e2327eec72983de6e16513152d97277290dc7d\", \"0x5374524f75746562\", \"0x1\", \"0xe\", \"0x12\", \"0x05520a179658bd81e19d4e41abce2bc397bab5af302dadea70d8918c3cbdcea8\", \"0x0\", \"0x0\", \"0x1\", \"0x532d54616977616e2053656d69636f6e647563746f72204d616e7566616374\", \"0x7572696e67\", \"0x5\", \"0x0\", \"0x532d54534d\", \"0x5\", \"0x03de4fa3b415b90bd11749f6c0e5fc610a02db2ff903182c446c965975988869\", \"0x7c78a387d5c4784741b9df88198b7dbed686586485929ea4678e8a4aa9673b6\", \"0x64b48806902a367c8598f4f95c305e8c1a1acba5f082d294a43793113115691\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x15bd8927bb4c778dd4b460514c4754f2a48167b95e9550100d656366ed4977c\"\nfunction = \"enroll_remote_routers\"\ninputs = [\"0x1\", \"0x1237\", \"0x1\", \"0xce68cc7d1c8d4cc56194751be2f81ade\", \"0x4ea5c67\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x15bd8927bb4c778dd4b460514c4754f2a48167b95e9550100d656366ed4977c\"\nfunction = \"set_destination_gas\"\ninputs = [\"0x0\", \"0x1\", \"0x1237\", \"0x3d090\", \"0x0\", \"0x1\", \"0x1\"]\n\n[[call]]\ncall_type = \"invoke\"\ncontract_address = \"0x15bd8927bb4c778dd4b460514c4754f2a48167b95e9550100d656366ed4977c\"\nfunction = \"renounce_ownership\"\ninputs = []\n"
+ },
+ "routesText": "# route 0x6b182f1488E8EfEb2Eb298155ed5Bd7FF8A14042, $1000 per hour per route, prices read 2026-12-11T15:43:39.384Z\n\n# USDG: 1000 USDG per hour\nforge script script/StockRouteBDeploy.s.sol --sig \"addRoute(address,address,bytes32,uint128)\" \\\n  0x6b182f1488E8EfEb2Eb298155ed5Bd7FF8A14042 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168 0x05cc0720289e0558e2848b8ac42ce9ca29abd73571db59a359af2af605cc13d6 1000000000 \\\n  --rpc-url $RH_RPC --account routeb-owner --sender $OWNER --broadcast --skip-simulation\n\n# SPY: 1.4135 shares per hour\nforge script script/StockRouteBDeploy.s.sol --sig \"addRoute(address,address,bytes32,uint128)\" \\\n  0x6b182f1488E8EfEb2Eb298155ed5Bd7FF8A14042 0x117cc2133c37B721F49dE2A7a74833232B3B4C0C 0x02599308740c55280335d14e9747f2ed81b52ae0feeca22f2c2b119b0dbb9968 1413500000000000000 \\\n  --rpc-url $RH_RPC --account routeb-owner --sender $OWNER --broadcast --skip-simulation\n",
+ "tx": {
+  "deploy": [
+   {
+    "fn": "CREATE RhStockRoute",
+    "from": "0x00000000000000000000000000000000000a11ce",
+    "to": null,
+    "value": "0x0",
+    "inputKeccak": "0x58413f9e66cb553a10efa512d6f24bfc11b297868aa809fcd671b34dc8976fcd",
+    "inputLength": 59508,
+    "input": null,
+    "contractAddress": "0x6b182f1488e8efeb2eb298155ed5bd7ff8a14042"
+   }
+  ],
+  "routeUSDG": [
+   {
+    "fn": "deployRoute(address,bytes32,bytes,address,uint128,uint64)",
+    "from": "0x00000000000000000000000000000000000a11ce",
+    "to": "0x6b182f1488e8efeb2eb298155ed5bd7ff8a14042",
+    "value": "0x0",
+    "inputKeccak": "0x164420b1345cd80fb8a104e4c55fdc2c148e1e5670eed9bd90959446236ab66b",
+    "inputLength": 22404,
+    "input": null,
+    "contractAddress": "0x6b182f1488e8efeb2eb298155ed5bd7ff8a14042"
+   },
+   {
+    "fn": "setSaleShare(address,uint16)",
+    "from": "0x00000000000000000000000000000000000a11ce",
+    "to": "0xe6fadea6aec324a3140327efdd02bba7971e467a",
+    "value": "0x0",
+    "inputKeccak": "0x5a12939410cbbb5b74563280f87f220dd0011e808582e2883b278e92d3287241",
+    "inputLength": 68,
+    "input": "0x4d9bba830000000000000000000000001209c45ab5b37d26b5ab7de3b7b90b034658d2a40000000000000000000000000000000000000000000000000000000000001f40",
+    "contractAddress": "0xe6fadea6aec324a3140327efdd02bba7971e467a"
+   }
+  ],
+  "routeSPY": [
+   {
+    "fn": "deployRoute(address,bytes32,bytes,address,uint128,uint64)",
+    "from": "0x00000000000000000000000000000000000a11ce",
+    "to": "0x6b182f1488e8efeb2eb298155ed5bd7ff8a14042",
+    "value": "0x0",
+    "inputKeccak": "0x7a7f23640add8494d25f5be2b0c33722fca6b83e53ab92bff3edf0b4eacc42f3",
+    "inputLength": 22404,
+    "input": null,
+    "contractAddress": "0x6b182f1488e8efeb2eb298155ed5bd7ff8a14042"
+   },
+   {
+    "fn": "setSaleShare(address,uint16)",
+    "from": "0x00000000000000000000000000000000000a11ce",
+    "to": "0xe6fadea6aec324a3140327efdd02bba7971e467a",
+    "value": "0x0",
+    "inputKeccak": "0xf100848f88545013f08626cdd02163b5a89d97a021ae8d902578c222a9ddb217",
+    "inputLength": 68,
+    "input": "0x4d9bba830000000000000000000000004385f1bc0dca6dc02a79c965c25649addacdb3fd0000000000000000000000000000000000000000000000000000000000001f40",
+    "contractAddress": "0xe6fadea6aec324a3140327efdd02bba7971e467a"
+   }
+  ],
+  "wire": [
+   {
+    "fn": "setKeeper(address,bool)",
+    "from": "0x00000000000000000000000000000000000a11ce",
+    "to": "0x6b182f1488e8efeb2eb298155ed5bd7ff8a14042",
+    "value": "0x0",
+    "inputKeccak": "0xfd5f7039fbf43d2277efae0843c1a071a8cb7c1f7c0ee4ce274998be27d9949b",
+    "inputLength": 68,
+    "input": "0xd1b9e853000000000000000000000000000000000000000000000000000000000000cee90000000000000000000000000000000000000000000000000000000000000001",
+    "contractAddress": "0x6b182f1488e8efeb2eb298155ed5bd7ff8a14042"
+   },
+   {
+    "fn": "addVenue(uint8,(address,address,uint8,bool))",
+    "from": "0x00000000000000000000000000000000000a11ce",
+    "to": "0x6b182f1488e8efeb2eb298155ed5bd7ff8a14042",
+    "value": "0x0",
+    "inputKeccak": "0x74ea89addc6c30ff1e83a00914e014cda156bbccdc5c4f8ff66f51d3345d1772",
+    "inputLength": 164,
+    "input": "0x777e4fe500000000000000000000000000000000000000000000000000000000000000010000000000000000000000006131b5fae19ea4f9d964eac0408e4408b66337b50000000000000000000000006131b5fae19ea4f9d964eac0408e4408b66337b500000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001",
+    "contractAddress": "0x6b182f1488e8efeb2eb298155ed5bd7ff8a14042"
+   }
+  ],
+  "relay": [
+   {
+    "fn": "CREATE RhKeeperRelay",
+    "from": "0x0000000000000000000000000000000000000e1a",
+    "to": null,
+    "value": "0x0",
+    "inputKeccak": "0xee85ff9067bc15f5a6da97c6c2e8eee47ffb05e40e94cc39287be8301f98c06c",
+    "inputLength": 4639,
+    "input": null,
+    "contractAddress": "0xcf90ad2c8cce4d6a12108a446d90f39fb5d280d8"
+   },
+   {
+    "fn": "setOperator(address,bool)",
+    "from": "0x0000000000000000000000000000000000000e1a",
+    "to": "0xcf90ad2c8cce4d6a12108a446d90f39fb5d280d8",
+    "value": "0x0",
+    "inputKeccak": "0x26877b5dc8c401d73f4a4d4e242cc40055751a48e33205fc0d79b839807993db",
+    "inputLength": 68,
+    "input": "0x558a7297000000000000000000000000000000000000000000000000000000000000cee90000000000000000000000000000000000000000000000000000000000000001",
+    "contractAddress": "0xcf90ad2c8cce4d6a12108a446d90f39fb5d280d8"
+   }
+  ]
+ },
+ "fundKeeper": {
+  "to": "0x000000000000000000000000000000000000cEE9",
+  "value": "0.01ether"
+ },
+ "relayBlock": 135636641,
+ "relay": "0xCF90Ad2C8Cce4D6a12108a446D90f39Fb5d280D8",
+ "checkLabels": [
+  "route mailbox",
+  "route USDG",
+  "collateral code hash",
+  "fee caps",
+  "platform fee (ROUTEB_FEE_BPS, default 50)",
+  "fee recipient (set, not a keeper)",
+  "rescue delay (Layerswap)",
+  "rescue delay (pay to an EVM address)",
+  "exit grace (keeper-only window)",
+  "Layerswap Depository pinned",
+  "Layerswap Depository not paused",
+  "Layerswap Depository has whitelisted solvers",
+  "per-deposit cap = MAX_LS_DEPOSIT (default 1000e6)",
+  "surplus minimum and Starknet gas (permanent)",
+  "lane 0 on, no other lane (fast lane not added)",
+  "venue 1 = Kyber (checked calldata), enabled",
+  "no other venue (all 256 ids read)",
+  "guard wired to route + mailbox",
+  "guard delays",
+  "guard is ROUTING",
+  "guard not paused",
+  "guard sale reserve closed (a keeper announced within 7 days)",
+  "guardian separate from owner; neither is a keeper",
+  "route: no pending owner",
+  "guard: no pending owner",
+  "guard owner = route owner",
+  "guard guardian = route guardian, not a keeper",
+  "guard pauser set; not owner, guardian or keeper",
+  "keeper list on chain = KEEPERS, exactly",
+  "relay for this route; owner its own key; no pending owner",
+  "relay: owner, guardian and pauser are not operators",
+  "relay operator (RELAY_OPERATORS): set, and not owner, guardian or pauser",
+  "RELAY_OPERATORS given (its full list: OperatorSet logs, checked by routeb-go.mjs web-config)",
+  "buy impl factory",
+  "sell impl factory",
+  "home impl factory",
+  "route code = built RhStockRoute",
+  "guard code = built SStockGuardIsm",
+  "buy impl code = built RhBuyBox",
+  "sell impl code = built RhSellBox",
+  "home impl code = built RhHomeBox",
+  "Starknet plan read: .rehearsal-tmp/sn-plan.json",
+  "the plan was made for this route",
+  "the plan's collision check was read on Starknet (not --offline)",
+  "route USDG is in ROUTEB_EXPECT",
+  "route USDG",
+  "enrolled to the planned S- token USDG",
+  "hook (D2: mailbox default) USDG",
+  "rate limit (D6) USDG",
+  "sale reserve share USDG",
+  "no queued loosen USDG",
+  "route SPY is in ROUTEB_EXPECT",
+  "route SPY",
+  "enrolled to the planned S- token SPY",
+  "hook (D2: mailbox default) SPY",
+  "rate limit (D6) SPY",
+  "sale reserve share SPY",
+  "no queued loosen SPY",
+  "no route outside the 17 v1 tokens (route count read)"
+ ]
+}

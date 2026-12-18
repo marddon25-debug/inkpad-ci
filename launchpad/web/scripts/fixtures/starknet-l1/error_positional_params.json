@@ -1,0 +1,20 @@
+{
+  "name": "error_positional_params",
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getTip",
+    "params": []
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "hash": "0x24eb3ebd98ac14248801ad1cc3e264808dcf3e36fe2470362732dcf780d9b16b",
+      "height": 15,
+      "timestamp": 1796862570,
+      "next_base_price": "1"
+    }
+  }
+}

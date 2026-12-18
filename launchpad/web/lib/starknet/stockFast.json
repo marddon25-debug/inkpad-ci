@@ -1,0 +1,11 @@
+{
+  "_note": "STARKPad stocks fast lane (design S v2). Every address is null until the escrow, the helper, the solver sell lane and the solver accounts exist: the lane stays off whatever the flags say. Filled by hand from the deploy's verify output, never read from an escrow's storage. tickers: { \"SPY\": { \"escrow\": \"0x...\" } }; the token addresses of a ticker come from stockRouteB.json. quoteKey: the stark key (x coordinate, a felt) the escrow's instant mode verifies quotes against, exactly the value of instant_config().quote_key after the owner's set_quote_key; null = instant mode stays off (the order path is unaffected).",
+  "desk": null,
+  "relay": null,
+  "solverSn": null,
+  "solverRh": null,
+  "sellLane": null,
+  "sellImpl": null,
+  "quoteKey": null,
+  "tickers": {}
+}

@@ -1,0 +1,29 @@
+{
+  "chainId": 46630,
+  "key": "robinhood-testnet",
+  "rpcUrl": "https://explorer.testnet.chain.robinhood.com/api/eth-rpc",
+  "baseSymbol": "WETH",
+  "baseDecimals": 18,
+  "fromBlock": 93748447,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0x70e6DdC16cFbB38F44875AD6fb0b6aF36454ed5D",
+    "weth": "0x73DA5aC9a19f8567bcA8DFc3c9559C2e9aD5117d",
+    "launchpad": "0x2f334eCc7c715DcA810894F7045aee44959C9D85",
+    "locker": "0xc024D904Bf2F63496eE1d9FC773802196a3660Ec",
+    "presaleVault": "0xC5B4242759A79FC5F48e41C54ed5df6B46da819F",
+    "router": "0x252BCb1e28eaCFd4fed824dB8c907ffa475171da"
+  },
+  "quotes": [
+    { "address": "0x73DA5aC9a19f8567bcA8DFc3c9559C2e9aD5117d", "symbol": "WETH", "decimals": 18 },
+    { "address": "0x22c2fE4a2C47fE746c4Fc98bA38484e3A68555d3", "symbol": "USDC", "decimals": 6 },
+    { "address": "0x68e18F99EA97b1955cF2906Bd87b37E8d89BcB62", "symbol": "USDT", "decimals": 6 }
+  ],
+  "demoTokens": [
+    "0xa30abDa46492c8f6956d3c6A71B303a448e58080",
+    "0x440A570dDa63ccCDEbd5aDF6411cc913002414D8",
+    "0x432d46F6F9CbE0FAe3282830f7b6a1244dB8ACfa",
+    "0x8934F626De6726FFA0b5EC241b1F2255F78dCe32",
+    "0x25FB1110D97fAB99662E5266f3D2405A0986dDCe"
+  ]
+}

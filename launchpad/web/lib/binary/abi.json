@@ -1,0 +1,695 @@
+[
+ {
+  "type": "function",
+  "name": "MAX_FEE_BPS",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint16",
+    "internalType": "uint16"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "acceptTerms",
+  "inputs": [
+   {
+    "name": "hash",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "acceptedTerms",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "accessGate",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "contract IAccessGate"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "bet",
+  "inputs": [
+   {
+    "name": "roundId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "up",
+    "type": "bool",
+    "internalType": "bool"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "betsPaused",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "cancel",
+  "inputs": [
+   {
+    "name": "roundId",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "claim",
+  "inputs": [
+   {
+    "name": "roundIds",
+    "type": "uint256[]",
+    "internalType": "uint256[]"
+   },
+   {
+    "name": "user",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "total",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "claimable",
+  "inputs": [
+   {
+    "name": "roundId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "user",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "feeBps",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint16",
+    "internalType": "uint16"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "getMarket",
+  "inputs": [
+   {
+    "name": "marketId",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "tuple",
+    "internalType": "struct BinaryRounds.MarketConfig",
+    "components": [
+     {
+      "name": "feedId",
+      "type": "bytes32",
+      "internalType": "bytes32"
+     },
+     {
+      "name": "minDuration",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxDuration",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "minBetWindow",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "lockBuffer",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxPriceDelay",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "resolveGrace",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxConfBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "alwaysOpen",
+      "type": "bool",
+      "internalType": "bool"
+     },
+     {
+      "name": "active",
+      "type": "bool",
+      "internalType": "bool"
+     },
+     {
+      "name": "minBet",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "maxWalletStake",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "maxPool",
+      "type": "uint128",
+      "internalType": "uint128"
+     }
+    ]
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "getRound",
+  "inputs": [
+   {
+    "name": "roundId",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "tuple",
+    "internalType": "struct BinaryRounds.Round",
+    "components": [
+     {
+      "name": "marketId",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "status",
+      "type": "uint8",
+      "internalType": "enum BinaryRounds.Status"
+     },
+     {
+      "name": "feeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "maxConfBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "maxPriceDelay",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "betCloseTime",
+      "type": "uint64",
+      "internalType": "uint64"
+     },
+     {
+      "name": "strikeTime",
+      "type": "uint64",
+      "internalType": "uint64"
+     },
+     {
+      "name": "expiry",
+      "type": "uint64",
+      "internalType": "uint64"
+     },
+     {
+      "name": "resolveDeadline",
+      "type": "uint64",
+      "internalType": "uint64"
+     },
+     {
+      "name": "feedId",
+      "type": "bytes32",
+      "internalType": "bytes32"
+     },
+     {
+      "name": "strikePrice",
+      "type": "int64",
+      "internalType": "int64"
+     },
+     {
+      "name": "settlePrice",
+      "type": "int64",
+      "internalType": "int64"
+     },
+     {
+      "name": "priceExpo",
+      "type": "int32",
+      "internalType": "int32"
+     },
+     {
+      "name": "strikePublishTime",
+      "type": "uint64",
+      "internalType": "uint64"
+     },
+     {
+      "name": "settlePublishTime",
+      "type": "uint64",
+      "internalType": "uint64"
+     },
+     {
+      "name": "upPool",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "downPool",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "minBet",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "maxWalletStake",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "maxPool",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "fee",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "paidOut",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "claimedWinningStake",
+      "type": "uint128",
+      "internalType": "uint128"
+     }
+    ]
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "marketCount",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "paused",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "positionOf",
+  "inputs": [
+   {
+    "name": "roundId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "user",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "tuple",
+    "internalType": "struct BinaryRounds.Position",
+    "components": [
+     {
+      "name": "up",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "down",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "claimed",
+      "type": "bool",
+      "internalType": "bool"
+     }
+    ]
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "quotePayout",
+  "inputs": [
+   {
+    "name": "roundId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "up",
+    "type": "bool",
+    "internalType": "bool"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "roundCount",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "sessionEnd",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "sessionStart",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "stakeToken",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "contract IERC20"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "termsHash",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "event",
+  "name": "BetPlaced",
+  "inputs": [
+   {
+    "name": "roundId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   },
+   {
+    "name": "user",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "up",
+    "type": "bool",
+    "indexed": false,
+    "internalType": "bool"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "upPool",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "downPool",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "Claimed",
+  "inputs": [
+   {
+    "name": "roundId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   },
+   {
+    "name": "user",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "RoundRefunded",
+  "inputs": [
+   {
+    "name": "roundId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   },
+   {
+    "name": "reason",
+    "type": "uint8",
+    "indexed": false,
+    "internalType": "enum BinaryRounds.RefundReason"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "RoundSettled",
+  "inputs": [
+   {
+    "name": "roundId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   },
+   {
+    "name": "upWon",
+    "type": "bool",
+    "indexed": false,
+    "internalType": "bool"
+   },
+   {
+    "name": "strikePrice",
+    "type": "int64",
+    "indexed": false,
+    "internalType": "int64"
+   },
+   {
+    "name": "settlePrice",
+    "type": "int64",
+    "indexed": false,
+    "internalType": "int64"
+   },
+   {
+    "name": "settlePublishTime",
+    "type": "uint64",
+    "indexed": false,
+    "internalType": "uint64"
+   },
+   {
+    "name": "fee",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ }
+]

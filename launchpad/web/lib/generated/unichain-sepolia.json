@@ -1,0 +1,44 @@
+{
+  "chainId": 1301,
+  "key": "unichain-sepolia",
+  "rpcUrl": "https://sepolia.unichain.org",
+  "baseSymbol": "WETH",
+  "baseDecimals": 18,
+  "fromBlock": 58249887,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0x45594c7FCDB51455A2948a5Cb8832Fc63B617A69",
+    "weth": "0x8Dbc191e44C8c7c9fe4F59CA4D6226e22C350b0d",
+    "launchpad": "0x25619853ac8951eC581FB761815223A7539E9049",
+    "locker": "0x26323Cada9C931AEa6bC7A4643998200b7eCe380",
+    "presaleVault": "0x64dEbfc4C39e038022E75CfAe126af7573B38Ab6",
+    "router": "0xF48935004c5c14F20C13Bd1a607a48fa3c75C187",
+    "v4Launcher": "0x395ad8acFf2b896A4F8303DD6A53e4Eb6261ed7C",
+    "v4Hook": "0x4fe056f74C28A889520b86ADDa00eb512b9C80C4",
+    "v4Locker": "0x050198094E2B14B01394C219f4c1708AB0209414"
+  },
+  "quotes": [
+    {
+      "address": "0x8Dbc191e44C8c7c9fe4F59CA4D6226e22C350b0d",
+      "symbol": "WETH",
+      "decimals": 18
+    },
+    {
+      "address": "0xAffC71fa27C3b345A131db6fEB3EeC335772D970",
+      "symbol": "USDC",
+      "decimals": 6
+    },
+    {
+      "address": "0x1A1d5c2Cd713901cD9Ad0c0F2dd050213e417e89",
+      "symbol": "USDT",
+      "decimals": 6
+    }
+  ],
+  "demoTokens": [
+    "0x06a424Bc54432760B947AB2d5371c92d0beB4F86",
+    "0x0fbFFdF844a5cF4D029661286f356a708285abde",
+    "0x6B0057025797b43Cdf8Cb4BDaeE67DA042Be762A",
+    "0x86F842b8eFC74856F0a8e2020f4E388d5b5d9D72",
+    "0x075231eE4eA7ca3875ff3256BB5A74CCe9DC6225"
+  ]
+}

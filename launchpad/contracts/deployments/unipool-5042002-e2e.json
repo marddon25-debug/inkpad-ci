@@ -1,0 +1,35 @@
+{
+  "compare": {
+    "usdcIn": "5000",
+    "poolOnlyOut": "4165478518305130792",
+    "bookPlusPoolOut": "4510472026047794062",
+    "bookQuoteFor3000": "2754887883586026047"
+  },
+  "B buy 0.005 USDC book+pool": {
+    "hash": "0x4f99927fb84052d38c24c1859c813a77093bd0fe21b0832d8663fc63be06be8c",
+    "gas": "428469",
+    "ms": 824
+  },
+  "buyReceived": "4510472026047794062",
+  "B sell 2 UNIT via book": {
+    "hash": "0x3532d797b5f3e1b592823da3e032c778676614de001865c9960a18ffda842ee5",
+    "gas": "291153",
+    "ms": 792
+  },
+  "sellReceivedUsdc": "-4944",
+  "feesOwed": {
+    "hookPlatformUNIT": "878670741972856",
+    "bookPlatformUNIT": "1380204350494001"
+  },
+  "claim hook fees -> 4444": {
+    "hash": "0x63a6e5b2b34bd78a81a75046b7173b878078391797c7ba4c71ee652308a535c8",
+    "gas": "58373",
+    "ms": 499
+  },
+  "claim book fees -> 4444": {
+    "hash": "0xf3e2df17728ee38c4456adbfab35b681c109a781107850c5c453b1908d853123",
+    "gas": "42623",
+    "ms": 508
+  },
+  "feeWalletGotUNIT": "2258875092466857"
+}

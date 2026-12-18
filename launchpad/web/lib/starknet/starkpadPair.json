@@ -1,0 +1,6 @@
+{
+  "token": "0x039db4cc1c98ebb3e7dbf74b9af26f551a114e8de10dadce764b070386acc779",
+  "symbol": "STARKPAD",
+  "decimals": 18,
+  "note": "The ONE address Pro (pool) launches may pair with as $STARKPAD. Owner 2026-12-14: no migration, this token stays; pairing is open. Curve launches stay STRK-only (docs/STARKPAD_LAUNCHER_PLAN.md, section 6)."
+}

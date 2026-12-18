@@ -1,0 +1,25 @@
+{
+  "chainId": 56,
+  "key": "bsc-mainnet",
+  "rpcUrl": "https://bsc-dataseed.bnbchain.org",
+  "baseSymbol": "WBNB",
+  "baseDecimals": 18,
+  "fromBlock": 114609809,
+  "feeTier": 2500,
+  "contracts": {
+    "factory": "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865",
+    "weth": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+    "launchpad": "0x25F3ae0FbafCEc8caB79973Eb244723FB157f549",
+    "locker": "0x9db25534A476632D5e255b45299fA1D6DDe32467",
+    "presaleVault": "0x826dC2574381A8470B429bB75a327E452d7BE4BC",
+    "curveGraduator": "0xF678caE009b9df8ab327eb1d145b42b81Cd3f361",
+    "curveV2Locker": "0xC266aDAbCF5dB290970866CAdB8a15c78AC8e4D4",
+    "router": "0x90C91d275c070317eD94094AAF5a9bA7197DB278"
+  },
+  "quotes": [
+    { "address": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", "symbol": "WBNB", "decimals": 18 },
+    { "address": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", "symbol": "USDC", "decimals": 18 },
+    { "address": "0x55d398326f99059fF775485246999027B3197955", "symbol": "USDT", "decimals": 18 }
+  ],
+  "demoTokens": []
+}

@@ -1,0 +1,29 @@
+{
+  "name": "getBlock_genesis",
+  "recorded_at": "2026-12-10T00:29:33Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getBlock",
+    "params": {
+      "block_id": 0,
+      "bodies": true
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "hash": "0xf1661b67b0b96a6263022838c57b4a0fa57192ea70fcce84e83205d0adc4e705",
+      "height": 0,
+      "parent_hash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "timestamp": 1762000000,
+      "gas": 0,
+      "base_price": "1",
+      "reward_address": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "tx_list_commitment": "0xf76375b14682bbfd332570cb5fc6038d1443e34e4d0ad901bce97097c58073fc",
+      "tx_hashes": [],
+      "transactions": []
+    }
+  }
+}

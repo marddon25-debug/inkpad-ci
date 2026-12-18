@@ -1,0 +1,327 @@
+{
+ "chainId": 1329,
+ "key": "sei-mainnet",
+ "label": "Sei EVM",
+ "rpc": [
+  {
+   "url": "https://evm-rpc.sei-apis.com",
+   "chainIdOk": true,
+   "chainIdResult": 1329,
+   "head": 237788238,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "{'code': -32000, 'message': 'block range too large (2001), maximum allowed is 2000 blocks'}",
+   "getLogs5000": "{'code': -32000, 'message': 'block range too large (5001), maximum allowed is 2000 blocks'}",
+   "getLogs10000": "{'code': -32000, 'message': 'block range too large (10001), maximum allowed is 2000 blocks'}"
+  },
+  {
+   "url": "https://sei-evm-rpc.publicnode.com",
+   "chainIdOk": true,
+   "chainIdResult": 1329,
+   "head": 237788247,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "{'code': -32000, 'message': 'block range too large (2001), maximum allowed is 2000 blocks'}",
+   "getLogs5000": "{'code': -32000, 'message': 'block range too large (5001), maximum allowed is 2000 blocks'}",
+   "getLogs10000": "{'code': -32000, 'message': 'block range too large (10001), maximum allowed is 2000 blocks'}"
+  },
+  {
+   "url": "https://sei.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 1329,
+   "head": 237788205,
+   "history1000": "{'http': 500, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"Temporary internal error. Please retry, trace-id: 494",
+   "history10000": "{'http': 500, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"Temporary internal error. Please retry, trace-id: 238",
+   "history100000": "{'http': 500, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"Temporary internal error. Please retry, trace-id: 088",
+   "getLogs2000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl",
+   "getLogs5000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl",
+   "getLogs10000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl"
+  },
+  {
+   "url": "https://evm-rpc-sei.stingray.plus",
+   "chainIdOk": true,
+   "chainIdResult": 1329,
+   "head": 237788269,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "{'code': -32000, 'message': 'block range too large (2001), maximum allowed is 2000 blocks'}",
+   "getLogs5000": "{'code': -32000, 'message': 'block range too large (5001), maximum allowed is 2000 blocks'}",
+   "getLogs10000": "{'code': -32000, 'message': 'block range too large (10001), maximum allowed is 2000 blocks'}"
+  }
+ ],
+ "explorer": "https://seiscan.io",
+ "blockscout": null,
+ "blockscoutNote": null,
+ "geckoTerminal": "sei-evm",
+ "dexscreener": "seiv2",
+ "v3": {
+  "factory": "0x75FC67473A91335B5b8F8821277262a13B38c9b3",
+  "factoryCodeBytes": 24535,
+  "tickSpacing100": 1,
+  "tickSpacing500": 10,
+  "tickSpacing2500": 0,
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "owner": "0xDAA94C43133c6c645017134Ba372DDa4829F34A6",
+  "protocol": "Uniswap v3 deployed by Oku (GFX Labs), canonical bytecode",
+  "source": "GeckoTerminal dex oku-trade-sei-v2 pools name this factory (pool.factory()); 24,535-byte Uniswap v3 factory; standard uniswapV3 callbacks.",
+  "referencePool": {
+   "pair": "0xE30feDd158A2e3b13e9badaeABaFc5516e95e8C7/0xe15fC38F6D8c56aF07bbCBe3BAf5708A2Bf42392",
+   "fee": 3000,
+   "pool": "0x48DDb6384Ec5D835bdb0faF7E3abC01D7a1493cD",
+   "poolFactory": "0x75FC67473A91335B5b8F8821277262a13B38c9b3",
+   "liquidity": "0",
+   "poolCodeBytes": 22142,
+   "slot0": "327032520076418976475566130099008320 [3.27e35]\n304679 [3.046e5]\n0\n1\n1\n0\ntrue",
+   "callbacks": {
+    "uniswapV3MintCallback": true,
+    "uniswapV3SwapCallback": true,
+    "uniswapV3FlashCallback": true,
+    "pancakeV3MintCallback": false,
+    "pancakeV3SwapCallback": false,
+    "algebraMintCallback": false,
+    "algebraSwapCallback": false
+   }
+  },
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "swapCallback": "uniswapV3SwapCallback(int256,int256,bytes) 0xfa461e33",
+  "poolInitCodeHashIsUniswapCanonical": true,
+  "peripheryCheck": {}
+ },
+ "weth": {
+  "address": "0xE30feDd158A2e3b13e9badaeABaFc5516e95e8C7",
+  "symbol": "WSEI",
+  "decimals": 18,
+  "name": "Wrapped SEI",
+  "codeBytes": 2041,
+  "depositSimulation": "OK (eth_call deposit() value 1e15, state-override balance)"
+ },
+ "v2": {
+  "factory": "0x71f6b49ae1558357bBb5A6074f1143c46cBcA03d",
+  "router": "0xa4cF2F53D1195aDDdE9e4D3aCa54f556895712f2",
+  "allPairs": "3728",
+  "routerFactoryMatches": true,
+  "routerWETHMatches": false,
+  "routerGetAmountOut_1e6_1e18_1e18": "996999",
+  "routerHasFoTSwaps": true,
+  "feeTo": "0xfeC4fA7d245C2588686483c8246d5D308CaB8c74",
+  "protocol": "DragonSwap v1 (Uniswap-v2 ABI fork)",
+  "source": "GeckoTerminal dex dragonswap pools (pair.factory()); router.factory() read on chain; router.WSEI() = WSEI (WETH() reverts).",
+  "referencePairs": [
+   {
+    "pair": "0xa97B36c4dDD400e9726F2d960cf4e8AAc4746194",
+    "token0": "0xe15fC38F6D8c56aF07bbCBe3BAf5708A2Bf42392",
+    "token1": "0xE30feDd158A2e3b13e9badaeABaFc5516e95e8C7",
+    "reserves": "58132499 [5.813e7]\n930253920321898585093 [9.302e20]\n1792092246 [1.792e9]",
+    "factoryOfPair": "0x71f6b49ae1558357bBb5A6074f1143c46cBcA03d",
+    "canonicalDerived": "0x1524e0c86889c48F76223774505c7471242f200f",
+    "isCanonical": false
+   }
+  ],
+  "pairInitCodeHashIsUniswapCanonical": false,
+  "pairCodeBytes": 11368,
+  "swapFee": "0.30%"
+ },
+ "v2Alternatives": [],
+ "v3Alternatives": [
+  {
+   "protocol": "DragonSwap v2 (deepest v3 on Sei: USDC/WSEI 0.3% ~$8.1M)",
+   "factory": "0x179D9a5592Bc77050796F7be28058c51cA575df4",
+   "verdict": "NOT usable: pools call dragonswapV2MintCallback (0xb27ef48e, found in pool 0xcca2...f285 bytecode); none of the pad's callbacks are there."
+  },
+  {
+   "protocol": "Sailor",
+   "factory": "0xA51136931fdd3875902618bF6B3abe38Ab2D703b",
+   "verdict": "standard callbacks, ~$250 of depth"
+  },
+  {
+   "protocol": "Kura v3",
+   "factory": "0xd0c54c480fD00DDa4DF1BbE041A6881f2F09111e",
+   "verdict": "standard callbacks, dust"
+  },
+  {
+   "protocol": "Yaka v3",
+   "verdict": "Algebra pools: not usable"
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0xE30feDd158A2e3b13e9badaeABaFc5516e95e8C7",
+   "symbol": "WSEI",
+   "decimals": 18,
+   "name": "Wrapped SEI",
+   "codeBytes": 2041,
+   "priceUsd": 0.062786,
+   "tokenTotalReserveUsd": 7204645.158799469,
+   "pool": "0xcca2352200a63eb0aaba2d40ba69b1d32174f285",
+   "poolName": "USDC / WSEI 0.3%",
+   "dex": "dragonswap-v2",
+   "liquidityUsd": 8117466.9429
+  },
+  {
+   "address": "0xe15fC38F6D8c56aF07bbCBe3BAf5708A2Bf42392",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USDC",
+   "codeBytes": 1798,
+   "priceUsd": 1.0039462002,
+   "tokenTotalReserveUsd": 4299805.628577578,
+   "pool": "0xcca2352200a63eb0aaba2d40ba69b1d32174f285",
+   "poolName": "USDC / WSEI 0.3%",
+   "dex": "dragonswap-v2",
+   "liquidityUsd": 8117466.9429
+  },
+  {
+   "address": "0x9151434b16b9763660705744891fA906F660EcC5",
+   "symbol": "USD₮0",
+   "decimals": 6,
+   "name": "USD₮0",
+   "codeBytes": 2227,
+   "priceUsd": 1.0026733729,
+   "tokenTotalReserveUsd": 178785.71233272494,
+   "pool": "0xf62bd525e82577a162de88bd70de032a62675237",
+   "poolName": "USD0 / USDC 0.01%",
+   "dex": "dragonswap-v2",
+   "liquidityUsd": 275232.8345
+  },
+  {
+   "address": "0x0555E30da8f98308EdB960aa94C0Db47230d2B9c",
+   "symbol": "WBTC",
+   "decimals": 8,
+   "name": "Wrapped BTC",
+   "codeBytes": 13649,
+   "priceUsd": 82193.1705071215,
+   "tokenTotalReserveUsd": 899919.4812650575,
+   "pool": "0x64c4c35ca2a4c4014b8f8b9aa993e847e6cf9736",
+   "poolName": "WBTC / WSEI 0.3%",
+   "dex": "sailor",
+   "liquidityUsd": 3441794714.20759
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "symbol": "USDY",
+   "reason": "Ondo USDY: transfer-restricted (blocklist/allowlist) yield token"
+  },
+  {
+   "symbol": "spSEI",
+   "reason": "liquid-staking wrapper"
+  },
+  {
+   "symbol": "WETH",
+   "address": "0x160345fc359604fc6e70e3c5facbde5f7a9342d8",
+   "reason": "~$44k total reserve (< $50k)"
+  }
+ ],
+ "quotesMethod": "Candidates = the tokens with the most total reserve on GeckoTerminal (tokens/multi over the top pools); symbol/decimals read on chain; price + best pool from GeckoTerminal at generation time; wrapped native first. Non-standard tokens excluded (quotesExcluded).",
+ "chainState": {
+  "blockNumber": 237788284,
+  "blockTimestamp": 1792093202,
+  "blockGasLimit": 12500000,
+  "blockGasUsed": 0,
+  "baseFeePerGasGwei": 50.0,
+  "gasPriceGwei": 55.0,
+  "gasPriceWei": "55000000000",
+  "maxPriorityFeePerGasGwei": 1.0,
+  "blockTimeSec": 0.456,
+  "measuredAt": "2026-10-15T19:40:04Z"
+ },
+ "recommended": {
+  "rpcUrl": "https://evm-rpc.sei-apis.com",
+  "logRpcUrl": "https://evm-rpc.sei-apis.com",
+  "logStep": 1999,
+  "note": "every public endpoint caps eth_getLogs at 2,000 blocks ('block range too large (2001)'); 0.4 s blocks."
+ },
+ "evm": {
+  "push0": false,
+  "mcopy": false,
+  "tstore": true,
+  "loopEstimate": "{'code': -32000, 'message': 'eth_estimateGas rejected due to rate limit: server busy'}",
+  "estimate_at_2p24": "0xd227",
+  "estimate_at_2p24_plus1": "{'code': -32000, 'message': 'eth_estimateGas rejected due to rate limit: server busy'}"
+ },
+ "gotchas": [
+  "12.5M BLOCK GAS LIMIT: the pad's biggest deploy tx (Launchpad CREATE, ~8.44M used, ~10.97M limit with forge's 1.3x) fits, but only with ~1.5M to spare; never raise --gas-estimate-multiplier here, and do not send the live run through publicnode (its node gas cap is 10M, below the CREATE's limit).",
+  "DragonSwap v2 (the deepest v3 venue: USDC/WSEI 0.3% ~$8.1M) is NOT usable: pools call dragonswapV2MintCallback (0xb27ef48e). The pad goes on Oku's canonical Uniswap v3 (thin).",
+  "DragonSwap v1 router names the wrapped native WSEI() (WETH() reverts); 0.30%, FoT swaps present.",
+  "eth_getLogs capped at 2,000 blocks everywhere: web logStep 1999.",
+  "Default curve (2 WSEI) is ~$0.13: too cheap, custom curves (floor 15,200 WSEI) are the curve product.",
+  "USDY excluded (transfer-restricted), WETH thin (< $50k)."
+ ],
+ "evidence": [
+  {
+   "label": "feeAmountTickSpacing(100)",
+   "cmd": "cast call 0x75FC67473A91335B5b8F8821277262a13B38c9b3 'feeAmountTickSpacing(uint24)(int24)' 100 --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "1"
+  },
+  {
+   "label": "feeAmountTickSpacing(500)",
+   "cmd": "cast call 0x75FC67473A91335B5b8F8821277262a13B38c9b3 'feeAmountTickSpacing(uint24)(int24)' 500 --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "10"
+  },
+  {
+   "label": "feeAmountTickSpacing(2500)",
+   "cmd": "cast call 0x75FC67473A91335B5b8F8821277262a13B38c9b3 'feeAmountTickSpacing(uint24)(int24)' 2500 --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "0"
+  },
+  {
+   "label": "feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0x75FC67473A91335B5b8F8821277262a13B38c9b3 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "60"
+  },
+  {
+   "label": "feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0x75FC67473A91335B5b8F8821277262a13B38c9b3 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "200"
+  },
+  {
+   "label": "getPool(0xE30feDd158A2e3b13e9badaeABaFc5516e95e8C7,0xe15fC38F6D8c56aF07bbCBe3BAf5708A2Bf42392,3000)",
+   "cmd": "cast call 0x75FC67473A91335B5b8F8821277262a13B38c9b3 'getPool(address,address,uint24)(address)' 0xE30feDd158A2e3b13e9badaeABaFc5516e95e8C7 0xe15fC38F6D8c56aF07bbCBe3BAf5708A2Bf42392 3000 --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "0x48DDb6384Ec5D835bdb0faF7E3abC01D7a1493cD"
+  },
+  {
+   "label": "pool.factory()",
+   "cmd": "cast call 0x48DDb6384Ec5D835bdb0faF7E3abC01D7a1493cD 'factory()(address)'  --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "0x75FC67473A91335B5b8F8821277262a13B38c9b3"
+  },
+  {
+   "label": "pool.slot0() 7 fields",
+   "cmd": "cast call 0x48DDb6384Ec5D835bdb0faF7E3abC01D7a1493cD 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)'  --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "327032520076418976475566130099008320 [3.27e35]\n304679 [3.046e5]\n0\n1\n1\n0\ntrue"
+  },
+  {
+   "label": "v2 allPairsLength",
+   "cmd": "cast call 0x71f6b49ae1558357bBb5A6074f1143c46cBcA03d 'allPairsLength()(uint256)'  --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "3728"
+  },
+  {
+   "label": "router.factory()",
+   "cmd": "cast call 0xa4cF2F53D1195aDDdE9e4D3aCa54f556895712f2 'factory()(address)'  --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "0x71f6b49ae1558357bBb5A6074f1143c46cBcA03d"
+  },
+  {
+   "label": "router.WETH()",
+   "cmd": "cast call 0xa4cF2F53D1195aDDdE9e4D3aCa54f556895712f2 'WETH()(address)'  --rpc-url https://evm-rpc.sei-apis.com",
+   "out": "ERR Error: server returned an error response: error code -32000: execution reverted"
+  }
+ ],
+ "forkSource": "https://evm-rpc.sei-apis.com",
+ "liveRpc": "https://evm-rpc.sei-apis.com",
+ "altRpc": "https://evm-rpc-sei.stingray.plus",
+ "sourcify": {
+  "supported": true,
+  "evidence": "sourcify.dev/server/chains -> {name:'Sei Mainnet', chainId:1329, supported:True}"
+ },
+ "multicall3": true,
+ "perTxGasCap": 12500000,
+ "nativeSymbol": "SEI",
+ "nativePriceUsd": 0.062786,
+ "usdtChoice": "0x9151434b16b9763660705744891fA906F660EcC5",
+ "gasModel": "Sei EVM (Sei v2, parallelised EVM), SEI gas: base fee 50 gwei (minimum), eth_gasPrice 55 gwei, ~0.4 s blocks, BLOCK GAS LIMIT 12,500,000 = the per-tx ceiling. eth_estimateGas allowance: 12.5M on evm-rpc.sei-apis.com, 10M on publicnode.",
+ "color": "#9E1F19",
+ "logoNote": "https://www.sei.io/brand (red #9E1F19 mark)",
+ "generatedAt": "2026-10-15T19:42:30Z"
+}

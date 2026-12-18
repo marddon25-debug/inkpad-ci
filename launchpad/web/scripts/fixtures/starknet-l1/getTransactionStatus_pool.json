@@ -1,0 +1,24 @@
+{
+  "name": "getTransactionStatus_pool",
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getTransactionStatus",
+    "params": {
+      "hash": "0x2259a8dbf5030409bacca896868c60b33c10fd2746cfb8b66340666c1c80734b"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "tip": {
+        "hash": "0x24eb3ebd98ac14248801ad1cc3e264808dcf3e36fe2470362732dcf780d9b16b",
+        "height": 15
+      },
+      "status": "pool",
+      "price_below_base": false
+    }
+  }
+}

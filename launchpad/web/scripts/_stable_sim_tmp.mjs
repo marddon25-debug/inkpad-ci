@@ -1,0 +1,40 @@
+import { register } from "node:module";
+register(new URL("./ts-esm-hook.mjs", import.meta.url));
+const tx = await import("../lib/copytrade/pumpTx.ts");
+const st = await import("../lib/copytrade/stable.ts");
+const sz = await import("../lib/copytrade/sizing.ts");
+const kit = await import("@solana/kit");
+const R = "https://api.mainnet-beta.solana.com";
+const rpc = async (m, p) => { const j = await (await fetch(R, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: m, params: p }) })).json(); if (j.error) throw new Error(JSON.stringify(j.error)); return j.result; };
+const acc = async (a) => { const r = await rpc("getAccountInfo", [a, { encoding: "base64" }]); return r.value ? Uint8Array.from(Buffer.from(r.value.data[0], "base64")) : null; };
+const amt = (d) => new DataView(d.buffer, d.byteOffset + 64, 8).getBigUint64(0, true);
+const [user, poolAddr, side, tokensArg] = process.argv.slice(2);
+const pool = tx.parsePool(poolAddr, await acc(poolAddr));
+console.log("pool", pool.baseMint, "quote", pool.quoteMint, "canonical(USDC)", (await tx.canonicalPoolPda(pool.baseMint, pool.quoteMint)) === poolAddr);
+const mintInfo = await rpc("getAccountInfo", [pool.baseMint, { encoding: "base64" }]);
+const tp = tx.tokenProgramOf(mintInfo.value.owner);
+const coinRes = { quote: amt(await acc(pool.poolQuote)) + pool.virtualQuote, base: amt(await acc(pool.poolBase)) };
+const book = { quote: amt(await acc(st.USDC_SOL_POOL.poolQuote)), base: amt(await acc(st.USDC_SOL_POOL.poolBase)), feeBps: 30 };
+console.log("USDC/SOL: 1 USDC =", Number(st.usdcToLamports(1_000_000n, book)) / 1e9, "SOL; coin mcap SOL", Number(sz.mcapLamports({ quote: st.usdcToLamports(coinRes.quote, book), base: coinRes.base })) / 1e9);
+const gc = await acc(tx.AMM_GLOBAL_CONFIG);
+const bbs = await tx.ammBuybackAtas(tx.parseAmmBuybacks(gc));
+const uvaExists = !!(await acc(await tx.userVolumePda(tx.PUMP_AMM_PROGRAM, user)));
+const coinV = { kind: "amm", pool: poolAddr, mint: pool.baseMint, tokenProgram: tp, poolBase: pool.poolBase, poolQuote: pool.poolQuote, quoteMint: pool.quoteMint, quoteTokenProgram: tx.TOKEN_PROGRAM };
+const usdcV = { kind: "amm", pool: st.USDC_SOL_POOL.pool, mint: st.USDC_MINT, tokenProgram: tx.TOKEN_PROGRAM, poolBase: st.USDC_SOL_POOL.poolBase, poolQuote: st.USDC_SOL_POOL.poolQuote };
+let legs;
+if (side === "buy") {
+  const pl = st.planStableBuy(20_000_000n, book, coinRes, 125, 3000);
+  console.log("plan buy 0.02 SOL → min", pl.usdcIn, "USDC → min", pl.minTokens, "tokens");
+  legs = [{ user, venue: usdcV, side: "buy", amountIn: 20_000_000n, minOut: pl.usdcIn, initVolume: !uvaExists, buyback: bbs[0] }, { user, venue: coinV, side: "buy", amountIn: pl.usdcIn, minOut: pl.minTokens, initVolume: false, buyback: bbs[1] ?? bbs[0] }];
+} else {
+  const tokens = BigInt(tokensArg);
+  const pl = st.planStableSell(tokens, coinRes, 125, 3000, book);
+  console.log("plan sell", tokens, "→ min", pl.usdc, "USDC → min", pl.minLamports, "lamports");
+  legs = [{ user, venue: coinV, side: "sell", amountIn: tokens, minOut: pl.usdc, initVolume: false, buyback: bbs[0] }, { user, venue: usdcV, side: "sell", amountIn: pl.usdc, minOut: pl.minLamports, initVolume: false, buyback: bbs[1] ?? bbs[0] }];
+}
+const bh = (await rpc("getLatestBlockhash", [{ commitment: "confirmed" }])).value;
+const t = await tx.buildCopyTx({ leg: legs[0], legs, blockhash: { blockhash: bh.blockhash, lastValidBlockHeight: BigInt(bh.lastValidBlockHeight) }, computeUnits: legs.reduce((u, l) => u + tx.unitsFor(l), 0), priorityLamports: 0n, tip: null, appFee: null });
+const wire = kit.getBase64EncodedWireTransaction(t);
+const sim = await rpc("simulateTransaction", [wire, { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" }]);
+console.log("SIM err", JSON.stringify(sim.value.err), "CU", sim.value.unitsConsumed);
+console.log((sim.value.logs || []).filter((l) => /Instruction:|Error|failed|success/.test(l)).slice(0, 30).join("\n"));

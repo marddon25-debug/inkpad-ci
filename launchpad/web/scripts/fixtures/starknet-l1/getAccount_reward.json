@@ -1,0 +1,27 @@
+{
+  "name": "getAccount_reward",
+  "recorded_at": "2026-12-10T00:29:34Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getAccount",
+    "params": {
+      "address": "0x0000000000000000000000000000000000000000000000000000000000000001"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "tip": {
+        "hash": "0x24eb3ebd98ac14248801ad1cc3e264808dcf3e36fe2470362732dcf780d9b16b",
+        "height": 15
+      },
+      "address": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "exists": true,
+      "balance": "9039560",
+      "nonce": 0,
+      "pool_tx": null
+    }
+  }
+}

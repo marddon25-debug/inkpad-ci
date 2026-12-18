@@ -1,0 +1,27 @@
+{
+  "name": "getTransactionStatus_included",
+  "recorded_at": "2026-12-10T00:29:33Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getTransactionStatus",
+    "params": {
+      "hash": "0xb2962fee65f4bedae8f5187328afb0237bb1ad1633bcc1d57aa6214cfc027f32"
+    }
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "tip": {
+        "hash": "0x24eb3ebd98ac14248801ad1cc3e264808dcf3e36fe2470362732dcf780d9b16b",
+        "height": 15
+      },
+      "status": "included",
+      "block_hash": "0x24eb3ebd98ac14248801ad1cc3e264808dcf3e36fe2470362732dcf780d9b16b",
+      "height": 15,
+      "position": 0,
+      "depth": 1
+    }
+  }
+}

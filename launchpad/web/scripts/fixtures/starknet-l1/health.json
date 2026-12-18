@@ -1,0 +1,14 @@
+{
+  "name": "health",
+  "recorded_at": "2026-12-10T00:29:33Z",
+  "request": {
+    "method": "GET",
+    "path": "/health"
+  },
+  "http_status": 200,
+  "body": {
+    "status": "ok",
+    "tip_height": 15,
+    "peers": 5
+  }
+}

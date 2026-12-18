@@ -1,0 +1,1 @@
+{"version":1,"contracts":[{"id":"m8fm6vab747ti","package_name":"starkpad_router","contract_name":"StarkPadRouter","module_path":"starkpad_router::router::StarkPadRouter","artifacts":{"sierra":"starkpad_router_StarkPadRouter.contract_class.json","casm":"starkpad_router_StarkPadRouter.compiled_contract_class.json"}}]}

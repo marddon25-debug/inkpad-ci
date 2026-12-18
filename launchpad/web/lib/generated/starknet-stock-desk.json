@@ -1,0 +1,8 @@
+{
+  "_note": "UniStockDesk on Starknet mainnet. Empty until the owner deploys (lib/starknet/stockDesk.ts, cairo/stock_desk). Fill desk/usdc/signer/chainId + one entry per listed stock.",
+  "desk": "",
+  "usdc": "",
+  "signer": "",
+  "chainId": "0x534e5f4d41494e",
+  "stocks": []
+}

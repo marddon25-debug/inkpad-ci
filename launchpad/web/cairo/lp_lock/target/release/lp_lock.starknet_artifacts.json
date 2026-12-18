@@ -1,0 +1,1 @@
+{"version":1,"contracts":[{"id":"lc0alc57ujumu","package_name":"lp_lock","contract_name":"StarkPadLpLock","module_path":"lp_lock::lp_lock::StarkPadLpLock","artifacts":{"sierra":"lp_lock_StarkPadLpLock.contract_class.json","casm":"lp_lock_StarkPadLpLock.compiled_contract_class.json"}}]}

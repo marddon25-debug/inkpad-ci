@@ -1,0 +1,24 @@
+{
+  "name": "getNetwork",
+  "recorded_at": "2026-12-10T00:29:33Z",
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "spq_getNetwork"
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "api_version": "0.1.0",
+      "network_id": 1,
+      "genesis_hash": "0xf1661b67b0b96a6263022838c57b4a0fa57192ea70fcce84e83205d0adc4e705",
+      "scheme": "SLH-BLAKE2s-128s",
+      "tx_format": "transfer",
+      "block_interval_secs": 10,
+      "max_future_timestamp_secs": 60,
+      "funded_accounts": 256,
+      "node_commit": "3de81e7"
+    }
+  }
+}

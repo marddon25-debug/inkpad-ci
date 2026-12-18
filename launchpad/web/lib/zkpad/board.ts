@@ -1,0 +1,106 @@
+// ZKPad's Discover board: the pure part (search, order, headline counts, the card's price line). Every figure it
+// handles was read from the chain or from landed trades by the app's own feed (/api/tokens); nothing here invents one.
+// An unknown stays unknown (null), and the page prints it as "-". Tested in scripts/zkpad-site.test.mjs.
+
+export type ZkSort = "new" | "top" | "volume" | "progress";
+export const ZK_SORTS: readonly { k: ZkSort; label: string }[] = [
+  { k: "new", label: "New" },
+  { k: "top", label: "Top" },
+  { k: "volume", label: "Volume" },
+  { k: "progress", label: "Near graduation" },
+];
+
+export interface ZkRow {
+  address: string;
+  name: string;
+  symbol: string;
+  mcapUsd: number;
+  mcapBase: number;
+  createdAt: number;
+  progressBps: number;
+  graduated: boolean;
+  mode: string;
+  stats?: { volume24hUsd: number | null; holders: number | null; createdAt: number | null } | null;
+}
+
+const fin = (n: number | null | undefined): n is number => typeof n === "number" && Number.isFinite(n);
+/** Launch time, unix seconds: the feed's own stamp, else the stats' one; 0 when neither read. */
+export const zkCreated = (t: Pick<ZkRow, "createdAt" | "stats">): number => (fin(t.createdAt) && t.createdAt > 0 ? t.createdAt : fin(t.stats?.createdAt) && (t.stats?.createdAt as number) > 0 ? (t.stats?.createdAt as number) : 0);
+
+/** A known value before an unknown one, larger first. */
+function knownDesc(a: number | null | undefined, b: number | null | undefined): number {
+  const ka = fin(a);
+  const kb = fin(b);
+  if (ka && kb) return (b as number) - (a as number);
+  return ka ? -1 : kb ? 1 : 0;
+}
+
+/** The rows a search keeps: a name or ticker that contains the text, or an address that starts with it (a pasted
+ *  address matches exactly one row). Empty text keeps everything. */
+export function zkFilter<T extends Pick<ZkRow, "address" | "name" | "symbol">>(rows: readonly T[], query: string): T[] {
+  const q = query.trim().toLowerCase().replace(/^\$/, "");
+  if (!q) return [...rows];
+  const asAddr = /^0x[0-9a-f]{2,40}$/.test(q);
+  return rows.filter((t) => (asAddr ? t.address.toLowerCase().startsWith(q) : (t.name ?? "").toLowerCase().includes(q) || (t.symbol ?? "").toLowerCase().includes(q)));
+}
+
+/** The board's order. Ties (and every unknown) fall back to newest first, then the address, so rows never jump. */
+export function zkSort<T extends ZkRow>(rows: readonly T[], sort: ZkSort): T[] {
+  const tie = (a: T, b: T) => zkCreated(b) - zkCreated(a) || a.address.toLowerCase().localeCompare(b.address.toLowerCase());
+  const live = (t: T) => (t.mode === "CURVE" && !t.graduated ? t.progressBps : null);
+  return [...rows].sort((a, b) => {
+    if (sort === "top") return knownDesc(a.mcapUsd > 0 ? a.mcapUsd : null, b.mcapUsd > 0 ? b.mcapUsd : null) || (b.mcapBase || 0) - (a.mcapBase || 0) || tie(a, b);
+    if (sort === "volume") return knownDesc(a.stats?.volume24hUsd, b.stats?.volume24hUsd) || tie(a, b);
+    if (sort === "progress") return knownDesc(live(a), live(b)) || tie(a, b);
+    return tie(a, b);
+  });
+}
+
+/** Platform-wide counts. NOT shown on the page today: ZKPad's hero carries no platform totals, the same rule
+ *  STARKPad's follows (owner 2026-12-08, "no need to show the numbers at all, since we just started"). Kept, tested,
+ *  for the day the owner asks for a totals bar. */
+export interface ZkBoardStats {
+  launches: number;
+  graduated: number;
+  /** 24 h volume in USD summed over the rows whose volume was read; null when none was. */
+  volume24hUsd: number | null;
+  /** Some rows' volume did not read: the sum is a floor, printed with a "+". */
+  volumePartial: boolean;
+}
+export function zkBoardStats(rows: readonly ZkRow[]): ZkBoardStats {
+  let sum = 0;
+  let read = 0;
+  for (const t of rows) {
+    const v = t.stats?.volume24hUsd;
+    if (fin(v) && v >= 0) { sum += v; read++; }
+  }
+  return {
+    launches: rows.length,
+    graduated: rows.filter((t) => t.graduated).length,
+    volume24hUsd: read > 0 ? sum : null,
+    volumePartial: read > 0 && read < rows.length,
+  };
+}
+
+/** A curve's progress as a whole percent 0..100, from the pad's own basis points; null off the curve. */
+export function zkProgressPct(t: Pick<ZkRow, "mode" | "graduated" | "progressBps">): number | null {
+  if (t.mode !== "CURVE" || t.graduated) return null;
+  if (!fin(t.progressBps)) return null;
+  return Math.max(0, Math.min(100, Math.floor(t.progressBps / 100)));
+}
+
+/** The card's price line as an SVG path in a w x h box: recorded prices only, oldest first. Null with fewer than two
+ *  finite points (the card then draws a flat rule, never a made-up line). */
+export function zkSparkPath(pts: readonly number[] | null | undefined, w: number, h: number): { line: string; area: string; up: boolean } | null {
+  const p = (pts ?? []).filter((v) => fin(v) && v > 0);
+  if (p.length < 2 || !(w > 0) || !(h > 0)) return null;
+  const lo = Math.min(...p);
+  const hi = Math.max(...p);
+  const span = hi - lo;
+  const x = (i: number) => (i / (p.length - 1)) * w;
+  // a flat series sits on the middle line; otherwise 1px of room top and bottom
+  const y = (v: number) => (span > 0 ? 1 + (1 - (v - lo) / span) * (h - 2) : h / 2);
+  const r = (n: number) => Math.round(n * 100) / 100;
+  const line = p.map((v, i) => `${i ? "L" : "M"}${r(x(i))} ${r(y(v))}`).join("");
+  return { line, area: `${line}L${r(w)} ${r(h)}L0 ${r(h)}Z`, up: p[p.length - 1] >= p[0] };
+}

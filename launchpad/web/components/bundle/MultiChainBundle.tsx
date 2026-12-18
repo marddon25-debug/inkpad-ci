@@ -1,0 +1,607 @@
+"use client";
+// /bundle on any chain with a BundleAdapter (lib/bundle/adapter.ts): pick the chain (or paste a token and it is
+// detected), unlock the bundle wallets (one free signature, the same seed on every chain), see every wallet's balances,
+// buy / sell a portion with all or the selected wallets - each wallet its own transaction - fund them from your wallet
+// on that chain (0.5%), sweep back, and read each wallet's result with its explorer link. Arc keeps its full dashboard.
+import { cleanAmount } from "@/lib/starknet/deskInput";
+import { explainTradeError } from "@/lib/client/tradeErrors";
+import { SN_GAS_RESERVE } from "@/lib/bundle/snGasFit";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAccount } from "wagmi";
+import { parseUnits, formatUnits } from "viem";
+import { getBundleSeed, cachedBundleSeed } from "@/lib/client/bundleDerive";
+import { bundleFeeBps } from "@/lib/arcWalletBundle";
+import { ELYSIUM_BUNDLE_FEE_BPS } from "@/lib/bundle/specs/elysium";
+import { detectChains, type BundleAdapter, type BundleWallet, type LegResult, type WalletBalances } from "@/lib/bundle/adapter";
+import { tallyLegs } from "@/lib/bundleDesk";
+import { loadAdapter, BUNDLE_CHAINS } from "@/lib/client/bundle/registry";
+import { ARC_ONLY } from "@/lib/arcOnly";
+import { fetchReferrerOf } from "@/lib/client/referral";
+import { getHub } from "@/lib/client/wallets/hub";
+import { useStarknetWallet } from "@/lib/client/starknetWallet";
+import { cachedStarknetBundleSeed, getStarknetBundleSeed } from "@/lib/client/starknetBundleSeed";
+import { useToast } from "@/components/Toast";
+import { emptySet, parseSet, serializeSet, setKey, archive, restore, addFresh, defaultsSet, buildIds, parseId, tid, type WalletSet, type WalletId } from "@/lib/bundleWalletSet";
+import { BundleWalletManager, type ArchivedRow } from "@/components/bundle/BundleWalletManager";
+import type { Hex } from "viem";
+import { recipientBlockReason, solRecipientBlockReason } from "@/lib/recipientSafety";
+import dynamic from "next/dynamic";
+import { withBase } from "@/lib/basePath";
+import { V2 } from "@/lib/starknet/v2";
+import { putMultisendPrefill } from "@/lib/client/snMultisendPrefill";
+import { STARKNET_TOOLS } from "@/lib/starknet/toolsFlag";
+import { visiblePoll } from "@/lib/client/visibleInterval";
+import { fmtAmount, fmtUsd } from "@/lib/format";
+
+// Arc's chart + tape (components/bundle/BundleMarket.tsx), for chains whose launches the site reads (Elysium's pad)
+const BundleMarket = dynamic(() => import("@/components/bundle/BundleMarket").then((m) => m.BundleMarket), { ssr: false });
+const AdapterAutoOrders = dynamic(() => import("@/components/bundle/AdapterAutoOrders").then((m) => m.AdapterAutoOrders), { ssr: false });
+const ELYSIUM = "elysium-mainnet";
+/** Arc's cross-chain funding fee (lib/bundleFund.ts: 1% from another chain); the adapter's own fund takes 0.5% of it. */
+const CROSS_EXTRA_BPS = 50n;
+
+/** what an EVM bundle wallet keeps for its own gas on a buy (Elysium's legs cost ~0.0004 HYPE in all) */
+const EVM_GAS_ROOM = 10n ** 15n;
+const short = (a: string) => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
+// lib/format: one locale, floored (a balance never reads more than the wallet holds)
+const fmt = (v: bigint, d: number) => fmtAmount(Number(formatUnits(v, d)));
+const signed = (n: number) => `${n > 0 ? "+" : ""}${fmtAmount(n)}`;
+const toUnits = (v: string, d: number): bigint => { const c = cleanAmount(v); try { return c ? parseUnits(c, d) : 0n; } catch { return 0n; } };
+/** A uniform draw in [lo, hi] (whole units as typed), 6 significant decimals: the Arc desk's "random range". */
+const between = (lo: string, hi: string, d: number): bigint => {
+  const a = Number(lo), b = Number(hi);
+  if (!(a >= 0) || !(b >= a)) return 0n;
+  return toUnits((a + Math.random() * (b - a)).toFixed(Math.min(6, d)), d);
+};
+type BuyMode = "pct" | "equal" | "random" | "manual";
+type SellMode = "pct" | "random";
+type FundMode = "each" | "total" | "random";
+type Book = { buyQ: number; sellQ: number; buyTok: number; sellTok: number; n: number };
+
+export function ChainPicker({ chain, token }: { chain: string; token?: string }) {
+  const router = useRouter();
+  // the Arc-only launcher offers its launch chains only, and the /bundle page's own tab row already shows every one of them
+  // (Arc, Elysium and NEXT_PUBLIC_LAUNCH_EXTRA's chains): no second picker here
+  if (ARC_ONLY) return null;
+  const list = BUNDLE_CHAINS;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+      <span className="mr-1 text-mut">Chain</span>
+      {list.map((c) => (
+        <button key={c.chain} onClick={() => router.push(`/bundle?chain=${c.chain}${token ? `&token=${encodeURIComponent(token)}` : ""}`)}
+          className={`rounded-lg border px-2.5 py-1 ${chain === c.chain ? "border-acc/40 bg-acc/15 text-acc" : "border-white/10 text-mut hover:text-fg"}`}>{c.label}</button>
+      ))}
+    </div>
+  );
+}
+
+export function MultiChainBundle({ chain, initialToken }: { chain: string; initialToken?: string }) {
+  const toast = useToast();
+  const router = useRouter();
+  const { address: evmOwner } = useAccount();
+  const [ad, setAd] = useState<BundleAdapter | null>(null);
+  // Elysium's flat bundle fee (1%, owner 2026-11-09), the shared schedule elsewhere
+  const feeOf = (n: number) => (chain === ELYSIUM ? ELYSIUM_BUNDLE_FEE_BPS : bundleFeeBps(n));
+  const [adErr, setAdErr] = useState("");
+  useEffect(() => { let dead = false; setAd(null); setAdErr(""); loadAdapter(chain).then((a) => { if (!dead) setAd(a); }, (e) => { if (!dead) setAdErr(e?.message ?? "unavailable"); }); return () => { dead = true; }; }, [chain]);
+  const [input, setInput] = useState(initialToken ?? "");
+  const [token, setToken] = useState<{ token: string; symbol: string; decimals: number } | null>(null);
+  const [count, setCount] = useState(5);
+  const [wallets, setWallets] = useState<BundleWallet[]>([]);
+  const [bal, setBal] = useState<WalletBalances[]>([]);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [pct, setPct] = useState(50);
+  const [each, setEach] = useState("");
+  const [sweepTo, setSweepTo] = useState("");
+  const [legs, setLegs] = useState<LegResult[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [ref, setRef] = useState<string | null>(null);
+  // the Arc desk's sizing (owner 2026-11-03: "make the bundle works exactly like the arc one, with same features")
+  const [buyMode, setBuyMode] = useState<BuyMode>("pct");
+  const [sellMode, setSellMode] = useState<SellMode>("pct");
+  const [fundMode, setFundMode] = useState<FundMode>("each");
+  const [eachBuy, setEachBuy] = useState("");
+  const [rMin, setRMin] = useState("");
+  const [rMax, setRMax] = useState("");
+  const [sMin, setSMin] = useState("25");
+  const [sMax, setSMax] = useState("75");
+  const [manual, setManual] = useState<Record<string, string>>({});
+  const [fundTotal, setFundTotal] = useState("");
+  const [fMin, setFMin] = useState("");
+  const [fMax, setFMax] = useState("");
+  // the launch's market as the site reads it (null = not one of the launches it reads: no chart, no P&L)
+  const [mkt, setMkt] = useState<{ priceBase: number; quoteUsd: number; pool: string } | null>(null);
+  const [books, setBooks] = useState<Map<string, Book>>(new Map());
+  // Elysium: Arc's one-transaction buy (your wallet pays every leg in ONE LaunchBundler call) and funding bridged in
+  // from HyperEVM (Inbox.depositEth to your own address, then the usual one-signature fan-out)
+  const [oneTx, setOneTx] = useState(false);
+  const [atomicOk, setAtomicOk] = useState(false);
+  const [fundFrom, setFundFrom] = useState<"here" | "hyperevm">("here");
+  // WHICH wallets (ids only, per chain + owner + token; lib/bundleWalletSet.ts): add, archive, defaults, old ones back.
+  const [wset, setWset] = useState<WalletSet>(emptySet);
+  const [keys, setKeys] = useState<Map<WalletId, BundleWallet>>(new Map());
+  const [archBal, setArchBal] = useState<WalletBalances[]>([]);
+  useEffect(() => { if (evmOwner) void fetchReferrerOf(evmOwner).then(setRef); }, [evmOwner]);
+
+  // the owner's address on THIS chain (for funding and the sweep's default destination)
+  const { address: snOwner, conn: snConn } = useStarknetWallet();
+  const owner = useMemo(() => {
+    if (!ad) return "";
+    if (ad.family === "evm") return evmOwner ?? "";
+    // Starknet: the STARKPad connection, the one the adapter's fund() signs with
+    if (ad.family === "starknet" && snOwner) return snOwner;
+    const net = ad.family === "svm" ? "solana" : ad.family;
+    return (getHub().conns as Record<string, { address?: string } | undefined>)[net]?.address ?? "";
+  }, [ad, evmOwner, snOwner]);
+  useEffect(() => { if (owner && !sweepTo) setSweepTo(owner); }, [owner, sweepTo]);
+
+  const load = useCallback(async (raw: string) => {
+    if (!ad) return;
+    const t = raw.trim();
+    if (!t) return;
+    const fits = detectChains(t).map((s) => s.chain);
+    if (fits.length && !fits.includes(chain)) {
+      // the address belongs to another chain's format: offer the first that fits
+      const to = fits.find((c) => BUNDLE_CHAINS.some((b) => b.chain === c));
+      if (to) { router.push(`/bundle?chain=${to}&token=${encodeURIComponent(t)}`); return; }
+    }
+    try {
+      const r = await ad.resolveToken(t);
+      if ("error" in r) { toast({ kind: "err", text: r.error }); return; }
+      if (r.note) toast({ kind: "info", text: `${r.note}: $${r.symbol}` });
+      setToken({ token: r.token, symbol: r.symbol, decimals: r.decimals });
+      setWallets([]); setBal([]); setLegs([]);
+    } catch (e: any) { toast({ kind: "err", text: (explainTradeError(e) || "Couldn't load that token.") }); }
+  }, [ad, chain, router, toast]);
+  useEffect(() => { if (initialToken) void load(initialToken); }, [initialToken, load]);
+
+  // price + every wallet's buys and sells of this token (the same trade list the token page reads): per-wallet P&L
+  useEffect(() => {
+    setMkt(null); setBooks(new Map());
+    if (!token || ad?.family !== "evm") return;
+    let dead = false;
+    const t = token.token;
+    const load = () => {
+      void fetch(withBase(`/api/token/${t}/market?chain=${chain}`), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (!dead && d?.market) setMkt({ priceBase: Number(d.market.priceBase) || 0, quoteUsd: Number(d.market.quoteUsd) || 0, pool: "" }); }).catch(() => {});
+      void fetch(withBase(`/api/token/${t}/trades?chain=${chain}`), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (dead || !Array.isArray(d?.trades)) return;
+          const m = new Map<string, Book>();
+          for (const x of d.trades as { side: string; baseAmount: number; tokenAmount: number; trader: string }[]) {
+            const k = String(x.trader).toLowerCase();
+            const b = m.get(k) ?? { buyQ: 0, sellQ: 0, buyTok: 0, sellTok: 0, n: 0 };
+            if (x.side === "buy") { b.buyQ += Number(x.baseAmount) || 0; b.buyTok += Number(x.tokenAmount) || 0; }
+            else { b.sellQ += Number(x.baseAmount) || 0; b.sellTok += Number(x.tokenAmount) || 0; }
+            b.n++; m.set(k, b);
+          }
+          setBooks(m);
+        }).catch(() => {});
+    };
+    load();
+    const stop = visiblePoll(load, 15_000);
+    return () => { dead = true; stop(); };
+  }, [token, chain, ad?.family]);
+
+  useEffect(() => {
+    setAtomicOk(false);
+    if (chain !== ELYSIUM || !token) return;
+    let dead = false;
+    void import("@/lib/client/bundle/elysiumAtomic").then((m) => m.canAtomicElysium(token.token)).then((ok) => { if (!dead) setAtomicOk(ok); }).catch(() => {});
+    return () => { dead = true; };
+  }, [chain, token]);
+
+  const refresh = useCallback(async (ws: BundleWallet[] = wallets) => {
+    if (!ad || !token || !ws.length) return;
+    const r = await ad.readBalances(token.token, ws.map((w) => w.address)).catch(() => null);
+    if (r) setBal(r);
+  }, [ad, token, wallets]);
+
+  // the wallet list is kept per (chain, the wallet whose seed made it, token): a Starknet-only owner's seed is its own
+  const seedOwner = evmOwner ?? (ad?.family === "starknet" ? snOwner : undefined);
+  const skey = ad && token && seedOwner ? setKey(chain, seedOwner, token.token) : "";
+  useEffect(() => { try { setWset(skey ? parseSet(localStorage.getItem(skey)) : emptySet()); } catch { setWset(emptySet()); } setKeys(new Map()); setArchBal([]); }, [skey]);
+  const saveSet = (s: WalletSet) => { setWset(s); if (skey) { try { localStorage.setItem(skey, serializeSet(s)); } catch { /* private window */ } } };
+  /** The wallets for these ids (this launch's derived #i on this chain), in order, derived once per page. */
+  const walletsFor = async (ids: readonly WalletId[], known = keys): Promise<{ list: BundleWallet[]; map: Map<WalletId, BundleWallet> }> => {
+    if (!ad || !token) return { list: [], map: known };
+    // Starknet with no EVM wallet connected: the STARKPad wallet's own (stability-checked) seed
+    const snOnly = ad.family === "starknet" && !evmOwner && !!snConn && !!snOwner;
+    const seed = (snOnly
+      ? cachedStarknetBundleSeed(snOwner!) ?? (await getStarknetBundleSeed(snConn!, snOwner!))
+      : cachedBundleSeed() ?? (await getBundleSeed())) as Hex;
+    const map = new Map(known);
+    for (const id of ids) {
+      const p = parseId(id);
+      if (map.has(id) || p.kind !== "t") continue;
+      const [w] = await ad.deriveWallets(seed, token.token, p.index, p.index + 1);
+      if (w) map.set(id, w);
+    }
+    setKeys(map);
+    return { list: ids.flatMap((id) => { const w = map.get(id); return w ? [w] : []; }), map };
+  };
+  const show = async (s: WalletSet) => {
+    const { list } = await walletsFor(s.active);
+    setWallets(list); setSel((cur) => new Set([...cur].filter((a) => list.some((w) => w.address === a))));
+    await refresh(list);
+  };
+  const unlock = async () => {
+    if (!ad || !token) return;
+    setBusy(true);
+    try {
+      // the saved set when there is one, else the platform defaults #1..#N
+      const n = Math.max(1, Math.min(ad.limits.maxWallets, count));
+      const s = wset.active.length ? wset : buildIds(wset, n, ad.limits.maxWallets).set;
+      if (s !== wset) saveSet(s);
+      await show(s);
+    } catch (e: any) { toast({ kind: "err", text: (explainTradeError(e) || "Couldn't unlock.") }); }
+    finally { setBusy(false); }
+  };
+  const idOfAddr = (a: string) => [...keys].find(([, w]) => w.address === a)?.[0];
+  const manage = async (f: () => WalletSet) => { setBusy(true); try { const s = f(); saveSet(s); await show(s); } catch (e: any) { toast({ kind: "err", text: (explainTradeError(e) || "Failed.") }); } finally { setBusy(false); } };
+  const archivedRows: ArchivedRow[] = wset.archived.map((id) => {
+    const w = keys.get(id), b = w ? archBal.find((x) => x.address === w.address) : undefined;
+    return { id, address: w?.address ?? null, hasKey: !!w, quote: b?.ok ? fmt(b.quote, ad?.limits.quoteDecimals ?? 18) : null, tokens: b?.ok && token ? fmt(b.tokens, token.decimals) : null };
+  });
+  const readArchived = async () => {
+    if (!ad || !token || !wset.archived.length) return;
+    const { list } = await walletsFor(wset.archived);
+    const r = await ad.readBalances(token.token, list.map((w) => w.address)).catch(() => null);
+    if (r) setArchBal(r);
+  };
+  const sweepArchived = async (ids: WalletId[]) => {
+    if (!ad || !token || !sweepTo || !ad.detect(sweepTo)) { toast({ kind: "err", text: "Enter a sweep address first." }); return; }
+    { const blocked = recipientBlockReason(sweepTo) ?? solRecipientBlockReason(sweepTo); if (blocked) { toast({ kind: "err", text: blocked }); return; } }
+    setBusy(true); setLegs([]);
+    try {
+      const { list } = await walletsFor(ids);
+      const res = await ad.sweep({ token: token.token, to: sweepTo, wallets: list, onLeg: setLegs });
+      const t = tallyLegs(res);
+      toast({ kind: t.failed ? "err" : "ok", text: `${t.landed} swept${t.failed ? ` · ${t.failed} failed` : ""}` });
+    } catch (e: any) { toast({ kind: "err", text: (explainTradeError(e) || "Sweep failed.") }); }
+    finally { setBusy(false); void readArchived(); }
+  };
+
+  const picked = wallets.filter((w) => !sel.size || sel.has(w.address));
+  const balOf = (a: string) => bal.find((b) => b.address.toLowerCase() === a.toLowerCase());
+  const qd = ad?.limits.quoteDecimals ?? 18;
+  // Starknet: the owner's referrer's Starknet payout account (lib/server/starknet/referrals.ts); the adapter refuses the
+  // owner and the bundle's own wallets
+  const [snRefPayout, setSnRefPayout] = useState<string | null>(null);
+  useEffect(() => {
+    if (ad?.family !== "starknet" || !snOwner) { setSnRefPayout(null); return; }
+    let dead = false;
+    fetch(withBase(`/api/starknet/referral?trader=${snOwner}`), { cache: "no-store" }).then((r) => r.json()).then((j) => { if (!dead) setSnRefPayout(j?.payout || null); }).catch(() => {});
+    return () => { dead = true; };
+  }, [ad, snOwner]);
+  const referrer = ad?.family === "starknet" ? snRefPayout
+    : ad?.family === "evm" && ref && evmOwner && ref.toLowerCase() !== evmOwner.toLowerCase() && !wallets.some((w) => w.address.toLowerCase() === ref.toLowerCase()) ? ref : null;
+
+  // What each button will charge, shown BEFORE it is clicked (2026-12-06): the amounts as typed, the bundle fee on
+  // them and who receives it. A random range shows its lowest-highest total; a sell's fee comes out of what it returns.
+  const preview = useMemo(() => {
+    if (!ad || !token) return null;
+    const n = BigInt(picked.length || 0);
+    const bps = BigInt(feeOf(wallets.length));
+    const reserve = ad.family === "starknet" ? SN_GAS_RESERVE : ad.family === "evm" ? EVM_GAS_ROOM : 0n;
+    const roomOf = (w: BundleWallet) => { const q = balOf(w.address)?.quote ?? 0n; return q > reserve ? q - reserve : 0n; };
+    const capped = (w: BundleWallet, v: bigint) => (v > roomOf(w) ? roomOf(w) : v);
+    let lo = 0n, hi = 0n;
+    for (const w of picked) {
+      const q = balOf(w.address)?.quote ?? 0n;
+      const a = buyMode === "pct" ? capped(w, (q * BigInt(pct)) / 100n) : buyMode === "equal" ? capped(w, toUnits(eachBuy, qd)) : buyMode === "manual" ? capped(w, toUnits(manual[w.address] ?? "", qd)) : capped(w, toUnits(rMin, qd));
+      const b = buyMode === "random" ? capped(w, toUnits(rMax, qd)) : a;
+      lo += a; hi += b;
+    }
+    const fundEach = fundMode === "each" ? toUnits(each, qd) * n : fundMode === "total" ? toUnits(fundTotal, qd) : null;
+    const fundLo = fundEach ?? toUnits(fMin, qd) * n, fundHi = fundEach ?? toUnits(fMax, qd) * n;
+    const range = (a: bigint, b: bigint) => (a === b ? fmt(a, qd) : `${fmt(a, qd)}-${fmt(b, qd)}`);
+    const to = ad.family === "starknet" ? `STARKPad (${short(V2.platformRecipient)})` : "the platform";
+    const ref = referrer ? `, 20% of it to your referrer ${short(referrer)}` : "";
+    const sym = ad.limits.quoteSymbol;
+    return {
+      buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym} across ${picked.length} wallet${picked.length === 1 ? "" : "s"} · fee ${range((lo * bps) / 10_000n, (hi * bps) / 10_000n)} ${sym} to ${to}${ref}${reserve > 0n && ad.family === "starknet" ? ` · each keeps ${fmt(reserve, 18)} STRK for gas` : ""}` : null,
+      sell: `Fee ${Number(bps) / 100}% of the ${sym} each sale returns, taken from it in the same transaction, to ${to}${ref}`,
+      fund: fundHi > 0n ? `Sends ${range(fundLo, fundHi)} ${sym} from your wallet · fee ${range((fundLo * 50n) / 10_000n, (fundHi * 50n) / 10_000n)} ${sym} (0.5%) to ${to}${ref}` : null,
+    };
+  }, [ad, token, picked, wallets.length, bal, buyMode, pct, eachBuy, manual, rMin, rMax, fundMode, each, fundTotal, fMin, fMax, referrer, qd]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async (what: "buy" | "sell" | "fund" | "sweep") => {
+    if (!ad || !token) return;
+    setBusy(true); setLegs([]);
+    try {
+      let res: LegResult[] = [];
+      if (what === "fund") {
+        if (!owner) { toast({ kind: "err", text: `Connect your ${ad.label} wallet first.` }); return; }
+        const n = BigInt(Math.max(1, picked.length));
+        const legsIn = picked.map((w) => ({ wallet: w, amount: fundMode === "each" ? toUnits(each, qd) : fundMode === "total" ? toUnits(fundTotal, qd) / n : between(fMin, fMax, qd) }));
+        if (!legsIn.some((l) => l.amount > 0n)) { toast({ kind: "err", text: "Enter how much to fund." }); return; }
+        if (chain === ELYSIUM && fundFrom === "hyperevm") {
+          // bridge the whole need into your own Elysium address first (canonical deposit, minutes), then fan out
+          const br = await import("@/lib/client/elysiumBridge");
+          const sum = legsIn.reduce((a, l) => a + l.amount, 0n);
+          const extra = (sum * CROSS_EXTRA_BPS) / 10_000n;
+          const need = sum + (sum * 50n) / 10_000n + extra + 2n * 10n ** 15n; // + the fan-out's 0.5% + gas room
+          setLegs(legsIn.map((l) => ({ address: l.wallet.address, phase: "sent", note: "bridging from HyperEVM" })));
+          const h = await br.elysiumDeposit("HYPE", need, owner);
+          const t0 = Date.now();
+          for (;;) {
+            const a = await br.depositArrival(h).catch(() => null);
+            if (a?.included) break;
+            if (Date.now() - t0 > 30 * 60_000) throw new Error(`The deposit (${h}) has not reached Elysium after 30 minutes; it will arrive at your address. Fund from Elysium once it has.`);
+            await new Promise((r) => setTimeout(r, 10_000));
+          }
+          if (extra > 0n) {
+            const { sendTransaction, waitForTransactionReceipt } = await import("wagmi/actions");
+            const { wagmiConfig } = await import("@/lib/wagmi");
+            const { BUNDLE_FEE_WALLET } = await import("@/lib/arcWalletBundle");
+            const fh = await sendTransaction(wagmiConfig, { chainId: 99901, account: owner as `0x${string}`, to: BUNDLE_FEE_WALLET as `0x${string}`, value: extra } as never);
+            await waitForTransactionReceipt(wagmiConfig, { chainId: 99901, hash: fh, timeout: 300_000 });
+          }
+        }
+        res = await ad.fund({ owner, legs: legsIn, referrer, onLeg: setLegs });
+      } else if (what === "sweep") {
+        if (!sweepTo || !ad.detect(sweepTo)) { toast({ kind: "err", text: `Enter a ${ad.label} address to sweep to.` }); return; }
+        { const blocked = recipientBlockReason(sweepTo) ?? solRecipientBlockReason(sweepTo); if (blocked) { toast({ kind: "err", text: blocked }); return; } }
+        res = await ad.sweep({ token: token.token, to: sweepTo, wallets: picked, onLeg: setLegs });
+      } else {
+        const legsIn = picked.map((w) => {
+          const b = balOf(w.address);
+          if (what === "sell") {
+            const held = b?.tokens ?? 0n;
+            const p = sellMode === "pct" ? pct : Math.round(Math.max(0, Math.min(100, Number(sMin) + Math.random() * (Number(sMax) - Number(sMin)))));
+            return { wallet: w, amount: p >= 100 ? held : (held * BigInt(p)) / 100n };
+          }
+          // a buy never spends the wallet's last gas: the EVM legs pay their own (wrap, approve, swap, fee)
+          // (Starknet: the adapter keeps SN_GAS_RESERVE, 1.5 STRK, per wallet for gas itself)
+          const room = (b?.quote ?? 0n) > EVM_GAS_ROOM ? (b?.quote ?? 0n) - (ad.family === "evm" ? EVM_GAS_ROOM : 0n) : 0n;
+          const want = buyMode === "pct" ? ((b?.quote ?? 0n) * BigInt(pct)) / 100n
+            : buyMode === "equal" ? toUnits(eachBuy, qd)
+            : buyMode === "random" ? between(rMin, rMax, qd)
+            : toUnits(manual[w.address] ?? "", qd);
+          return { wallet: w, amount: want > room ? room : want };
+        }).filter((l) => l.amount > 0n);
+        if (!legsIn.length && !(what === "buy" && oneTx && atomicOk)) { toast({ kind: "info", text: what === "sell" ? `No wallet holds $${token.symbol}.` : `No wallet holds ${ad.limits.quoteSymbol} - Fund first.` }); return; }
+        if (what === "buy" && oneTx && atomicOk && evmOwner) {
+          // your wallet pays every leg (not the bundle wallets' own HYPE): sized by the amount modes
+          if (buyMode === "pct") { toast({ kind: "err", text: "One transaction is paid from your wallet: pick Same amount, Random range or Per wallet." }); return; }
+          const { atomicElysiumBuy } = await import("@/lib/client/bundle/elysiumAtomic");
+          const amounts = picked.map((w) => ({ address: w.address, amount: buyMode === "equal" ? toUnits(eachBuy, qd) : buyMode === "random" ? between(rMin, rMax, qd) : toUnits(manual[w.address] ?? "", qd) })).filter((l) => l.amount > 0n);
+          if (!amounts.length) { toast({ kind: "err", text: "Set an amount first." }); return; }
+          res = await atomicElysiumBuy({ token: token.token as `0x${string}`, owner: evmOwner, legs: amounts, feeBps: feeOf(wallets.length), onLeg: setLegs });
+        } else res = await ad.trade({ token: token.token, side: what, legs: legsIn, feeBps: feeOf(wallets.length), referrer, onLeg: setLegs });
+      }
+      const t = tallyLegs(res);
+      toast({ kind: t.failed ? "err" : "ok", text: `${t.landed} landed${t.failed ? ` · ${t.failed} failed` : ""}${t.skipped ? ` · ${t.skipped} sat out` : ""}` });
+      await refresh();
+    } catch (e: any) { toast({ kind: "err", text: (explainTradeError(e) || "Failed.") }); }
+    finally { setBusy(false); }
+  };
+
+  /** An auto order's trade: `pctOf` of each target wallet's balance, through the desk's adapter (Arc's in-tab orders). */
+  const runAuto = useCallback(async (side: "buy" | "sell", pctOf: number, targets: string[] | null) => {
+    if (!ad || !token) return { landed: 0, failed: 0 };
+    const fresh = (await ad.readBalances(token.token, wallets.map((w) => w.address)).catch(() => null)) ?? bal;
+    setBal(fresh);
+    const legsIn = wallets.filter((w) => !targets || targets.includes(w.address)).map((w) => {
+      const b = fresh.find((x) => x.address.toLowerCase() === w.address.toLowerCase());
+      if (side === "sell") { const held = b?.tokens ?? 0n; return { wallet: w, amount: pctOf >= 100 ? held : (held * BigInt(pctOf)) / 100n }; }
+      const q = b?.quote ?? 0n, room = q > EVM_GAS_ROOM ? q - EVM_GAS_ROOM : 0n, want = (q * BigInt(pctOf)) / 100n;
+      return { wallet: w, amount: want > room ? room : want };
+    }).filter((l) => l.amount > 0n);
+    if (!legsIn.length) return { landed: 0, failed: 0 };
+    const res = await ad.trade({ token: token.token, side, legs: legsIn, feeBps: feeOf(wallets.length), referrer, onLeg: setLegs });
+    const t = tallyLegs(res);
+    void refresh();
+    return { landed: t.landed, failed: t.failed };
+  }, [ad, token, wallets, bal, referrer, refresh]);
+
+  /** P&L in the quote coin from the site's trade list: sold + held at the live price − bought (null off the launches it reads). */
+  const plOf = (addr: string, b?: WalletBalances) => {
+    const k = books.get(addr.toLowerCase());
+    if (!mkt || !token) return null;
+    const heldQ = b?.ok ? Number(formatUnits(b.tokens, token.decimals)) * mkt.priceBase : 0;
+    if (!k && heldQ === 0) return null;
+    const buyQ = k?.buyQ ?? 0, sellQ = k?.sellQ ?? 0;
+    return { buyQ, sellQ, heldQ, pnl: sellQ + heldQ - buyQ };
+  };
+  const pnlTotal = (() => {
+    const rows = wallets.map((w) => plOf(w.address, balOf(w.address))).filter((x): x is NonNullable<ReturnType<typeof plOf>> => !!x);
+    if (!rows.length) return null;
+    return rows.reduce((a, r) => ({ buyQ: a.buyQ + r.buyQ, sellQ: a.sellQ + r.sellQ, heldQ: a.heldQ + r.heldQ, pnl: a.pnl + r.pnl }), { buyQ: 0, sellQ: 0, heldQ: 0, pnl: 0 });
+  })();
+  /** The loaded wallets' keys as a CSV the owner saves (the Arc desk's export): nothing leaves the browser. */
+  const exportKeys = () => {
+    if (!token || !wallets.length) return;
+    const csv = ["address,private_key", ...wallets.map((w) => `${w.address},${w.secret}`)].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `bundle-${chain}-${token.symbol.toLowerCase()}-${wallets.length}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  };
+  /** Starknet: the same keys as an ENCRYPTED file (AES-GCM, password-derived; lib/starknet/walletGen.ts), which the
+   *  /tools Starknet "Open a wallet file" reads back (each key re-checked against its address). */
+  const exportKeysEncrypted = async () => {
+    if (!token || !wallets.length) return;
+    const pw = window.prompt("A password for the file (10+ characters). You need it to open the file again.");
+    if (!pw) return;
+    try {
+      const { encryptWallets } = await import("@/lib/starknet/walletGen");
+      const file = await encryptWallets(wallets.map((w, i) => ({ index: i, address: w.address, privateKey: w.secret, publicKey: "" })), pw);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = `bundle-starknet-${token.symbol.toLowerCase()}-${wallets.length}.json`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    } catch (e) { toast({ kind: "err", text: (e as Error).message }); }
+  };
+
+  if (!ad) return <p className="py-10 text-center text-[13px] text-mut">{adErr || "Loading…"}</p>;
+  const tot = bal.reduce((a, b) => ({ q: a.q + b.quote, t: a.t + b.tokens }), { q: 0n, t: 0n });
+  const t = tallyLegs(legs);
+  return (
+    <div className="mx-auto w-full max-w-[1100px] space-y-4">
+      <div className="glass space-y-3 p-4">
+        <ChainPicker chain={chain} token={token?.token} />
+        <div className="flex gap-2">
+          <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void load(input); }} placeholder={`Token address on ${ad.label}`}
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-[12px] text-fg outline-none focus:border-acc/50" />
+          <button onClick={() => void load(input)} className="btn btn-primary !min-h-9 px-4 text-[13px]">Load</button>
+        </div>
+        <ul className="list-disc space-y-0.5 pl-5 text-[11px] text-mut">{ad.limits.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+      </div>
+
+      {token && (
+        <div className="glass space-y-3 p-4 text-[12px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-display text-sm font-bold">${token.symbol} on {ad.label}</span>
+            <span className="font-mono text-mut">{short(token.token)}</span>
+            {wallets.length > 0 && <span className="ml-auto font-mono text-mut">{wallets.length} wallets · {fmt(tot.q, qd)} {ad.limits.quoteSymbol} · {fmt(tot.t, token.decimals)} ${token.symbol}</span>}
+          </div>
+          {!wallets.length ? (
+            <div className="flex items-center gap-2">
+              <input type="number" min={1} max={ad.limits.maxWallets} value={count} onChange={(e) => setCount(+e.target.value || 1)} aria-label="Wallets" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-right font-mono text-fg outline-none" />
+              <span className="text-mut">wallets (up to {ad.limits.maxWallets})</span>
+              <button onClick={() => void unlock()} disabled={busy} className="btn btn-primary ml-auto !min-h-9 px-4 text-[13px] disabled:opacity-40">Unlock bundle wallets</button>
+            </div>
+          ) : (
+            <>
+              <BundleWalletManager
+                activeCount={wallets.length} max={ad.limits.maxWallets} selectedCount={sel.size} busy={busy} archived={archivedRows}
+                onAdd={(n) => void manage(() => addFresh(wset, n, ad.limits.maxWallets).set)}
+                onArchiveSelected={() => void manage(() => archive(wset, [...sel].map(idOfAddr).filter((x): x is WalletId => !!x)))}
+                onRestore={(ids) => void manage(() => restore(wset, ids, ad.limits.maxWallets).set)}
+                onRestoreNumber={(k) => void manage(() => restore(wset, [tid(k - 1)], ad.limits.maxWallets).set)}
+                onDefaults={(n) => void manage(() => defaultsSet(wset, n, ad.limits.maxWallets))}
+                onRefreshArchived={() => void readArchived()} onSweepArchived={(ids) => void sweepArchived(ids)}
+                quoteSymbol={ad.limits.quoteSymbol} tokenSymbol={token.symbol}
+              />
+              <div className="max-h-[360px] overflow-y-auto rounded-lg border border-white/[0.06]">
+                {wallets.map((w) => { const b = balOf(w.address); const pl = plOf(w.address, b); return (
+                  <label key={w.address} style={{ contentVisibility: "auto", containIntrinsicSize: "auto 30px" }} className="flex flex-wrap items-center gap-2 border-t border-white/[0.04] px-3 py-1.5 font-mono first:border-t-0">
+                    <input type="checkbox" checked={sel.has(w.address)} onChange={() => setSel((s) => { const n = new Set(s); n.has(w.address) ? n.delete(w.address) : n.add(w.address); return n; })} />
+                    <a href={ad.explorerAddress(w.address)} target="_blank" rel="noreferrer" className="text-fg hover:text-acc">{short(w.address)}</a>
+                    {buyMode === "manual" && (
+                      <input value={manual[w.address] ?? ""} onClick={(e) => e.preventDefault()} onChange={(e) => setManual((m) => ({ ...m, [w.address]: e.target.value.replace(/[^0-9.]/g, "") }))} inputMode="decimal" placeholder="0.0"
+                        aria-label={`Buy amount for ${short(w.address)}`} className="w-20 rounded border border-white/10 bg-black/30 px-1.5 py-0.5 text-right text-fg outline-none" />
+                    )}
+                    <span className="ml-auto text-mut">{b ? (b.ok ? `${fmt(b.quote, qd)} ${ad.limits.quoteSymbol} · ${fmt(b.tokens, token.decimals)} $${token.symbol}` : "unread") : "-"}</span>
+                    {pl && <span className={`w-28 text-right ${pl.pnl >= 0 ? "text-up" : "text-down"}`} title={`bought ${fmtAmount(pl.buyQ)} · sold ${fmtAmount(pl.sellQ)} ${ad.limits.quoteSymbol} · held worth ${fmtAmount(pl.heldQ)}`}>{signed(pl.pnl)}</span>}
+                  </label>
+                ); })}
+              </div>
+              {pnlTotal && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-mut">
+                  <span>Bought <b className="text-fg">{fmtAmount(pnlTotal.buyQ)}</b> {ad.limits.quoteSymbol}</span>
+                  <span>Sold <b className="text-fg">{fmtAmount(pnlTotal.sellQ)}</b></span>
+                  <span>Held worth <b className="text-fg">{fmtAmount(pnlTotal.heldQ)}</b></span>
+                  <span>P&amp;L <b className={pnlTotal.pnl >= 0 ? "text-up" : "text-down"}>{signed(pnlTotal.pnl)} {ad.limits.quoteSymbol}{mkt?.quoteUsd ? ` (${fmtUsd(pnlTotal.pnl * mkt.quoteUsd)})` : ""}</b></span>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-mut">{sel.size ? `${sel.size} selected` : `all ${wallets.length}`}</span>
+                <button onClick={() => setSel(new Set(wallets.map((w) => w.address)))} className="text-acc hover:underline">all</button>
+                <button onClick={() => setSel(new Set())} className="text-acc hover:underline">none</button>
+                <button onClick={() => setSel(new Set(wallets.filter((w) => (balOf(w.address)?.quote ?? 0n) > EVM_GAS_ROOM).map((w) => w.address)))} className="text-acc hover:underline">funded</button>
+                <button onClick={() => setSel(new Set(wallets.filter((w) => (balOf(w.address)?.tokens ?? 0n) > 0n).map((w) => w.address)))} className="text-acc hover:underline">holders</button>
+                <button onClick={() => setSel((s) => new Set(wallets.filter((w) => !s.has(w.address)).map((w) => w.address)))} className="text-acc hover:underline">invert</button>
+                <button onClick={exportKeys} className="ml-auto text-mut hover:text-fg" title="Addresses and private keys of these wallets, as a CSV file only you hold">Export keys</button>
+                {ad.family === "starknet" && <button onClick={() => void exportKeysEncrypted()} className="text-mut hover:text-fg" title="The same keys in a password-encrypted file">Encrypted</button>}
+                {ad.family === "starknet" && (() => {
+                  // addresses only (public): the selection, or every wallet when none is selected
+                  const picked = (sel.size ? wallets.filter((w) => sel.has(w.address)) : wallets).map((w) => w.address);
+                  return <>
+                    <button onClick={() => { void navigator.clipboard?.writeText(picked.join("\n")).then(() => toast({ kind: "ok", text: `Copied ${picked.length} addresses.` })).catch(() => {}); }} className="text-mut hover:text-fg" data-desk-copy-addresses>Copy addresses</button>
+                    <button onClick={() => { const url = URL.createObjectURL(new Blob([["address", ...picked].join("\n")], { type: "text/csv" })); const a = document.createElement("a"); a.href = url; a.download = `bundle-starknet-addresses-${picked.length}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5_000); }} className="text-mut hover:text-fg">Addresses CSV</button>
+                    {STARKNET_TOOLS && <button onClick={() => { putMultisendPrefill(picked); router.push("/tools?tool=starknet"); }} className="text-acc hover:underline" data-desk-multisend>Send to these</button>}
+                  </>;
+                })()}
+                <button onClick={() => void refresh()} disabled={busy} className="text-mut hover:text-fg disabled:opacity-40">Refresh</button>
+              </div>
+
+              <div className="space-y-2 rounded-lg border border-white/[0.06] p-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 font-semibold text-up">Buy</span>
+                  {(["pct", "equal", "random", "manual"] as const).map((m) => (
+                    <button key={m} onClick={() => setBuyMode(m)} className={`rounded-md border px-2 py-0.5 ${buyMode === m ? "border-acc/40 bg-acc/15 text-acc" : "border-white/10 text-mut hover:text-fg"}`}>{{ pct: "% of balance", equal: "Same amount", random: "Random range", manual: "Per wallet" }[m]}</button>
+                  ))}
+                  {atomicOk && (
+                    <label className="ml-auto flex items-center gap-1.5 text-mut" title="Your wallet pays every wallet's buy in ONE transaction (the LaunchBundler), each floored at its simulated fill">
+                      <input type="checkbox" checked={oneTx} onChange={(e) => { setOneTx(e.target.checked); if (e.target.checked && buyMode === "pct") setBuyMode("equal"); }} />
+                      One transaction, paid from your wallet
+                    </label>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {buyMode === "pct" && <><input type="range" min={1} max={100} value={pct} onChange={(e) => setPct(+e.target.value)} aria-label="Portion" className="w-40 accent-[#ff4fa3]" /><span className="w-10 text-right font-mono">{pct}%</span></>}
+                  {buyMode === "equal" && <><input value={eachBuy} onChange={(e) => setEachBuy(e.target.value)} inputMode="decimal" placeholder="0.0" aria-label="Buy per wallet" className="w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
+                  {buyMode === "random" && <><input value={rMin} onChange={(e) => setRMin(e.target.value)} inputMode="decimal" placeholder="min" aria-label="Random buy minimum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={rMax} onChange={(e) => setRMax(e.target.value)} inputMode="decimal" placeholder="max" aria-label="Random buy maximum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
+                  {buyMode === "manual" && <span className="text-mut">Type each wallet&apos;s amount in the list above.</span>}
+                  <button onClick={() => void run("buy")} disabled={busy} className="ml-auto rounded-lg bg-up/15 px-4 py-1.5 font-semibold text-up disabled:opacity-40">Buy</button>
+                </div>
+                {preview?.buy && <p className="font-mono text-[10px] text-mut" data-fee-preview="buy">{preview.buy}</p>}
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2">
+                  <span className="mr-1 font-semibold text-down">Sell</span>
+                  {(["pct", "random"] as const).map((m) => (
+                    <button key={m} onClick={() => setSellMode(m)} className={`rounded-md border px-2 py-0.5 ${sellMode === m ? "border-acc/40 bg-acc/15 text-acc" : "border-white/10 text-mut hover:text-fg"}`}>{{ pct: "% of holdings", random: "Random %" }[m]}</button>
+                  ))}
+                  {sellMode === "pct"
+                    ? <>{[25, 50, 100].map((v) => <button key={v} onClick={() => setPct(v)} className={`rounded-md px-1.5 py-0.5 font-mono ${pct === v ? "text-acc" : "text-mut hover:text-fg"}`}>{v}%</button>)}<input type="range" min={1} max={100} value={pct} onChange={(e) => setPct(+e.target.value)} aria-label="Sell portion" className="w-32 accent-[#ff4fa3]" /><span className="w-10 text-right font-mono">{pct}%</span></>
+                    : <><input value={sMin} onChange={(e) => setSMin(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" aria-label="Random sell minimum %" className="w-14 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={sMax} onChange={(e) => setSMax(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" aria-label="Random sell maximum %" className="w-14 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">% each</span></>}
+                  <button onClick={() => void run("sell")} disabled={busy} className="ml-auto rounded-lg bg-down/15 px-4 py-1.5 font-semibold text-down disabled:opacity-40">Sell</button>
+                </div>
+                {preview && <p className="font-mono text-[10px] text-mut" data-fee-preview="sell">{preview.sell}</p>}
+              </div>
+
+              <div className="space-y-2 rounded-lg border border-white/[0.06] p-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 font-semibold">Fund</span>
+                  {(["each", "total", "random"] as const).map((m) => (
+                    <button key={m} onClick={() => setFundMode(m)} className={`rounded-md border px-2 py-0.5 ${fundMode === m ? "border-acc/40 bg-acc/15 text-acc" : "border-white/10 text-mut hover:text-fg"}`}>{{ each: "Same each", total: "Split a total", random: "Random range" }[m]}</button>
+                  ))}
+                  {chain === ELYSIUM && (
+                    <select value={fundFrom} onChange={(e) => setFundFrom(e.target.value as "here" | "hyperevm")} aria-label="Fund from" className="ml-auto rounded-lg border border-white/10 bg-black/30 px-2 py-0.5 text-fg">
+                      <option value="here">from your Elysium HYPE · 0.5%</option>
+                      <option value="hyperevm">from HyperEVM (bridged in, minutes) · 1%</option>
+                    </select>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {fundMode === "each" && <><input value={each} onChange={(e) => setEach(e.target.value)} inputMode="decimal" placeholder="0.0" aria-label="Amount per wallet" className="w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
+                  {fundMode === "total" && <><input value={fundTotal} onChange={(e) => setFundTotal(e.target.value)} inputMode="decimal" placeholder="0.0" aria-label="Total to fund" className="w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} across {picked.length}</span></>}
+                  {fundMode === "random" && <><input value={fMin} onChange={(e) => setFMin(e.target.value)} inputMode="decimal" placeholder="min" aria-label="Random fund minimum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={fMax} onChange={(e) => setFMax(e.target.value)} inputMode="decimal" placeholder="max" aria-label="Random fund maximum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
+                  <button onClick={() => void run("fund")} disabled={busy} className="ml-auto rounded-lg border border-white/10 px-3 py-1 text-fg hover:border-acc/40 disabled:opacity-40">Fund · {chain === ELYSIUM && fundFrom === "hyperevm" ? "1%" : "0.5%"}</button>
+                </div>
+                {preview?.fund && !(chain === ELYSIUM && fundFrom === "hyperevm") && <p className="font-mono text-[10px] text-mut" data-fee-preview="fund">{preview.fund}</p>}
+                <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-2">
+                  <input value={sweepTo} onChange={(e) => setSweepTo(e.target.value)} placeholder="sweep to" aria-label="Sweep destination" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-2 py-1 font-mono text-[11px] text-fg outline-none" />
+                  <button onClick={() => void run("sweep")} disabled={busy} className="rounded-lg border border-white/10 px-3 py-1 text-acc hover:border-acc/40 disabled:opacity-40" title="Tokens and coins back to this address (no fee)">Sweep</button>
+                </div>
+              </div>
+              {ad.family === "evm" && mkt && <AdapterAutoOrders chain={chain} token={token.token} symbol={token.symbol} selected={sel} run={runAuto} />}
+              <p className="text-[10px] text-mut">Each wallet trades in its own transaction{atomicOk ? " (or all in one, paid from your wallet)" : ""}. Bundle fee {feeOf(wallets.length) / 100}% on buys and sells{referrer ? " (20% of it to your referrer)" : ""}. A buy keeps {fmt(EVM_GAS_ROOM, 18)} {ad.limits.gasSymbol} in each wallet for gas. Your keys never leave this browser.</p>
+            </>
+          )}
+        </div>
+      )}
+
+      {token && mkt && ad.family === "evm" && <BundleMarket chain={chain} token={token.token} pool={mkt.pool} wallets={wallets.map((w) => w.address)} />}
+
+      {legs.length > 0 && (
+        <div className="glass space-y-1 p-3 text-[11px]">
+          <div className="font-semibold">Results · {t.landed} landed{t.failed ? ` · ${t.failed} failed` : ""}{t.working ? ` · ${t.working} in flight` : ""}{t.skipped ? ` · ${t.skipped} sat out` : ""}</div>
+          <div className="max-h-48 overflow-y-auto font-mono">
+            {legs.map((l) => (
+              <div key={l.address} className="flex justify-between gap-2">
+                <span className="text-mut">{short(l.address)}</span>
+                <span className={`truncate ${l.phase === "done" ? "text-up" : l.phase === "failed" ? "text-down" : "text-mut"}`} title={l.note}>
+                  {l.phase}{l.note ? ` · ${l.note}` : ""}{l.hash ? <> · <a href={ad.explorerTx(l.hash)} target="_blank" rel="noreferrer" className="underline decoration-dotted">{short(l.hash)}</a></> : null}{l.block != null ? ` #${l.block}` : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

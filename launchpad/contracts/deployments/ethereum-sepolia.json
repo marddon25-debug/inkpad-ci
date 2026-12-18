@@ -1,0 +1,52 @@
+{
+  "chainId": 11155111,
+  "key": "ethereum-sepolia",
+  "rpcUrl": "https://eth-sepolia.blockscout.com/api/eth-rpc",
+  "baseSymbol": "WETH",
+  "baseDecimals": 18,
+  "fromBlock": 11357329,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0x0227628f3F023bb0B980b67D528571c95c6DaC1c",
+    "weth": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+    "launchpad": "0xA60e0b80E25Ba73c87a29B6e2bddAe30A1Ca21e0",
+    "locker": "0xb757aa43Ec21c1B42FcCF651812f3aF16e597Db4",
+    "presaleVault": "0x2C8354d26527b392b4EeDe21a0282d9Ee2BAf59a",
+    "router": "0x126c17F08965D3f77DEF6FF23d75BC07c549A462",
+    "v2Factory": "0xF62c03E08ada871A0bEb309762E260a7a6a880E6",
+    "v2Router": "0xeE567Fe1712Faf6149d80dA1E6934E354124CfE3",
+    "v2Launcher": "0xCbd30B4B07eb1E24a41a5124486311Be52bA1b65",
+    "v2Locker": "0x4d1b5655B6C5A7c4A9bD75c97Ad337cb028A5A08",
+    "vaultFactory": "0x30BEFB714CA1617B8d9B316FD47b5E29d6Bb9Ee5",
+    "v2DividendRouter": "0xaE56B9DD94e20AE0741F3177dCb12D87ed944201",
+    "v2TokenDeployer": "0xEc49Fa0Ca34E7CE29CCca0700b019e9B30a70068"
+  },
+  "quotes": [
+    { "address": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14", "symbol": "WETH", "decimals": 18 },
+    { "address": "0xB25F920328f1775d3326d8618890e79FA9a4B72D", "symbol": "USDC", "decimals": 6 },
+    { "address": "0x8615F7bBeb770bEA12757c8b2F7DB91791f098c1", "symbol": "USDT", "decimals": 6 }
+  ],
+  "v2Quotes": [
+    { "address": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14", "symbol": "WETH", "decimals": 18 }
+  ],
+  "demoTokens": [
+    "0xF3A3668bb58772b72e8Ffd0e5A642bb21422010B",
+    "0x5DA1f9DB61471F3adf0c99D3D91D7E92453df711",
+    "0x37f2d50893B0cb1fF46CC674ADA92a659433d425",
+    "0xE4E1ecaae92931C4fE5dc9415eB1716857205B19",
+    "0x7B024dB26323ef3fDc2B9fc2144E80c5b5A48e74"
+  ],
+  "v2DeploymentTransactions": [
+    "0x4a7a09b5c213ce59438f8e8e7925d42d27df1843d16e46e87f3191970c456e81",
+    "0xf91d997746057a07ed7a6b6ad66c95b57cfcf1a3ab3222da4e7fbb760832c9e7",
+    "0x5ac85f90634b81db4e3626eb6946e3ed05bc919b44afffca871b067bf4904d18",
+    "0x153a3c3eb22d625133b69865e215fa6ddbef16d678ae441aadf9495fe8724102"
+  ],
+  "supersededV2": {
+    "reason": "Replaced after fork rehearsal proved its reused legacy VaultFactory produced a vault without fundHolders(uint256).",
+    "launcher": "0x7bC04b7759A2Db618b19Db170A2a4B4a4Fd71E5e",
+    "locker": "0x41F91BcB5ecD57f2fd75A9e349d9ffEEc81721c3",
+    "vaultFactory": "0x27cb7f353DB6010571d26C416595d72795E38521",
+    "dividendRouter": "0x5148CC546B7c8cbe6Bd77F2C4b1316676d4497fb"
+  }
+}

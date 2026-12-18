@@ -1,0 +1,19 @@
+{
+  "evm": {
+    "arc-testnet": {
+      "otc": "0xFd76BA8a013Eb9c93f5216C44673CC739b51D20e",
+      "block": 69610696,
+      "confirmed": true
+    },
+    "base-sepolia": {
+      "otc": "0x74c594969e63dA5bAdEa9B0E3A326EbC000fCAb6",
+      "block": 51623551,
+      "confirmed": true
+    }
+  },
+  "solana": {
+    "solana-devnet": {
+      "programId": "CJuGLYg16jdCyDpgJmhkBkcKhv5venCZziDNHxQoMTzo"
+    }
+  }
+}

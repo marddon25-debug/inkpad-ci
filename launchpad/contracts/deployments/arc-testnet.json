@@ -1,0 +1,23 @@
+{
+  "chainId": 5042002,
+  "key": "arc-testnet",
+  "rpcUrl": "https://rpc.testnet.arc.io",
+  "mainnet": false,
+  "baseSymbol": "USDC",
+  "baseDecimals": 6,
+  "fromBlock": 62123091,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "",
+    "weth": "0x3600000000000000000000000000000000000000",
+    "launchpad": "",
+    "locker": "",
+    "router": "",
+    "v2Factory": "",
+    "v2Router": ""
+  },
+  "quotes": [
+    { "address": "0x3600000000000000000000000000000000000000", "symbol": "USDC", "decimals": 6 }
+  ],
+  "demoTokens": []
+}

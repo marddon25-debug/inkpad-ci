@@ -1,0 +1,146 @@
+{
+  "pending": false,
+  "chainId": 5042,
+  "hubs": {
+    "robinhood": "0x30FF8E3cDc75c9dAB1faF3CD562bcC8916618A49"
+  },
+  "desk": "0x45Af6B7635c56c345aFb4862Ac510F327649e445",
+  "usdc": "0x3600000000000000000000000000000000000000",
+  "oracle": "0x210c4c14a01EEa909e000AB1990473663Cac3d45",
+  "keeper": "0x2aaDc1F9345163Fd1AF46A674B6a115E7022EcFA",
+  "express": null,
+  "courier": "0x0EF53a00F438Dced185eC7d23A121A41f9f98503",
+  "buyRouter": "0x4C6fe28C39ff2D3E66402F96f056d77ea9273A7f",
+  "sellRouter": "0xB0e2f613448c893b6D92D18A3fe260069574fD4c",
+  "quorum": {
+    "arc": "0x9d5728b98B7266A98223E91c4ebFC7Df71519B15",
+    "robinhood": "0x6D78cea5363072B5e36A84b75532DaE01cD3804E"
+  },
+  "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+  "reserves": {
+    "robinhood": {
+      "chainId": 4663,
+      "vault": "0xeb6141D274F7844db454d3216e72178683CF4cc5",
+      "rpc": "https://rpc.mainnet.chain.robinhood.com"
+    }
+  },
+  "relays": {
+    "robinhood": "0x4DAEBDb794723b97016bA959520671DB1Aa4661f"
+  },
+  "assets": {
+    "TSLA": {
+      "token": "0x5d5226bf7b0FA7A878ff6eCd9D61B07a55C48115",
+      "underlying": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+      "source": "robinhood"
+    },
+    "NVDA": {
+      "token": "0x902E4bfa0359158b0bBF5CFF955AeBa8CE3F947d",
+      "underlying": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+      "source": "robinhood"
+    },
+    "AAPL": {
+      "token": "0x3711A356223082Fb30bCC63673a0f45bA60B5e68",
+      "underlying": "0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9",
+      "source": "robinhood"
+    },
+    "MSFT": {
+      "token": "0x1472f60EEf4f476D1cA842Db0a112807eaaA6a15",
+      "underlying": "0xe93237C50D904957Cf27E7B1133b510C669c2e74",
+      "source": "robinhood"
+    },
+    "GOOGL": {
+      "token": "0x70A304C8a3170d5D096E65Bed4AE9757fE12797A",
+      "underlying": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+      "source": "robinhood"
+    },
+    "META": {
+      "token": "0x33558d8Ab9054353f884EdB81d7893bB5cDabF23",
+      "underlying": "0xc0D6457C16Cc70d6790Dd43521C899C87ce02f35",
+      "source": "robinhood"
+    },
+    "MSTR": {
+      "token": "0x5aA2dF78cB182f347400a07F836F385b371D8561",
+      "underlying": "0xec262a75e413fAfD0dF80480274532C79D42da09",
+      "source": "robinhood"
+    },
+    "CRCL": {
+      "token": "0xaE0E50303d0Ad6bF1A223f559454D4dB38686926",
+      "underlying": "0xdF0992E440dD0be65BD8439b609d6D4366bf1CB5",
+      "source": "robinhood"
+    },
+    "COIN": {
+      "token": "0x965cD45a9FA79CF8D2B68c8D9438058f16A9395f",
+      "underlying": "0x6330D8C3178a418788dF01a47479c0ce7CCF450b",
+      "source": "robinhood"
+    },
+    "PLTR": {
+      "token": "0x8b0152dBb45a31E2E82f343c32384289EA6DD0C5",
+      "underlying": "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A",
+      "source": "robinhood"
+    },
+    "SPY": {
+      "token": "0xffbaF1F0819643533D3eC1d016e9541a8bD10B28",
+      "underlying": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+      "source": "robinhood"
+    },
+    "QQQ": {
+      "token": "0xd3Cd28fd15107984fBe14121a01794eeb40625cD",
+      "underlying": "0xD5f3879160bc7c32ebb4dC785F8a4F505888de68",
+      "source": "robinhood"
+    },
+    "MU": {
+      "token": "0xf38C5eB08cB4ea9b47D783a46318766341750Fa4",
+      "underlying": "0xfF080c8ce2E5feadaCa0Da81314Ae59D232d4afD",
+      "source": "robinhood"
+    },
+    "COST": {
+      "token": "0x69F950062bfeF67ef54F2D0E2c2A8BE2093178F7",
+      "underlying": "0x4EA005168D7F09a7A0Ba9D1DEf21a479950E44C2",
+      "source": "robinhood"
+    },
+    "TSM": {
+      "token": "0x0d65C37B322436A3E52F276C4bCb86c51B9C5A39",
+      "underlying": "0x58FfE4a942d3885bAa22D7520691F611EF09e7AA",
+      "source": "robinhood"
+    },
+    "SGOV": {
+      "token": "0x847e295c25838a5a9D23ce8743F5661bD0261A7E",
+      "underlying": "0x92FD66527192E3e61d4DDd13322Aa222DE86F9B5",
+      "source": "robinhood"
+    }
+  },
+  "legacy": {
+    "hubs": {
+      "robinhood": "0xD38be193906Dc4e4996858915a5fb75EA21Bae50"
+    },
+    "courier": "0x8F69b087AAf893bDa702f5E441e87C20A112657B",
+    "buyRouter": "0x4248F37e56d40935Abead2a2DE2F9be9fceE49d5",
+    "sellRouter": "0x79F336C2e401819808310e74c213A3EAf78B8179",
+    "reserves": {
+      "robinhood": {
+        "vault": "0xeec2fE868E1DE90B7D03a4bF75BB34A85251f1DF"
+      }
+    },
+    "relays": {
+      "robinhood": "0xcb365c397DdC13062866dCCCfFdaaa48bd6519f6"
+    },
+    "assets": {
+      "TSLA": "0x19927097ae160a8689604d847f8316fA5778Cd5D",
+      "NVDA": "0x44ef034b62BBeC05A0f605CE16ED654439dDd42d",
+      "AAPL": "0x3009B26dB70D4B60C6442D56bBdf166c6d05d128",
+      "MSFT": "0x674b15fd812537992A2C011424e956d976E6F445",
+      "GOOGL": "0xb0d1A6112F3804574B241F0231CC10D80B3Cd3ad",
+      "META": "0x84Ba7973d39602C93f1B18d46AeCb39e932F880c",
+      "MSTR": "0x59C17132610B96A882240cA8DC8e39Cd5c2F9deb",
+      "CRCL": "0x0dd07A870F6AfCab04cFF9F8ff7FfE7BcAFFC3d4",
+      "COIN": "0x0a93C6e41A8a9C53E40555B06954455220E7bE40",
+      "PLTR": "0xA693969f9f33Df6d8198223351a39dEbE7771Dc7",
+      "SPY": "0x310c7bFe9209237610ea5AA559908183511C150b",
+      "QQQ": "0xDAC98f41bacf4fBF4112852f2d3cB453c2CF9149",
+      "MU": "0x870AbEf3D914a995cD7d619D1bdE27084b4906e7",
+      "COST": "0xA2b380CBC10EDC88586B1a7c0D93B648E327F5C5",
+      "TSM": "0xE3226c400ba6DbCC1277515f3E7D68e75EA162E8",
+      "SGOV": "0xc11D2837f5e52459458c91fc91C435DBFDfDE042"
+    }
+  }
+}

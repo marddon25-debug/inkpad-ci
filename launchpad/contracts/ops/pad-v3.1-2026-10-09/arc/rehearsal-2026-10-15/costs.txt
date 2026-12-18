@@ -1,0 +1,2 @@
+COST padv3 8 txs, gas 22,087,920 (biggest 9,727,636), at today's real gas price 20.0 gwei = 0.441758 USDC
+FUNDING deployer holds 0.245576 USDC on real Arc; forge needs up to 1.148572 USDC in flight -> SHORT 0.902996 USDC

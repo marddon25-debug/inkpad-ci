@@ -1,0 +1,32 @@
+{
+  "chainId": 91342,
+  "key": "giwa-testnet",
+  "rpcUrl": "https://sepolia-rpc.giwa.io",
+  "baseSymbol": "WETH",
+  "baseDecimals": 18,
+  "fromBlock": 40747548,
+  "feeTier": 3000,
+  "contracts": {
+    "factory": "0x73DA5aC9a19f8567bcA8DFc3c9559C2e9aD5117d",
+    "weth": "0x4200000000000000000000000000000000000006",
+    "launchpad": "0x395f2bCc0eCE2fe81c496E5305cf75daf218e402",
+    "locker": "0x269Df00bA5f91530857272ab76Ab52a18219F920",
+    "router": "0xB7648E9A0E12DA83dDd5bBCFf14a28D40C3404C1",
+    "presaleVault": "0xfd8f68A8AE0B6aC089AD7058B0Dad59f04C91148",
+    "curveGraduator": "0x6625f90Eb6AC7d7192f14BDa55A27Fb7dc11e98e",
+    "curveV2Locker": "0x8A162d2DA3c770b823A530ffB926fCc79C84a8DE",
+    "padFeeRouter": "0x7A51d6dD9912529A7b7D0D6b35e76E6E3754F296",
+    "platformSupply": "0x62daCF8E344069ffC2bcae0298a600D3E4270137",
+    "bundler": "0x1c69ef5c776f80827c4e6df481ad3f421c8faf55",
+    "swapRouter": "0xaaa95338ec50cd8c37f789702191b720b2fdba5a",
+    "quoter": "0x2535fcb6eff0c2204e88b65d2f33f50268ea4526",
+    "cappedSwapRouter": "0xd1a44de1a1f7632347025e43c4aafb13f3fae6c5",
+    "v2Factory": "0xdc3894f56880a9bddcd31c97c509b48b00ec6fa8",
+    "v2Router": "0xb25f920328f1775d3326d8618890e79fa9a4b72d"
+  },
+  "curveCustom": { "minVirtualBase": "450000000000000000" },
+  "quotes": [
+    { "address": "0x4200000000000000000000000000000000000006", "symbol": "WETH", "decimals": 18 }
+  ],
+  "demoTokens": []
+}

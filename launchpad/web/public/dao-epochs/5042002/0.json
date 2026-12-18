@@ -1,0 +1,23 @@
+{
+ "id": 0,
+ "chainId": 5042002,
+ "asset": "0x3600000000000000000000000000000000000000",
+ "fromBlock": "67397868",
+ "toBlock": "67398290",
+ "root": "0x172b9fb4d162bd59b542b9a31c991973f11da0fc7ce64771112f6ccc71702789",
+ "total": "750",
+ "tokens": [
+  "0x36Ea8395174295F0630891f2614F974eD7F556FF"
+ ],
+ "amounts": [
+  "600"
+ ],
+ "airdropAmount": "150",
+ "method": "holders: token-blocks inside the window, excluding pool/pad/router/locker/FeeRouter/distributor/staking/timelock/burn; airdrop: pro-rata to fees paid in the window",
+ "claims": {
+  "0x55De9985ae76e677ec45bFF9583F1984F2fF38A3": {
+   "amount": "750",
+   "proof": []
+  }
+ }
+}

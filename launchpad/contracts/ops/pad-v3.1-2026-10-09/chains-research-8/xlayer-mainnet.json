@@ -1,0 +1,379 @@
+{
+ "chainId": 196,
+ "key": "xlayer-mainnet",
+ "label": "X Layer",
+ "rpc": [
+  {
+   "url": "https://rpc.xlayer.tech",
+   "chainIdOk": true,
+   "chainIdResult": 196,
+   "head": 73322398,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "{'http': 400, 'body': '{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"block range greater than 100 max\"},\"id\":1}\\n'}",
+   "getLogs5000": "{'http': 400, 'body': '{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"block range greater than 100 max\"},\"id\":1}\\n'}",
+   "getLogs10000": "{'http': 400, 'body': '{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"block range greater than 100 max\"},\"id\":1}\\n'}"
+  },
+  {
+   "url": "https://xlayerrpc.okx.com",
+   "chainIdOk": true,
+   "chainIdResult": 196,
+   "head": 73322404,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "{'http': 400, 'body': '{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"block range greater than 100 max\"},\"id\":1}\\n'}",
+   "getLogs5000": "{'http': 400, 'body': '{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"block range greater than 100 max\"},\"id\":1}\\n'}",
+   "getLogs10000": "{'http': 400, 'body': '{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"block range greater than 100 max\"},\"id\":1}\\n'}"
+  },
+  {
+   "url": "https://xlayer.drpc.org",
+   "chainIdOk": true,
+   "chainIdResult": 196,
+   "head": 73322409,
+   "history1000": "OK",
+   "history10000": "OK",
+   "history100000": "OK",
+   "getLogs2000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl",
+   "getLogs5000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl",
+   "getLogs10000": "{'http': 400, 'body': '{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 10000 blocks are not supported on free pl"
+  }
+ ],
+ "explorer": "https://www.oklink.com/xlayer",
+ "blockscout": null,
+ "blockscoutNote": null,
+ "geckoTerminal": "x-layer",
+ "dexscreener": "xlayer",
+ "v3": {
+  "factory": "0x4B2ab38DBF28D31D467aA8993f6c2585981D6804",
+  "factoryCodeBytes": 24535,
+  "tickSpacing100": 1,
+  "tickSpacing500": 10,
+  "tickSpacing2500": 0,
+  "tickSpacing3000": 60,
+  "tickSpacing10000": 200,
+  "owner": "0x6A88EF2e6511CAFfE2D006e260e7A5d1E7D4d7D7",
+  "protocol": "Uniswap v3 (Uniswap Labs official: Uniswap/contracts deployments/json/196.json)",
+  "periphery": {
+   "NonfungiblePositionManager": "0x315e413a11ab0df498ef83873012430ca36638ae",
+   "QuoterV2": "0xd1b797d92d87b688193a2b976efc8d577d204343",
+   "SwapRouter02": "0x4f0c28f5926afda16bf2506d5d9e57ea190f9bca"
+  },
+  "source": "Uniswap/contracts deployments/json/196.json (UniswapV3Factory, NPM, QuoterV2, SwapRouter02); GeckoTerminal dex uniswap-v3-x-layer pools name this factory (pool.factory()).",
+  "referencePool": {
+   "pair": "0xe538905cf8410324e03A5A23C1c177a474D59b2b/0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+   "fee": 3000,
+   "pool": "0x63d62734847E55A266FCa4219A9aD0a02D5F6e02",
+   "poolFactory": "0x4B2ab38DBF28D31D467aA8993f6c2585981D6804",
+   "liquidity": "21381068615820685",
+   "poolCodeBytes": 22142,
+   "slot0": "7298350227617301656579057000453836 [7.298e33]\n228627 [2.286e5]\n0\n1\n1\n102\ntrue",
+   "callbacks": {
+    "uniswapV3MintCallback": true,
+    "uniswapV3SwapCallback": true,
+    "uniswapV3FlashCallback": true,
+    "pancakeV3MintCallback": false,
+    "pancakeV3SwapCallback": false,
+    "algebraMintCallback": false,
+    "algebraSwapCallback": false
+   }
+  },
+  "mintCallback": "uniswapV3MintCallback(uint256,uint256,bytes) 0xd3487997",
+  "swapCallback": "uniswapV3SwapCallback(int256,int256,bytes) 0xfa461e33",
+  "poolInitCodeHashIsUniswapCanonical": true,
+  "peripheryCheck": {
+   "NonfungiblePositionManager": {
+    "address": "0x315e413a11ab0df498ef83873012430ca36638ae",
+    "factoryMatches": true,
+    "WETH9": "0xe538905cf8410324e03A5A23C1c177a474D59b2b"
+   },
+   "QuoterV2": {
+    "address": "0xd1b797d92d87b688193a2b976efc8d577d204343",
+    "factoryMatches": true,
+    "WETH9": "0xe538905cf8410324e03A5A23C1c177a474D59b2b"
+   },
+   "SwapRouter02": {
+    "address": "0x4f0c28f5926afda16bf2506d5d9e57ea190f9bca",
+    "factoryMatches": true,
+    "WETH9": "0xe538905cf8410324e03A5A23C1c177a474D59b2b"
+   }
+  }
+ },
+ "weth": {
+  "address": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+  "symbol": "WOKB",
+  "decimals": 18,
+  "name": "Wrapped OKB",
+  "codeBytes": 3474,
+  "depositSimulation": "OK (eth_call deposit() value 1e15, state-override balance)"
+ },
+ "v2": {
+  "factory": "0xDf38F24fE153761634Be942F9d859f3DBA857E95",
+  "router": "0x182a927119d56008d921126764bf884221b10f59",
+  "allPairs": "6005",
+  "routerFactoryMatches": true,
+  "routerWETHMatches": true,
+  "routerGetAmountOut_1e6_1e18_1e18": "996999",
+  "routerHasFoTSwaps": true,
+  "feeTo": "0x8Dd8B6D56e4a4A158EDbBfE7f2f703B8FFC1a754",
+  "protocol": "Uniswap v2 (Uniswap Labs official: deployments/json/196.json)",
+  "referencePairs": [
+   {
+    "pair": "0x081fF5CA296917FdfD2bAd6AAE66B8BE17be8b04",
+    "token0": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+    "token1": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+    "reserves": "26014 [2.601e4]\n207252070599352 [2.072e14]\n1791632026 [1.791e9]",
+    "factoryOfPair": "0xDf38F24fE153761634Be942F9d859f3DBA857E95",
+    "canonicalDerived": "0x081fF5CA296917FdfD2bAd6AAE66B8BE17be8b04",
+    "isCanonical": true
+   }
+  ],
+  "pairInitCodeHashIsUniswapCanonical": true,
+  "pairCodeBytes": 11293,
+  "swapFee": "0.30%"
+ },
+ "v2Alternatives": [],
+ "v3Alternatives": [
+  {
+   "protocol": "OkieSwap v3",
+   "factory": "0x3cEA59ae7CD3C1BEa32Ccc80F68Dd47576662c90",
+   "verdict": "PancakeSwap-v3 callbacks (usable shape) but thin (~$12k USD₮0/WOKB); Uniswap official chosen."
+  },
+  {
+   "protocol": "PotatoSwap v3",
+   "factory": "0xa1415fAe79c4B196d087F02b8aD5a622B8A827E5",
+   "verdict": "NOT usable: its pools carry none of uniswapV3/pancakeV3/algebra callback selectors (renamed callbacks)."
+  },
+  {
+   "protocol": "QuickSwap v3 (Algebra)",
+   "factory": "0xd2480162Aa7F02Ead7BF4C127465446150D58452",
+   "verdict": "NOT usable: Algebra pools (algebraMintCallback, dynamic fees, no fee tiers)."
+  }
+ ],
+ "quotes": [
+  {
+   "address": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+   "symbol": "WOKB",
+   "decimals": 18,
+   "name": "Wrapped OKB",
+   "codeBytes": 3474,
+   "priceUsd": 117.64,
+   "tokenTotalReserveUsd": 6901697.257113627,
+   "pool": "0xbcd3da22afddbd21e0de316e232dd219b7f32f52",
+   "poolName": "XP / WOKB",
+   "dex": "potatoswap-x-layer",
+   "liquidityUsd": 2411409.095
+  },
+  {
+   "address": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+   "symbol": "USD₮0",
+   "decimals": 6,
+   "name": "USD₮0",
+   "codeBytes": 2227,
+   "priceUsd": 0.9994773894,
+   "tokenTotalReserveUsd": 10649272.193609288,
+   "pool": "0x0cbe0dbe1400e57f371a38bd3b9bc80f7c3676da",
+   "poolName": "USDG / USD₮0 0.01%",
+   "dex": "uniswap-v3-x-layer",
+   "liquidityUsd": 6967575.2339
+  },
+  {
+   "address": "0xb6ceceab302e2e4948951ee7843fc24e92933061",
+   "symbol": "USDC",
+   "decimals": 6,
+   "name": "USDC",
+   "codeBytes": 1798,
+   "priceUsd": 0.9992943213,
+   "tokenTotalReserveUsd": 5024023.511467064,
+   "pool": "0x2bd90724ffc80ba22ec7af8cfd2b4b51ff395b04",
+   "poolName": "wQQQx / USDC 0.05%",
+   "dex": "uniswap-v3-x-layer",
+   "liquidityUsd": 2882491.3667
+  },
+  {
+   "address": "0x4ae46a509f6b1d9056937ba4500cb143933d2dc8",
+   "symbol": "USDG",
+   "decimals": 6,
+   "name": "Global Dollar",
+   "codeBytes": 708,
+   "priceUsd": 0.9990863057,
+   "tokenTotalReserveUsd": 10827595.564379262,
+   "pool": "0x0cbe0dbe1400e57f371a38bd3b9bc80f7c3676da",
+   "poolName": "USDG / USD₮0 0.01%",
+   "dex": "uniswap-v3-x-layer",
+   "liquidityUsd": 6959193.6855
+  },
+  {
+   "address": "0xe7b000003a45145decf8a28fc755ad5ec5ea025a",
+   "symbol": "xETH",
+   "decimals": 18,
+   "name": "OKX Wrapped ETH",
+   "codeBytes": 1167,
+   "priceUsd": 2450.7736725105,
+   "tokenTotalReserveUsd": 2122809.537902182,
+   "pool": "0x6e18cebfb9c5bbcf127b97a6dab026e941fff6d5",
+   "poolName": "xETH / USDG 0.05%",
+   "dex": "uniswap-v3-x-layer",
+   "liquidityUsd": 2432760.7323
+  },
+  {
+   "address": "0xb7c00000bcdeef966b20b3d884b98e64d2b06b4f",
+   "symbol": "xBTC",
+   "decimals": 8,
+   "name": "OKX Wrapped BTC",
+   "codeBytes": 813,
+   "priceUsd": 82312.1817141588,
+   "tokenTotalReserveUsd": 2050337.5502128678,
+   "pool": "0x520f8c07a529ffb5230e76bcb8ea553d664e5b76",
+   "poolName": "xBTC / USDG 0.05%",
+   "dex": "uniswap-v3-x-layer",
+   "liquidityUsd": 2518714.4236
+  },
+  {
+   "address": "0x505000008de8748dbd4422ff4687a4fc9beba15b",
+   "symbol": "xSOL",
+   "decimals": 9,
+   "name": "OKX Wrapped SOL",
+   "codeBytes": 1167,
+   "priceUsd": 105.8427040666,
+   "tokenTotalReserveUsd": 931436.0046312601,
+   "pool": "0x1284d2df2bf7dac317d219d055bd16f8259e06df",
+   "poolName": "xSOL / USDG 0.05%",
+   "dex": "uniswap-v3-x-layer",
+   "liquidityUsd": 2120611.4115
+  },
+  {
+   "address": "0x1e4a5963abfd975d8c9021ce480b42188849d41d",
+   "symbol": "USDT",
+   "decimals": 6,
+   "name": "Tether USD",
+   "codeBytes": 5802,
+   "priceUsd": 0.9946809772,
+   "tokenTotalReserveUsd": 294610.7051106887,
+   "pool": "0xc71f9e1de80eb505c0cb3bbf90ae6593130e5d25",
+   "poolName": "WOKB / USDT",
+   "dex": "potatoswap-x-layer",
+   "liquidityUsd": 407176.6487
+  }
+ ],
+ "quotesExcluded": [
+  {
+   "symbol": "wSPYx / wQQQx / wNVDAx / wTSLAx ... (xStocks)",
+   "reason": "Backed xStocks carry a corporate-action multiplier (balances can be re-scaled); the pad's router assumes plain 1:1 ERC-20 transfers, so they are not allow-listed."
+  },
+  {
+   "symbol": "XP",
+   "address": "0x443bddf5690fb13d3de3885865f8ba33d5ffc1ee",
+   "reason": "a points/reward token, not a pairing asset"
+  }
+ ],
+ "quotesMethod": "Candidates = the tokens with the most total reserve on GeckoTerminal (tokens/multi over the top pools); symbol/decimals read on chain; price + best pool from GeckoTerminal at generation time; wrapped native first. Non-standard tokens excluded (quotesExcluded).",
+ "chainState": {
+  "blockNumber": 73322413,
+  "blockTimestamp": 1792091449,
+  "blockGasLimit": 210000000,
+  "blockGasUsed": 394477,
+  "baseFeePerGasGwei": 0.02,
+  "gasPriceGwei": 0.020000001,
+  "gasPriceWei": "20000001",
+  "maxPriorityFeePerGasGwei": 1e-09,
+  "blockTimeSec": 1.0,
+  "measuredAt": "2026-10-15T19:10:51Z"
+ },
+ "recommended": {
+  "rpcUrl": "https://rpc.xlayer.tech",
+  "logRpcUrl": "https://rpc.xlayer.tech",
+  "logStep": 99,
+  "note": "Both official endpoints (rpc.xlayer.tech, xlayerrpc.okx.com) refuse eth_getLogs over 100 blocks ('block range greater than 100 max'); drpc's free tier refuses 2,000. Log sweeps page 100 blocks at a time (or use OKLink's API)."
+ },
+ "evm": {
+  "push0": true,
+  "mcopy": true,
+  "tstore": true,
+  "loopEstimate": "{'code': -32003, 'message': 'out of gas: gas required exceeds: 210000000'}",
+  "estimate_at_2p24": "0xd227",
+  "estimate_at_2p24_plus1": "0xd227"
+ },
+ "gotchas": [
+  "X Layer moved from Polygon CDK (zkEVM, zk counters) to the OP Stack: GasPriceOracle predeploy v1.6.0 isIsthmus()=true, client 'reth/... xlayer/v0.1.0'. No zk-counter limits apply any more; measured eth_estimateGas of the 24 KB Launchpad CREATE = ~8.5M (same as anvil).",
+  "Gas is OKB (wrapped: WOKB 0xe538...9b2b, 18 dp). Fees are ~0.02 gwei: the whole deploy is a few thousandths of an OKB.",
+  "eth_getLogs is capped at 100 blocks on both official endpoints (1 s blocks): web logStep 99.",
+  "USD₮0 0x779D...3736 is the SAME address as USDT0 on Stable; USDC 0xb6ce...3061 is the main USDC (the 0x74b7... 'USDC' holds ~$8k only). USDT 0x1e4a...d41d is the legacy bridged USDT.",
+  "Uniswap v2 here is official and canonical but thin (WOKB/USD₮0 pair holds dust); curves graduate into fresh v2 pairs. v2 protocol fee is ON (feeTo set).",
+  "Most WOKB depth is on XP/WOKB and Uniswap v4; the official v3 WOKB/USD₮0 0.3% pool exists (reference pool)."
+ ],
+ "evidence": [
+  {
+   "label": "feeAmountTickSpacing(100)",
+   "cmd": "cast call 0x4B2ab38DBF28D31D467aA8993f6c2585981D6804 'feeAmountTickSpacing(uint24)(int24)' 100 --rpc-url https://rpc.xlayer.tech",
+   "out": "1"
+  },
+  {
+   "label": "feeAmountTickSpacing(500)",
+   "cmd": "cast call 0x4B2ab38DBF28D31D467aA8993f6c2585981D6804 'feeAmountTickSpacing(uint24)(int24)' 500 --rpc-url https://rpc.xlayer.tech",
+   "out": "10"
+  },
+  {
+   "label": "feeAmountTickSpacing(2500)",
+   "cmd": "cast call 0x4B2ab38DBF28D31D467aA8993f6c2585981D6804 'feeAmountTickSpacing(uint24)(int24)' 2500 --rpc-url https://rpc.xlayer.tech",
+   "out": "0"
+  },
+  {
+   "label": "feeAmountTickSpacing(3000)",
+   "cmd": "cast call 0x4B2ab38DBF28D31D467aA8993f6c2585981D6804 'feeAmountTickSpacing(uint24)(int24)' 3000 --rpc-url https://rpc.xlayer.tech",
+   "out": "60"
+  },
+  {
+   "label": "feeAmountTickSpacing(10000)",
+   "cmd": "cast call 0x4B2ab38DBF28D31D467aA8993f6c2585981D6804 'feeAmountTickSpacing(uint24)(int24)' 10000 --rpc-url https://rpc.xlayer.tech",
+   "out": "200"
+  },
+  {
+   "label": "getPool(0xe538905cf8410324e03A5A23C1c177a474D59b2b,0x779Ded0c9e1022225f8E0630b35a9b54bE713736,3000)",
+   "cmd": "cast call 0x4B2ab38DBF28D31D467aA8993f6c2585981D6804 'getPool(address,address,uint24)(address)' 0xe538905cf8410324e03A5A23C1c177a474D59b2b 0x779Ded0c9e1022225f8E0630b35a9b54bE713736 3000 --rpc-url https://rpc.xlayer.tech",
+   "out": "0x63d62734847E55A266FCa4219A9aD0a02D5F6e02"
+  },
+  {
+   "label": "pool.factory()",
+   "cmd": "cast call 0x63d62734847E55A266FCa4219A9aD0a02D5F6e02 'factory()(address)'  --rpc-url https://rpc.xlayer.tech",
+   "out": "0x4B2ab38DBF28D31D467aA8993f6c2585981D6804"
+  },
+  {
+   "label": "pool.slot0() 7 fields",
+   "cmd": "cast call 0x63d62734847E55A266FCa4219A9aD0a02D5F6e02 'slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)'  --rpc-url https://rpc.xlayer.tech",
+   "out": "7298350227617301656579057000453836 [7.298e33]\n228627 [2.286e5]\n0\n1\n1\n102\ntrue"
+  },
+  {
+   "label": "v2 allPairsLength",
+   "cmd": "cast call 0xDf38F24fE153761634Be942F9d859f3DBA857E95 'allPairsLength()(uint256)'  --rpc-url https://rpc.xlayer.tech",
+   "out": "6005"
+  },
+  {
+   "label": "router.factory()",
+   "cmd": "cast call 0x182a927119d56008d921126764bf884221b10f59 'factory()(address)'  --rpc-url https://rpc.xlayer.tech",
+   "out": "0xDf38F24fE153761634Be942F9d859f3DBA857E95"
+  },
+  {
+   "label": "router.WETH()",
+   "cmd": "cast call 0x182a927119d56008d921126764bf884221b10f59 'WETH()(address)'  --rpc-url https://rpc.xlayer.tech",
+   "out": "0xe538905cf8410324e03A5A23C1c177a474D59b2b"
+  }
+ ],
+ "forkSource": "https://rpc.xlayer.tech",
+ "liveRpc": "https://rpc.xlayer.tech",
+ "altRpc": "https://xlayerrpc.okx.com",
+ "sourcify": {
+  "supported": true,
+  "evidence": "sourcify.dev/server/chains -> {name:'X Layer Mainnet', chainId:196, supported:True}"
+ },
+ "multicall3": true,
+ "perTxGasCap": null,
+ "nativeSymbol": "OKB",
+ "nativePriceUsd": 117.64,
+ "usdtChoice": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+ "gasModel": "OP Stack (Isthmus; reth-based 'xlayer' node) L2 with OKB as the gas token. Base fee 0.02 gwei (flat), tip ~0; GasPriceOracle 0x42..0F v1.6.0 answers getL1FeeUpperBound = 0 (no separate L1 data fee charged in OKB). Block gas limit 210M, 1 s blocks, NO 2^24 per-tx cap (an unbounded-loop estimate runs to the 210M block limit).",
+ "color": "#000000",
+ "logoNote": "https://www.okx.com/xlayer (brand kit); X Layer mark is black/white",
+ "generatedAt": "2026-10-15T19:15:06Z"
+}

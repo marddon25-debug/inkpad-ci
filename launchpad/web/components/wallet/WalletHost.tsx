@@ -1,0 +1,144 @@
+"use client";
+// Mounted once (components/Providers.tsx). Wires wagmi and the Starknet store into the shared
+// wallet hub, runs the one quiet reconnect per page load, keeps the account values fresh, and
+// renders the sheet when something opens it.
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { visiblePoll } from "@/lib/client/visibleInterval";
+import { createPortal } from "react-dom";
+import { useAccount, useConnect, useDisconnect } from "wagmi";
+import { useStarknetWallet } from "@/lib/client/starknetWallet";
+import { registerEvm, restoreAll } from "@/lib/client/wallets/adapters";
+import { doneRestoring, forget, getHub, report, setValues, type NetValue } from "@/lib/client/wallets/hub";
+import { brandFromEthFlags, catalogEntry, walletBrand, NETWORKS, type DetectedWallet, type Network } from "@/lib/client/wallets/core";
+import { useHub } from "@/lib/client/wallets/useWallets";
+import { withBase } from "@/lib/basePath";
+import dynamic from "next/dynamic";
+
+// The sheet (with its PnL summary) is code every page carried but only an opened sheet renders: it loads in its own
+// chunk, fetched while the browser is idle after first paint so the first open is still instant.
+const loadSheet = () => import("./WalletSheet").then((m) => m.WalletSheet);
+const WalletSheet = dynamic(loadSheet, { ssr: false });
+
+export function WalletHost() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  // The preloaded sheet is rendered DIRECTLY once its module is here: through next/dynamic (React.lazy) the first render
+  // still suspends, and React throttles revealing a resolved fallback, so the first open took ~420 ms on a phone even with
+  // the chunk preloaded (2nd open ~50 ms; measured 2026-11-11). The dynamic one is only the fallback for a tap that
+  // beats the idle preload.
+  const [LoadedSheet, setLoadedSheet] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    const w = window as unknown as { requestIdleCallback?: (cb: () => void) => number };
+    const go = () => { loadSheet().then((c) => setLoadedSheet(() => c)).catch(() => {}); };
+    if (w.requestIdleCallback) w.requestIdleCallback(go);
+    else setTimeout(go, 2_000);
+  }, []);
+  const hub = useHub();
+
+  // ── EVM through wagmi: ONE connection for every EVM chain. No chainId is passed at connect, so
+  // connecting never asks for a network switch; each write path switches (or adds) the chain it
+  // signs on, at signing time, with one prompt (lib/client/exec.ts and friends).
+  const { address, connector, status } = useAccount();
+  const { connectors, connectAsync } = useConnect();
+  const { disconnectAsync } = useDisconnect();
+  const live = useRef(connectors);
+  live.current = connectors;
+  useEffect(() => {
+    if (!mounted) return;
+    const eth = (window as unknown as { ethereum?: Record<string, unknown> }).ethereum;
+    const hasProvider = typeof eth !== "undefined";
+    // EIP-6963 lists each installed wallet; the generic shim only when nothing announced itself
+    // but window.ethereum exists (it would otherwise duplicate whichever wallet owns it). That
+    // legacy provider is named by its own flags (isRabby, isPhantom…), not "Browser wallet".
+    const legacyName = catalogEntry(brandFromEthFlags(eth) ?? "")?.name ?? "Browser wallet";
+    const discovered = connectors.filter((c) => c.type === "injected" && c.id !== "injected");
+    const list: DetectedWallet[] = connectors
+      .filter((c) => (c.id === "injected" ? discovered.length === 0 && hasProvider : true))
+      .map((c) => ({
+        net: "evm" as const,
+        key: c.uid,
+        name: c.id === "injected" ? legacyName : c.id === "walletConnect" ? "WalletConnect" : c.name,
+        icon: String((c as { icon?: string }).icon ?? ""),
+        rdns: c.type === "injected" && c.id !== "injected" ? c.id : undefined,
+        web: c.id === "walletConnect",
+      }));
+    registerEvm({
+      connect: async (uid) => {
+        const c = live.current.find((x) => x.uid === uid);
+        if (!c) throw new Error("That wallet is no longer available.");
+        const r = await connectAsync({ connector: c });
+        return { name: c.id === "injected" ? legacyName : c.name, icon: String((c as { icon?: string }).icon ?? ""), address: String(r.accounts[0] ?? "") };
+      },
+      disconnect: async () => { await disconnectAsync(); },
+    }, list);
+  }, [mounted, connectors, connectAsync, disconnectAsync]);
+
+  const evmWas = useRef(false);
+  useEffect(() => {
+    if (status === "connected" && address && connector) {
+      evmWas.current = true;
+      const legacy = catalogEntry(brandFromEthFlags((window as unknown as { ethereum?: Record<string, unknown> }).ethereum) ?? "")?.name;
+      const name = connector.id === "injected" ? legacy ?? "Browser wallet" : connector.name;
+      report("evm", { name, brand: walletBrand(name, connector.type === "injected" ? connector.id : undefined), icon: String((connector as { icon?: string }).icon ?? ""), address });
+    } else if (status === "disconnected") {
+      if (evmWas.current) report("evm", null);
+      evmWas.current = false;
+      // Disconnected inside the extension: forget the remembered wallet once wagmi's reconnect has had its
+      // turn, so every reload doesn't sit on "Reconnecting…" for seconds.
+    }
+    if (status === "connected" || (status === "disconnected" && mounted)) {
+      // wagmi's reconnect has had its turn once it leaves "reconnecting".
+      const t = setTimeout(() => doneRestoring("evm"), status === "connected" ? 0 : 1500);
+      const f = status === "disconnected" ? setTimeout(() => { if (getHub().remembered?.evm && !getHub().conns.evm) forget("evm"); }, 2_000) : undefined;
+      return () => { clearTimeout(t); if (f) clearTimeout(f); };
+    }
+  }, [status, address, connector, mounted]);
+
+  // ── Starknet: the store every STARKPad component already shares (it reconnects itself) ──────
+  const sn = useStarknetWallet();
+  const snWas = useRef(false);
+  useEffect(() => {
+    if (sn.conn && sn.address) {
+      snWas.current = true;
+      report("starknet", { name: sn.conn.wallet.name, icon: sn.conn.wallet.icon, address: sn.address });
+    } else if (snWas.current) {
+      snWas.current = false;
+      report("starknet", null);
+    }
+  }, [sn.conn, sn.address]);
+  useEffect(() => {
+    if (!mounted) return;
+    restoreAll();
+    const t = setTimeout(() => doneRestoring("starknet"), 3500);
+    return () => clearTimeout(t);
+  }, [mounted]);
+
+  // ── What the connected accounts hold, in USD (server-read; addresses only) ───────────────────
+  const key = useMemo(() => NETWORKS.map((n) => `${n}:${hub.conns[n]?.address ?? ""}`).join("|"), [hub.conns]);
+  const sheetOpen = hub.sheet.open;
+  useEffect(() => {
+    if (!mounted) return;
+    const nets = NETWORKS.filter((n) => hub.conns[n]);
+    if (!nets.length) { setValues(null); return; }
+    let alive = true;
+    // One request per network, so a slow chain (Starknet's token sweep) never holds back the rest.
+    const merged: Partial<Record<Network, NetValue>> = {};
+    const prev = getHub().values?.nets ?? {};
+    for (const n of nets) if (prev[n]) merged[n] = prev[n];
+    setValues({ at: Date.now(), nets: { ...merged } });
+    const one = (n: Network) => fetch(withBase("/api/account-value"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ [n]: getHub().conns[n]?.address }) })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((j: { nets?: Partial<Record<Network, NetValue>> }) => j.nets?.[n] ?? { usd: null, unread: "no answer" })
+      .catch(() => ({ usd: null, unread: "value service unreachable" }) as NetValue)
+      .then((v) => { if (!alive) return; merged[n] = v; setValues({ at: Date.now(), nets: { ...merged } }); });
+    const load = () => nets.forEach((n) => void one(n));
+    const t = setTimeout(load, 400);
+    // Refresh while someone is looking at it.
+    const stop = sheetOpen ? visiblePoll(load, 60_000) : null;
+    return () => { alive = false; clearTimeout(t); stop?.(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted, key, sheetOpen]);
+
+  if (!mounted || !hub.sheet.open) return null;
+  return createPortal(LoadedSheet ? <LoadedSheet /> : <WalletSheet />, document.body);
+}

@@ -1,0 +1,2392 @@
+{
+  "verifiedAt": "2026-10-26",
+  "minLiquidityUsd": 20000,
+  "stocks": [
+    {
+      "chain": "robinhood",
+      "address": "0x5e81213613b6B86EaB4c6c50d718d34359459786",
+      "symbol": "TTWO",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Take-Two Interactive Software"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xe93237C50D904957Cf27E7B1133b510C669c2e74",
+      "symbol": "MSFT",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Microsoft"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+      "symbol": "NVDA",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "NVIDIA"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
+      "symbol": "GOOGL",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Alphabet Class A"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xd917B029C761D264c6A312BBbcDA868658eF86a6",
+      "symbol": "USAR",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "USA Rare Earth"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xa30FA36Db767ad9eD3f7a60fC79526fB4d56D344",
+      "symbol": "USO",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "United States Oil Fund"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xE0444EF8BF4eD74f74FD73686e2ddF4C1c5591E8",
+      "symbol": "NFLX",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Netflix"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+      "symbol": "SPY",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "SPDR S&P 500 ETF Trust"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xD5f3879160bc7c32ebb4dC785F8a4F505888de68",
+      "symbol": "QQQ",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Invesco QQQ"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x1b0E319c6A659F002271B69dB8A7df2F911c153E",
+      "symbol": "GME",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "GameStop"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xec262a75e413fAfD0dF80480274532C79D42da09",
+      "symbol": "MSTR",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Strategy Inc."
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9",
+      "symbol": "AAPL",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Apple"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xfF080c8ce2E5feadaCa0Da81314Ae59D232d4afD",
+      "symbol": "MU",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Micron Technology"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x12f190a9F9d7D37a250758b26824B97CE941bF54",
+      "symbol": "AMZN",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Amazon"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xB90A19fF0Af67f7779afF50A882A9CfF42446400",
+      "symbol": "SNDK",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Sandisk Corporation"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x4EA005168D7F09a7A0Ba9D1DEf21a479950E44C2",
+      "symbol": "COST",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Costco"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+      "symbol": "TSLA",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Tesla"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x411eFb0E7f985935DAec3D4C3ebaEa0d0AD7D89f",
+      "symbol": "SLV",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "iShares Silver Trust"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x05b37Fb53A299a1b874A619e1c4C404D52C36F4C",
+      "symbol": "RDDT",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Reddit"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xc0D6457C16Cc70d6790Dd43521C899C87ce02f35",
+      "symbol": "META",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Meta Platforms"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xc72b96e0E48ecd4DC75E1e45396e26300BC39681",
+      "symbol": "INTC",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Intel"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x86923f96303D656E4aa86D9d42D1e57ad2023fdC",
+      "symbol": "AMD",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "AMD"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A",
+      "symbol": "PLTR",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Palantir Technologies"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x6330D8C3178a418788dF01a47479c0ce7CCF450b",
+      "symbol": "COIN",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Coinbase"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x58FfE4a942d3885bAa22D7520691F611EF09e7AA",
+      "symbol": "TSM",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Taiwan Semiconductor Manufacturing"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xF0C4BF4C582cb3836e98394b1d4e7B7281101bE8",
+      "symbol": "RBLX",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Roblox"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x941AE714EC6D8130c7B75d67160Ca08f1e7d11Dd",
+      "symbol": "DELL",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Dell"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xdF0992E440dD0be65BD8439b609d6D4366bf1CB5",
+      "symbol": "CRCL",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Circle Internet Group"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x0f17206447090e464C277571124dD2688E48AEA9",
+      "symbol": "QCOM",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Qualcomm"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x822CC93fFD030293E9842c30BBD678F530701867",
+      "symbol": "BE",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Bloom Energy"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x5f10A1C971B69e47e059e1dC91901B59b3fB49C3",
+      "symbol": "CRWV",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "CoreWeave"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xb0992820E760d836549ba69BC7598b4af75dEE03",
+      "symbol": "ORCL",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Oracle"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xad25Ac6C84D497db898fa1E8387bf6Af3532a1c4",
+      "symbol": "BABA",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Alibaba"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x92FD66527192E3e61d4DDd13322Aa222DE86F9B5",
+      "symbol": "SGOV",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "iShares 0-3 Month Treasury Bond"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xB1BF26c1D20ff267A4f93550d1E0d06ac40a114B",
+      "symbol": "RIVN",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Rivian Automotive"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x47F93d52cBeC7C6D2CfC080e154002370a60dAEA",
+      "symbol": "ASML",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "ASML Holding NV"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x8005d266423c7ea827372c9c864491e5786600ea",
+      "symbol": "LLY",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Eli Lilly"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x59818904ab4cE163b3cE4FfB64f2D6Ca02c434B4",
+      "symbol": "QUBT",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Quantum Computing"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x156E175DD063a8cE274C50654eF40e0032b3fbcF",
+      "symbol": "AVGO",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Broadcom"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x15Cd20759CE7F3285c29A319dE2D1A2e098c6f43",
+      "symbol": "XLK",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "State Street Technology Select Sector SPDR ETF"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xf9B46d3D1B22199D4D1025a9cEDB540A33F1a2d5",
+      "symbol": "XOM",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "ExxonMobil Holdings Corporation"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x9b23573b156B52565012F5cE02CDF60AFBaa70Be",
+      "symbol": "PENG",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Penguin Solutions"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xb8DBf92F9741c9ac1c32115E78581f23509916FD",
+      "symbol": "APLD",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Applied Digital"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xF53F66751B1Eff985311b693531E3290F600c410",
+      "symbol": "SHOP",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Shopify"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xc01aA1fECeC0605b13bc84874ff7256C0f5F562a",
+      "symbol": "SMCI",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Super Micro Computer"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x48961813349333209994750ffA89b3c5C22eC969",
+      "symbol": "MXL",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "MaxLinear"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x3b14C39E89D60D627b42a1A4CA45b5bb45Fc12e2",
+      "symbol": "RKLB",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Rocket Lab Corporation"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x8eF20885F94e3D9bc7eB3080279188Bd5ED7c08C",
+      "symbol": "LITE",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Lumentum"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x36046893810a7E7fCE501229d57dc3FC8c8716d0",
+      "symbol": "AMAT",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Applied Materials"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xBEF75684C43c4ea7BD18Dd532a2244674Ee8b926",
+      "symbol": "NNE",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Nano Nuclear Energy"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x98E75885157C80992A8D41b696D8c9C6Fb30A926",
+      "symbol": "SOFI",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "SoFi Technologies"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x1AF6446f07eb1d97c546AFC8c9544cBDF3AD5137",
+      "symbol": "ASTS",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "AST SpaceMobile"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x8cF07C5A878945185d327aAa6e33FAa95F95e7bF",
+      "symbol": "CELH",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Celsius"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x7c04E6A3368F2A1DE3874f0e80d2e0A1a9915da6",
+      "symbol": "GLW",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Corning"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xF0AB0c93bE6F41369d302e55db1A96b3c430212D",
+      "symbol": "IREN",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "IREN Limited"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x44c4F142009036cF477eD2d09932051843137CF1",
+      "symbol": "ZM",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Zoom"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xcBB95BBF36099d34dA091dc6Fa6F49EfA257Cee3",
+      "symbol": "CLSK",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "CleanSpark"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x9D9c6684F596F66a64C030B93A886D51Fd4D7931",
+      "symbol": "NBIS",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Nebius Group"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x521Cf887E6531c6F667b5BC4D896E5d9bfE8EB2E",
+      "symbol": "AAOI",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Applied Optoelectronics"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xeB30663bDFf0622Ef4e4E5cBb4E975F19f33f51D",
+      "symbol": "FUTU",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Futu Holdings"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x62fd0668e10D8B72339BE2DCF7643001688ff13B",
+      "symbol": "MRVL",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Marvell Technology"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x408c14038a04f7bD235329E26d2bf569ee20e250",
+      "symbol": "NU",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Nu"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xcf6B2D875361be807EAfa57458c80f28521F9333",
+      "symbol": "POET",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "POET Technologies"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x0C3260aF4B8f13a69c4c2dFb84fD667890CDFa14",
+      "symbol": "NOW",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "ServiceNow"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x7f0aBeF0C07280F82c6a08ead09dEd6BAE2C13Fc",
+      "symbol": "EWY",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "iShares MSCI South Korea fund"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xbE6702d7b70315376dC48a3293f24f0982F86386",
+      "symbol": "NVTS",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Navitas Semiconductor"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x558378E000D634A36593E338eBacdd6207640EfE",
+      "symbol": "IONQ",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "IonQ"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x92Ef19E82bD8fF36661DE838D5eaE7e5CEF0EfFE",
+      "symbol": "RDW",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Redwire"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xA8eB3BCcbf2017eE7CBfb652eB51CF2E1B153289",
+      "symbol": "XNDU",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Xanadu Quantum"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x282e87451E10fA6679BC7D76C69BE44cD3fC777C",
+      "symbol": "FLNC",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Fluence Energy"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x75742c18BC1f1C5c5f448f4C9D9C6F66dafAAa38",
+      "symbol": "SOXX",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "iShares Semiconductor ETF"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x27c99fBde9D0d2AA4f4Bfb4943f237843DdF6958",
+      "symbol": "DDOG",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Datadog"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xea72Ecca2d0f6bFA1394DBBCff85b52CD4233931",
+      "symbol": "CRWD",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "CrowdStrike Holdings"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x4189F0c66EBBB0bfeF1C31f763131361EF32f77C",
+      "symbol": "PR",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Permian Resources"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x39EC44Bee4F6A116c6F9B8De566848a985C53C60",
+      "symbol": "ELF",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "e.l.f. Beauty"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x0E6e67Ba88e7b5d9B67636A215c76779B948dE79",
+      "symbol": "UMC",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "United Microelectronics"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x4e62068525Ab11FE768e29dfD00ef909B9803016",
+      "symbol": "LULU",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Lululemon"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xf1953DAB6FaD537488d5A022361FfAa8B4c95eC6",
+      "symbol": "INOD",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Innodata"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xDdf2266b79abf0B48898959B0ed6E6adf512be74",
+      "symbol": "MDB",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "MongoDB"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x25C288E6D899b9BC30160965aD9644c67e73bE0C",
+      "symbol": "F",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Ford Motor"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x56d23beE5f41A7120170b0c603Dae30128e460e9",
+      "symbol": "INTU",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Intuit"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x7dc013eB55e436f30d7ED1AFE4E36d6e45e3c3f7",
+      "symbol": "ZS",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Zscaler"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x4D21483a44Bf67a86b77E3dA301411880797D452",
+      "symbol": "BA",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Boeing"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xAd622320e520de39e72d41EF07438C3Fd3354875",
+      "symbol": "SPMO",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Invesco S&P 500 Momentum ETF"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xa5D4968421bA94814Be3B136b15cf422101aC1a3",
+      "symbol": "LUNR",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Intuitive Machines"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x284358abc07F9359f19f4b5b4aC91901Be2597Ba",
+      "symbol": "RGTI",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Rigetti Computing"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xC583c60aeF9Dc401Da72cEC1B404743a93cea1Cc",
+      "symbol": "QBTS",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "D-Wave Quantum Inc. Common Stock"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0xf23250dac154D05Bb671CB0d0eBEf3c635c79CE2",
+      "symbol": "UPS",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "UPS"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x9651342CeA770aE9a2969Ba2A52611523146aef9",
+      "symbol": "CCL",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Carnival Corporation"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x82DA4646242e1D962e96e932269Dc644c94a9CaA",
+      "symbol": "WDAY",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Workday"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x1Cdad396DB64BDa184d5182A97Dd9B3C62100b7D",
+      "symbol": "P",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Everpure"
+    },
+    {
+      "chain": "robinhood",
+      "address": "0x89776d4Cd68193597A2fC132cfaC1fDe36CCeA8a",
+      "symbol": "TSEM",
+      "decimals": 18,
+      "issuer": "robinhood",
+      "name": "Tower Semiconductor"
+    },
+    {
+      "chain": "solana",
+      "address": "TTWofwAge91oFhZs7kpQdyrVRkmevgM88xijGvQFbKo",
+      "symbol": "TTWO",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Take-Two Interactive Software",
+      "icon": "https://backpack.exchange/api/stock-logo/TTWO",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
+      "symbol": "SPCX",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "SpaceX",
+      "icon": "https://s3-symbol-logo.tradingview.com/spacex.svg",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "DJTu7vi8norVzdVAffgvb39VP7wjKeTsgaMBJrzfxvoF",
+      "symbol": "DJT",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Trump Media & Technology Group Corp. Common Stock",
+      "icon": "https://backpack.exchange/api/stock-logo/DJT",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1",
+      "symbol": "CRCLx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Circle",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/CRCLx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+      "symbol": "QQQx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Nasdaq",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/QQQx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      "symbol": "NVDAx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "NVIDIA",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/NVDAx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "MUxEsUKSMACyw5fZf68wxf5FLnZVhtU9CwH8uNNGay1",
+      "symbol": "MU",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Micron Technology",
+      "icon": "https://backpack.exchange/api/stock-logo/MU?cacheburst=1",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "symbol": "TSLAx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Tesla",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/TSLAx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+      "symbol": "SPCXx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "SpaceX",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/SPCXx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+      "symbol": "SPYx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "SP500",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/SPYx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu",
+      "symbol": "METAx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Meta",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/METAx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsqE9cRRpzxcGKDXj1BJ7Xmg4GRhZoyY1KpmGSxAWT2",
+      "symbol": "MCDx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "McDonald's",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/MCDx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "SKHYhSjuRWHgikq8eRKbtBbpABgJSkd7ytQV14i9EQ3",
+      "symbol": "SKHY",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "SK Hynix",
+      "icon": "https://backpack.exchange/api/stock-logo/SKHY",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "NFLX7qV57zuVxCoHy3s1jiGZyALraLNwttbxdvmYJLJ",
+      "symbol": "NFLX",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Netflix",
+      "icon": "https://backpack.exchange/api/stock-logo/NFLX",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
+      "symbol": "MSTRx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "MicroStrategy",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/MSTRx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xsf9mBktVB9BSU5kf4nHxPq5hCBJ2j2ui3ecFGxPRGc",
+      "symbol": "GMEx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Gamestop",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/GMEx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+      "symbol": "AAPLx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Apple",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/AAPLx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
+      "symbol": "GOOGLx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Alphabet",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/GOOGLx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "METAaH6MMZZgy2CTEJq3QdNi7AFVTV3NxHFBfFgLEDd",
+      "symbol": "META",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Meta Platforms",
+      "icon": "https://backpack.exchange/api/stock-logo/META",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "EWZzCki1igp2y73UyUM4RCG4QUVMQAtnrQUVNaDHzDxJ",
+      "symbol": "EWZ",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "iShares MSCI Brazil ETF",
+      "icon": "https://backpack.exchange/api/stock-logo/EWZ",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re",
+      "symbol": "GLDx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Gold",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/GLDx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "HiMSSzzwkZkrXJ4PGVJRdtfLaANeAztjjcgk5Dxe7Lwx",
+      "symbol": "HIMS",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Hims & Hers Health",
+      "icon": "https://backpack.exchange/api/stock-logo/HIMS",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX",
+      "symbol": "MSFTx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Microsoft",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/MSFTx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "DRAMjSWR7HRfJKjRkvQWYL2bcaejaVhuxEcjf4pAY4Cw",
+      "symbol": "DRAM",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Roundhill Memory ETF",
+      "icon": "https://backpack.exchange/api/stock-logo/DRAM",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "SNDKbwMUQvZhnLnxLduradgLHG5KrPuKwpnrkkGRhfH",
+      "symbol": "SNDK",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Sandisk",
+      "icon": "https://backpack.exchange/api/stock-logo/SNDK",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S",
+      "symbol": "TSLA",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Tesla",
+      "icon": "https://backpack.exchange/api/stock-logo/TSLA",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "MSTRdWXMeZxdE8osAQy3fA4rvTY5rgummDSMEx6U7Nz",
+      "symbol": "MSTR",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Strategy",
+      "icon": "https://backpack.exchange/api/stock-logo/MSTR?test=test",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "RACEyWiM2ztEZcJx2AHXU2eWjhxU57x3vXn92b39dLD",
+      "symbol": "RACE",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Ferrari",
+      "icon": "https://backpack.exchange/api/stock-logo/RACE",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "BoTx8y9ynfdxf5ZjWtCoBVkff52qKA82ysaLU8ZM6d8T",
+      "symbol": "BOT",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "RoboStrategy",
+      "icon": "https://backpack.exchange/api/stock-logo/BOT",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu",
+      "symbol": "COINx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Coinbase",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/COINx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "SNAPcESrvnH8yUdgeMF6xm1hym9b6hW6s8YeqeHdZFz",
+      "symbol": "SNAP",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Snap",
+      "icon": "https://backpack.exchange/api/stock-logo/SNAP",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "SQQQAa3gUxgnqcEsdjPA4RQNQBgB97TnG2hJhk2WaGE",
+      "symbol": "SQQQ",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "ProShares UltraPro Short QQQ",
+      "icon": "https://backpack.exchange/api/stock-logo/SQQQ",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv",
+      "symbol": "NVDA",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Nvidia",
+      "icon": "https://backpack.exchange/api/stock-logo/NVDA",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "AMD8XwJXgQ9WV45Wyj9yFLejxzf2J6VM1PJY8bJEjeES",
+      "symbol": "AMD",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Advanced Micro Devices",
+      "icon": "https://backpack.exchange/api/stock-logo/AMD",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xs78JED6PFZxWc2wCEPspZW9kL3Se5J7L5TChKgsidH",
+      "symbol": "STRCx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Strategy PP Variable",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/STRCx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "MRNAzXzhNcaEXJPibHEn8cd4vyekCDiivTyEwswLUCT",
+      "symbol": "MRNA",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Moderna",
+      "icon": "https://backpack.exchange/api/stock-logo/MRNA",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg",
+      "symbol": "AMZNx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Amazon.com",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/AMZNx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "iNTCy1qTsUEZQe3DSocLz1ZXXai34Gdw8THQh5rxFaF",
+      "symbol": "INTC",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Intel",
+      "icon": "https://backpack.exchange/api/stock-logo/INTC",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "DKNGQFNGQmoBdXSRGKJ8tTu7uPDasw5JDcfMmWniNfow",
+      "symbol": "DKNG",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "DraftKings",
+      "icon": "https://backpack.exchange/api/stock-logo/DKNG",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsoBhf2ufR8fTyNSjqfU71DYGaE6Z3SUGAidpzriAA4",
+      "symbol": "PLTRx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Palantir",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/PLTRx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "CYPHuMmCL1GxJWa2tsPhLKykC7GrHJTCHwbXD4g5uawK",
+      "symbol": "CYPH",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Cypherpunk Technologies",
+      "icon": "https://backpack.exchange/api/stock-logo/CYPH",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "BABANGA4JE7Kkam4nTrALAwAVgsNJUuFJnnkF7S16BZp",
+      "symbol": "BABA",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Alibaba Group Holding",
+      "icon": "https://backpack.exchange/api/stock-logo/BABA",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "GooGLMvZtJZXHdNZy95RUrAMCCKxV6ghK3qE5ddBgVm5",
+      "symbol": "GOOGL",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Alphabet",
+      "icon": "https://backpack.exchange/api/stock-logo/GOOGL",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "HooDYv5RewLRiMLnEVq3VJqdqxhuE6c5eYvqejMC3e9A",
+      "symbol": "HOOD",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Robinhood Markets",
+      "icon": "https://backpack.exchange/api/stock-logo/HOOD",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "BEBVfXZ8uCxRBuunEbW9wcq9r7W9ySNo14oJBJkDgpZx",
+      "symbol": "BE",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Bloom Energy",
+      "icon": "https://backpack.exchange/api/stock-logo/BE",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
+      "symbol": "HOODx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Robinhood",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/HOODx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "MSFThX899B1DddH5jkyMpdArWXzP85VXLYDrbGGcRJM",
+      "symbol": "MSFT",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Microsoft",
+      "icon": "https://backpack.exchange/api/stock-logo/MSFT",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsgSaSvNSqLTtFuyWPBhK9196Xb9Bbdyjj4fH3cPJGo",
+      "symbol": "AVGOx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Broadcom",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/AVGOx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "LULUmT9VMttkfAJE236LXJcYJ2tTP7nunrSWR5G1BdS",
+      "symbol": "LULU",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "lululemon athletica inc.",
+      "icon": "https://backpack.exchange/api/stock-logo/LULU",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "CRWVJeR2yEZuDUKYfGuKCHvLz8ywn4LGvovHfy5WiFmi",
+      "symbol": "CRWV",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "CoreWeave",
+      "icon": "https://backpack.exchange/api/stock-logo/CRWV",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "AMC1qwR9KhiyrQBRPrxnfo4JfMeMZqEBvt5tgTytNNoc",
+      "symbol": "AMC",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "AMC Entertainment",
+      "icon": "https://metadata.backpack.exchange/stock-images/backpack_securities.png",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "CHWYHz2zfKajomqPV9it26n7vu7AgZZfqGHXCWtGWuJg",
+      "symbol": "CHWY",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Chewy",
+      "icon": "https://backpack.exchange/api/stock-logo/CHWY",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "BLKKYfF41c6xRPrtX1rdYbxLE1xxEdZUnxQsB5hcZ8Nf",
+      "symbol": "BLK",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "BlackRock",
+      "icon": "https://backpack.exchange/api/stock-logo/BLK",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "RDDTGbhHwVXfyCvQMXzzowKjf5qrYBZAnehoXW83ooh",
+      "symbol": "RDDT",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Reddit",
+      "icon": "https://backpack.exchange/api/stock-logo/RDDT",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "RENzhrJQgmAnfcLhU1U5XwAMc6TC15UA6jCbPBaasnj",
+      "symbol": "IREN",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "IREN",
+      "icon": "https://backpack.exchange/api/stock-logo/IREN",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "AMZNw7cwU9L9c7ewZXxTws2PwQYxBGm2Rxg3FLDBJz9B",
+      "symbol": "AMZN",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Amazon",
+      "icon": "https://backpack.exchange/api/stock-logo/AMZN",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "BMKdM4yUxX12moFqVk195k7coMbaybd4RUKCUdm7D1Sk",
+      "symbol": "IBM",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "International Business Machines",
+      "icon": "https://backpack.exchange/api/stock-logo/IBM",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "EWY4owSJYMpwN33qGDu5gGxpkQkpMJu8ZUsQJaNZG5dv",
+      "symbol": "EWY",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "iShares MSCI South Korea ETF",
+      "icon": "https://backpack.exchange/api/stock-logo/EWY",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "RBLXDGRD64AtRamHMFVcjqne3Ar7NLWtFtYNtsrf1cE",
+      "symbol": "RBLX",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Roblox",
+      "icon": "https://backpack.exchange/api/stock-logo/RBLX",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "GRNDYDpqwpCm6jVxpbh4xT5AM4r3p391qYsKTHqgaET2",
+      "symbol": "GRND",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Grindr",
+      "icon": "https://backpack.exchange/api/stock-logo/GRND",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "MRVLSjkR2ceUBukujaD3xCyHP1H3B2SzpsNTZF546jo",
+      "symbol": "MRVL",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Marvell Technology",
+      "icon": "https://backpack.exchange/api/stock-logo/MRVL",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "PUSAG1stksTcAoK9MjinEHUwAYRJsbovywYCk37m6hy",
+      "symbol": "PUSA",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Powerus Corporation",
+      "icon": "https://backpack.exchange/api/stock-logo/PUSA",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "USNv3NkKA27Dh4nsHJDPhW4VoEcTQmjoZyJt2dqdwFu",
+      "symbol": "USO",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "United States Oil Fund, LP",
+      "icon": "https://backpack.exchange/api/stock-logo/USO",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "WULFeyfrj1VJKD9HhRTcW8R4g5HefUA11HDEdBv2WxD",
+      "symbol": "WULF",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "TeraWulf",
+      "icon": "https://backpack.exchange/api/stock-logo/WULF",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "AAPLEDt8RpzPgXyhvFzkMBofvFSQw9gpeMCoUdPdLnB8",
+      "symbol": "AAPL",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Apple",
+      "icon": "https://backpack.exchange/api/stock-logo/AAPL",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XshPgPdXFRWB8tP1j82rebb2Q9rPgGX37RuqzohmArM",
+      "symbol": "INTCx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Intel",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/INTCx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "LLYuwZ33keFihgwoxXsBawy31AiRFLFSva32TYq5TvD",
+      "symbol": "LLY",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Eli Lilly and Company",
+      "icon": "https://backpack.exchange/api/stock-logo/LLY",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "NKEda5nHhNGgjrE9nDdMvaEmkmJ96qqxzBVZEcKmjSg",
+      "symbol": "NKE",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "NIKE",
+      "icon": "https://backpack.exchange/api/stock-logo/NKE",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "UVXY4ojmAMTaPwUmrRmcuxWHjMHCbz3BxX2RBMzjYKx",
+      "symbol": "UVXY",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "ProShares Ultra VIX Short-Term Futures ETF",
+      "icon": "https://backpack.exchange/api/stock-logo/UVXY",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "WENAZ2WyPbmgvUcKfQ8hyMDfBQP9bZ65hsZ5KTFrRGZ",
+      "symbol": "WEN",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "The Wendy's Company",
+      "icon": "https://backpack.exchange/api/stock-logo/WEN",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "FWDtiB5fXHdVAewPqvHPL2dh4aBC1C6GacQbePoQXKjz",
+      "symbol": "FWDI",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Forward Industries, Inc.",
+      "icon": "https://backpack.exchange/api/stock-logo/FWDI",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "NQ5hSuXQZrbnrwcDVk2qN73njjd3E3v3badYHnj5thF",
+      "symbol": "IONQ",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "IonQ",
+      "icon": "https://backpack.exchange/api/stock-logo/IONQ",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "QUBTAD8C9bMU9LvmMNgKPhrmBGbHvxpu6vfWQtThxxw",
+      "symbol": "QUBT",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Quantum Computing",
+      "icon": "https://backpack.exchange/api/stock-logo/QUBT",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "GPRR2u6NS5yBQHWGauoJ9HXgjrTH8dDsrBfTV5zAYvDH",
+      "symbol": "GPRO",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "GoPro",
+      "icon": "https://backpack.exchange/api/stock-logo/GPRO",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "HTZsLG4zqaNvWMwXSLHH3GG5KyJpKwpBRsKVdMG6hvzP",
+      "symbol": "HTZ",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Hertz Global Holdings, Inc Common Stock",
+      "icon": "https://backpack.exchange/api/stock-logo/HTZ",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "LMT3i1BHgixFqPUgcyteJhnEz2dpy9i3cYy4pi9BoeV",
+      "symbol": "LMT",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Lockheed Martin",
+      "icon": "https://backpack.exchange/api/stock-logo/LMT",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "CMGi497VQA9RiHVWpQi5B847vN8RLaEwcMhB5kEUhkAQ",
+      "symbol": "CMG",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Chipotle Mexican Grill",
+      "icon": "https://backpack.exchange/api/stock-logo/CMG",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "DELL2aRKQz7DMq5DrKLtkn47ZCnbxXPZXrSGbkmd13wy",
+      "symbol": "DELL",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Dell Technologies",
+      "icon": "https://backpack.exchange/api/stock-logo/DELL",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "BBosJLw8ZzoATiEyywiifx7AgmrD2Cm3XjFWbhbRhChy",
+      "symbol": "BB",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "BlackBerry",
+      "icon": "https://backpack.exchange/api/stock-logo/BB",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "SH55hfaipFAbwT42nQYhRoM5o5t61QpkmJ6p62vXB3m",
+      "symbol": "SHOP",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Shopify",
+      "icon": "https://backpack.exchange/api/stock-logo/SHOP",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "N7Q5fYX7YRnDQksfdBKnoUb3awm92n7QNAD35X3Rq1X",
+      "symbol": "NOK",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Nokia Oyj",
+      "icon": "https://backpack.exchange/api/stock-logo/NOK",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsaBXg8dU5cPM6ehmVctMkVqoiRG2ZjMo1cyBJ3AykQ",
+      "symbol": "KOx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Coca-Cola",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/KOx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "ARMbSB1MBRQrY6PNMao1HdQ431VafC6JRJCsGZ2Yv3iJ",
+      "symbol": "ARM",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Arm Holdings",
+      "icon": "https://backpack.exchange/api/stock-logo/ARM",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xs2yquAgsHByNzx68WJC55WHjHBvG9JsMB7CWjTLyPy",
+      "symbol": "DFDVx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "DFDV",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/DFDVx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "RKLBnAXGqv31iZomqsuAWkQm1aqC7JwwvbCfzGdqAhz",
+      "symbol": "RKLB",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Rocket Lab",
+      "icon": "https://backpack.exchange/api/stock-logo/RKLB",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "URARfsinxCRw4JpvQhuT4CxavdZXZEMjv9ZwWmWpwag",
+      "symbol": "URA",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Global X Uranium ETF",
+      "icon": "https://backpack.exchange/api/stock-logo/URA",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "TSM2Hiuf7Z9REcwZFQvsBEekBYCYziWBABfFnj6V6gQ",
+      "symbol": "TSM",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Taiwan Semiconductor Manufacturing Company",
+      "icon": "https://backpack.exchange/api/stock-logo/TSM",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "RUMsPfFZFnN1ZmGANwP7FNMJMjKH4m9RiMePrtVtLe7",
+      "symbol": "RUM",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "RUM Group Inc.",
+      "icon": "https://backpack.exchange/api/stock-logo/RUM",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "JNJg1znKdF712Phe7L7z52AATAvEjEytBdN2w8Lnh1Y",
+      "symbol": "JNJ",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Johnson & Johnson",
+      "icon": "https://backpack.exchange/api/stock-logo/JNJ",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "CzLTZppPdZtTjyq3WGpHLstoc3GLhu7zH5Zg6xUa6Gv5",
+      "symbol": "COPX",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Global X Copper Miners ETF",
+      "icon": "https://backpack.exchange/api/stock-logo/COPX",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "ABNB56TteaTZG1S3DY2W8VMncQmHMvNCGaZgAba49CLP",
+      "symbol": "ABNB",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Airbnb",
+      "icon": "https://backpack.exchange/api/stock-logo/ABNB",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "RUKx7nBgm94pwRPbVm99xYVdcTDTUyGs8Cw3VSYQXHf",
+      "symbol": "RIOT",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Riot Platforms",
+      "icon": "https://backpack.exchange/api/stock-logo/RIOT",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "BRVaZKg6J9iF2BEsdpsxJ9NyvN9PPxPZuoQUX2v8qqkk",
+      "symbol": "BROS",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Dutch Bros",
+      "icon": "https://backpack.exchange/api/stock-logo/BROS",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "LUV9GB51PNZNRyzzyYK3rtqFfvDvWtRiXZ34wVq2HrX",
+      "symbol": "LUV",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Southwest Airlines Co.",
+      "icon": "https://backpack.exchange/api/stock-logo/LUV",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "rpydAzWdCy85HEmoQkH5PVxYtDYQWjmLxgHHadxondo",
+      "symbol": "USOon",
+      "decimals": 9,
+      "issuer": "ondo",
+      "name": "United States Oil Fund",
+      "icon": "https://cdn.ondo.finance/tokens/logos/usoon_160x160.png",
+      "controls": {
+        "freezeAuthority": "51QVCuHfL1FeNjd8BDeffCKhCcAYoULnVB3yjNhShiuK",
+        "pauseAuthority": "9foMHsSDq7nMg4WPusSz9eY7tyxyukqborA8GyU5cUxD",
+        "permanentDelegate": null,
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "PFER6ENqP8r8NF3CqVt4mFowxsin3V5MLidBNQFCC3x",
+      "symbol": "PFE",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Pfizer",
+      "icon": "https://backpack.exchange/api/stock-logo/PFE",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "MGMuubtUEirmkhfEQdmGUh4pr7HuUdMWcZXFtpPbVJD",
+      "symbol": "MGM",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "MGM Resorts International",
+      "icon": "https://backpack.exchange/api/stock-logo/MGM",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "UPSqUeMHcWbkdg784XuBUEF9DtySSnW9ur5LAVdcuB9",
+      "symbol": "UPS",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "United Parcel Service",
+      "icon": "https://backpack.exchange/api/stock-logo/UPS",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "AVGoo4BQGsEfAmu4HU2deZTaTmLoqB3q3EzKXqAANGYD",
+      "symbol": "AVGO",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Broadcom",
+      "icon": "https://backpack.exchange/api/stock-logo/AVGO",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "CZEB3WNZuF2Yz1z2H81RcCk8T7fsw82KB33zqamASVsg",
+      "symbol": "COST",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Costco Wholesale",
+      "icon": "https://backpack.exchange/api/stock-logo/COST",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "DNUTsCvKbKwu2RM72cUuW3TD9YpzArzACcqYQssjPLSk",
+      "symbol": "DNUT",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Krispy Kreme, Inc. Common Stock",
+      "icon": "https://backpack.exchange/api/stock-logo/DNUT",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "BULL151gUXcFV5wXEUqu9Am2L7Qt4bTJRLRuAUjkcspC",
+      "symbol": "BULL",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Webull Corporation Class A Ordinary Shares",
+      "icon": "https://backpack.exchange/api/stock-logo/BULL",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsafvsGtzFqqHgTnA3aPC83EAMkacU5mcGtcSayhpVV",
+      "symbol": "TSMx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "TSMC",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/TSMx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "BArimz1PcKZr8PcPh3tcZ2dg4S7FJLk3cw6R5F8GsHKg",
+      "symbol": "BA",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "The Boeing Company",
+      "icon": "https://backpack.exchange/api/stock-logo/BA",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "Xs6B6zawENwAbWVi7w92rjazLuAr5Az59qgWKcNb45x",
+      "symbol": "BRK.Bx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "Berkshire Hathaway",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/BRK.Bx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "FLWSojG1gB5VStYR3Sb4nQFRt43UBYkqih1j2CpVLqgd",
+      "symbol": "FLWS",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "1-800-FLOWERS.COM",
+      "icon": "https://backpack.exchange/api/stock-logo/FLWS",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "SCHHJ3jRdSjeFEVAaLrnYdx3Brphn92Ys7z1qkiCtPX",
+      "symbol": "SCHH",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Schwab U.S. REIT ETF",
+      "icon": "https://backpack.exchange/api/stock-logo/SCHH",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "iy11ytbSGcUnrjE6Lfv78TFqxKyUESfku1FugS9ondo",
+      "symbol": "SLVon",
+      "decimals": 9,
+      "issuer": "ondo",
+      "name": "iShares Silver Trust",
+      "icon": "https://cdn.ondo.finance/tokens/logos/slvon_160x160.png",
+      "controls": {
+        "freezeAuthority": "51QVCuHfL1FeNjd8BDeffCKhCcAYoULnVB3yjNhShiuK",
+        "pauseAuthority": "9foMHsSDq7nMg4WPusSz9eY7tyxyukqborA8GyU5cUxD",
+        "permanentDelegate": null,
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "SPHRp8cZaSQBTp1KMNP4V1X821SXhXWt4Q2yLdyHzju",
+      "symbol": "SPHR",
+      "decimals": 6,
+      "issuer": "backpack",
+      "name": "Sphere Entertainment Co.",
+      "icon": "https://backpack.exchange/api/stock-logo/SPHR",
+      "controls": {
+        "freezeAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "pauseAuthority": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "permanentDelegate": "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+        "scaledUi": true
+      }
+    },
+    {
+      "chain": "solana",
+      "address": "XsjQP3iMAaQ3kQScQKthQpx9ALRbjKAjQtHg6TFomoc",
+      "symbol": "TQQQx",
+      "decimals": 8,
+      "issuer": "xstocks",
+      "name": "TQQQ",
+      "icon": "https://xstocks-metadata.backed.fi/logos/tokens/TQQQx.png",
+      "controls": {
+        "freezeAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "pauseAuthority": "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+        "permanentDelegate": "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+        "scaledUi": true
+      }
+    }
+  ]
+}

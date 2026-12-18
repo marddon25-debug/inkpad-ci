@@ -1,0 +1,12 @@
+[package]
+name = "solfix"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+pad_launch = { path = "../../../../../contracts/solana/pad_launch", features = ["no-entrypoint"] }
+solana-program = "=2.3.0"
+borsh = { version = "1.5", features = ["derive"] }
+
+[workspace]

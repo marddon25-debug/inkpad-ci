@@ -1,0 +1,214 @@
+{
+ "collectedAt": "2026-11-12T15:40:16.064Z",
+ "chains": {
+  "arc-mainnet": {
+   "chainId": 5042,
+   "pad": "0xc6f9a1B6836787710CB86d949e9e67b2558E56C1",
+   "quoteSideCaps": null,
+   "maxLaunchTaxBps": 3000,
+   "maxLaunchTaxDuration": 604800,
+   "tokensOnPad": 8,
+   "scanned": 8,
+   "tokens": [
+    {
+     "token": "0x7FEBA5bB54BFEbFd4F93E90716Fe241d0B07091D",
+     "pad": "0xc6f9a1B6836787710CB86d949e9e67b2558E56C1",
+     "mode": 0,
+     "graduated": false,
+     "baseTaxBps": 500,
+     "launchTaxBps": 0,
+     "launchTaxDuration": 0,
+     "snipe": [
+      "500",
+      "500",
+      "0",
+      "0",
+      "0"
+     ]
+    },
+    {
+     "token": "0xe6f6B09eC8Cda296C7f721819869FA894675ec29",
+     "pad": "0xc6f9a1B6836787710CB86d949e9e67b2558E56C1",
+     "mode": 0,
+     "graduated": false,
+     "baseTaxBps": 150,
+     "launchTaxBps": 0,
+     "launchTaxDuration": 0,
+     "snipe": [
+      "150",
+      "150",
+      "0",
+      "0",
+      "0"
+     ]
+    },
+    {
+     "token": "0xEd48AB5C1FE3C369e3C06764Fa3a7A524A52353a",
+     "pad": "0xc6f9a1B6836787710CB86d949e9e67b2558E56C1",
+     "mode": 0,
+     "graduated": false,
+     "baseTaxBps": 150,
+     "launchTaxBps": 0,
+     "launchTaxDuration": 0,
+     "snipe": [
+      "150",
+      "150",
+      "0",
+      "0",
+      "0"
+     ]
+    },
+    {
+     "token": "0xbb2BC083F44B864082703008dEf0A973c325A9f0",
+     "pad": "0xc6f9a1B6836787710CB86d949e9e67b2558E56C1",
+     "mode": 0,
+     "graduated": false,
+     "baseTaxBps": 150,
+     "launchTaxBps": 0,
+     "launchTaxDuration": 0,
+     "snipe": [
+      "150",
+      "150",
+      "0",
+      "0",
+      "0"
+     ]
+    },
+    {
+     "token": "0xc2dDB36c3210d05d00e41216698210B6cA66C439",
+     "pad": "0x059A7842fa9a7167b9a4488be93DCf563c7aa897",
+     "mode": 0,
+     "graduated": false,
+     "baseTaxBps": 400,
+     "launchTaxBps": 0,
+     "launchTaxDuration": 0,
+     "snipe": [
+      "400",
+      "400",
+      "0",
+      "0",
+      "0"
+     ]
+    },
+    {
+     "token": "0x6e260c7f2920bF4083D10EcB30A30FF8D0dDD29B",
+     "pad": "0x7d8089cb104325656f28D40aEa8CF309866Bf167",
+     "mode": 0,
+     "graduated": false,
+     "baseTaxBps": 100,
+     "launchTaxBps": 0,
+     "launchTaxDuration": 0,
+     "snipe": [
+      "100",
+      "100",
+      "0",
+      "0",
+      "0"
+     ]
+    },
+    {
+     "token": "0x7CeeEd47173c2bF946F1491edd56803405b7f946",
+     "pad": "0x7d8089cb104325656f28D40aEa8CF309866Bf167",
+     "mode": 0,
+     "graduated": false,
+     "baseTaxBps": 100,
+     "launchTaxBps": 0,
+     "launchTaxDuration": 0,
+     "snipe": [
+      "100",
+      "100",
+      "0",
+      "0",
+      "0"
+     ]
+    },
+    {
+     "token": "0xe9798F2d76456738784143123EE4aA4fF3e23d9e",
+     "pad": "0x7d8089cb104325656f28D40aEa8CF309866Bf167",
+     "mode": 0,
+     "graduated": false,
+     "baseTaxBps": 0,
+     "launchTaxBps": 0,
+     "launchTaxDuration": 0,
+     "snipe": [
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    }
+   ]
+  },
+  "robinhood": {
+   "chainId": 4663,
+   "pad": "0xdFF74999Ae4B3D17ae987b9225fA9148B0B1f35E",
+   "quoteSideCaps": null,
+   "maxLaunchTaxBps": 3000,
+   "maxLaunchTaxDuration": 604800,
+   "tokensOnPad": 2,
+   "scanned": 2,
+   "tokens": [
+    {
+     "token": "0x1a9dF4a21328B6feb9B39eD20D31AA66083c47CF",
+     "pad": "0xD12334077e0f44EF4A467794AaC1cf38312E7e67",
+     "mode": 1,
+     "graduated": false,
+     "baseTaxBps": 100,
+     "launchTaxBps": 0,
+     "launchTaxDuration": 0,
+     "snipe": [
+      "100",
+      "100",
+      "0",
+      "0",
+      "0"
+     ]
+    },
+    {
+     "token": "0xe56770bC370c713616d9771035EA59737D4d0290",
+     "pad": "0xD12334077e0f44EF4A467794AaC1cf38312E7e67",
+     "mode": 0,
+     "graduated": false,
+     "baseTaxBps": 0,
+     "launchTaxBps": 0,
+     "launchTaxDuration": 0,
+     "snipe": [
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+     ]
+    }
+   ]
+  },
+  "bsc-mainnet": {
+   "chainId": 56,
+   "pad": "0xe359a4d558543FbFb3e7fa3767d57E612BBaf3B8",
+   "quoteSideCaps": null,
+   "maxLaunchTaxBps": 3000,
+   "maxLaunchTaxDuration": 604800,
+   "tokensOnPad": 1,
+   "scanned": 1,
+   "tokens": [
+    {
+     "token": "0x15161CAb7775dA1932cDb3a7DD5e8E0322e2a052",
+     "pad": "0xdDd7c201eF0DBe900E017531fd049c138Ce254B2",
+     "mode": 0,
+     "graduated": false,
+     "baseTaxBps": 200,
+     "launchTaxBps": 3000,
+     "launchTaxDuration": 600,
+     "snipe": [
+      "200",
+      "200",
+      "3000",
+      "0",
+      "0"
+     ]
+    }
+   ]
+  }
+ }
+}

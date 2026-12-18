@@ -1,0 +1,45 @@
+/* ElysPad's host only (html[data-brand=elyspad]): on unipad.club the Elysium swap keeps UniPad's own look (owner
+   2026-11-06: two brands, one backend). Elysium skin for UniPad's swap: the Arc swap's components re-coloured with Kinetiq/Elysium's brand scale, scoped to
+   this wrapper so Arc and the rest of UniPad keep their look. Hexes measured 2026-11-03 from kinetiq.xyz's live design
+   tokens (--color-brand-*, oklch → sRGB): 400 #34b7dd, 300 #6fcde8, 200 #93d9ee, 650 #163b44, 700 #0f2a30,
+   800 #051d22, 900 #04181c, 950 #071317; positive-500 #3c9a87. */
+:global(html[data-brand="elyspad"]) .theme {
+  --acc-rgb: 52 183 221;        /* brand-400 #34b7dd */
+  --acc2-rgb: 111 205 232;      /* brand-300 #6fcde8 */
+  --ui-rgb: 52 183 221;
+  --ui2-rgb: 147 217 238;       /* brand-200 #93d9ee */
+  --surface-rgb: 15 42 48;      /* brand-700 #0f2a30 */
+  --surface-strong-rgb: 5 29 34; /* brand-800 #051d22 */
+  --rim-top: rgb(111 205 232 / 0.16);
+  --rim-side: rgb(111 205 232 / 0.09);
+  --rim-bottom: rgb(0 0 0 / 0.35);
+  --hl: rgb(147 217 238 / 0.08);
+  position: relative;
+  isolation: isolate;
+  padding: 14px 12px 18px;
+  border-radius: 28px;
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgb(52 183 221 / 0.16), transparent 60%),
+    linear-gradient(180deg, #071317, #04181c 60%, rgb(4 24 28 / 0.6));
+  box-shadow: 0 0 0 1px rgb(111 205 232 / 0.08), 0 40px 80px -48px rgb(52 183 221 / 0.35);
+}
+/* The CTA: UniPad paints it pink with a high-specificity brand rule; Elysium's is the brand aqua with dark ink. */
+:global(html[data-brand="elyspad"]) .theme :global(.btn-primary) {
+  color: #04181c !important;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / .28), rgb(255 255 255 / 0) 55%),
+    linear-gradient(120deg, #34b7dd, #93d9ee) !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .5),
+    inset 0 -2px 0 rgb(0 0 0 / .16),
+    0 1px 1px rgb(0 0 0 / .35),
+    0 3px 0 -1px rgb(45 115 136 / .8),
+    0 14px 28px -14px rgb(52 183 221 / .85) !important;
+}
+:global(html[data-brand="elyspad"]) .theme :global(.btn-primary:disabled) { opacity: .55; }
+:global(html[data-brand="elyspad"]) .theme :global(.text-up) { color: #3c9a87; } /* positive-500 */
+:global(html[data-brand="elyspad"]) .badge {
+  border: 1px solid rgb(52 183 221 / .45);
+  background: rgb(52 183 221 / .12);
+  color: #6fcde8;
+}
