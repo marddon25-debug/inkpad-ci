@@ -13,7 +13,8 @@ const E = 10n ** 18n;
 const ME = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
 const A = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
 const B = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
-const ok = { ...L.INK_DRAFT, name: "Drop", symbol: "drop" };
+const LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const ok = { ...L.INK_DRAFT, name: "Drop", symbol: "drop", logo: LOGO, twitter: "@drop" };
 
 test("amounts and percents: plain decimals only", () => {
   assert.equal(L.inkWei("1.5"), 15n * E / 10n);
@@ -182,7 +183,7 @@ test("pool launch problems are named", () => {
   assert.match(p({}, { name: "" }), /Give the token a name/);
   assert.match(p({}, { taxPct: "3" }), /at most 2%/);
   assert.match(p({}, { antiSnipePct: "30" }), /no anti-snipe tax/);
-  assert.match(p({}, { bundle: [{ wallet: A, amountText: "1" }] }), /your own wallet only/);
+  assert.equal(p({}, { bundle: [{ wallet: A, amountText: "1" }] }), "", "other wallets are bought for in the launch's own opening buy");
   assert.match(p({}, { holdersPct: "10" }), /no creator tax to share/);
   assert.match(p({ capText: "" }), /Enter an opening market cap/);
   assert.match(p({ capText: "50" }), /Minimum is/);
@@ -194,4 +195,37 @@ test("pool launch problems are named", () => {
   assert.equal(P.inkPairAmount("", 6), 0n);
   assert.equal(P.inkPairAmount(".5", 18), 5n * 10n ** 17n);
   for (const bad of ["-1", "1e3", "1,000", "0x10"]) assert.equal(P.inkPairAmount(bad, 6), null, bad);
+});
+
+test("every launch carries a logo and at least one link (owner 2026-12-18)", () => {
+  assert.equal(L.inkBasicsProblem(ok), "");
+  assert.match(L.inkBasicsProblem({ ...ok, logo: "" }), /^Add a logo/);
+  assert.match(L.inkBasicsProblem({ ...ok, twitter: "" }), /^Add at least one link/);
+  assert.equal(L.inkBasicsProblem({ ...ok, twitter: "", website: "drop.example" }), "");
+  assert.equal(L.inkBasicsProblem({ ...ok, twitter: "", telegram: "dropchat" }), "");
+  const meta = JSON.parse(L.inkMetadataURI(ok).split("utf8,")[1]);
+  assert.equal(meta.logo, LOGO); assert.equal(meta.socials.twitter, "https://x.com/drop");
+});
+
+test("pool launch for other wallets: one opening buy for everyone, then each wallet's share of what was received", () => {
+  const W1 = "0x" + "1".repeat(40), W2 = "0x" + "2".repeat(40);
+  const d = { ...ok, bundle: [{ wallet: W1, amountText: "30" }, { wallet: W2, amountText: "10" }] };
+  const t = P.inkPoolTerms(d, { capText: "5000", buyText: "60" }, USDC, L.INK_LIMITS, ME);
+  assert.equal(t.ownRaw, 60_000_000n);
+  assert.equal(t.buyRaw, 100_000_000n, "the launch buys with the creator's amount plus both wallets'");
+  assert.equal(P.inkPoolLaunchArgs(d, { capText: "5000", buyText: "60" }, USDC, L.INK_LIMITS, ME).args.baseIn, 100_000_000n);
+  const sh = P.inkPoolShares(1_000_000_000_000_000_000_001n, t.ownRaw, t.legs);
+  assert.deepEqual(sh.rows, [{ wallet: W1, amount: 300_000_000_000_000_000_000n }, { wallet: W2, amount: 100_000_000_000_000_000_000n }]);
+  assert.equal(sh.total + sh.kept, 1_000_000_000_000_000_000_001n, "nothing is lost: the creator keeps the rest and the rounding");
+  // only other wallets, no buy of the creator's own
+  const t2 = P.inkPoolTerms(d, { capText: "5000", buyText: "" }, USDC, L.INK_LIMITS, ME);
+  assert.equal(t2.buyRaw, 40_000_000n);
+  assert.equal(P.inkPoolShares(400n, 0n, t2.legs).kept, 0n);
+  // nothing received shares nothing
+  assert.deepEqual(P.inkPoolShares(0n, 1n, t.legs), { rows: [], total: 0n, kept: 0n });
+  // refusals
+  assert.match(P.inkPoolProblem({ ...ok, bundle: [{ wallet: ME, amountText: "1" }] }, { capText: "5000", buyText: "" }, USDC, L.INK_LIMITS, ME), /your own wallet/);
+  assert.match(P.inkPoolProblem({ ...ok, bundle: [{ wallet: W1, amountText: "1" }, { wallet: W1, amountText: "1" }] }, { capText: "5000", buyText: "" }, USDC, L.INK_LIMITS, ME), /listed twice/);
+  assert.match(P.inkPoolProblem({ ...ok, bundle: [{ wallet: W1, amountText: "" }] }, { capText: "5000", buyText: "" }, USDC, L.INK_LIMITS, ME), /Enter a USDC amount/);
+  assert.match(P.inkPoolProblem({ ...ok, bundle: [{ wallet: W1, amountText: "4000" }] }, { capText: "5000", buyText: "1000" }, USDC, L.INK_LIMITS, ME), /as large as the whole opening market cap/);
 });

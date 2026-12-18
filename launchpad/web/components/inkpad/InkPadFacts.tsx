@@ -11,13 +11,9 @@ export function InkPadFactsTable() {
   const { facts: f } = useInkPadFacts();
   const rows: [string, string][] = [
     ["Launch fee", f.creationFee === null ? "-" : f.creationFee === 0n ? "None" : ethOf(f.creationFee)],
-    ["Trade fee on the curve", fmtBps(f.tradeFeeBps)],
-    ["Platform fee after graduation", fmtBps(f.tokenFeeBps)],
-    ["Pool fee after graduation", f.v4Venue === true ? inkPoolFeeText(f.poolFeePpm) : "-"],
-    ["Standard curve graduates after", ethOf(f.gradTarget)],
-    ["Lowest starting liquidity", ethOf(f.minVirtualBase)],
+    ["Platform fee on a trade", fmtBps(f.tokenFeeBps)],
+    ["Pool fee", f.v4Venue === true ? inkPoolFeeText(f.poolFeePpm) : "-"],
     ["Creator tax, at most", fmtBps(f.taxCapBps)],
-    ["Anti-snipe tax on a curve, at most", f.launchTaxCapBps === null || f.launchTaxMaxSec === null ? "-" : `${fmtBps(f.launchTaxCapBps)} for up to ${Math.floor(f.launchTaxMaxSec / 60)} minutes`],
     ["Platform share of each new token's supply", fmtBps(f.platformSupplyBps)],
     ["Platform share of creator tax", f.creatorTaxPlatformBps === null ? "-" : `${fmtBps(f.creatorTaxPlatformBps)} now, at most 50%`],
   ];

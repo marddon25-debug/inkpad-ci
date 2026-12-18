@@ -5,7 +5,7 @@ import { INKPAD } from "@/lib/inkpad/site";
 
 export const metadata: Metadata = {
   title: "Launch a token",
-  description: `Launch a token on ${INKPAD.chainLabel} in one transaction: a bonding curve from the first block, or straight into a pool.`,
+  description: `Launch a token on ${INKPAD.chainLabel} in one transaction: straight into the token's own pool, trading from the first block.`,
 };
 
 export default function InkLaunchPage() {

@@ -251,6 +251,13 @@ jobs:
           echo "PASS deploy set the supply cut ($BPS bps), the owner's supply-cut wallet and fee wallet"
 
   e2e:
+    # fresh: the kit deploys the pad on a fork, then the browser drives it (proves the deploy kit and the code).
+    # live:  a fork of Ink as it is NOW, nothing deployed: the browser drives the contracts the owner deployed on
+    #        2026-12-18, at their real addresses with their real settings (proves the live contracts and the live wiring).
+    name: e2e (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix: { target: [fresh, live] }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -269,7 +276,22 @@ jobs:
       - name: contracts deps
         working-directory: launchpad/contracts
         run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
+      - name: a fork of Ink as it is now, with the LIVE contracts (nothing deployed)
+        if: ${{ matrix.target == 'live' }}
+        run: |
+          (anvil --fork-url https://rpc-gel.inkonchain.com --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-live.log 2>&1 &)
+          for i in $(seq 1 60); do cast block-number --rpc-url $INK_FORK_RPC >/dev/null 2>&1 && break; sleep 2; done
+          [[ "$(cast chain-id --rpc-url $INK_FORK_RPC)" == 57073 ]]
+          cp ci/live-manifest.env $RUNNER_TEMP/ink-manifest.env
+          for K in PAD_INK_MAINNET_launchpad PAD_INK_MAINNET_padFeeRouter V4VENUE_INK_MAINNET BUNDLER_INK_MAINNET AIRDROP_INK_MAINNET; do
+            A=$(grep "^$K=" $RUNNER_TEMP/ink-manifest.env | tail -1 | cut -d= -f2)
+            N=$(cast code $A --rpc-url $INK_FORK_RPC | wc -c)
+            [[ $N -gt 100 ]] || { echo "FAIL $K $A has no code on Ink"; exit 1; }
+            echo "PASS live $K $A has code ($(( (N - 3) / 2 )) bytes)"
+          done
+          echo "fork head $(cast block-number --rpc-url $INK_FORK_RPC)"
       - name: the e2e's own fork (deploy only, no smoke launches)
+        if: ${{ matrix.target == 'fresh' }}
         env: { NO_SMOKES: "1" }
         run: timeout 40m zsh ci/rehearse-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
       - name: the deploy itself set INK Launcher's supply cut and supply-cut wallet (as live)
@@ -331,7 +353,7 @@ jobs:
           BACKFILL_RPC_INK_MAINNET: http://127.0.0.1:8641
           NODE_OPTIONS: --max-old-space-size=6144
         run: npx next build 2>&1 | tail -40
-      - name: browser e2e on the fork (launch + bundle, buy, sell, graduate, every page, wallet prompts)
+      - name: browser e2e on the fork (pool launch for two wallets, buy, sell, every page, wallet prompts)
         working-directory: launchpad/web
         env:
           NEXT_PUBLIC_CHAINS: ink-mainnet
@@ -358,9 +380,8 @@ jobs:
           NEXT_PUBLIC_BASE_PATH: /launchpad
           NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
           NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
-          # the browser test's trades on its token: opening buy + bundle buy (one transaction), curve buy, curve sell,
-          # graduating buy, pool buy, pool sell
-          INK_EXPECT_TRADES: "7"
+          # the browser test's trades on its token: the opening buy (in the launch), buy, sell, larger buy, larger sell
+          INK_EXPECT_TRADES: "5"
           SHOTS: ${{ runner.temp }}/shots
         run: |
           TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)
@@ -378,7 +399,7 @@ jobs:
           NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
           NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
           TRADE_INDEXER: "off"
-          INK_EXPECT_TRADES: "7"
+          INK_EXPECT_TRADES: "5"
           SHOTS: ${{ runner.temp }}/shots
         run: |
           TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)
@@ -475,7 +496,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: ink-shots
+          name: ink-shots${{ matrix.target == 'live' && '-live' || '' }}
           path: ${{ runner.temp }}/shots
           retention-days: 1
           if-no-files-found: ignore

@@ -6,7 +6,7 @@
 import { readCap } from "../capUnits";
 import { EVM_LOCK_SECONDS, EVM_LP_MODE } from "../lpPolicy";
 import {
-  INK_LIMITS, inkBasicsProblem, inkBps, inkTaxCap, inkMetadataURI, inkSharePct, inkSplitProblem, type InkLaunchDraft, type InkLaunchLimits,
+  INK_LIMITS, INK_PREVIEW_LOGO, inkBasicsProblem, inkBps, inkTaxCap, inkMetadataURI, inkSharePct, inkSplitProblem, type InkLaunchDraft, type InkLaunchLimits,
 } from "./launch";
 
 /** A pairing coin the pad allows, with the unit its opening caps are counted in (lib/capUnits.ts). */
@@ -46,15 +46,46 @@ export function inkPoolProblem(d: InkLaunchDraft, pool: InkPoolDraft, pair: InkP
   if (tax > inkTaxCap(d, limits)) return `The creator tax is at most ${inkTaxCap(d, limits) / 100}%${d.utility ? "" : " for a meme token"}.`;
   const snipe = inkBps(d.antiSnipePct);
   if (snipe === null || snipe > tax) return "A pool launch has no anti-snipe tax. Clear it, or launch on the bonding curve instead.";
-  if ((d.bundle ?? []).length > 0) return "A pool launch buys for your own wallet only. Remove the bundle wallets, or launch on the bonding curve instead.";
   const split = inkSplitProblem(d, tax, creator);
   if (split) return split;
   const cap = readCap(pool.capText, pair, pair.unit);
   if (!cap.ok) return cap.error;
-  const buy = inkPairAmount(pool.buyText, pair.decimals);
-  if (buy === null) return `Your first buy is not a valid ${pair.symbol} amount.`;
-  if (buy >= cap.raw) return "Your first buy is as large as the whole opening market cap. Use a smaller amount.";
+  const own = inkPairAmount(pool.buyText, pair.decimals);
+  if (own === null) return `Your first buy is not a valid ${pair.symbol} amount.`;
+  // Other wallets (owner 2026-12-18, "A"): the launch transaction buys for all of them at once, in the creator's own
+  // opening buy, so nobody can buy ahead; the tokens are then sent on to each wallet. The pad makes its CALLER the
+  // token's creator, so no other contract can launch and buy for several wallets in one transaction.
+  const legs = d.bundle ?? [];
+  if (legs.length > INK_POOL_WALLETS_MAX) return `A launch buys for at most ${INK_POOL_WALLETS_MAX} other wallets.`;
+  const seen = new Set<string>();
+  let others = 0n;
+  for (let i = 0; i < legs.length; i++) {
+    const w = legs[i].wallet.trim();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(w)) return `Wallet ${i + 1} is not a valid 0x address.`;
+    if (/^0x0{40}$/.test(w)) return `Wallet ${i + 1} is the zero address.`;
+    if (creator && w.toLowerCase() === creator.toLowerCase()) return `Wallet ${i + 1} is your own wallet. Put your own buy in "Buy some yourself".`;
+    if (seen.has(w.toLowerCase())) return `Wallet ${i + 1} is listed twice.`;
+    seen.add(w.toLowerCase());
+    const a = inkPairAmount(legs[i].amountText, pair.decimals);
+    if (a === null || a === 0n) return `Enter a ${pair.symbol} amount for wallet ${i + 1}.`;
+    others += a;
+  }
+  if (own + others >= cap.raw) return "The opening buys are as large as the whole opening market cap. Use smaller amounts.";
   return "";
+}
+
+/** Other wallets one pool launch may buy for (the multisender takes 500; this keeps the form usable on a phone). */
+export const INK_POOL_WALLETS_MAX = 20;
+
+/** How the tokens the opening buy received are shared out: each other wallet gets its share of the coins paid in,
+ *  rounded down; the creator keeps their own share and every rounding remainder. `received` is what the creator's
+ *  wallet actually holds after the launch (net of the token's tax), never a quote. */
+export function inkPoolShares(received: bigint, ownRaw: bigint, legs: readonly { wallet: string; raw: bigint }[]): { rows: { wallet: string; amount: bigint }[]; total: bigint; kept: bigint } {
+  const paid = ownRaw + legs.reduce((s, l) => s + l.raw, 0n);
+  if (received <= 0n || paid <= 0n) return { rows: [], total: 0n, kept: received > 0n ? received : 0n };
+  const rows = legs.map((l) => ({ wallet: l.wallet, amount: (received * l.raw) / paid })).filter((r) => r.amount > 0n);
+  const total = rows.reduce((s, r) => s + r.amount, 0n);
+  return { rows, total, kept: received - total };
 }
 
 export interface InkPoolTerms {
@@ -64,7 +95,12 @@ export interface InkPoolTerms {
   capRaw: bigint;
   /** true when that is a hair under what was typed */
   capRounded: boolean;
+  /** everything the launch transaction buys with: the creator's own amount plus every other wallet's */
   buyRaw: bigint;
+  /** the creator's own part of that */
+  ownRaw: bigint;
+  /** the other wallets, with what is spent for each */
+  legs: { wallet: string; raw: bigint }[];
   holdersBps: number;
   marketingBps: number;
   marketing: string;
@@ -75,12 +111,16 @@ export function inkPoolTerms(d: InkLaunchDraft, pool: InkPoolDraft, pair: InkPai
   if (!pair || inkPoolProblem(d, pool, pair, limits, creator)) return null;
   const cap = readCap(pool.capText, pair, pair.unit);
   if (!cap.ok) return null;
+  const own = inkPairAmount(pool.buyText, pair.decimals) as bigint;
+  const legs = (d.bundle ?? []).map((l) => ({ wallet: l.wallet.trim(), raw: inkPairAmount(l.amountText, pair.decimals) as bigint }));
   return {
     pair,
     taxBps: inkBps(d.taxPct) as number,
     capRaw: cap.raw,
     capRounded: cap.rounded,
-    buyRaw: inkPairAmount(pool.buyText, pair.decimals) as bigint,
+    buyRaw: own + legs.reduce((x, l) => x + l.raw, 0n),
+    ownRaw: own,
+    legs,
     holdersBps: inkSharePct(d.holdersPct) as number,
     marketingBps: inkSharePct(d.marketingPct) as number,
     marketing: (d.marketingWallet ?? "").trim(),
@@ -90,7 +130,7 @@ export function inkPoolTerms(d: InkLaunchDraft, pool: InkPoolDraft, pair: InkPai
 /** The numbers alone, whatever the token's details say: what the summary shows while it is still unnamed. For a draft
  *  that can be launched this is exactly `inkPoolTerms`. */
 export function inkPoolPreview(d: InkLaunchDraft, pool: InkPoolDraft, pair: InkPair | null, limits: InkLaunchLimits = INK_LIMITS, creator = ""): InkPoolTerms | null {
-  return inkPoolTerms({ ...d, name: "Preview", symbol: "PREVIEW", description: "", logo: "", website: "", twitter: "", telegram: "" }, pool, pair, limits, creator);
+  return inkPoolTerms({ ...d, name: "Preview", symbol: "PREVIEW", description: "", logo: INK_PREVIEW_LOGO, website: "", twitter: "preview", telegram: "" }, pool, pair, limits, creator);
 }
 
 /** The arguments of the app's pool-launch call (launch + the creator's opening buy in one transaction). */

@@ -119,6 +119,8 @@ export function inkLink(kind: InkLinkKind, text: string): string | null {
   return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?:[/?#]\S*)?$/i.test(t) ? `https://${t}` : null;
 }
 
+/** a 1x1 PNG: the terms preview needs a draft that passes the basics, and the terms do not depend on the logo */
+export const INK_PREVIEW_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const LOGO_OK = /^data:image\/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/]+=*$/;
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
 const ZERO = "0x0000000000000000000000000000000000000000";
@@ -212,10 +214,13 @@ export function inkBasicsProblem(d: Pick<InkLaunchDraft, "name" | "symbol" | "de
   if (!/^[A-Za-z0-9]+$/.test(symbol)) return "The ticker can only use letters and numbers.";
   if (symbol.length > INK_TICKER_MAX) return `Keep the ticker to ${INK_TICKER_MAX} characters.`;
   if (d.description.trim().length > INK_DESCRIPTION_MAX) return `Keep the description to ${INK_DESCRIPTION_MAX} characters.`;
+  // owner 2026-12-18: every token launches with a logo and its links, so other sites can show them from the first minute
+  if (!d.logo) return "Add a logo. Every token launches with one.";
   if (d.logo && !(d.logo.length <= INK_LOGO_CAP + 400 && LOGO_OK.test(d.logo))) return "That logo cannot be used. Pick a PNG, JPG, WebP or GIF.";
   for (const [k, label] of [["website", "website"], ["twitter", "X"], ["telegram", "Telegram"]] as const) {
     if (inkLink(k, d[k]) === null) return `The ${label} link is not valid.`;
   }
+  if (!(["website", "twitter", "telegram"] as const).some((k) => !!inkLink(k, d[k]))) return "Add at least one link: a website, X or Telegram.";
   return "";
 }
 
@@ -288,7 +293,7 @@ export function inkLaunchTerms(d: InkLaunchDraft, limits: InkLaunchLimits = INK_
  *  the form's summary shows while the token is still unnamed. Null while one of the numbers is not valid. For a
  *  draft that can be launched this is exactly `inkLaunchTerms`: what is shown is what is sent. */
 export function inkLaunchPreview(d: InkLaunchDraft, limits: InkLaunchLimits = INK_LIMITS, creator = ""): InkLaunchTerms | null {
-  return inkLaunchTerms({ ...d, name: "Preview", symbol: "PREVIEW", description: "", logo: "", website: "", twitter: "", telegram: "" }, limits, creator);
+  return inkLaunchTerms({ ...d, name: "Preview", symbol: "PREVIEW", description: "", logo: INK_PREVIEW_LOGO, website: "", twitter: "preview", telegram: "" }, limits, creator);
 }
 
 /** Which of the pad's four launch entry points this draft takes. Any buy (the creator's or a bundle leg) goes through

@@ -13,7 +13,7 @@ import { fmtBps, fmtCompact, fmtUsdCompact, shortAddr } from "@/lib/format";
 import { readUsd } from "@/lib/usd";
 import { ageShort } from "@/lib/tokenStats";
 import { v2DexName } from "@/lib/chains";
-import { inkPoolVenue } from "@/lib/inkpad/venue";
+import { inkPoolFeeText, inkPoolVenue } from "@/lib/inkpad/venue";
 import { formatWei } from "@/lib/curveCustom";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import { INK_SORTS, inkCreated, inkFilter, inkProgressPct, inkSort, type InkSort } from "@/lib/inkpad/board";
@@ -129,7 +129,7 @@ export function InkDiscover() {
           <p className="ink-eyebrow text-[11.5px] font-semibold uppercase tracking-[0.14em]">Live on {INKPAD.chainLabel}</p>
           <h1 className="ink-hero-title mt-4 font-display font-bold text-fg">{INKPAD.tagline}</h1>
           <p className="mt-4 text-[15px] leading-relaxed text-fg/75 sm:text-[17px]">
-            One transaction creates the token and opens its market on a bonding curve. When the curve fills, the market moves to {venue}.
+            One transaction creates the token and opens its own {venue} pool. It trades from the first block, and you add no liquidity.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link href="/ink/launch" prefetch={false} className="btn-primary min-h-[50px] px-6 text-[15px] font-semibold"><Rocket size={17} /> Launch a token</Link>
@@ -140,9 +140,9 @@ export function InkDiscover() {
             the owner's rule for a new pad. Each token's own figures are on its card. */}
         <div className={clsx("relative mt-7 grid grid-cols-2 lg:grid-cols-4", INK_GRID_GAP)} data-ink-terms>
           <InkFigure k="Launch fee" v={facts.creationFee === null ? "-" : facts.creationFee === 0n ? "None" : `${formatWei(facts.creationFee)} ETH`} title="Read from the pad contract" />
-          <InkFigure k="Trade fee on the curve" v={fmtBps(facts.tradeFeeBps)} title="Read from the pad contract" />
-          <InkFigure k="Curve graduates after" v={facts.gradTarget === null ? "-" : `${formatWei(facts.gradTarget)} ETH`} title="ETH raised on the standard curve before the market moves to a pool. Read from the pad contract" />
-          <InkFigure k="Platform fee on the pool" v={fmtBps(facts.tokenFeeBps)} title="Taken by the pad's contract on the pool. The pool's own fee is 0. Read from the pad contract" />
+          <InkFigure k="Pool fee" v={facts.v4Venue === true ? inkPoolFeeText(facts.poolFeePpm) : "-"} title="The pool's own fee. Read from the pool venue contract" />
+          <InkFigure k="Creator tax, at most" v={fmtBps(facts.taxCapBps)} title="The most a creator can set on a meme token. Read from the pad contract" />
+          <InkFigure k="Platform fee on a trade" v={fmtBps(facts.tokenFeeBps)} title="Taken by the pad's contract on the pool. The pool's own fee is 0. Read from the pad contract" />
         </div>
       </section>
 
@@ -197,7 +197,7 @@ export function InkDiscover() {
         ) : (
           <div className="space-y-2" data-ink-rows>
             <div className="hidden grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_56px] gap-3 px-4 text-[11px] leading-4 text-mut sm:grid" aria-hidden>
-              <span>Token</span><span>Market cap</span><span>Vol 24h</span><span>Holders</span><span>Curve</span><span className="text-right">Age</span>
+              <span>Token</span><span>Market cap</span><span>Vol 24h</span><span>Holders</span><span>Market</span><span className="text-right">Age</span>
             </div>
             {list.slice(0, shown).map((t) => <Row key={t.address} t={t} now={now} venue={venue} />)}
           </div>

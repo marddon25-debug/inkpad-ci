@@ -206,8 +206,9 @@ async function main() {
     const terms = await waitFor(async () => { const t = await page.locator("[data-ink-terms]").innerText(); return /\d+(\.\d+)?%/.test(t) ? t : null; }, 60_000, "pad terms read from chain");
     check(true, `Discover: pad terms read from the fork (${terms.replace(/\s+/g, " ").slice(0, 120)})`);
     // the site must be wired to the pad's own zero-fee pool venue (rewire writes it as the chain's router)
-    const hero = await waitFor(async () => { const t = await page.locator("[data-ink-discover]").innerText(); return /market moves to (Uniswap|the pool is|[A-Z])/.test(t) && !/moves to the pool/.test(t) ? t : null; }, 30_000, "venue named on the board").catch(() => "");
-    check(/moves to Uniswap v4\b/.test(hero), `Discover: graduation venue is the zero-fee Uniswap v4 pool (${(/moves to ([^.]{0,40})/.exec(hero) || [])[1] ?? "not named"})`);
+    const hero = await waitFor(async () => { const t = await page.locator("[data-ink-discover]").innerText(); return /opens its own \S/.test(t) ? t : null; }, 30_000, "venue named on the board").catch(() => "");
+    check(/opens its own Uniswap v4 pool\b/.test(hero), `Discover: a launch opens the token's own Uniswap v4 pool (${(/opens its own ([^.]{0,40})/.exec(hero) || [])[1] ?? "not named"})`);
+    check(!/bonding curve|graduat/i.test(hero), "Discover: no curve or graduation wording (launches are pool only)");
     await shot(page, "discover");
   });
 
@@ -231,23 +232,40 @@ async function main() {
     return true;
   });
 
-  // Launch: the creator's buy + one bundle wallet, one transaction
+  // Launch: straight into the token's own pool (ETH pair), the creator's buy covering one other wallet, then the hand-over
   const token = connected ? await section("Launch", async () => {
     await page.goto(`${BASE}/ink/launch`, { waitUntil: "networkidle" });
     await brandCheck(page, "Launch");
     await page.getByPlaceholder("Token name").fill("Ink Test Drop");
     await page.getByPlaceholder("TICKER").fill("DROP");
-    await page.locator("[data-ink-buy]").fill("0.05");
+    // every launch carries a logo and a link: without them the form names what is missing and does not launch
+    check(/add a logo/i.test(await page.locator("main").innerText()), "Launch: a token with no logo is refused, with the reason shown");
+    await page.locator('input[type="file"]').first().setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") });
+    await waitFor(async () => (await page.getByRole("button", { name: "Change the logo" }).count()) > 0, 15_000, "the logo is taken");
+    await page.locator("label", { hasText: /^X$/ }).locator("input").fill("@inktestdrop");
+    // pool only: no way to pick a bonding curve, and no curve wording on the form
+    check((await page.locator("[data-ink-market]").count()) === 0 && !/bonding curve|graduat/i.test(await page.locator("main").innerText()), "Launch: pool is the only mode, with no curve wording");
+    const pairOpt = await page.locator("[data-ink-pair] option").allInnerTexts();
+    const ethPair = pairOpt.find((x) => /^W?ETH$/i.test(x.trim()));
+    check(!!ethPair, `Launch: ETH is a pairing coin (${pairOpt.filter((x) => x !== "Pick a coin").join(", ")})`);
+    await page.locator("[data-ink-pair]").selectOption({ label: ethPair });
+    await page.locator("[data-ink-cap]").fill("5");
+    await page.locator("[data-ink-pool-buy]").fill("0.05");
     await page.locator("[data-ink-bundle] summary").click();
     await page.getByRole("button", { name: "Add a wallet" }).click();
-    await page.getByPlaceholder("0x wallet").first().fill(FRIEND); // the bundle wallet (the marketing wallet field comes later)
-    await page.getByPlaceholder("ETH").last().fill("0.02");
+    await page.getByPlaceholder("0x wallet").first().fill(FRIEND); // the other wallet (the marketing wallet field comes later)
+    await page.locator("[data-ink-wallet-amount]").first().fill("0.02");
     await shot(page, "launch-filled");
     const btn = page.getByRole("button", { name: /^Launch on Ink$/ });
     await waitFor(async () => btn.isEnabled(), 30_000, "launch button enabled");
     const blockBefore = BigInt(await rpc("eth_blockNumber"));
+    const tLaunch = Date.now();
     await btn.click();
-    await page.locator("[data-ink-launched]").waitFor({ timeout: 180_000 });
+    await page.locator("[data-ink-launched]").waitFor({ timeout: 240_000 });
+    speed("pool launch with an opening buy for two wallets, then the hand-over (click to all landed)", Date.now() - tLaunch);
+    const sent = (await page.locator("[data-ink-sent]").count()) > 0;
+    const sendProblem = (await page.locator("[data-ink-send-problem]").count()) > 0 ? await page.locator("[data-ink-send-problem]").innerText() : "";
+    check(sent && !sendProblem, `Launch: the other wallet's tokens were sent after the launch landed${sendProblem ? ` (${sendProblem.slice(0, 160)})` : ""}`);
     const t = (await page.locator("[data-ink-launched] p.num").first().innerText()).trim();
     check(/^0x[0-9a-fA-F]{40}$/.test(t), `Launch: success shown with the token address ${t}`);
     await shot(page, "launched");
@@ -255,15 +273,20 @@ async function main() {
     const meBal = await bal(t, ME);
     const frBal = await bal(t, FRIEND);
     check(meBal > 0n, `Launch: creator holds ${formatEther(meBal)} tokens`);
-    check(frBal > 0n, `Launch: bundle wallet holds ${formatEther(frBal)} tokens`);
+    check(frBal > 0n, `Launch: the other wallet holds ${formatEther(frBal)} tokens`);
+    // 0.02 of the 0.07 paid in was for the other wallet: it holds that share of what the opening buy received
+    const share = Number((frBal * 10_000n) / (meBal + frBal || 1n)) / 100;
+    check(Math.abs(share - 28.57) < 0.05, `Launch: the other wallet holds its share of the opening buy (${share}% of it, 28.57% paid for)`);
+    const lv = await graduated(t);
+    log(`NOTE launch state: ${JSON.stringify(lv, (k, v) => (typeof v === "bigint" ? v.toString() : v))}`);
     const blockAfter = BigInt(await rpc("eth_blockNumber"));
     const txs = [];
     for (let b = blockBefore + 1n; b <= blockAfter; b++) {
       const blk = await rpc("eth_getBlockByNumber", ["0x" + b.toString(16), true]);
       for (const x of blk.transactions) if (x.from.toLowerCase() === ME.toLowerCase() && x.to?.toLowerCase() === PAD.toLowerCase()) txs.push(x.hash);
     }
-    check(txs.length === 1, `Launch: exactly one pad transaction from the creator (${txs.length})`);
-    if (txs[0]) { const r = await rpc("eth_getTransactionReceipt", [txs[0]]).catch(() => null); log(`GAS launch with opening buy and one bundle wallet: ${r ? BigInt(r.gasUsed) : "-"} gas`); }
+    check(txs.length === 1, `Launch: exactly one pad transaction from the creator, carrying the launch and the whole opening buy (${txs.length})`);
+    if (txs[0]) { const r = await rpc("eth_getTransactionReceipt", [txs[0]]).catch(() => null); log(`GAS pool launch with its opening buy: ${r ? BigInt(r.gasUsed) : "-"} gas`); }
     return /^0x[0-9a-fA-F]{40}$/.test(t) ? t : null;
   }) : null;
   // (the cold-server checks that follow this script load the same token)
@@ -283,15 +306,15 @@ async function main() {
       await shot(page, "token");
       let b0 = await bal(token, ME);
       await trade("buy", "0.01");
-      await waitFor(async () => (await bal(token, ME)) > b0, 120_000, "curve buy landed");
-      await landed("curve buy");
-      check(true, "Token page: curve buy landed on chain");
+      await waitFor(async () => (await bal(token, ME)) > b0, 120_000, "pool buy landed");
+      await landed("pool buy");
+      check(true, "Token page: buy landed on chain (the token's own pool)");
       const tTape = Date.now();
       b0 = await bal(token, ME);
       await trade("sell", formatEther(b0 / 4n));
-      await waitFor(async () => (await bal(token, ME)) < b0, 120_000, "curve sell landed");
-      await landed("curve sell");
-      check(true, "Token page: curve sell landed on chain");
+      await waitFor(async () => (await bal(token, ME)) < b0, 120_000, "pool sell landed");
+      await landed("pool sell");
+      check(true, "Token page: sell landed on chain (the token's own pool)");
       // the launch build has orders switched off: no order tabs, no orders panel, no alert button
       if (process.env.NEXT_PUBLIC_LIVE_ORDERS !== "1") {
         const t = await page.locator("main").innerText();
@@ -310,30 +333,26 @@ async function main() {
       check(shownOurs.length === 0, `Token page: no trade is listed under one of the pad's contracts (${ours.length} checked${shownOurs.length ? `; found ${shownOurs.map(([k]) => k).join(", ")}` : ""})`);
       check(tapeText.includes(short(ME)), "Token page: the trades are listed under the wallet that signed them");
     });
-    await section("Graduation", async () => {
+    await section("Larger trades", async () => {
       if (!page.url().includes(`/token/${token}`)) await page.goto(`${BASE}/ink/token/${token}`, { waitUntil: "networkidle" });
       let b0 = await bal(token, ME);
-      await trade("buy", "9");
-      await waitFor(async () => (await bal(token, ME)) > b0, 180_000, "graduating buy landed");
-      await landed("graduating buy (opens the pool)");
-      const g = await graduated(token);
-      check(g ? g.graduated : false, `Graduation: curve graduated onto the pad pool (${g ? g.pool : "getLaunch did not decode"})`);
+      await trade("buy", "1");
+      await waitFor(async () => (await bal(token, ME)) > b0, 180_000, "larger buy landed");
+      await landed("larger pool buy (1 ETH)");
+      check(true, "Larger trades: a 1 ETH buy landed");
+      b0 = await bal(token, ME);
+      await trade("sell", formatEther(b0 / 2n));
+      await waitFor(async () => (await bal(token, ME)) < b0, 180_000, "larger sell landed");
+      await landed("larger pool sell (half the wallet)");
+      check(true, "Larger trades: selling half the wallet landed");
       await page.reload({ waitUntil: "networkidle" });
-      await shot(page, "token-graduated");
-      b0 = await bal(token, ME);
-      await trade("buy", "0.01");
-      await waitFor(async () => (await bal(token, ME)) > b0, 180_000, "post-graduation buy landed");
-      await landed("pool buy");
-      check(true, "Graduation: buy after graduation landed (zero-fee pool)");
-      b0 = await bal(token, ME);
-      await trade("sell", formatEther(b0 / 10n));
-      await waitFor(async () => (await bal(token, ME)) < b0, 180_000, "post-graduation sell landed");
-      await landed("pool sell");
-      check(true, "Graduation: sell after graduation landed (zero-fee pool)");
+      const tp = await page.locator("main").innerText();
+      check(!/bonding curve|graduat/i.test(tp), "Token page: no curve or graduation wording on a pool token");
+      await shot(page, "token-after-trades");
     });
   } else {
     check(false, "Token page: NOT RUN (the launch gave no token)");
-    check(false, "Graduation: NOT RUN (the launch gave no token)");
+    check(false, "Larger trades: NOT RUN (the launch gave no token)");
   }
 
   await section("Portfolio", async () => {
@@ -435,7 +454,8 @@ async function main() {
     check((await page.locator("[data-ink-contracts]").innerText()).toLowerCase().includes(PAD.toLowerCase()), "Docs: lists the pad's address");
     const facts = await page.locator("main").innerText();
     check(!/released to the creator/i.test(facts), "Docs: no claim that liquidity is released to the creator");
-    check(/Pool fee after graduation\s*0%/i.test(facts.replace(/\n+/g, " ")), `Docs: pool fee after graduation reads 0% from the venue (${(/Pool fee after graduation\s*([^\n ]+)/.exec(facts.replace(/\n+/g, " ")) || [])[1] ?? "not found"})`);
+    check(/Pool fee\s*0%/i.test(facts.replace(/\n+/g, " ")), `Docs: pool fee reads 0% from the venue (${(/Pool fee\s*([^\n ]+)/.exec(facts.replace(/\n+/g, " ")) || [])[1] ?? "not found"})`);
+    check(!/bonding curve|graduat/i.test(facts), "Docs: no curve or graduation wording (launches are pool only)");
     await shot(page, "docs");
     if (!process.env.NEXT_PUBLIC_INK_AIRDROP) {
       const r = await page.goto(`${BASE}/ink/airdrop`, { waitUntil: "domcontentloaded" });

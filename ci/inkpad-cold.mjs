@@ -43,8 +43,7 @@ async function api(name, path, has, ms = 120_000) {
 async function main() {
   if (!/^0x[0-9a-fA-F]{40}$/.test(token || "")) { check(false, "no token address given (the launch did not produce one)"); process.exit(1); }
   const trades = await api("trades API", `/api/token/${token}/trades?${q}&limit=2000`, (d) => Array.isArray(d.trades) && d.trades.length >= 4);
-  // Every landed trade, once: the browser test made EXPECT trades on this token (two of them, the creator's opening buy
-  // and the bundle wallet's buy, in the launch transaction). The list is given up to 90 s to settle, then printed.
+  // Every landed trade, once: the browser test made EXPECT trades on this token (the first is the opening buy inside the launch transaction). The list is given up to 90 s to settle, then printed.
   const EXPECT = Number(process.env.INK_EXPECT_TRADES || 0);
   let list = trades?.trades ?? [], settled = 0;
   const tS = Date.now();
@@ -66,8 +65,8 @@ async function main() {
   const marketRaw = await api("market API", `/api/token/${token}/market?${q}`, (d) => { const m = d.market ?? d; return Number(m.volume24hBase) > 0 || Number(m.volume24hUsd) > 0; });
   const market = marketRaw ? (marketRaw.market ?? marketRaw) : null;
   if (market) check(true, `market API: 24h volume ${market.volume24hBase} (base), liquidity ${market.liquidityBase} (base), holders ${market.holders}`);
-  // a graduated standard curve raised 8 ETH: the pool's two sides are worth far more than the curve-stage figure
-  if (market) check(Number(market.liquidityBase) > 4, `market API: liquidity is the pool's, not the curve-stage figure (${market.liquidityBase} base)`);
+  // a pool launch: the liquidity read is the pool's own and is a real number
+  if (market) check(Number(market.liquidityBase) > 0, `market API: the pool's liquidity is read (${market.liquidityBase} base)`);
 
   const browser = await chromium.launch();
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
@@ -85,11 +84,11 @@ async function main() {
   for (const end = Date.now() + 60_000; Date.now() < end; await sleep(1000)) {
     const t = (await page.locator("main").innerText()).replace(/\n+/g, " ");
     fig = { liq: (/Liquidity\s+(\S+)/.exec(t) || [])[1], vol: (/Volume 24h\s+(\S+)/.exec(t) || [])[1], trades: (/Trades\s+(\S+)/.exec(t) || [])[1], holders: (/Holders\s+(\S+)/.exec(t) || [])[1] };
-    if (fig.vol && fig.vol !== "-" && (money(fig.liq) ?? 0) > 1000) break;
+    if (fig.vol && fig.vol !== "-" && (money(fig.liq) ?? 0) > 0) break;
   }
   speed("page: liquidity and 24h volume shown", Date.now() - t0);
   check(fig.vol && fig.vol !== "-", `page: 24h volume shown (${fig.vol ?? "not found"})`);
-  check((money(fig.liq) ?? 0) > 1000, `page: liquidity is the pool's after graduation (${fig.liq ?? "not found"})`);
+  check((money(fig.liq) ?? 0) > 0, `page: the pool's liquidity is shown (${fig.liq ?? "not found"})`);
   log(`NOTE [${label}] page figures: liquidity ${fig.liq}, volume 24h ${fig.vol}, trades ${fig.trades}, holders ${fig.holders} (holders come from the explorer, which has no fork tokens)`);
   await page.screenshot({ path: `${SHOTS}/cold-${label}-desktop.png`, fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });

@@ -29,7 +29,8 @@ import {
   INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkWei,
   type InkBundleLeg, type InkLaunchDraft, inkTaxCap,
 } from "@/lib/inkpad/launch";
-import { INK_POOL_DRAFT, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
+import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
+import { inkDistribute } from "./inkDistribute";
 import { inkChain, inkTxUrl } from "./inkChain";
 import { useInkPadFacts, inkLimitsFrom } from "./useInkPad";
 
@@ -60,7 +61,7 @@ function Row({ k, v, title }: { k: string; v: React.ReactNode; title?: string })
   );
 }
 
-type Done = { token: Address; txHash: `0x${string}`; logoStripped: boolean; symbol: string };
+type Done = { token: Address; txHash: `0x${string}`; logoStripped: boolean; symbol: string; sentTo?: number; sendTx?: `0x${string}`; sendProblem?: string };
 
 export function InkLaunchForm() {
   const cfg = inkChain();
@@ -81,7 +82,9 @@ export function InkLaunchForm() {
 
   // Two ways to open a market. "curve": a bonding curve in ETH that graduates to the pool. "pool": straight onto the
   // token's own pool, paired with a coin the creator picks (the pad's pairing coins, lib/chains.ts quotes).
-  const [market, setMarket] = useState<"curve" | "pool">("curve");
+  // owner 2026-12-18: "pool only now". Every launch opens straight on the token's own pool; the curve path stays in
+  // the code, unreachable from the form.
+  const market = "pool" as "curve" | "pool";
   const [pool, setPool] = useState<InkPoolDraft>(INK_POOL_DRAFT);
   const pairs: InkPair[] = useMemo(() => (cfg ? quotesFor(cfg).map((q) => ({ address: q.address, symbol: q.symbol, decimals: q.decimals, unit: capUnitFor(cfg.key, q) })) : []), [cfg]);
   const [pairAddr, setPairAddr] = useState("");
@@ -137,7 +140,16 @@ export function InkLaunchForm() {
       if (poolBuilt) {
         const r = await launchAndBuyV3Client(cfg.key, poolBuilt.args);
         // reached only after the receipt: the launch landed and the pad's Launched event named the token
-        setDone({ token: r.token, txHash: r.txHash, logoStripped: r.logoStripped, symbol: poolBuilt.args.symbol });
+        const done0: Done = { token: r.token, txHash: r.txHash, logoStripped: r.logoStripped, symbol: poolBuilt.args.symbol };
+        const legs = poolBuilt.terms.legs;
+        if (!legs.length) { setDone(done0); return; }
+        // the launch has landed and bought for everyone; now hand each wallet its share (shown only after its receipt)
+        try {
+          const s = await inkDistribute(cfg.chainId, getAddress(address), r.token, poolBuilt.terms.ownRaw, legs);
+          setDone({ ...done0, sentTo: s.wallets, sendTx: s.txHash });
+        } catch (e) {
+          setDone({ ...done0, sendProblem: `${explainWriteError(e, cfg.key)} The tokens for the other wallets are in your wallet; send them from the Multisender page.` });
+        }
         return;
       }
       if (!built) return;
@@ -167,6 +179,8 @@ export function InkLaunchForm() {
         <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-up/15 text-up"><Check size={22} /></span>
         <h2 className="font-display text-[22px] font-bold text-fg">${done.symbol} is live on {INKPAD.chainLabel}</h2>
         <p className="num break-all text-[13px] text-mut">{done.token}</p>
+        {done.sentTo ? <p className="text-[13px] text-fg/90" data-ink-sent>Sent to {done.sentTo} other {done.sentTo === 1 ? "wallet" : "wallets"}.</p> : null}
+        {done.sendProblem ? <p className="text-[12.5px] text-[#f2c94c]" role="alert" data-ink-send-problem>{done.sendProblem}</p> : null}
         {done.logoStripped && <p className="text-[12.5px] text-[#f2c94c]">The logo was too large for the launch transaction and was left out. A token&apos;s details cannot be changed after launch.</p>}
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           {href && <Link href={href} prefetch={false} className="btn-primary min-h-[44px] px-5 text-[14px]">Open its page</Link>}
@@ -226,18 +240,6 @@ export function InkLaunchForm() {
           <p className={HINT}>The name, ticker, logo and links are written on chain with the launch and cannot be changed afterwards.</p>
         </section>
 
-        <div className="card p-2" role="radiogroup" aria-label="How the market opens" data-ink-market>
-          <div className="grid grid-cols-2 gap-2">
-            {([["curve", "Bonding curve", "Opens in ETH, moves to the pool when it fills"], ["pool", "Pool", "Opens on its own pool, paired with USDC or another coin"]] as const).map(([k, title, note]) => (
-              <button key={k} type="button" role="radio" aria-checked={market === k} onClick={() => { setMarket(k); setError(""); if (k === "pool") setD((x) => ({ ...x, antiSnipePct: "", bundle: [] })); }} data-ink-market-option={k}
-                className={clsx("min-h-[44px] rounded-xl border px-3 py-2.5 text-left transition", market === k ? "border-acc/60 bg-acc/[0.07]" : "border-transparent hover:border-white/15")}>
-                <span className="block text-[13.5px] font-semibold text-fg">{title}</span>
-                <span className="block text-[12px] text-mut">{note}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
         {isPool && (
           <section className={SECTION} aria-label="Pool" data-ink-pool>
             <Head n={2} title="Pair and opening price" />
@@ -259,8 +261,32 @@ export function InkLaunchForm() {
               </label>
             </div>
             <p className={HINT}>
-              The whole supply goes into the token&apos;s own {venue} pool. You add no {pair ? pair.symbol : "coins"} to open it. A pool launch has no bonding curve, no anti-snipe tax and no bundle; pick the bonding curve for those.
+              The whole supply goes into the token&apos;s own {venue} pool. You add no {pair ? pair.symbol : "coins"} to open it.
             </p>
+            <details className="group rounded-xl border border-white/[0.07] px-4 py-3" open={d.bundle.length > 0} data-ink-bundle>
+              <summary className="tap cursor-pointer list-none text-[13.5px] font-semibold text-fg [&::-webkit-details-marker]:hidden">
+                Buy for other wallets <span className="ml-1 font-normal text-mut">up to {INK_POOL_WALLETS_MAX}, bought in the launch transaction</span>
+              </summary>
+              <div className="mt-3 space-y-2.5">
+                {d.bundle.map((l, i) => (
+                  <div key={i} className="grid grid-cols-[minmax(0,1fr)_110px_auto] items-end gap-2">
+                    <label className="block min-w-0"><span className="sr-only">Wallet {i + 1}</span>
+                      <input className="input w-full font-mono text-[12.5px]" autoComplete="off" spellCheck={false} maxLength={42} placeholder="0x wallet" value={l.wallet} onChange={(e) => setLeg(i, { wallet: e.target.value.trim() })} />
+                    </label>
+                    <label className="block"><span className="sr-only">{pair ? pair.symbol : "Amount"} for wallet {i + 1}</span>
+                      <input className="input w-full" inputMode="decimal" autoComplete="off" disabled={!pair} placeholder={pair ? pair.symbol : "Amount"} value={l.amountText} onChange={(e) => setLeg(i, { amountText: e.target.value.replace(/[^\d.]/g, "") })} data-ink-wallet-amount />
+                    </label>
+                    <button type="button" onClick={() => set("bundle", d.bundle.filter((_, j) => j !== i))} className="tap min-h-[44px] px-2 text-[12px] text-mut hover:text-fg" aria-label={`Remove wallet ${i + 1}`}>Remove</button>
+                  </div>
+                ))}
+                {d.bundle.length < INK_POOL_WALLETS_MAX && (
+                  <button type="button" onClick={() => set("bundle", [...d.bundle, { wallet: "", amountText: "" }])} className="btn-ghost min-h-[40px] !px-4 !text-[13px] [@media(pointer:coarse)]:min-h-[44px]">Add a wallet</button>
+                )}
+                <p className={HINT}>
+                  Three confirmations in your wallet: 1. the launch, which buys for every wallet at once, so nobody can buy before them; 2. an approval; 3. the send. The tokens are bought by your wallet and each wallet receives its share from your wallet, which anyone can see on chain.
+                </p>
+              </div>
+            </details>
           </section>
         )}
 
@@ -391,7 +417,8 @@ export function InkLaunchForm() {
             {isPool ? (<>
               <Row k="Pair" v={pair ? pair.symbol : "-"} />
               <Row k="Opens at" v={poolTerms ? formatCap(poolTerms.capRaw, poolTerms.pair) : "-"} title="Market cap at the first trade" />
-              <Row k="Your first buy" v={poolTerms ? (poolTerms.buyRaw > 0n ? formatCap(poolTerms.buyRaw, poolTerms.pair) : "None") : "-"} />
+              <Row k="Your first buy" v={poolTerms ? (poolTerms.ownRaw > 0n ? formatCap(poolTerms.ownRaw, poolTerms.pair) : "None") : "-"} />
+              {poolTerms && poolTerms.legs.length > 0 && <Row k={`For ${poolTerms.legs.length} other ${poolTerms.legs.length === 1 ? "wallet" : "wallets"}`} v={formatCap(poolTerms.buyRaw - poolTerms.ownRaw, poolTerms.pair)} />}
             </>) : (<>
             <Row k="Opens at" v={terms ? withUsd(terms.virtualBase) : "-"} title="Market cap at the first trade" />
             <Row k="Graduates after" v={terms ? withUsd(terms.gradTarget) : "-"} title="ETH raised on the curve before the market moves to a pool" />
@@ -424,7 +451,7 @@ export function InkLaunchForm() {
           )}
           <p className="text-[11.5px] leading-relaxed text-mut">
             {isConnected && address ? <>Launching from <span className="num text-fg/90">{shortAddr(address)}</span>. </> : null}
-            {isPool ? (poolTerms && poolTerms.buyRaw > 0n ? `Your wallet approves the ${poolTerms.pair.symbol} for your first buy if needed, then signs one launch transaction.` : "Your wallet signs one launch transaction.")
+            {isPool ? (poolTerms && poolTerms.buyRaw > 0n ? `Your wallet approves the ${poolTerms.pair.symbol} for the opening buy if needed, then signs one launch transaction.${poolTerms.legs.length ? " Two more confirmations send the other wallets their tokens." : ""}` : "Your wallet signs one launch transaction.")
               : terms && terms.totalWei > 0n ? "Your wallet wraps and approves the ETH for the opening buys if needed, then signs one launch transaction." : "Your wallet signs one launch transaction."}
           </p>
         </div>

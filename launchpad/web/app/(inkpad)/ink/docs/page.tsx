@@ -19,11 +19,10 @@ export default function InkDocsPage() {
   const cfg = inkChain();
   const c = (cfg?.contracts ?? {}) as Record<string, string | undefined>;
   const contracts: [string, string | undefined, string][] = [
-    ["Launchpad", c.launchpad, "Creates tokens, runs the bonding curve, takes the trade fee"],
-    ["Pool venue", c.router, "Opens each token's Uniswap v4 pool when its curve fills, holds its liquidity, and trades it"],
+    ["Launchpad", c.launchpad, "Creates tokens and sets their rules"],
+    ["Pool venue", c.router, "Opens each token's Uniswap v4 pool at launch, holds its liquidity, and trades it"],
     ["Fee router", c.padFeeRouter, "Adds the app fee to a trade made here"],
-    ["Bundler", c.bundler, "Buys for several wallets in the launch transaction"],
-    ["WETH", c.weth, "The asset every curve is priced in"],
+    ["WETH", c.weth, "Wrapped ETH, the coin an ETH-paired token trades against"],
   ];
   const shown = contracts.filter((r): r is [string, string, string] => isAddr(r[1]));
   const explorer = cfg?.explorer || INKPAD.explorer;
@@ -41,18 +40,18 @@ export default function InkDocsPage() {
       <section className="space-y-3">
         <h2 className={H2}>Launching</h2>
         <ol className={`list-decimal space-y-2 pl-5 ${P}`}>
-          <li>You name the token and pick its starting price. One transaction creates it with a fixed supply of 1,000,000,000 and opens its market. No more can ever be minted.</li>
-          <li>The market starts on a bonding curve priced in ETH. The curve holds 800,000,000 tokens: every buy moves the price up, every sell moves it down, and there is always a price to trade at.</li>
-          <li>You can buy some yourself in the same transaction as the launch, and buy for up to 20 other wallets too (a bundle), so nobody can buy before you.</li>
+          <li>You name the token, give it a logo and a link, and pick the coin it trades against (ETH, USDC or another listed coin) and its opening market cap. One transaction creates it with a fixed supply of 1,000,000,000 and opens its market. No more can ever be minted.</li>
+          <li>The whole supply goes into the token&apos;s own Uniswap v4 pool on {INKPAD.chainLabel}. You add no liquidity, and it trades from the first block.</li>
+          <li>You can buy some yourself in the same transaction as the launch, so nobody can buy before you. That same buy can cover up to 20 other wallets: right after the launch lands, your wallet sends each one its share.</li>
           <li>A small share of every new token&apos;s supply goes to the platform at launch. The exact share is in the table below, read from the contract.</li>
         </ol>
         <p><Link href="/ink/launch" prefetch={false} className="btn-primary min-h-[44px] px-5 text-[14px]">Launch a token</Link></p>
       </section>
 
       <section className="space-y-3">
-        <h2 className={H2}>Graduation</h2>
+        <h2 className={H2}>The pool</h2>
         <p className={P}>
-          When the curve has raised four times its starting liquidity (8 ETH on the standard curve), it is full. The ETH it raised and the tokens set aside for the pool become the token&apos;s own Uniswap v4 pool on {INKPAD.chainLabel}. The pool&apos;s own fee is 0%: the only fees on a trade are the platform fee and the creator tax in the table below, taken by the pad&apos;s contract on the pool, whichever app or router the trade comes through.
+          Every token trades on its own Uniswap v4 pool on {INKPAD.chainLabel}. The pool&apos;s own fee is 0%. A trade pays the platform fee and the token&apos;s creator tax, both in the table below and both taken by the pad&apos;s contract on the pool.
         </p>
       </section>
 
@@ -61,14 +60,14 @@ export default function InkDocsPage() {
         <p className={P}>Read from the pad contract as this page opened. A dash means the read did not come back; it is never a guess.</p>
         <InkGate><div className="card px-5 py-2"><InkPadFactsTable /></div></InkGate>
         <p className={P}>
-          On the curve a trade pays the pad&apos;s trade fee and the token&apos;s own creator tax, if its creator set one. A creator can also set a higher anti-snipe tax for the first minutes of a launch: the part above the creator tax goes to the platform, and the token page shows the tax a trade pays right now. After graduation the pad&apos;s curve fee no longer applies: a trade pays the pool&apos;s own fee, the platform fee, the creator tax, and this app&apos;s swap fee when it is made here. The creator tax is paid to the token&apos;s creator; the platform can take a share of it, at most half (the table shows the share now). The trade box shows the fees and the least you will receive before you sign.
+          A creator sets the creator tax at launch, up to the cap in the table. The token page shows the tax a trade pays.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className={H2}>Getting ETH onto {INKPAD.chainLabel}</h2>
         <p className={P}>
-          Curve launches and their trades are paid in ETH on {INKPAD.chainLabel}; a pool launch can pair with USDC or another listed coin instead. The <Link href="/ink/bridge" prefetch={false} className="font-semibold text-acc hover:underline">Bridge</Link> page moves ETH or USDC in from another chain and back out again. It shows the route, the time and every fee before you sign.
+          A token trades against the coin its creator picked: ETH, USDC or another listed coin on {INKPAD.chainLabel}. The <Link href="/ink/bridge" prefetch={false} className="font-semibold text-acc hover:underline">Bridge</Link> page moves ETH or USDC in from another chain and back out again. It shows the route, the time and every fee before you sign.
         </p>
       </section>
 
