@@ -470,6 +470,49 @@ async function main() {
         check(/^\$[1-9]|^\$0\.[0-9]*[1-9]/.test(v), `Token page: the header's 24 h volume counts the trades just made ("${v}")`);
       }
       await shot(page, "token-after-trades");
+      // The chart opens on the token's candles when its trades are hours old (live 2026-12-19: a 15m view opened on the
+      // flat candles run on to now, every real candle off screen). A second page with its clock 12 h ahead, on each
+      // timeframe: the view must include at least one candle that has trades.
+      {
+        const later = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        try {
+          await later.clock.setFixedTime(new Date(Date.now() + 12 * 3600_000));
+          const lp = await later.newPage();
+          await lp.goto(`${BASE}/ink/token/${token}`, { waitUntil: "networkidle" });
+          await lp.waitForTimeout(4000);
+          const framed = () => lp.evaluate(() => {
+            const h = [...document.querySelectorAll("div")].find((d) => d.__chart);
+            if (!h) return { err: "no chart" };
+            const fk = Object.keys(h).find((k) => k.startsWith("__reactFiber"));
+            let f = h[fk], chart = null;
+            for (let up = 0; f && up < 12 && !chart; up++, f = f.return) {
+              let st = f.memoizedState;
+              for (let i = 0; st && i < 200; i++, st = st.next) { const v = st.memoizedState; if (v && typeof v === "object" && v.current && typeof v.current.timeScale === "function") { chart = v.current; break; } }
+            }
+            if (!chart) return { err: "no chart instance" };
+            const r = chart.timeScale().getVisibleLogicalRange();
+            const bars = h.__chart.bars;
+            const real = bars.map((b, i) => (b.volume > 0 ? i : -1)).filter((i) => i >= 0);
+            return { tf: h.__chart.tf, n: bars.length, from: r ? r.from : null, to: r ? r.to : null, real: real.length, inView: real.filter((i) => r && i >= r.from && i <= r.to).length };
+          });
+          const first = await framed();
+          check(!first.err && first.real > 0 && first.inView > 0, `Token page chart, trades 12 h old, first load (${first.tf || "-"}): opens with candles in view (${first.err || `${first.inView} of ${first.real} traded candles in bars ${first.from?.toFixed(1)}-${first.to?.toFixed(1)} of ${first.n}`})`);
+          const tfs = ["1m", "5m", "15m", "1h", "1d"];
+          for (const k of tfs) {
+            const chip = lp.getByRole("button", { name: k, exact: true }).first();
+            if (!(await chip.count())) { log(`NOTE chart: no ${k} button`); continue; }
+            await chip.click();
+            await lp.waitForTimeout(1500);
+            const r = await framed();
+            check(!r.err && r.real > 0 && r.inView > 0, `Token page chart, trades 12 h old, ${k}: opens with candles in view (${r.err || `${r.inView} of ${r.real} traded candles in bars ${r.from?.toFixed(1)}-${r.to?.toFixed(1)} of ${r.n}`})`);
+          }
+          await shot(lp, "token-chart-12h-later");
+        } catch (e) {
+          check(false, `Token page chart, trades 12 h old: ${String(e).slice(0, 200)}`);
+        } finally {
+          await later.close();
+        }
+      }
       // Discover now leads with the token and lists it under Trending and on the board
       await page.goto(`${BASE}/ink`, { waitUntil: "networkidle" });
       const lead = await waitFor(async () => ((await page.locator("[data-ink-lead]").count()) ? (await page.locator("[data-ink-lead]").innerText()).replace(/\s+/g, " ") : null), 60_000, "lead token on Discover").catch(() => "");

@@ -733,7 +733,12 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
         volRef.current?.setData(list.map(asVol));
       }
       const shift = front + (atLatest && added - front > 0 ? added - front : 0);
-      if (was && ts) ts.setVisibleLogicalRange(shift ? { from: was.from + shift, to: was.to + shift } : was);
+      // A view that showed the series from its FIRST bar to its newest (a framed short history) is framed again when bars
+      // join it, never slid along: sliding kept its width, so a token whose trades were hours old opened on the flat
+      // candles run on to now, its real candles off screen to the left (measured on Ink 2026-12-19: 15m view at bars
+      // 32-39 of 37, every trade at 0-2). A view scrolled back, or a long history opened on its recent part, is kept.
+      const reframe = !!was && atLatest && was.from <= 0.5 && list.length > sh.bars.length;
+      if (was && ts && !reframe) ts.setVisibleLogicalRange(shift ? { from: was.from + shift, to: was.to + shift } : was);
       shownRef.current = { key, bars: list };
       const lastBar = list[list.length - 1];
       price.applyOptions({ priceLineColor: lastBar.close >= lastBar.open ? UP : DOWN });
@@ -759,7 +764,7 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
         chartRef.current?.priceScale("right").applyOptions({ autoScale: true });
       }
       const fitKey = `${tf}|${type}|${extForTf?.length ? "ext" : "ticks"}`;
-      if (fitKey !== fitKeyRef.current) {
+      if (fitKey !== fitKeyRef.current || reframe) {
         fitKeyRef.current = fitKey;
         // A long history opens on its recent part (readable candles); Fit shows all of it.
         const ts = chartRef.current?.timeScale();
