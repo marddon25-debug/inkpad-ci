@@ -447,6 +447,8 @@ jobs:
             U="http://127.0.0.1:3112/launchpad/api/token/$TOKEN/trades?chain=ink-mainnet&limit=2000"
             CODE=$(curl -s -m 90 -o $RUNNER_TEMP/all-down.json -w '%{http_code}' "$U"); BODY=$(head -c 300 $RUNNER_TEMP/all-down.json)
             if [ "$CODE" != 200 ] && grep -q '"unread":true' $RUNNER_TEMP/all-down.json && ! grep -q '"trades":\[\]' $RUNNER_TEMP/all-down.json; then echo "PASS [all sources down] the trades route says it could not read (HTTP $CODE), not an empty list"; else echo "FAIL [all sources down] the trades route answered HTTP $CODE: $BODY"; RC=1; fi
+            MK=$(curl -s -m 60 "http://127.0.0.1:3112/launchpad/api/token/$TOKEN/market?chain=ink-mainnet")
+            if echo "$MK" | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{const m=JSON.parse(s).market||{};const un=(m.unread||[]).some((u)=>/trade history/.test(u));process.exit(un || m.volume24hUsd > 0 ? 0 : 1)})'; then echo "PASS [all sources down] the market read marks its trades unread, not a 24 h volume of 0"; else echo "FAIL [all sources down] the market read says: $(echo "$MK" | head -c 300)"; RC=1; fi
             LIVE=$(curl -s -m 30 "http://127.0.0.1:3112/launchpad/api/token/$TOKEN/trades?chain=ink-mainnet&since=0&fresh=1" | head -c 200)
             if echo "$LIVE" | grep -q '"pending":true'; then echo "PASS [all sources down] the live poll answers pending, not an empty list"; else echo "FAIL [all sources down] the live poll answered: $LIVE"; RC=1; fi
             curl -s 'http://127.0.0.1:8642/__down?on=0' > /dev/null

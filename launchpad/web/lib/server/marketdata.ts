@@ -5,7 +5,7 @@ import { clientsFor, type ChainClients } from "./client";
 import { platformAddresses } from "./padWiring";
 import { platformHolderAddresses } from "./platformHolders";
 import { quoteAssetUsdInfo } from "./prices";
-import { getToken, getTrades } from "./read";
+import { getToken, getTrades, tradesUnread as tapeUnread } from "./read";
 import { withRemoteFills } from "./remoteFills";
 import { multichainHomeSummary } from "./multichainHome";
 import { swrCache, MULTICALL3 } from "./cache";
@@ -314,8 +314,12 @@ async function compute(chainKey: string, address: string): Promise<MarketData> {
   // The trade sweep is the other slow one on cold (a decoded log scan); bound it the same way,
   // so the 24h volume/txns fill on the next poll rather than making the whole panel wait.
   // (a multi-chain token: each remote fill counted once, in place of its replay - lib/server/remoteFills.ts)
-  const tradesBounded = Promise.race([getTrades(chainKey, token).then((t) => withRemoteFills(c.cfg.chainId, token, t)), new Promise<Awaited<ReturnType<typeof getTrades>>>((r) => setTimeout(() => r([]), DEADLINE_MS))]);
-  const [liq, hold, trades] = await Promise.all([liquidityJob(), holdersBounded(), tradesBounded]);
+  // (null = the sweep had not come back by the deadline: its trades are UNREAD, not none. Served as [] they made a
+  // traded token's 24 h volume a false $0 on the board and in this read until a warm instance had the tape; measured
+  // on Ink 2026-12-19, where a cold store-less sweep takes 2.4-5.8 s)
+  const tradesBounded = Promise.race([getTrades(chainKey, token).then((t) => withRemoteFills(c.cfg.chainId, token, t)), new Promise<null>((r) => setTimeout(() => r(null), DEADLINE_MS))]);
+  const [liq, hold, tradesRead] = await Promise.all([liquidityJob(), holdersBounded(), tradesBounded]);
+  const trades = tradesRead ?? [];
   const liquidityBase = liq.v;
   const { holders, avgHolderAgeDays, youngHolderPct, topHolderPct, sampledHolders, topHolders } = hold.v;
 
@@ -337,7 +341,8 @@ async function compute(chainKey: string, address: string): Promise<MarketData> {
   // this deliberately does not try to cover the case where a PARTIAL sweep is short a few
   // trades, because nothing here can measure that, and claiming it could would be the same
   // fault in the other direction.
-  const tradesUnread = trades.length === 0 && (summary.realBase > 0 || summary.graduated);
+  // (also unread: a sweep cut off by the deadline, and one the trade read itself recorded as failed)
+  const tradesUnread = tradesRead === null || (trades.length === 0 && (summary.realBase > 0 || summary.graduated || tapeUnread(chainKey, token)));
 
   const unread = [
     ...(hold.unread ? [UNREAD_HOLDERS] : []),
