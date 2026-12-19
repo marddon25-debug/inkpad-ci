@@ -606,7 +606,24 @@ async function main() {
       return [...document.querySelectorAll("[data-ink-nav] nav a")].map((a) => { const r = a.getBoundingClientRect(); return { label: (a.textContent || "").trim(), ok: r.left >= 0 && r.right <= window.innerWidth + 0.5 && r.width > 0 && !(w && r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top) }; });
     });
     check(tabs.length >= 6 && tabs.every((t) => t.ok), `Tabs: every tab is fully on a 390 px screen (${tabs.map((t) => `${t.label}${t.ok ? "" : " HIDDEN"}`).join(", ")})`);
+    // the More menu opens on a phone, every entry inside the screen, and one opens its page
+    {
+      await page.locator("[data-ink-more] > button").click();
+      await page.waitForTimeout(200);
+      const items = await page.evaluate(() => [...document.querySelectorAll("[data-ink-more-menu] a")].map((a) => { const r = a.getBoundingClientRect(); return { label: (a.textContent || "").trim(), ok: r.left >= 0 && r.right <= window.innerWidth + 0.5 && r.height > 0 }; }));
+      check(items.length >= 2 && items.every((t) => t.ok) && items.some((t) => t.label === "Docs"), `Header: More opens on a 390 px screen with every entry on screen (${items.map((t) => `${t.label}${t.ok ? "" : " HIDDEN"}`).join(", ") || "none"})`);
+      await shot(page, "header-more-phone");
+      await page.locator("[data-ink-more-menu] a", { hasText: "Docs" }).click();
+      await page.waitForURL(/\/ink\/docs/, { timeout: 15000 }).catch(() => {});
+      check(/\/ink\/docs/.test(page.url()) && (await page.locator("[data-ink-more-menu]").count()) === 0, `Header: a More entry opens its page and the menu closes (${page.url().replace(/^https?:\/\/[^/]+/, "")})`);
+      await page.goto(`${BASE}/ink/tools`, { waitUntil: "networkidle" });
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(300);
+    {
+      const row = await page.evaluate(() => { const els = [...document.querySelectorAll("[data-ink-nav] nav a, [data-ink-more] > button")]; const tops = new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))); return { n: els.length, rows: tops.size, labels: els.map((e) => (e.textContent || "").trim().replace(/\s+/g, " ")) }; });
+      check(row.rows === 1 && row.labels.includes("Bundler") && row.labels.some((l) => l.startsWith("More")), `Header: one row on a 1440 px screen with Bundler and More (${row.labels.join(", ")})`);
+    }
     check((await page.locator('[data-ink-tool="Bundler"]').count()) === 1, "Tools: the bundler is listed");
     for (const t of ["Terminal", "Bridge", "Portfolio", "Launch a token", "Docs and contracts"]) check((await page.locator(`[data-ink-tool="${t}"]`).count()) === 1, `Tools: ${t} is listed`);
     {

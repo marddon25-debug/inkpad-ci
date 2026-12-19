@@ -782,9 +782,20 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
         // (owner 2026-12-06: the last day on 5m, about a day and a half on 15m, ~120 candles elsewhere;
         // the price axis then fits the candles in view)
         const span = tf === "5m" ? 288 : tf === "15m" ? 144 : 0;
-        if (span && list.length > span + 30) ts?.setVisibleLogicalRange({ from: list.length - span, to: list.length + 3 });
-        else if (list.length > 150) ts?.setVisibleLogicalRange({ from: list.length - 120, to: list.length + 3 });
-        else ts?.fitContent();
+        const frame = () => {
+          const t = chartRef.current?.timeScale();
+          const n = shownRef.current?.bars.length ?? list.length;
+          if (span && n > span + 30) t?.setVisibleLogicalRange({ from: n - span, to: n + 3 });
+          else if (n > 150) t?.setVisibleLogicalRange({ from: n - 120, to: n + 3 });
+          else t?.fitContent();
+        };
+        frame();
+        // The first paint can come before the chart has its width (it sizes itself after layout): a fit then keeps
+        // the last few bars on screen once it widens (measured live: a 15m chart opened on bars 41-48 of 46, its trades
+        // at 0-2, while switching timeframes later framed it right). So frame again after layout, unless the visitor
+        // has moved it or another timeframe has been framed since.
+        const fk = fitKey;
+        for (const ms of [0, 250, 1000]) setTimeout(() => { if (fitKeyRef.current === fk && !userMovedRef.current && chartRef.current) frame(); }, ms);
       }
     };
     syncRef.current = sync;
