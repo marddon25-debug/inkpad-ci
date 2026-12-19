@@ -32,7 +32,7 @@ import { InkUnwrap } from "@/components/inkpad/InkUnwrap";
 import { type Address } from "viem";
 import { inkCoinName } from "@/lib/inkpad/coins";
 import { INKPAD } from "@/lib/inkpad/site";
-import { inkProgressPct, inkWindows } from "@/lib/inkpad/board";
+import { inkProgressPct, inkTapeVolume24h, inkWindows } from "@/lib/inkpad/board";
 import { inkAddressUrl, inkApi, inkChain, inkTxUrl } from "./inkChain";
 import { setInkpadTitle } from "./InkpadTheme";
 import { InkChange, InkChip, InkProgress } from "./inkBits";
@@ -216,7 +216,10 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   const price = readUsd({ ...usdArgs, usd: token.priceBase * qUsd, base: token.priceBase, kind: "price" });
   const cap = readUsd({ ...usdArgs, usd: token.mcapBase * qUsd, base: token.mcapBase });
   const liq = market ? readUsd({ data: market, usd: market.liquidityUsd, base: market.liquidityBase, quoteSymbol: token.quoteSymbol, rate: market.quoteUsd, source: UNREAD_LIQUIDITY, pendingText: "-" }) : null;
-  const vol = market ? readUsd({ data: market, usd: market.volume24hUsd, base: market.volume24hBase, quoteSymbol: token.quoteSymbol, rate: market.quoteUsd, source: UNREAD_TRADES, pendingText: "-" }) : null;
+  // (the larger of the market read and the landed trades on this page: the market read is cached and can lag a trade)
+  const tapeVol = inkTapeVolume24h(tradesAsc, now);
+  const volBase = market ? Math.max(market.volume24hBase, tapeVol) : 0;
+  const vol = market ? readUsd({ data: market, usd: volBase > market.volume24hBase ? volBase * market.quoteUsd : market.volume24hUsd, base: volBase, quoteSymbol: token.quoteSymbol, rate: market.quoteUsd, source: UNREAD_TRADES, pendingText: "-" }) : null;
   const holders = market && !isUnread(market, UNREAD_HOLDERS) && market.holders > 0 ? fmtCompact(market.holders) : "-";
   const tradeValue = (base: number) => readUsd({ ...usdArgs, usd: base * qUsd, base }).text;
   const explorer = inkAddressUrl(cfg, token.address);

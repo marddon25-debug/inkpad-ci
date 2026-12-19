@@ -128,3 +128,11 @@ export function inkWindows(trades: readonly { time: number; side: string; baseAm
     return { k, buys: inWin.filter((t) => t.side === "buy").length, sells: inWin.filter((t) => t.side !== "buy").length, changePct };
   });
 }
+
+/** The quote-asset volume of the landed trades in the last 24 h (0 with none, or before `now` is known). The token
+ *  page shows the larger of this and the market read's figure: that read is cached, so right after a trade it can
+ *  still say 0 while the trade is already in the list. */
+export function inkTapeVolume24h(trades: readonly { time: number; baseAmount: number }[], now: number): number {
+  if (!(now > 0)) return 0;
+  return trades.reduce((a, t) => (t.time >= now - 86_400 && t.time <= now + 60 && t.baseAmount > 0 ? a + t.baseAmount : a), 0);
+}

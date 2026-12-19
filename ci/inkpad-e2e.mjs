@@ -464,6 +464,11 @@ async function main() {
       const win = await waitFor(async () => { const t = (await page.locator("[data-ink-windows]").innerText()).replace(/\s+/g, " "); const m = /24H\s*\S+\s*(\d+) buys\s*(\d+) sells/.exec(t); return m && Number(m[1]) >= 3 && Number(m[2]) >= 2 ? t : null; }, 30_000, "trade windows").catch(async () => (await page.locator("[data-ink-windows]").innerText().catch(() => "")).replace(/\s+/g, " "));
       const h24 = /24H\s*(\S+)\s*(\d+) buys\s*(\d+) sells/.exec(win);
       check(!!h24 && Number(h24[2]) >= 3 && Number(h24[3]) >= 2, `Token page: the 24H window counts the landed trades (${h24 ? `${h24[2]} buys, ${h24[3]} sells, ${h24[1]}` : win || "not shown"})`);
+      {
+        const head = (await page.locator(`[data-ink-token="${token}"]`).first().innerText()).replace(/\s+/g, " ");
+        const v = (head.match(/Volume 24h (\S+)/) || [])[1] || "";
+        check(/^\$[1-9]|^\$0\.[0-9]*[1-9]/.test(v), `Token page: the header's 24 h volume counts the trades just made ("${v}")`);
+      }
       await shot(page, "token-after-trades");
       // Discover now leads with the token and lists it under Trending and on the board
       await page.goto(`${BASE}/ink`, { waitUntil: "networkidle" });

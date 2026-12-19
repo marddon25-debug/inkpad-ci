@@ -293,3 +293,12 @@ test("terminal: the token asked for opens when listed, else the first of the lis
   assert.equal(v.open, A, "and does not change the open token");
   assert.equal(T.inkTerminalView([], "", "volume", "").open, "");
 });
+
+test("the token page's 24 h volume counts the trades it lists", async () => {
+  const B = await import("../lib/inkpad/board.ts");
+  const now = 1_800_000_000;
+  const trades = [{ time: now - 90_000, baseAmount: 5 }, { time: now - 3600, baseAmount: 0.25 }, { time: now - 10, baseAmount: 0.5 }, { time: now - 5, baseAmount: 0 }];
+  assert.equal(B.inkTapeVolume24h(trades, now), 0.75);
+  assert.equal(B.inkTapeVolume24h(trades, 0), 0);
+  assert.equal(B.inkTapeVolume24h([], now), 0);
+});
