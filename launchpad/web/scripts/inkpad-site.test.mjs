@@ -53,16 +53,19 @@ test("the shared site name: INK Launcher on /ink pages and its own hosts, the ot
 });
 
 test("tabs and token links", () => {
-  assert.deepEqual(I.inkLinks("0x" + "1".repeat(40), "1").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Airdrop", "Referrals", "Docs"]);
+  assert.deepEqual(I.inkLinks("0x" + "1".repeat(40), "1").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Tools", "Referrals", "Docs"]);
   // a switched-off feature has no tab at all
-  assert.deepEqual(I.inkLinks("", "1").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Referrals", "Docs"]);
-  assert.deepEqual(I.inkLinks("", "").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Docs"]);
-  assert.deepEqual(I.inkLinks("", "0").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Docs"]);
+  assert.deepEqual(I.inkLinks("", "1").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Tools", "Referrals", "Docs"]);
+  assert.deepEqual(I.inkLinks("", "").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Tools", "Docs"]);
+  assert.deepEqual(I.inkLinks("", "0").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Tools", "Docs"]);
   assert.equal(I.inkReferralsOn(undefined), false);
   assert.deepEqual(I.inkLinks(undefined).map((l) => l.label), I.INKPAD_LINKS.map((l) => l.label));
   assert.equal(I.inkActiveTab("/ink/token/0xabc"), "/ink");
   assert.equal(I.inkActiveTab("/ink/portfolio/"), "/ink/portfolio");
   assert.equal(I.inkActiveTab("/ink/launch?x"), "/ink/launch");
+  assert.equal(I.inkActiveTab("/ink/airdrop"), "/ink/tools");
+  assert.equal(I.inkActiveTab("/ink/bundle?token=0x1"), "/ink/tools");
+  assert.equal(I.inkActiveTab("/ink/tools"), "/ink/tools");
   assert.equal(I.inkTokenHref("0x" + "a".repeat(40)), `/ink/token/0x${"a".repeat(40)}`);
   assert.equal(I.inkTokenHref("0x12"), null);
   assert.match(I.INKPAD_PREPAINT, /data-inkpad/);

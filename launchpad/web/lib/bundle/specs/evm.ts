@@ -28,4 +28,16 @@ export const robinhoodSpec = evmSpec("robinhood", "Robinhood Chain", "https://ro
 export const baseSpec = evmSpec("base-mainnet", "Base", "https://basescan.org", "ETH");
 export const bscSpec = evmSpec("bsc-mainnet", "BNB Chain", "https://bscscan.com", "BNB", ["A first sell from a wallet also sends one approval transaction."]);
 export const monadSpec = evmSpec("monad-mainnet", "Monad", "https://monadscan.com", "MON");
-export const EVM_SPECS = [robinhoodSpec, baseSpec, bscSpec, monadSpec];
+// Ink (INK Launcher): its launches trade through the pad's own pool route (lib/client/bundle/padRoute.ts); there is no
+// aggregator route on this chain here (no KYBER_SLUG entry), so a token the pad did not launch is refused, never guessed.
+export const inkSpec: ChainSpec = {
+  ...evmSpec("ink-mainnet", "Ink", "https://explorer.inkonchain.com", "ETH"),
+  limits: {
+    maxWallets: 300, gasSymbol: "ETH", quoteSymbol: "ETH", quoteDecimals: 18, sameBlockLikely: true,
+    notes: [
+      "Buys spend ETH and sells return ETH; every wallet keeps a little ETH for its own gas.",
+      "Tokens launched here and paired with ETH trade on their own pool. Other tokens cannot be bundled here.",
+    ],
+  },
+};
+export const EVM_SPECS = [robinhoodSpec, baseSpec, bscSpec, monadSpec, inkSpec];

@@ -57,7 +57,7 @@ const INKPAD_ALL_LINKS: readonly { href: string; label: string; needs?: "airdrop
   { href: "/ink/launch", label: "Launch" },
   { href: "/ink/portfolio", label: "Portfolio" },
   { href: "/ink/bridge", label: "Bridge" },
-  { href: "/ink/airdrop", label: "Airdrop", needs: "airdrop" },
+  { href: "/ink/tools", label: "Tools" },
   { href: "/ink/referrals", label: "Referrals", needs: "referrals" },
   { href: "/ink/docs", label: "Docs" },
 ];
@@ -76,6 +76,8 @@ export const INKPAD_LINKS = inkLinks();
 /** The tab a path lights up (longest match; token pages light Discover). */
 export function inkActiveTab(path: string | null | undefined): string {
   const p = String(path ?? "").split(/[?#]/)[0].replace(/\/+$/, "") || "/ink";
+  // the tools' own pages light the Tools tab
+  if (/^\/ink\/(airdrop|bundle)(\/|$)/.test(p)) return "/ink/tools";
   const hit = [...INKPAD_LINKS].sort((a, b) => b.href.length - a.href.length).find((l) => p === l.href || p.startsWith(`${l.href}/`));
   return hit && hit.href !== "/ink" ? hit.href : "/ink";
 }

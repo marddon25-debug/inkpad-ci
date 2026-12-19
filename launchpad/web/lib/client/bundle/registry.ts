@@ -5,7 +5,7 @@ import type { BundleAdapter } from "@/lib/bundle/adapter";
 import { BUNDLE_SPECS } from "@/lib/bundle/specs";
 
 /** The picker's chains, in display order (Arc first: its full dashboard). */
-const ORDER = ["arc-mainnet", "elysium-mainnet", "robinhood", "base-mainnet", "bsc-mainnet", "monad-mainnet", "solana", "starknet", "sui", "aptos", "ton"];
+const ORDER = ["arc-mainnet", "elysium-mainnet", "robinhood", "base-mainnet", "bsc-mainnet", "monad-mainnet", "ink-mainnet", "solana", "starknet", "sui", "aptos", "ton"];
 export const BUNDLE_CHAINS = ORDER.map((c) => BUNDLE_SPECS.find((s) => s.chain === c)).filter((s): s is NonNullable<typeof s> => !!s).map((s) => ({ chain: s.chain, label: s.label, family: s.family }));
 
 export async function loadAdapter(chain: string): Promise<BundleAdapter> {

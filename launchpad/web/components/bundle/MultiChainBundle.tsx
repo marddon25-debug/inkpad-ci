@@ -76,7 +76,9 @@ export function ChainPicker({ chain, token }: { chain: string; token?: string })
   );
 }
 
-export function MultiChainBundle({ chain, initialToken }: { chain: string; initialToken?: string }) {
+/** `only`: the desk of a site that serves this one chain (INK Launcher): no chain picker, and an address that looks
+ *  like another chain's is not sent to another chain's desk. */
+export function MultiChainBundle({ chain, initialToken, only = false }: { chain: string; initialToken?: string; only?: boolean }) {
   const toast = useToast();
   const router = useRouter();
   const { address: evmOwner } = useAccount();
@@ -141,7 +143,7 @@ export function MultiChainBundle({ chain, initialToken }: { chain: string; initi
     const t = raw.trim();
     if (!t) return;
     const fits = detectChains(t).map((s) => s.chain);
-    if (fits.length && !fits.includes(chain)) {
+    if (!only && fits.length && !fits.includes(chain)) {
       // the address belongs to another chain's format: offer the first that fits
       const to = fits.find((c) => BUNDLE_CHAINS.some((b) => b.chain === c));
       if (to) { router.push(`/bundle?chain=${to}&token=${encodeURIComponent(t)}`); return; }
@@ -442,7 +444,7 @@ export function MultiChainBundle({ chain, initialToken }: { chain: string; initi
   return (
     <div className="mx-auto w-full max-w-[1100px] space-y-4">
       <div className="glass space-y-3 p-4">
-        <ChainPicker chain={chain} token={token?.token} />
+        {only ? null : <ChainPicker chain={chain} token={token?.token} />}
         <div className="flex gap-2">
           <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void load(input); }} placeholder={`Token address on ${ad.label}`}
             className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-[12px] text-fg outline-none focus:border-acc/50" />

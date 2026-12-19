@@ -22,7 +22,7 @@ import { padAbiFor } from "@/lib/padShape";
 import type { RouteTx, StagedRoute } from "@/lib/client/bundle/evmAdapter";
 
 /** The chains whose bundle trades UniPad launches on the pad (the chains NEXT_PUBLIC_LAUNCH_EXTRA lists). */
-export const PAD_ROUTE_CHAINS: readonly string[] = ["robinhood", "bsc-mainnet"];
+export const PAD_ROUTE_CHAINS: readonly string[] = ["robinhood", "bsc-mainnet", "ink-mainnet"];
 
 const PAD = parseAbi([
   "function buy(address token, uint256 baseIn, uint256 minTokensOut, uint256 deadline) returns (uint256)",

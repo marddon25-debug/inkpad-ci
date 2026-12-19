@@ -509,6 +509,22 @@ async function main() {
     await shot(page, "terminal");
   });
 
+  await section("Tools", async () => {
+    await page.goto(`${BASE}/ink/tools`, { waitUntil: "networkidle" });
+    await brandCheck(page, "Tools");
+    check((await page.locator('[data-ink-tool="Bundler"]').count()) === 1, "Tools: the bundler is listed");
+    check((await page.locator('[data-ink-tool="Multisender"]').count()) === (process.env.NEXT_PUBLIC_INK_AIRDROP ? 1 : 0), "Tools: the multisender is listed when its contract is named in the build");
+    await shot(page, "tools");
+    // the bundler: this pass only opens it on the launched token and looks at it (its trades are not driven yet)
+    await page.goto(`${BASE}/ink/bundle${token ? `?token=${token}` : ""}`, { waitUntil: "networkidle" });
+    await page.locator("[data-ink-bundle-desk] input").first().waitFor({ timeout: 60_000 });
+    await brandCheck(page, "Bundler");
+    const deskText = (await page.locator("[data-ink-bundle-desk]").innerText()).replace(/\s+/g, " ");
+    log(`NOTE Bundler: the desk as first shown: ${deskText.slice(0, 600)}`);
+    check(!/Robinhood|BNB Chain|Base\b|Monad|Solana|Starknet|Sui\b|Aptos|TON\b/.test(deskText), "Bundler: no other chain is offered on the desk");
+    await shot(page, "bundler");
+  });
+
   await section("Portfolio", async () => {
     await page.goto(`${BASE}/ink/portfolio`, { waitUntil: "networkidle" });
     await brandCheck(page, "Portfolio");
