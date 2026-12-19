@@ -532,18 +532,91 @@ async function main() {
     log(`NOTE Bundler: the desk as first shown: ${deskText.slice(0, 600)}`);
     check(!/Robinhood|BNB Chain|Base\b|Monad|Solana|Starknet|Sui\b|Aptos|TON\b/.test(deskText), "Bundler: no other chain is offered on the desk");
     await shot(page, "bundler");
-    // unlock the bundle wallets (one signature from the connected wallet) and read what the desk then offers
+    // THE FULL ROUND on the fork: unlock, fund, buy, reload and unlock again, sell, sweep; balances read from the chain
     try {
-      await page.getByRole("button", { name: /Unlock bundle wallets/i }).click({ timeout: 10_000 });
-      await page.locator("[data-fee-preview], [data-desk-multisend], text=/Fund/").first().waitFor({ timeout: 45_000 }).catch(() => {});
-      await page.waitForTimeout(3000);
-      const open = (await page.locator("[data-ink-bundle-desk]").innerText()).replace(/\s+/g, " ");
-      log(`NOTE Bundler: the desk after unlocking: ${open.slice(0, 1800)}`);
-      check(/Fund/.test(open) && /Buy/i.test(open) && /Sell/i.test(open), "Bundler: after unlocking, the desk offers fund, buy and sell");
-      check(!/\b3%|0\.5%|\b1%/.test(open) && /Bundle fee 0%/.test(open), "Bundler: the desk states a 0% bundle fee and no funding fee");
+      const FEE_WALLET = "0xa6274c9b22C127143B201294EDdc51C344444444";
+      const desk = page.locator("[data-ink-bundle-desk]");
+      const eth = (a) => pub.getBalance({ address: a });
+      const N = 3, EACH = 20_000_000_000_000_000n, BUY = 5_000_000_000_000_000n; // 0.02 ETH funded, 0.005 ETH bought, per wallet
+      const feeBefore = await eth(FEE_WALLET);
+      const unlock = async () => {
+        await desk.getByLabel("Wallets", { exact: true }).fill(String(N)).catch(() => {});
+        await desk.getByRole("button", { name: /Unlock bundle wallets/i }).click({ timeout: 15_000 });
+        await desk.locator('label a[href*="/address/"]').nth(N - 1).waitFor({ timeout: 60_000 });
+        return desk.locator('label a[href*="/address/"]').evaluateAll((as) => as.map((a) => (a.getAttribute("href") || "").split("/address/")[1].split(/[?#/]/)[0]));
+      };
+      const landed = async (what) => {
+        await page.getByText(new RegExp(`Results · ${N} landed`)).first().waitFor({ timeout: 180_000 }).catch(() => {});
+        const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ");
+        check(new RegExp(`Results · ${N} landed$`).test(r.trim()), `Bundler ${what}: all ${N} wallets landed, none failed or left in flight (${r})`);
+        await page.waitForTimeout(1500);
+      };
+      const ws = await unlock();
+      check(ws.length === N && ws.every((a) => /^0x[0-9a-fA-F]{40}$/.test(a)) && new Set(ws).size === N, `Bundler: unlocking shows ${N} bundle wallets (${ws.join(", ")})`);
+      const open = (await desk.innerText()).replace(/\s+/g, " ");
+      log(`NOTE Bundler: the desk after unlocking: ${open.slice(0, 1500)}`);
+      check(/Bundle fee 0% on buys and sells/.test(open) && !/0\.5%|\b3%|\b1%/.test(open), "Bundler: the desk states a 0% bundle fee and no funding fee");
       await brandCheck(page, "Bundler unlocked");
       await shot(page, "bundler-unlocked");
-    } catch (e) { check(false, `Bundler: the bundle wallets unlock (${String(e?.message ?? e).slice(0, 200)})`); }
+
+      // fund
+      const start = await Promise.all(ws.map(eth));
+      const meBeforeFund = await eth(ME);
+      await desk.getByLabel("Amount per wallet").fill("0.02");
+      await desk.getByRole("button", { name: /^Fund/ }).first().click();
+      await landed("fund");
+      const funded = await Promise.all(ws.map(eth));
+      check(funded.every((b, k) => b - start[k] === EACH), `Bundler fund: each wallet received exactly 0.02 ETH (${funded.map((b, k) => formatEther(b - start[k])).join(", ")})`);
+      const fundCost = meBeforeFund - (await eth(ME)) - EACH * BigInt(N);
+      check(fundCost >= 0n && fundCost < 10n ** 15n, `Bundler fund: the paying wallet spent the ${formatEther(EACH * BigInt(N))} ETH it sent plus only gas (${formatEther(fundCost)} ETH)`);
+      check((await eth(FEE_WALLET)) === feeBefore, "Bundler fund: no fee was taken (the fee wallet's balance is unchanged to the wei)");
+
+      // buy
+      await desk.getByRole("button", { name: "Same amount", exact: true }).first().click();
+      await desk.getByLabel("Buy per wallet").fill("0.005");
+      await desk.getByRole("button", { name: "Buy", exact: true }).first().click();
+      await landed("buy");
+      const held = await Promise.all(ws.map((a) => bal(token, a)));
+      const afterBuy = await Promise.all(ws.map(eth));
+      check(held.every((h) => h > 0n), `Bundler buy: every wallet holds the token (${held.map((h) => String(h / 10n ** 18n)).join(", ")})`);
+      check(afterBuy.every((b, k) => funded[k] - b >= BUY && funded[k] - b < BUY + 10n ** 15n), `Bundler buy: each wallet spent 0.005 ETH plus only gas (${afterBuy.map((b, k) => formatEther(funded[k] - b)).join(", ")})`);
+      check((await eth(FEE_WALLET)) === feeBefore, "Bundler buy: no fee was taken (the fee wallet's balance is unchanged to the wei)");
+      await shot(page, "bundler-bought");
+
+      // a reload in the middle: the same wallets come back from the same signature, with their funds
+      await page.reload({ waitUntil: "networkidle" });
+      await desk.locator("input").first().waitFor({ timeout: 60_000 });
+      const again = await unlock();
+      check(again.join() === ws.join(), `Bundler: after a reload the same ${N} wallets are unlocked again (${again.join(", ")})`);
+
+      // sell everything
+      await desk.getByRole("button", { name: "100%", exact: true }).first().click();
+      await desk.getByRole("button", { name: "Sell", exact: true }).first().click();
+      await landed("sell");
+      const left = await Promise.all(ws.map((a) => bal(token, a)));
+      const afterSell = await Promise.all(ws.map(eth));
+      check(left.every((h) => h === 0n), `Bundler sell: no wallet holds any of the token (${left.join(", ")})`);
+      check(afterSell.every((b, k) => b > afterBuy[k]), `Bundler sell: every wallet got ETH back (${afterSell.map((b, k) => formatEther(b - afterBuy[k])).join(", ")})`);
+      const wethAbi = erc20;
+      const weth = await Promise.all(ws.map((a) => pub.readContract({ address: "0x4200000000000000000000000000000000000006", abi: wethAbi, functionName: "balanceOf", args: [a] })));
+      check(weth.every((w) => w === 0n), `Bundler sell: no wallet is left holding WETH (${weth.join(", ")})`);
+      check((await eth(FEE_WALLET)) === feeBefore, "Bundler sell: no fee was taken (the fee wallet's balance is unchanged to the wei)");
+
+      // sweep back to the paying wallet
+      const meBeforeSweep = await eth(ME);
+      await desk.getByLabel("Sweep destination").fill(ME);
+      await desk.getByRole("button", { name: "Sweep", exact: true }).first().click();
+      await landed("sweep");
+      const end = await Promise.all(ws.map(eth));
+      const got = (await eth(ME)) - meBeforeSweep;
+      const sumBefore = afterSell.reduce((a, b) => a + b, 0n), sumEnd = end.reduce((a, b) => a + b, 0n);
+      const gas = sumBefore - sumEnd - got;
+      check(got > 0n && gas >= 0n && gas < 10n ** 15n, `Bundler sweep: what left the wallets arrived at the paying wallet, less only gas (left ${formatEther(sumBefore - sumEnd)}, arrived ${formatEther(got)}, gas ${formatEther(gas)} ETH)`);
+      check(end.every((b) => b < 10n ** 14n), `Bundler sweep: each wallet is emptied to dust (${end.map((b) => formatEther(b)).join(", ")} ETH left)`);
+      check((await eth(FEE_WALLET)) === feeBefore, "Bundler sweep: no fee was taken (the fee wallet's balance is unchanged to the wei)");
+      log(`NOTE Bundler round: ${N} wallets, funded ${formatEther(EACH * BigInt(N))} ETH, swept back ${formatEther(got)} ETH; the difference ${formatEther(EACH * BigInt(N) - got)} ETH is trading cost and gas`);
+      await shot(page, "bundler-swept");
+    } catch (e) { check(false, `Bundler: the full round ran to the end (${String(e?.message ?? e).slice(0, 300)})`); }
   });
 
   await section("Portfolio", async () => {
