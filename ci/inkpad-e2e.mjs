@@ -556,6 +556,7 @@ async function main() {
       const open = (await desk.innerText()).replace(/\s+/g, " ");
       log(`NOTE Bundler: the desk after unlocking: ${open.slice(0, 1500)}`);
       check(/Bundle fee 0% on buys and sells/.test(open) && !/0\.5%|\b3%|\b1%/.test(open), "Bundler: the desk states a 0% bundle fee and no funding fee");
+      check(!/Auto orders|stop-loss|take-profit/i.test(open), "Bundler: no auto-orders panel on the desk");
       await brandCheck(page, "Bundler unlocked");
       await shot(page, "bundler-unlocked");
 
@@ -566,7 +567,8 @@ async function main() {
       await desk.getByRole("button", { name: /^Fund/ }).first().click();
       await landed("fund");
       const funded = await Promise.all(ws.map(eth));
-      check(funded.every((b, k) => b - start[k] === EACH), `Bundler fund: each wallet received exactly 0.02 ETH (${funded.map((b, k) => formatEther(b - start[k])).join(", ")})`);
+      // (the first bundle wallet passes the funds on to the others and keeps the unspent part of its gas allowance)
+      check(funded.every((b, k) => b - start[k] >= EACH && b - start[k] < EACH + 10n ** 14n) && funded.slice(1).every((b, k) => b - start[k + 1] === EACH), `Bundler fund: every wallet received its 0.02 ETH, exact on all but the first, which also keeps unspent gas (${funded.map((b, k) => formatEther(b - start[k])).join(", ")})`);
       const fundCost = meBeforeFund - (await eth(ME)) - EACH * BigInt(N);
       check(fundCost >= 0n && fundCost < 10n ** 15n, `Bundler fund: the paying wallet spent the ${formatEther(EACH * BigInt(N))} ETH it sent plus only gas (${formatEther(fundCost)} ETH)`);
       check((await eth(FEE_WALLET)) === feeBefore, "Bundler fund: no fee was taken (the fee wallet's balance is unchanged to the wei)");
@@ -603,15 +605,21 @@ async function main() {
       check((await eth(FEE_WALLET)) === feeBefore, "Bundler sell: no fee was taken (the fee wallet's balance is unchanged to the wei)");
 
       // sweep back to the paying wallet
-      const meBeforeSweep = await eth(ME);
+      // (to a fresh address: the desk refuses to sweep to a published test wallet, which the test's own wallet is)
       await desk.getByLabel("Sweep destination").fill(ME);
+      await desk.getByRole("button", { name: "Sweep", exact: true }).first().click();
+      await page.waitForTimeout(2500);
+      check((await Promise.all(ws.map(eth))).every((b, k) => b === afterSell[k]), "Bundler sweep: a sweep to a published test wallet is refused and moves nothing");
+      const DEST = require("viem/accounts").privateKeyToAccount(require("viem/accounts").generatePrivateKey()).address;
+      const meBeforeSweep = await eth(DEST);
+      await desk.getByLabel("Sweep destination").fill(DEST);
       await desk.getByRole("button", { name: "Sweep", exact: true }).first().click();
       await landed("sweep");
       const end = await Promise.all(ws.map(eth));
-      const got = (await eth(ME)) - meBeforeSweep;
+      const got = (await eth(DEST)) - meBeforeSweep;
       const sumBefore = afterSell.reduce((a, b) => a + b, 0n), sumEnd = end.reduce((a, b) => a + b, 0n);
       const gas = sumBefore - sumEnd - got;
-      check(got > 0n && gas >= 0n && gas < 10n ** 15n, `Bundler sweep: what left the wallets arrived at the paying wallet, less only gas (left ${formatEther(sumBefore - sumEnd)}, arrived ${formatEther(got)}, gas ${formatEther(gas)} ETH)`);
+      check(got > 0n && gas >= 0n && gas < 10n ** 15n, `Bundler sweep: what left the wallets arrived at the sweep address, less only gas (left ${formatEther(sumBefore - sumEnd)}, arrived ${formatEther(got)}, gas ${formatEther(gas)} ETH)`);
       check(end.every((b) => b < 10n ** 14n), `Bundler sweep: each wallet is emptied to dust (${end.map((b) => formatEther(b)).join(", ")} ETH left)`);
       check((await eth(FEE_WALLET)) === feeBefore, "Bundler sweep: no fee was taken (the fee wallet's balance is unchanged to the wei)");
       log(`NOTE Bundler round: ${N} wallets, funded ${formatEther(EACH * BigInt(N))} ETH, swept back ${formatEther(got)} ETH; the difference ${formatEther(EACH * BigInt(N) - got)} ETH is trading cost and gas`);

@@ -582,7 +582,8 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
                   <button onClick={() => void run("sweep")} disabled={busy} className="rounded-lg border border-white/10 px-3 py-1 text-acc hover:border-acc/40 disabled:opacity-40" title="Tokens and coins back to this address (no fee)">Sweep</button>
                 </div>
               </div>
-              {ad.family === "evm" && mkt && <AdapterAutoOrders chain={chain} token={token.token} symbol={token.symbol} selected={sel} run={runAuto} />}
+              {/* (`only`, INK Launcher's desk: auto orders are left out until they are proven on its chain) */}
+              {!only && ad.family === "evm" && mkt && <AdapterAutoOrders chain={chain} token={token.token} symbol={token.symbol} selected={sel} run={runAuto} />}
               <p className="text-[10px] text-mut">Each wallet trades in its own transaction{atomicOk ? " (or all in one, paid from your wallet)" : ""}. Bundle fee {feeOf(wallets.length) / 100}% on buys and sells{referrer ? " (20% of it to your referrer)" : ""}. A buy keeps {fmt(EVM_GAS_ROOM, 18)} {ad.limits.gasSymbol} in each wallet for gas. Your keys never leave this browser.</p>
             </>
           )}
