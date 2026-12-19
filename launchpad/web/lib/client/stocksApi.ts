@@ -26,11 +26,7 @@ export interface QuoteCosts { layerswapUsd?: number; keeperUsdg?: string; feeBps
 export type { FundingWire };
 interface QuoteBase { ticker: string; symbol: string; decimals?: number; pay: string; expect: string; min: string; keeperFee: string; feeBps: number; seconds?: number; costs: QuoteCosts }
 /** Buy: `pay` USDC (6 dp) -> `expect` / at least `min` S- (stock decimals). */
-export interface BuyQuote extends QuoteBase { side: "buy"; minIn?: string; minRate?: string; funding?: FundingWire; fundingNote?: string; risks?: string[];
-  /** STARKStock instant buy (asked for only behind NEXT_PUBLIC_STARKNET_STOCKS_MINT_FIRST): the offer, or why not. */
-  instant?: InstantOffer }
-/** Prices are USDC per whole share (6 dp); shares in the stock's decimals. */
-export type InstantOffer = { ok: true; vault: string; firmPx6: string; livePx6: string; shares: string; standardShares: string; expiresAt: number } | { ok: false; reason: string };
+export interface BuyQuote extends QuoteBase { side: "buy"; minIn?: string; minRate?: string; funding?: FundingWire; fundingNote?: string; risks?: string[] }
 /** Sell: `pay` S- (stock decimals) -> `expect` / at least `min` USDC (6 dp); `waitS` = wait for release room. */
 export interface SellQuote extends QuoteBase { side: "sell"; minOut?: string; lsAmount?: string; waitS?: number }
 export type StockQuote = BuyQuote | SellQuote;
@@ -43,9 +39,6 @@ export interface ConfirmAnswer {
   lsSequence?: string | number | null; lsWatchdog?: string; risks?: string[];
   /** A buy's funding leg; absent = USDC direct (an older server). */
   funding?: FundingWire; fundingNote?: string;
-  /** An instant buy: the vault the on-chain order names, its early-mint id, the firm price and shares, the slippage the
-   *  backing order was built with (checked in stocksVerify.ts against the vaults this page ships). */
-  instant?: { vault: string; orderId: string; firmPx6: string; shares: string; livePx6: string; expiresAt: number; slippageBps: number };
 }
 
 export interface OrderStep { state: string; at?: number; tx?: string; chain?: string; note?: string; label?: string }
@@ -110,12 +103,12 @@ export async function stocksConfig(): Promise<StocksHealth> {
 export const stocksHealthUrl = () => withBase(`${STOCKS_B_API}?health=1`);
 
 /** Preview only (no Layerswap swap is created). `amount`: raw USDC (buy) or raw S- (sell). */
-export const stocksQuote = (p: { side: "buy" | "sell"; ticker: string; amount: bigint; slippageBps?: number; snUser?: string | null; instant?: boolean }) =>
-  post<StockQuote>({ action: "quote", side: p.side, ticker: p.ticker, amount: p.amount.toString(), ...(p.slippageBps ? { slippageBps: p.slippageBps } : {}), ...(p.snUser ? { snUser: p.snUser } : {}), ...(p.instant ? { instant: true } : {}) });
+export const stocksQuote = (p: { side: "buy" | "sell"; ticker: string; amount: bigint; slippageBps?: number; snUser?: string | null }) =>
+  post<StockQuote>({ action: "quote", side: p.side, ticker: p.ticker, amount: p.amount.toString(), ...(p.slippageBps ? { slippageBps: p.slippageBps } : {}), ...(p.snUser ? { snUser: p.snUser } : {}) });
 
 /** The order, its Layerswap swap (created once per salt), its box and the exact calls. Checked before signing. */
-export const stocksConfirm = (p: { side: "buy" | "sell"; ticker: string; amount: bigint; snUser: string; salt: string; slippageBps?: number; ack?: boolean; path?: "usdc" | "eth"; instant?: boolean }) =>
-  post<ConfirmAnswer>({ action: "confirm", side: p.side, ticker: p.ticker, amount: p.amount.toString(), snUser: p.snUser, salt: p.salt, ...(p.slippageBps ? { slippageBps: p.slippageBps } : {}), ...(p.ack ? { ack: true } : {}), ...(p.path ? { path: p.path } : {}), ...(p.instant ? { instant: true } : {}) });
+export const stocksConfirm = (p: { side: "buy" | "sell"; ticker: string; amount: bigint; snUser: string; salt: string; slippageBps?: number; ack?: boolean; path?: "usdc" | "eth" }) =>
+  post<ConfirmAnswer>({ action: "confirm", side: p.side, ticker: p.ticker, amount: p.amount.toString(), snUser: p.snUser, salt: p.salt, ...(p.slippageBps ? { slippageBps: p.slippageBps } : {}), ...(p.ack ? { ack: true } : {}), ...(p.path ? { path: p.path } : {}) });
 
 /** Web audit M8: may this caller trade? Decided on the server (the region from the request's country, the access
  *  stage from the wallet); `reason` is the plain sentence to show when it is closed. */

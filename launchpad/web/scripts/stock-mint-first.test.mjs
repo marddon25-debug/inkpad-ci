@@ -97,11 +97,6 @@ test("payment must carry exactly the quoted calls from the buyer", () => {
   assert.equal(M.paymentMatches({ sender: BUYER, buyer: BUYER, calldata: less, expected, selectorOf: sel }), false);
   assert.equal(M.paymentMatches({ sender: BUYER, buyer: BUYER, calldata: ["0x1", ...calldata.slice(1, 7)], expected, selectorOf: sel }), false); // payment left out
   assert.equal(M.paymentMatches({ sender: BUYER, buyer: BUYER, calldata: [...calldata, "0x0"], expected, selectorOf: sel }), false); // trailing junk
-  // a coin swap in front is fine; the quoted calls split apart or reordered is not
-  const swapFirst = ["0x3", "0xe", "0x77", "0x1", "0x5", ...calldata.slice(1)];
-  assert.equal(M.paymentMatches({ sender: BUYER, buyer: BUYER, calldata: swapFirst, expected, selectorOf: sel }), true);
-  const split = ["0x3", ...calldata.slice(1, 7), "0xe", "0x77", "0x0", ...calldata.slice(7)];
-  assert.equal(M.paymentMatches({ sender: BUYER, buyer: BUYER, calldata: split, expected, selectorOf: sel }), false);
   assert.equal(M.paymentMatches({ sender: BUYER, buyer: BUYER, calldata, expected: [], selectorOf: sel }), false);
   assert.equal(M.decodeMulticall(["0x0"]), null);
 });

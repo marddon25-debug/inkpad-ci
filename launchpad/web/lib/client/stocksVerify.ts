@@ -21,18 +21,6 @@ import { depositoryAbi, erc20ReadAbi, routeAbi } from "@/lib/starknet/stockRoute
 import { SN_USDC } from "@/lib/starknet/stockRoute";
 import { ETH_LS_SLIPPAGE_MAX_BPS, checkEthBuySwap, ethDepositCalls, ethSwapProblem, weiDec8 } from "@/lib/starknet/stockRouteBFunding";
 import type { ConfirmAnswer, RescueAnswer } from "./stocksApi";
-import MINT_FIRST_JSON from "@/lib/starknet/stockMintFirst.json";
-import { MF, earlyOrderId, firmQuote, parseMintFirstConfig } from "@/lib/starknet/stockMintFirst";
-
-/** STARKStock instant buy: the vault the on-chain order must name, from the list THIS page ships (never the server's). */
-export function pinnedInstantVault(ticker: string, cfgJson: unknown = MINT_FIRST_JSON): { vault: string; decimals: number } | null {
-  const r = parseMintFirstConfig(cfgJson);
-  if (!("config" in r)) return null;
-  const v = r.config.vaults.find((x) => x.ticker === ticker);
-  return v ? { vault: v.vault, decimals: v.decimals } : null;
-}
-/** How far the server's live price may sit from the price this browser's own route read implies. */
-export const INSTANT_PX_TOLERANCE_BPS = 200n;
 
 const LS = "https://api.layerswap.io/api/v2";
 const KYBER = "https://aggregator-api.kyberswap.com/robinhood/api/v1";
@@ -118,22 +106,15 @@ async function lsSwap(id: string): Promise<{ swap: LsSwapView; action: LsAction 
 export interface Verified { calls: SnCall[]; checked: string[]; unchecked: string[] }
 
 /** A buy: everything above, then the calls to sign (Layerswap's own Starknet deposit, as read from Layerswap). */
-export async function verifyBuy(p: { config: RouteBConfig; ticker: string; amount6: bigint; snUser: string; salt: string; slippageBps: number; answer: ConfirmAnswer; nowS?: bigint; instant?: boolean }): Promise<Verified> {
+export async function verifyBuy(p: { config: RouteBConfig; ticker: string; amount6: bigint; snUser: string; salt: string; slippageBps: number; answer: ConfirmAnswer; nowS?: bigint }): Promise<Verified> {
   const { config: c, answer: a } = p;
   const s = c.stocks[p.ticker] ?? fail("That stock isn't in this page's list.");
   if (a.side !== "buy") fail("The server answered with the wrong side.");
   if (p.amount6 > MAX_BUY_USD6) fail("That is more than STARKPad takes in one buy."); // audit L2: STARKPad's own ceiling
   let o: BuyOrder;
   try { o = buyFromWire(a.order as Wire<BuyOrder>); } catch { return fail("The order is unreadable."); }
-  // an instant buy: the on-chain order (and the deposit's refund) name the stock's vault from THIS page's list, the
-  // backing order is built with the instant slippage; a standard buy must not come back as one, nor the other way round
-  if (!!p.instant !== !!a.instant) fail(p.instant ? "The server didn't make an instant order." : "The server made an instant order you didn't ask for.");
-  const pin = p.instant ? (pinnedInstantVault(p.ticker) ?? fail("Instant isn't listed for this stock on this page.")) : null;
-  if (pin && !same(snUser32(a.instant!.vault), snUser32(pin.vault))) fail("The instant vault isn't the one this page lists.");
-  if (pin && a.instant!.slippageBps !== MF.backingSlippageBps) fail("The instant order's backing isn't built the way this page expects.");
-  const sn = pin ? snUser32(pin.vault) : snUser32(p.snUser);
-  const slippageBps = pin ? MF.backingSlippageBps : p.slippageBps;
-  if (o.snUser.toLowerCase() !== sn.toLowerCase()) fail(pin ? "The order isn't for the instant vault." : "The order isn't for your wallet.");
+  const sn = snUser32(p.snUser);
+  if (o.snUser.toLowerCase() !== sn.toLowerCase()) fail("The order isn't for your wallet.");
   if (o.salt.toLowerCase() !== p.salt.toLowerCase()) fail("The order isn't the one this page asked for.");
   if (!same(o.stock, s.token)) fail("The order buys a different token.");
   if (buyHash(o).toLowerCase() !== a.hash.toLowerCase()) fail("The order hash doesn't match the order.");
@@ -157,27 +138,11 @@ export async function verifyBuy(p: { config: RouteBConfig; ticker: string; amoun
   const kin = buyAmountIn(q.receive, { keeperFee: c.keeperFee.buy, feeBps, minIn: 0n });
   if (!kin) fail("Too small: the fees would take it all.");
   const out = await kyberOut(USDG, s.token, kin!);
-  const f = buyFloors({ lsReceive: q.receive, lsMinReceive: q.minReceive, kyberIn: kin!, kyberOut: out, slippageBps, keeperFee: c.keeperFee.buy, feeBps });
+  const f = buyFloors({ lsReceive: q.receive, lsMinReceive: q.minReceive, kyberIn: kin!, kyberOut: out, slippageBps: p.slippageBps, keeperFee: c.keeperFee.buy, feeBps });
   const probs = buyOrderProblems(o, { minIn: f.minIn, minRate: f.minRate, keeperFeeMax: c.keeperFee.buy, feeBpsMax: feeBps, nowS: p.nowS ?? BigInt(Math.floor(Date.now() / 1000)) });
   if (probs.length) fail(probs.join(" "));
-  // an instant buy: the shares promised are the firm price's (live + the 3% buffer) for this amount, the order id is
-  // this order's, and the server's live price is near the one this browser's own route read implies
-  if (pin) {
-    const ins = a.instant!;
-    let live6: bigint, shares: bigint;
-    try { live6 = BigInt(ins.livePx6); shares = BigInt(ins.shares); } catch { return fail("The instant offer is unreadable."); }
-    let fq: ReturnType<typeof firmQuote>;
-    try { fq = firmQuote({ usdcIn6: p.amount6, feeBps, livePx6: live6, decimals: pin.decimals }); } catch { return fail("The instant offer is unreadable."); }
-    if (fq.shares !== shares || String(fq.firmPx6) !== String(ins.firmPx6)) fail("The instant shares aren't what the firm price gives.");
-    if (earlyOrderId(a.hash).toLowerCase() !== String(ins.orderId).toLowerCase()) fail("The instant order id isn't this order's.");
-    if (out <= 0n) fail("Couldn't check the price from your browser.");
-    const implied6 = (kin! * 10n ** BigInt(pin.decimals)) / out;
-    const diff = live6 > implied6 ? live6 - implied6 : implied6 - live6;
-    if (diff * 10_000n > implied6 * INSTANT_PX_TOLERANCE_BPS) fail("The instant price is too far from the price your browser sees.");
-  }
   // the swap, from Layerswap
   const { swap, action } = await swapRead;
-  if (pin && eth) fail("An instant buy is paid in USDC only.");
   const chk = eth ? checkEthBuySwap(swap, { box, snUser: sn, wei }) : checkBuySwap(swap, { box, snUser: sn, amount6: net6 });
   if (chk.problems.length) fail(`Layerswap's swap doesn't match the order (${chk.problems.join(", ")}).`);
   // the watch call must name THIS swap's sequence number, read from Layerswap (the server's copy only has to agree)
@@ -201,7 +166,7 @@ export async function verifyBuy(p: { config: RouteBConfig; ticker: string; amoun
   }
   try { calls = [...feeCalls, ...buyDepositCalls(action, { usdc: SN_USDC, amount6: net6, sequence: sequence! })]; } catch (e) { return fail(e instanceof Error ? e.message : "Layerswap's deposit is unreadable."); }
   if (JSON.stringify(calls) !== JSON.stringify(given)) fail("The server's calls aren't the fee and the deposit.");
-  return { calls, checked: ["STARKPad fee", "order hash", "box", "price floor", "guaranteed arrival", "fees", "deadline", "Layerswap swap", "deposit calls", ...(pin ? ["instant vault", "instant shares"] : [])], unchecked: chk.unchecked };
+  return { calls, checked: ["STARKPad fee", "order hash", "box", "price floor", "guaranteed arrival", "fees", "deadline", "Layerswap swap", "deposit calls"], unchecked: chk.unchecked };
 }
 
 /** How far above this browser's own Layerswap minimum a sale's shown minimum may be (quotes move a little between

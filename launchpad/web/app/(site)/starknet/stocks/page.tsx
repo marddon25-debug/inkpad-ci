@@ -8,7 +8,6 @@ import { StocksBOwnerPreview } from "@/components/starknet/stocks/OwnerPreview";
 import { StocksBTab } from "@/components/starknet/stocks/StocksB";
 import { requestRegion } from "@/lib/server/starknet/stockRouteBGuard";
 import { withBase } from "@/lib/basePath";
-import { BACKED_WORDING, pageFlagOn } from "@/lib/starknet/stockMintFirst";
 import StarknetHome from "../page";
 
 // /starknet/stocks: STARKPad's S- stocks (route B). Behind components/starknet/stocks/gate.ts. While it is off this
@@ -16,10 +15,7 @@ import StarknetHome from "../page";
 // rewrite served it), a 404 anywhere else. (The host decides, so the answer is per request.)
 export const dynamic = "force-dynamic";
 
-// STARKStock instant buy: the "locked 1:1" line becomes the backed-within-minutes line only once instant is on for the page
-const STOCKS_DESC = pageFlagOn(process.env.NEXT_PUBLIC_STARKNET_STOCKS_MINT_FIRST)
-  ? `Buy and sell S- stock tokens on Starknet with USDC in one signature. ${BACKED_WORDING}`
-  : "Buy and sell S- stock tokens on Starknet with USDC in one signature. Each one is a real tokenized stock, locked 1:1.";
+const STOCKS_DESC = "Buy and sell S- stock tokens on Starknet with USDC in one signature. Each one is a real tokenized stock, locked 1:1.";
 const STOCKS_CARD = "https://starkpad.fun/launchpad/starkpad/starkstock/starkstock-banner-1500x500.png";
 
 export async function generateMetadata(): Promise<Metadata> {

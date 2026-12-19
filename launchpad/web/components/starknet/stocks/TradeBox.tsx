@@ -35,11 +35,6 @@ import type { SStock } from "./gate";
 import { snHolding, useStarknetBalances } from "@/lib/client/liveBalance";
 import { PAY_COINS, needsSwap, payCoin, payCoinsOn, spendableOf, usdcSpentBy, withPaySwap } from "@/lib/starknet/stockPayCoin";
 import { payCoinSwap, type PaySwap } from "@/lib/client/stockPayCoin";
-import InstantChoice, { instantChoice, instantShown, standardChoice } from "./mintfirst/InstantChoice";
-
-/** STARKStock instant buy (docs/STOCK_MINT_FIRST_DESIGN.md): off unless NEXT_PUBLIC_STARKNET_STOCKS_MINT_FIRST=1. The
- *  standard buy stays the default; instant is asked for only when picked and offered by the server. */
-const INSTANT_ON = instantShown();
 
 /** Owner 2026-12-16 "go for pay with strk or other coins": a buy may be paid with STRK, ETH, USDT or WBTC, swapped to
  *  USDC in the same transaction (lib/starknet/stockPayCoin.ts). Off unless NEXT_PUBLIC_STARKNET_STOCKS_PAY_COINS=1. */
@@ -68,15 +63,13 @@ function Leg({ label, right, children }: { label: string; right?: React.ReactNod
     </div>
   );
 }
-/** A pay coin's local logo (owner 2026-12-19: "they all need to be with logos"); a lettered disc only if it fails. */
-const CoinLogo = ({ sym, size = 20 }: { sym: string; size?: number }) => (
-  <RemoteImg src={(LOCAL_TOKEN as Record<string, string>)[sym] ?? LOCAL_TOKEN.USDC} alt={sym} size={size} className="shrink-0 rounded-full"
-    fallback={<span className="grid shrink-0 place-items-center rounded-full bg-[#2775CA] text-[9px] font-bold" style={{ width: size, height: size }}>{sym === "USDC" ? "$" : sym.slice(0, 1)}</span>} />
-);
 const Pill = ({ text, ticker }: { text: string; ticker?: string }) => (
   <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] py-1 pl-1 pr-3 text-[13px] font-semibold text-white">
-    {/* owner 2026-12-14: real coin logos everywhere (local file, never a CDN) */}
-    {ticker ? <SLogo ticker={ticker} size={20} /> : <CoinLogo sym={text} />}
+    {ticker ? <SLogo ticker={ticker} size={20} /> : (
+      // owner 2026-12-14: real coin logos everywhere (local file, never a CDN); the "$" disc only if it fails to load
+      <RemoteImg src={LOCAL_TOKEN.USDC} alt="USDC" size={20} className="shrink-0 rounded-full"
+        fallback={<span className="grid h-5 w-5 place-items-center rounded-full bg-[#2775CA] text-[9px] font-bold">$</span>} />
+    )}
     {text}
   </span>
 );
@@ -167,7 +160,6 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
   const payHeld = (c: { key: string; token: string; decimals: number }): string => { const b = c.key === "USDC" ? usdcBal : coinHeld(c); return b === null ? DASH : fmtWei(b, c.decimals); };
   const coinSpend = swapping ? spendableOf(coin, coinHeld(coin)) : null;
   const [payQ, setPayQ] = useState<{ s?: PaySwap; why?: string } | null>(null);
-  const [speed, setSpeed] = useState<"instant" | "standard">("standard");
   const payBal = side === "buy" ? (swapping ? coinSpend : usdcBal) : sBal;
   const short = swapping ? !!payQ?.s && coinSpend !== null && payQ.s.inRaw > coinSpend : !!amount && payBal !== null && amount > payBal;
 
@@ -177,7 +169,7 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
     if (!amount || small || !live) { setQuote(null); return; }
     const n = ++seq.current;
     try {
-      const q = await stocksQuote({ side, ticker: stock.ticker, amount, slippageBps: slip, snUser: address, instant: INSTANT_ON && side === "buy" });
+      const q = await stocksQuote({ side, ticker: stock.ticker, amount, slippageBps: slip, snUser: address });
       if (n === seq.current) { retries.current = 0; setQuote({ q }); }
     } catch (e) {
       if (n !== seq.current) return;
@@ -234,10 +226,7 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
       asked.current = null;
       let salt = again ?? randomSalt();
       const path = quote?.q?.side === "buy" ? quote.q.funding?.path : undefined;
-      // instant only when picked AND offered on the quote on screen (the server checks it all again at confirm)
-      const offer = quote?.q?.side === "buy" && quote.q.instant?.ok ? quote.q.instant : null;
-      const useInstant = INSTANT_ON && side === "buy" && speed === "instant" && !!offer;
-      const ask = () => stocksConfirm({ side, ticker: stock.ticker, amount, snUser: address, salt, slippageBps: slip, ack, path, instant: useInstant });
+      const ask = () => stocksConfirm({ side, ticker: stock.ticker, amount, snUser: address, salt, slippageBps: slip, ack, path });
       // 2026-12-14 live: a passing refusal (rate limit, Layerswap re-quoting a few cents lower) retries once, quietly,
       // as a NEW order (new salt: the refused one may already have a swap). Nothing was signed either way.
       const answer = await ask().catch(async (e: unknown) => {
@@ -248,12 +237,6 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
       });
       // audit M3: what gets signed must not be under "Minimum you get" as it stands on screen. If it is, the new
       // minimum is shown and nothing is signed until the user confirms again (the same order: same salt).
-      if (useInstant) {
-        // an instant buy promises shares at a firm price, not a floor: they must not be fewer than the offer on screen
-        let ok = false;
-        try { ok = !!answer.instant && !!offer?.ok && BigInt(answer.instant.shares) * 10_000n >= BigInt(offer.shares) * 9_950n; } catch { ok = false; }
-        if (!ok) { void preview(); toast({ kind: "err", text: "The instant price moved: check the new price and confirm again. Nothing was signed." }); return; }
-      } else {
       const floor = quote?.q ? signedFloor(quote.q, answer) : null;
       // audit round 2 L-12: the second click is compared too (against the minimum the first ask put on screen)
       if (!floor || floor.moved) {
@@ -263,10 +246,9 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
       }
       // the sheet now shows the ORDER being signed: its floor and its own STARKPad fee (rate and dollars)
       setQuote({ q: floor.quote });
-      }
       setStep("check");
       let v = side === "buy"
-        ? await verifyBuy({ config, ticker: stock.ticker, amount6: amount, snUser: address, salt, slippageBps: slip, answer, instant: useInstant })
+        ? await verifyBuy({ config, ticker: stock.ticker, amount6: amount, snUser: address, salt, slippageBps: slip, answer })
         : await verifySell({ config, ticker: stock.ticker, amount, snUser: address, salt, slippageBps: slip, answer });
       // Starknet audit M3: the STARKPad account signs a Layerswap deposit without asking only when it is exactly the one
       // confirmed here (this browser checked it against Layerswap just above) or under the per-swap cap
@@ -311,7 +293,6 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
       setActives((a) => [{ hash: answer.hash, snTx, saved: withTx }, ...a.filter((x) => x.hash !== answer.hash)].slice(0, ACTIVE_SHOWN));
       setText("");
       void stocksSubmittedSure(answer.hash, snTx).catch(() => {});
-      if (useInstant) toast({ kind: "ok", text: `Instant: your ${stock.symbol} is sent to your wallet seconds after your payment confirms.` });
       void waitStarknetTx(snTx).then((r) => { if (r.state === "reverted") setReverted(r.reason ? `Your transaction reverted: ${r.reason}. Nothing moved.` : "Your transaction reverted. Nothing moved."); });
     } catch (e) {
       const m = isCheckFailure(e) ? (e as Error).message : walletError(e);
@@ -353,16 +334,7 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
           ) : null}>
             <input value={text} onChange={(e) => setText(e.target.value)} inputMode="decimal" placeholder="0.0" disabled={busy} aria-label="Amount" data-testid="sn-stocks-b-amount"
               className="min-h-11 min-w-0 flex-1 bg-transparent font-mono text-[26px] font-semibold tabular-nums text-white outline-none placeholder:text-white/20" />
-            {PAY_COINS_ON && side === "buy" ? (
-              // owner 2026-12-19: the coin picker sits where USDC is named ("the token picker where usdc is mentioned"),
-              // USDC by default, every coin with its logo; a tap opens the list under the box
-              <button type="button" aria-haspopup="listbox" aria-expanded={payOpen} aria-label="Pay with" disabled={busy} onClick={() => setPayOpen((o) => !o)} data-testid="sn-stocks-b-paywith-open"
-                className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] py-1 pl-1 pr-2.5 text-[13px] font-semibold text-white transition hover:border-white/25">
-                <CoinLogo sym={coin.symbol} />
-                {coin.symbol}
-                <span aria-hidden className={clsx("text-[10px] text-mut transition-transform", payOpen && "rotate-180")}>▾</span>
-              </button>
-            ) : <Pill text={side === "buy" ? "USDC" : inSym} ticker={side === "sell" ? stock.ticker : undefined} />}
+            <Pill text={side === "buy" ? "USDC" : inSym} ticker={side === "sell" ? stock.ticker : undefined} />
           </Leg>
           <Leg label={t("You receive")}>
             <span className={clsx("min-w-0 flex-1 truncate font-mono text-[26px] font-semibold tabular-nums", view ? "text-white/80" : "text-white/25")}>{view ? view.expected : est ?? "0.0"}</span>
@@ -372,14 +344,23 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
 
         {PAY_COINS_ON && side === "buy" && (
           // pay with: USDC (as before) or a coin swapped to USDC in the same transaction. Owner 2026-12-19 ("it needs to be
-          // on usdc, people can choose from them there .. without showing this"): the list opens from the You pay pill.
-          <div className="relative" data-testid="sn-stocks-b-paywith">
+          // on usdc, people can choose from them there .. without showing this"): ONE line, on USDC; a tap opens the coins.
+          <div className="relative mt-2" data-testid="sn-stocks-b-paywith">
+            <button type="button" aria-haspopup="listbox" aria-expanded={payOpen} disabled={busy} onClick={() => setPayOpen((o) => !o)} data-testid="sn-stocks-b-paywith-open"
+              className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2 text-left transition hover:border-white/20">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-mut">Pay with</span>
+              <span className="flex min-w-0 items-center gap-2">
+                {address && <span className="num truncate text-[11px] text-mut">{payHeld(coin)}</span>}
+                <span className="text-[13px] font-semibold text-white">{coin.symbol}</span>
+                <span aria-hidden className={clsx("text-[10px] text-mut transition-transform", payOpen && "rotate-180")}>▾</span>
+              </span>
+            </button>
             {payOpen && (
               <div role="listbox" aria-label="Pay with" className="absolute inset-x-0 z-20 mt-1 rounded-xl border border-white/[0.1] bg-[#0c0c2e] p-1 shadow-[0_18px_40px_-18px_rgba(0,0,0,.8)]">
                 {PAY_COINS.map((c) => (
                   <button key={c.key} type="button" role="option" aria-selected={coin.key === c.key} onClick={() => { setPayKey(c.key); setPayOpen(false); }}
                     className={clsx("flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left hover:bg-white/[0.05]", coin.key === c.key ? "text-emerald-300" : "text-white/85")}>
-                    <span className="flex items-center gap-2 text-[13px] font-semibold"><CoinLogo sym={c.symbol} size={22} />{c.symbol}</span>
+                    <span className="text-[13px] font-semibold">{c.symbol}</span>
                     <span className="num truncate text-[11px] text-mut">{address ? payHeld(c) : ""}</span>
                   </button>
                 ))}
@@ -448,14 +429,6 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
                     ) : payQ?.why ? <p className="text-[11px] text-warn">{payQ.why}</p> : <p className="text-[11px] text-mut">Getting the {coin.symbol} price...</p>}
                   </div>
                 )}
-                {INSTANT_ON && quote?.q?.side === "buy" && quote.q.instant && (() => {
-                  const qb = quote.q as Extract<StockQuote, { side: "buy" }>, ins = qb.instant!;
-                  let std = null as ReturnType<typeof standardChoice> | null, fast = null as ReturnType<typeof instantChoice> | null;
-                  try { const e = BigInt(qb.expect); if (e > 0n && amount) std = standardChoice({ px6: (amount * 10n ** BigInt(stock.decimals)) / e, minShares: BigInt(qb.min), decimals: stock.decimals }); } catch { std = null; }
-                  try { if (ins.ok) fast = instantChoice({ firmPx6: BigInt(ins.firmPx6), shares: BigInt(ins.shares), decimals: stock.decimals }); } catch { fast = null; }
-                  if (!std) return null;
-                  return <div className="border-t border-white/[0.06] pt-2"><InstantChoice instant={fast} standard={std} picked={fast ? speed : "standard"} onPick={setSpeed} reason={ins.ok ? undefined : ins.reason} /></div>;
-                })()}
                 <p className="text-[11px] text-mut">If it can&apos;t fill: {view.ifNotFilled}</p>
                 {quote?.q?.side === "buy" && quote.q.funding?.path === "eth" && <p className="text-[11px] text-warn" data-testid="sn-stocks-b-eth-refund">{ETH_REFUND_NOTE}</p>}
               </div>

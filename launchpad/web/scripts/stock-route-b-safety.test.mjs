@@ -274,7 +274,7 @@ test("region and stage are enforced in the API route and on the page, on the ser
   assert.match(ui, /data-testid="sn-stocks-b-blocked">\{blocked\}</, "the plain reason is shown");
   assert.match(ui, /&& !blocked && !held;/, "a blocked visitor can't start a trade");
   assert.match(ui, /\{lanes\?\.rhsn \?\? "-"\}/, "validator status: a dash when unknown");
-  assert.match(src("components/starknet/stocks/TradeBox.tsx"), /stocksConfirm\(\{ side, ticker: stock\.ticker, amount, snUser: address, salt, slippageBps: slip, ack(, path)?(, instant: useInstant)? \}\)/);
+  assert.match(src("components/starknet/stocks/TradeBox.tsx"), /stocksConfirm\(\{ side, ticker: stock\.ticker, amount, snUser: address, salt, slippageBps: slip, ack(, path)? \}\)/);
   for (const f of ["lib/starknet/stockRouteBSafety.ts", "lib/server/starknet/stockRouteBGuard.ts", "lib/server/starknet/stockRouteBWatch.ts", "lib/server/starknet/stockRouteBWorker.ts", "scripts/stock-route-b-keeper.mjs", "scripts/stock-route-b-watchdog.mjs"]) {
     const s = src(f);
     assert.doesNotMatch(s, /unipad|launchy/i, `${f}: STARKPad only`);

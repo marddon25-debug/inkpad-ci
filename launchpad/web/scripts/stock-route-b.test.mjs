@@ -2319,9 +2319,7 @@ test("fee: the server reads feeBps() from the route (cached 5 s), writes it into
   // no order field and no floor comes from the bundled number any more
   assert.equal((sv.match(/feeBps: c\.feeBps/g) ?? []).length, 0, "the bundled fee is only the config view's fallback");
   assert.match(sv, /feeBps: fee \?\? c\.feeBps, feeFromChain: fee !== null/);
-  // STARKStock instant buy: the on-chain user is the buyer unless an instant order names its vault (onChain = sn otherwise)
-  assert.match(sv, /const B: BuyOrder = \{ snUser: onChain, stock: s\.token, minIn: f\.minIn, minRate: f\.minRate, keeperFee: c\.keeperFee\.buy, feeBps, deadline/);
-  assert.match(sv, /const onChain = inst \? snUser32\(inst\.vault\) : sn, slB = inst \? MF_INSTANT\.backingSlippageBps : sl;/);
+  assert.match(sv, /const B: BuyOrder = \{ snUser: sn, stock: s\.token, minIn: f\.minIn, minRate: f\.minRate, keeperFee: c\.keeperFee\.buy, feeBps, deadline/);
   assert.match(sv, /minOut: f\.minOut, keeperFee: c\.keeperFee\.sell, feeBps, deadline/);
   assert.match(sv, /costs: \{ layerswapUsd: q\.feeUsd, keeperUsdg: c\.keeperFee\.buy\.toString\(\), feeBps: B\.feeBps, \.\.\.feeCost\("buy", B\), extraFee6: extra6\.toString\(\), \.\.\.ethCosts\(leg\) \}/, "the saved fee line is the order's own");
   assert.match(sv, /feeBps: S\.feeBps, \.\.\.feeCost\("sell", S\)/);

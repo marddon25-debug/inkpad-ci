@@ -28,7 +28,6 @@ import { SN_USDC } from "../../starknet/stockRoute";
 import { RESCUE_HOLD_NOTE, keeperAddress, onRelaySettled, relayRhToSn, relaySnToRh, rhClient, rhKeeperNonce, rhKeeperWrite, snTxStatus, type RelayView, type ReleaseExpect, type SellPlan } from "./stockRouteBRelay";
 import { dropLease, takeLease, type LeaseOpts } from "./stockRouteBLease";
 import { legOutOfBounds } from "./dollarLeg";
-import { MF as MF_INSTANT, instantConfirm, instantQuote, instantRecord, instantServerOn, instantStep, type InstantOnOrder } from "./stockMintFirstHooks";
 import { defaultPlan, ethLeg, ethLegOn, pickBuyFunding, readFundingLimits, type EthLeg, type FundingIo, type LsLimitsRaw } from "./stockRouteBFunding";
 import { ETH_PATH_NOTE, ETH_REFUND_NOTE, SN_ETH, checkEthBuySwap, ethDepositCalls, fundingMaxUsd6, weiDec8, type FundingWire } from "../../starknet/stockRouteBFunding";
 import { accessStage, laneReader, alwaysOpen, liveOrderGate, newOrdersProblem, notifySilence, priceGate, referenceReady, tradingHours, type SilenceAlarm, readBeat, readHold, readWatchBeat, routeBRole, startWebDeadMan, watchdogSilent, BEAT_STALE_MS, ORDERS_HELD_TEXT } from "./stockRouteBGuard";
@@ -542,9 +541,6 @@ export interface RouteBOrder {
   /** A Layerswap rescue that ran (executeRescue, action LAYERSWAP): its transaction, the block to scan from, the
    *  deposit's Layerswap id and amount (RescuedToLayerswap), and the swap GET /rescue created for it (null = none on
    *  record). The keeper follows that swap to the end (stepLsRescue); refundAt = when Layerswap's refund was seen. */
-  /** STARKStock instant buy (docs/STOCK_MINT_FIRST_DESIGN.md): the on-chain order's snUser is this vault, never the
-   *  buyer (the delivery backs the early mint); snUser above stays the buyer for the index, access and the payment. */
-  instant?: InstantOnOrder;
   lsRescue?: {
     tx: Hex; from: string; at: number; lsId?: Hex; amount?: string; swapId?: string | null;
     checkedAt?: number; scanned?: string; homeScanned?: string; refundAt?: number; note?: string;
@@ -688,7 +684,6 @@ export function routeBView(o: RouteBOrder) {
   return {
     hash: o.hash, side: o.side, ticker: o.ticker, box: o.box, created: o.created, lsSwapId: o.ls.id, quote: o.quote, txs: o.txs, note: o.note ?? null,
     ...(o.side === "buy" ? { funding: o.ls.src === "ETH" ? { path: "eth", wei: o.ls.wei ?? null } : { path: "usdc" } } : {}),
-    ...(o.instant ? { instant: { vault: o.instant.vault, shares: o.instant.shares, firmPx6: o.instant.firmPx6, livePx6: o.instant.livePx6, state: o.instant.state ?? "quoted", mintTx: o.instant.mintTx ?? null, convertTx: o.instant.convertTx ?? null } } : {}),
     rescuePending: o.rescuePending === true, rescue: o.rescue ? { notBefore: o.rescue.notBefore, action: o.rescue.action, before: o.rescue.before } : null,
     // a Layerswap rescue that ran: its swap (the page reads it keylessly) and Layerswap's support path
     lsRescue: o.lsRescue ? { tx: o.lsRescue.tx, lsId: o.lsRescue.lsId ?? null, amount: o.lsRescue.amount ?? null, swapId: o.lsRescue.swapId ?? null, support: LS_SUPPORT_URL } : null,
@@ -746,9 +741,7 @@ export async function stockRouteBQuote(body: unknown) {
     await priceOk(s, kin, k.out);
     // every floor is net of the platform fee: the box swaps what is left after it
     const f = floors(() => buyFloors({ lsReceive: q.receive, lsMinReceive: q.minReceive, kyberIn: kin, kyberOut: k.out, slippageBps: sl, keeperFee: c.keeperFee.buy, feeBps }));
-    // STARKStock instant buy: asked for by the page only behind its flag; offered on the USDC path only (undefined = off)
-    const instant = b.instant === true && instantServerOn() ? (pick.path === "usdc" ? await instantQuote({ ticker: s.ticker, usdcIn6: amount6, feeBps }) : { ok: false, reason: "Instant isn't available for this buy right now. The standard buy is." }) : undefined;
-    return { ...(instant ? { instant } : {}), side: "buy", ticker: s.ticker, symbol: s.symbol, decimals: s.decimals, pay: amount6.toString(), expect: f.expectOut.toString(), min: f.minOut.toString(), minIn: f.minIn.toString(), minRate: f.minRate.toString(),
+    return { side: "buy", ticker: s.ticker, symbol: s.symbol, decimals: s.decimals, pay: amount6.toString(), expect: f.expectOut.toString(), min: f.minOut.toString(), minIn: f.minIn.toString(), minRate: f.minRate.toString(),
       keeperFee: c.keeperFee.buy.toString(), feeBps, seconds: q.seconds + OUR_LEGS_S.buy, limits, risks: leg ? [LS_REFUND_RISK, ETH_REFUND_NOTE] : [LS_REFUND_RISK], costs: { layerswapUsd: q.feeUsd, keeperUsdg: c.keeperFee.buy.toString(), feeBps, ...feeCost("buy", { feeBps, keeperFee: c.keeperFee.buy, minIn: f.minIn }), extraFee6: extra6.toString(), ...ethCosts(leg) },
       funding, ...(leg ? { fundingNote: ETH_PATH_NOTE } : {}) };
   }
@@ -856,8 +849,6 @@ export async function stockRouteBConfirm(body: unknown, caller = "") {
       // can't carry, and never on another path than the one the page quoted (the user re-reads the quote first)
       const { pick, limits: fl } = await pickBuyFunding(fundingIo, net6);
       if ("refuse" in pick) throw bad(pick.refuse, 400, { maxUsd6: pick.maxUsd6.toString() });
-      // STARKStock instant buy: only behind the server flag and only on the USDC path (the refund must reach the vault)
-      if (b.instant === true && (!instantServerOn() || pick.path !== "usdc")) throw bad("Instant isn't available for this buy right now. The standard buy is.", 409, { instantRefused: true });
       if ((b.path === "usdc" || b.path === "eth") && b.path !== pick.path) throw bad(pick.path === "eth" ? "Layerswap's direct USDC limit changed: this buy now goes through ETH. Check the new quote." : "Layerswap's limits changed: check the new quote.", 409);
       // order.feeBps = the route's fee right now: the MOST this order pays (the box charges min(this, feeBps()))
       let q: Awaited<ReturnType<typeof lsQuote>>, feeBps: number, leg: EthLeg | null = null;
@@ -868,25 +859,20 @@ export async function stockRouteBConfirm(body: unknown, caller = "") {
       }
       const slowOrDear = legOutOfBounds({ amountIn6: net6, receive6: q.receive, etaS: q.seconds });
       if (slowOrDear) throw bad(slowOrDear, 503);
-      // the instant gate again, at confirm (caps, room, price, the same newOrdersProblem rule), before any swap is made
-      const ic = b.instant === true ? await instantConfirm({ ticker: s.ticker, usdcIn6: amount6, feeBps }) : null;
-      if (ic && "refused" in ic) throw bad(ic.refused, 409, { instantRefused: true });
-      const inst = ic && !("refused" in ic) ? ic : null;
-      const onChain = inst ? snUser32(inst.vault) : sn, slB = inst ? MF_INSTANT.backingSlippageBps : sl;
       const kin = buyAmountIn(q.receive, { keeperFee: c.keeperFee.buy, feeBps, minIn: 0n }) ?? 0n;
       const k = await kyberRouteLive(USDG, s.token, kin, null); // confirm: the live price, never the quotes' 8 s cache
       await priceOk(s, kin, k.out);
-      const f = floors(() => buyFloors({ lsReceive: q.receive, lsMinReceive: q.minReceive, kyberIn: kin, kyberOut: k.out, slippageBps: slB, keeperFee: c.keeperFee.buy, feeBps }));
-      const B: BuyOrder = { snUser: onChain, stock: s.token, minIn: f.minIn, minRate: f.minRate, keeperFee: c.keeperFee.buy, feeBps, deadline: BigInt(now + ORDER_TTL_S), salt: salt as Hex, lane: LANE_STANDARD };
+      const f = floors(() => buyFloors({ lsReceive: q.receive, lsMinReceive: q.minReceive, kyberIn: kin, kyberOut: k.out, slippageBps: sl, keeperFee: c.keeperFee.buy, feeBps }));
+      const B: BuyOrder = { snUser: sn, stock: s.token, minIn: f.minIn, minRate: f.minRate, keeperFee: c.keeperFee.buy, feeBps, deadline: BigInt(now + ORDER_TTL_S), salt: salt as Hex, lane: LANE_STANDARD };
       const box = buyBoxOf(c, B), hash = buyHash(B);
       const d = await lsFetch<LsCreated>("/swaps", { method: "POST", body: JSON.stringify(leg ? {
         source_network: LS_NETWORK.starknet, source_token: "ETH", destination_network: LS_NETWORK.robinhood, destination_token: "USDG", amount: weiDec8(leg.wei),
         source_address: sn, destination_address: box, refund_address: sn, reference_id: hash, refuel: false,
       } : {
         source_network: LS_NETWORK.starknet, source_token: "USDC", destination_network: LS_NETWORK.robinhood, destination_token: "USDG", amount: dec6(net6),
-        source_address: sn, destination_address: box, refund_address: onChain, reference_id: hash, refuel: false,
+        source_address: sn, destination_address: box, refund_address: sn, reference_id: hash, refuel: false,
       }) });
-      const chk = leg ? checkEthBuySwap(d.swap, { box, snUser: sn, wei: leg.wei }) : checkBuySwap(d.swap, { box, snUser: onChain, amount6: net6 });
+      const chk = leg ? checkEthBuySwap(d.swap, { box, snUser: sn, wei: leg.wei }) : checkBuySwap(d.swap, { box, snUser: sn, amount6: net6 });
       if (chk.problems.length) throw bad(`Layerswap's swap didn't check out (${chk.problems.join(", ")}): nothing was sent.`, 502);
       // the swap's own guarantee must cover the order's minIn (its quote can move between our quote and the create)
       if (d.quote && to6(d.quote.min_receive_amount) < B.minIn) throw bad("Layerswap's price moved: try again.", 409);
@@ -901,13 +887,11 @@ export async function stockRouteBConfirm(body: unknown, caller = "") {
       } catch (e) {
         throw bad(`${plain(e, "Layerswap's deposit is unreadable.")} Nothing was sent.`, 502);
       }
-      o = { hash, side: "buy", ticker: s.ticker, snUser: sn, created: Date.now(), buy: buyToWire(B), box, homeBox: homeBoxOf(c, onChain),
+      o = { hash, side: "buy", ticker: s.ticker, snUser: sn, created: Date.now(), buy: buyToWire(B), box, homeBox: homeBoxOf(c, sn),
         extraFee6: extra6.toString(),
         ls: { id: d.swap.id, amount6: net6.toString(), receive6: q.receive.toString(), minReceive6: q.minReceive.toString(), seq: seq.toString(), ...(leg ? { src: "ETH" as const, wei: leg.wei.toString(), swapCalls: leg.swapCalls } : {}) },
         quote: { expect: f.expectOut.toString(), min: f.minOut.toString(), seconds: q.seconds + OUR_LEGS_S.buy, costs: { layerswapUsd: q.feeUsd, keeperUsdg: c.keeperFee.buy.toString(), feeBps: B.feeBps, ...feeCost("buy", B), extraFee6: extra6.toString(), ...ethCosts(leg) } },
         state: "confirmed", history: [{ state: "confirmed", at: Date.now() }], receipts: {}, txs: {}, fromBlock, snFromBlock, by, stockRef: c.stocks[s.ticker] };
-      // the instant ledger row (the minter mints only against these exact calls, from this buyer) before the answer leaves
-      if (inst) o.instant = await instantRecord({ hash, ticker: s.ticker, vault: inst.vault, decimals: inst.decimals, buyer: sn, q: inst.q, calls });
     } else {
       const amount = uint(b.amount, "the amount to sell");
       const [, feeBps] = await Promise.all([sellRoom(c, s.router, amount), orderFeeBps(c)]);
@@ -974,7 +958,6 @@ async function callsOf(c: RouteBConfig, o: RouteBOrder): Promise<SnCall[]> {
 const confirmAnswer = (c: RouteBConfig, o: RouteBOrder, calls: SnCall[]) => ({
   hash: o.hash, side: o.side, ticker: o.ticker, order: o.buy ?? o.sell, box: o.box, homeBox: o.homeBox, lsSwapId: o.ls.id, calls, quote: o.quote,
   route: c.route, lsDepository: c.lsDepository, lsSequence: o.ls.seq ?? null, lsWatchdog: LS_SN_WATCHDOG,
-  ...(o.instant ? { instant: { vault: o.instant.vault, orderId: o.instant.orderId, firmPx6: o.instant.firmPx6, shares: o.instant.shares, livePx6: o.instant.livePx6, expiresAt: o.instant.expiresAt, slippageBps: MF_INSTANT.backingSlippageBps } } : {}),
   ...(o.ls.src === "ETH" ? { risks: [LS_REFUND_RISK, ETH_REFUND_NOTE], funding: { path: "eth", wei: o.ls.wei, swapCalls: o.ls.swapCalls?.length ?? 0 } as FundingWire, fundingNote: ETH_PATH_NOTE } : { risks: [LS_REFUND_RISK] }),
 });
 
@@ -1150,8 +1133,6 @@ export async function stockRouteBRescue(hash: string, q: { action?: string | nul
   if (q.seq != null && q.seq !== "" && !/^\d{1,20}$/.test(q.seq)) throw bad("seq must be a whole number.");
   const o = await loadRouteBOrder(hash);
   if (!o) throw bad("No such order.", 404);
-  // an instant buy's box belongs to its vault: STARKPad settles it (the buyer already holds the instant token)
-  if (o.instant) throw bad("This is an instant buy: STARKPad settles it, so it has no rescue of its own.", 409);
   const nowS = BigInt(Math.floor(now / 1000));
   let kind: number, order: BuyOrder | SellOrder, box: Address, deadline: bigint, lsExpiry: bigint | undefined;
   if (o.side === "buy") {
@@ -1582,8 +1563,6 @@ const feeOf = async (io: RouteBIo, router: Address) => {
  *  stale), it puts the balance on notice once, so the user's "anyone can, after 24 hours" clock is already running.
  *  noteHome moves nothing and dispatches nothing, so the lane hold doesn't apply to it; one notice per box and token
  *  (a second reverts NoticePending), so it is sent only when the chain shows none. */
-/** Who the order is for ON CHAIN: the buyer, or an instant buy's vault (its box and home box name the vault). */
-const chainUser = (o: RouteBOrder) => (o.instant ? snUser32(o.instant.vault) : o.snUser);
 async function noteHomeOnce(io: RouteBIo, o: RouteBOrder, token: Address) {
   if (o.txs.homeNote || o.pending?.homeNote) return;
   const n = await io.homeNotice(o.homeBox, token).catch(() => null);
@@ -1591,12 +1570,12 @@ async function noteHomeOnce(io: RouteBIo, o: RouteBOrder, token: Address) {
   // ROUND2_WEB_FOLLOWUPS item 5: a USDG notice reverts Nothing() under SURPLUS_MIN ($0.50): not sent
   if (token === USDG && (await io.balance(USDG, o.homeBox).catch(() => 0n)) < SWEEP_MIN) return;
   const note = o.note;
-  await fire(io, o, "homeNote", "noteHome", [chainUser(o), token], 0n);
+  await fire(io, o, "homeNote", "noteHome", [o.snUser, token], 0n);
   o.note = note; // the held flush's note stays the one the page shows
 }
 /** A flushHome by the keeper; when the lane hold stops it, the balance is put on public notice instead. */
 async function flushHome(io: RouteBIo, c: RouteBConfig, o: RouteBOrder, key: string) {
-  const r = await fire(io, o, key, "flushHome", [chainUser(o), USDG], await feeOf(io, c.usdg.router));
+  const r = await fire(io, o, key, "flushHome", [o.snUser, USDG], await feeOf(io, c.usdg.router));
   if (r === "held" && !halted()) await noteHomeOnce(io, o, USDG);
   return r;
 }
@@ -1636,7 +1615,6 @@ export async function stockRouteBStep(io: RouteBIo, c: RouteBConfig, o: RouteBOr
   }
   if (o.side === "buy") await stepBuy(io, c, o);
   else await stepSell(io, c, o);
-  if (o.instant) await instantStep(o); // never throws; a no-op outside the minter process
   if (!RESCUE_STATES.has(o.state) && valueAtBox(o) && freshPause(o)) await enterRescue(io, o);
   await lateRescue(io, o);
   return o;
