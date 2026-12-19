@@ -352,6 +352,10 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
 
         <aside className="contents lg:block lg:min-w-0 lg:space-y-5 [&>*]:order-3">
           <div className="trade-panel !order-2"><TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={token.priceBase} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote} /></div>
+          <Link href={`${INKPAD.home}/bundle?token=${token.address}`} prefetch={false} className="ink-card !order-2 flex min-h-[48px] items-center justify-between gap-3 rounded-[16px] px-4 py-2.5 text-[13px]" data-ink-bundle-link>
+            <span><span className="font-semibold text-fg">Bundle ${token.symbol}</span><span className="block text-[11.5px] text-mut">Buy and sell from many of your wallets at once</span></span>
+            <span aria-hidden className="text-mut">&rarr;</span>
+          </Link>
           {/^0x[0-9a-fA-F]{40}$/.test(String(cfg.contracts.weth ?? "")) && cfg.baseIsWrappedNative !== false ? (
             <InkUnwrap chainId={cfg.chainId} weth={cfg.contracts.weth as `0x${string}`} owner={me} tradeTick={tradeTick} />
           ) : null}

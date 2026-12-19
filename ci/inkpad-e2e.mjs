@@ -470,6 +470,11 @@ async function main() {
         check(/^\$[1-9]|^\$0\.[0-9]*[1-9]/.test(v), `Token page: the header's 24 h volume counts the trades just made ("${v}")`);
       }
       await shot(page, "token-after-trades");
+      {
+        const bl = page.locator("[data-ink-bundle-link]");
+        const bh = (await bl.count()) === 1 ? await bl.getAttribute("href") : null;
+        check(!!bh && bh.toLowerCase().includes(`bundle?token=${String(token).toLowerCase()}`), `Token page: a Bundle link opens the bundler on this token (${bh || "none"})`);
+      }
       // The chart opens on the token's candles when its trades are hours old (live 2026-12-19: a 15m view opened on the
       // flat candles run on to now, every real candle off screen). A second page with its clock 12 h ahead, on each
       // timeframe: the view must include at least one candle that has trades.
@@ -603,6 +608,13 @@ async function main() {
     check(tabs.length >= 6 && tabs.every((t) => t.ok), `Tabs: every tab is fully on a 390 px screen (${tabs.map((t) => `${t.label}${t.ok ? "" : " HIDDEN"}`).join(", ")})`);
     await page.setViewportSize({ width: 1440, height: 900 });
     check((await page.locator('[data-ink-tool="Bundler"]').count()) === 1, "Tools: the bundler is listed");
+    for (const t of ["Terminal", "Bridge", "Portfolio", "Launch a token", "Docs and contracts"]) check((await page.locator(`[data-ink-tool="${t}"]`).count()) === 1, `Tools: ${t} is listed`);
+    {
+      const hrefs = await page.locator("[data-ink-tool]").evaluateAll((els) => els.map((e) => e.getAttribute("href")));
+      let dead = 0;
+      for (const hr of [...new Set(hrefs)]) { const r = await page.request.get(new URL(hr, page.url()).href); if (r.status() >= 400) dead++; }
+      check(dead === 0, `Tools: every listed tool opens a live page (${hrefs.length} listed, ${dead} dead)`);
+    }
     check((await page.locator('[data-ink-tool="Multisender"]').count()) === (process.env.NEXT_PUBLIC_INK_AIRDROP ? 1 : 0), "Tools: the multisender is listed when its contract is named in the build");
     await shot(page, "tools");
     // the bundler: this pass only opens it on the launched token and looks at it (its trades are not driven yet)
