@@ -380,7 +380,12 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
           const amounts = picked.map((w) => ({ address: w.address, amount: buyMode === "equal" ? toUnits(eachBuy, qd) : buyMode === "random" ? between(rMin, rMax, qd) : toUnits(manual[w.address] ?? "", qd) })).filter((l) => l.amount > 0n);
           if (!amounts.length) { toast({ kind: "err", text: "Set an amount first." }); return; }
           res = await atomicElysiumBuy({ token: token.token as `0x${string}`, owner: evmOwner, legs: amounts, feeBps: feeOf(wallets.length), onLeg: setLegs });
-        } else res = await ad.trade({ token: token.token, side: what, legs: legsIn, feeBps: feeOf(wallets.length), referrer, onLeg: setLegs });
+        } else {
+          res = await ad.trade({ token: token.token, side: what, legs: legsIn, feeBps: feeOf(wallets.length), referrer, onLeg: setLegs });
+          // (`only`, INK Launcher's desk) a picked wallet that had nothing to trade with is listed as sat out, not left out
+          const out = only ? picked.filter((w) => !legsIn.some((l) => l.wallet.address === w.address)) : [];
+          if (out.length) { res = [...res, ...out.map((w) => ({ address: w.address, phase: "skipped" as const, note: what === "sell" ? "holds none of the token" : `not enough ${ad.limits.quoteSymbol} to buy` }))]; setLegs(res); }
+        }
       }
       const t = tallyLegs(res);
       toast({ kind: t.failed ? "err" : "ok", text: `${t.landed} landed${t.failed ? ` · ${t.failed} failed` : ""}${t.skipped ? ` · ${t.skipped} sat out` : ""}` });
