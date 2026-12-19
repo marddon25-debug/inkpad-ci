@@ -52,7 +52,7 @@ test("parallel orders: the trade box tracks every signed order side by side and 
   const tb = read("components/starknet/stocks/TradeBox.tsx");
   assert.match(tb, /const \[actives, setActives\] = useState</);
   assert.match(tb, /setActives\(\(a\) => \[\{ hash: answer\.hash, snTx, saved: withTx \}, \.\.\.a\.filter\(\(x\) => x\.hash !== answer\.hash\)\]\.slice\(0, ACTIVE_SHOWN\)\);/);
-  assert.match(tb, /useEffect\(\(\) => \{ if \(step\) return; const i = setInterval\(\(\) => void preview\(\), QUOTE_REFRESH_MS\);/, "an order on its way no longer stops the price refresh");
+  assert.match(tb, /useEffect\(\(\) => \{ if \(step\) return; const i = setInterval\(\(\) => \{ if \(!document\.hidden\) void preview\(\); \}, QUOTE_REFRESH_MS\);/, "an order on its way no longer stops the price refresh");
   assert.doesNotMatch(tb, /\bsetActive\(/);
   const api = read("app/api/starknet/stock-route-b/route.ts");
   assert.match(api, /^const QUOTES_PER_MIN = 120;/m);

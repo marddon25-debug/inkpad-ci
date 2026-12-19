@@ -42,3 +42,10 @@ test("chips: link, logo, ticker, live price, 24h green / red, a flash on every t
   const lay = read("app/(site)/layout.tsx");
   assert.ok(lay.indexOf("<StarkpadTrendingBar />") < lay.indexOf("<Nav />"), "at the very top");
 });
+
+test("owner 2026-12-19: the pinned group never pushes the page wider than the screen (three pins made tablets and laptops scroll sideways)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const bar = readFileSync(new URL("../components/starknet/StarkpadTrendingBar.tsx", import.meta.url), "utf8");
+  assert.match(bar, /overflow-x-auto \[scrollbar-width:none\] max-w-\[60%\] lg:max-w-\[72%\]/, "capped at every width, scrolls inside itself");
+  assert.doesNotMatch(bar, /max-sm:max-w-\[60%\]/);
+});

@@ -189,21 +189,15 @@ test("holder preview: a fresh vet is hidden from the public map for STARKPAD_HOL
   assert.match(hr, /snConditionAuthorized\(req, address\)[\s\S]*if \(!status\.holder\) return NextResponse\.json\(\{ error: "holders only" \}, \{ status: 403 \}\)[\s\S]*!vetVisible\(e\.since \?\? e\.at, false, now, hours\)/);
 });
 
-test("STARKStock (OWNER_VETTED only) carries the Vetted badge for everyone at once; STARKPerps never does", async () => {
+test("owner 2026-12-19: STARKStock shows no Vetted / SAFU badge (OWNER_VETTED is empty); STARKPerps never does", async () => {
   const STOCK = "0x075d2df3538c96034ad4c9b15d6912da1f271fce4ba8c16292a7f642a809ba2a";
   const PERPS = "0x05024cc1a8db991e8f2d232bf941261dc07d5b1f85279ea99c1bd3891a63cedd";
-  assert.deepEqual([...S.OWNER_VETTED], [STOCK], "one explicit address");
-  const now = Date.now();
+  assert.deepEqual([...S.OWNER_VETTED], [], "nobody is vetted by code");
   for (const hours of [0, 24, 720]) {
-    const m = await S.vettedMap(now, hours);
-    assert.deepEqual(m[STOCK], { note: "STARKs Ecosystem project" }, `public with a ${hours} h holders window`);
+    const m = await S.vettedMap(Date.now(), hours);
+    assert.equal(V.vetLookup(m)(STOCK), null, "STARKStock is not vetted");
     assert.equal(V.vetLookup(m)(PERPS), null, "STARKPerps is not vetted");
   }
-  assert.deepEqual(V.vetLookup(await S.vettedMap())(STOCK.replace("0x0", "0x")), { note: "STARKs Ecosystem project" }, "any felt spelling");
-  // the board's sections: in the vetted section, sorted by activity (no time read)
-  const rows = [{ token: STOCK, activity: { vol24Usd: 1, trades24h: 1, holders: null } }, { token: PERPS, activity: { vol24Usd: 9, trades24h: 9, holders: null } }];
-  const sec = V.splitSections(rows, await S.vettedMap());
-  assert.deepEqual(sec.vetted.map((r) => r.token), [STOCK]);
   const sv = src("lib/server/starknet/vetting.ts");
   assert.match(sv, /for \(const t of OWNER_VETTED\) if \(!marked\.has\(vetKey\(t\)\) && /, "an owner mark (even vetted:false) wins");
   assert.doesNotMatch(sv, /ECOSYSTEM_TOKENS/);

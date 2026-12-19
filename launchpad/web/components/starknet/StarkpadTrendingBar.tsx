@@ -118,7 +118,7 @@ export function StarkpadTrendingBar() {
     <nav aria-label="Trending on STARKPad" className="border-b border-white/[0.06] bg-[#0b0b45]/70" data-sp-trending>
       <div className="mx-auto flex h-12 max-w-7xl items-center gap-3 px-3 sm:px-4">
         <span className="shrink-0 cursor-help text-[11px] font-bold uppercase tracking-wide text-[#F2C94C]" title={TRENDING_HOW}>Trending</span>
-        {pins.length > 0 && <span className="flex min-w-0 shrink-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] max-sm:max-w-[60%] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Featured" data-sp-pins>
+        {pins.length > 0 && <span className="flex min-w-0 shrink-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] max-w-[60%] lg:max-w-[72%] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Featured" data-sp-pins>
         <span className="shrink-0 rounded-full px-1.5 py-px text-[9px] font-bold uppercase text-[#EC796B] ring-1 ring-inset ring-[#EC796B]/50" title="Promoted on STARKPad">{FEATURED_TAG}</span>
         {pins.map((i) => (
           <Link key={`pin-${i.token}`} prefetch={false} href={`/terminal/${i.token}?chain=starknet`} data-sp-trade={trade(i.token)} aria-label={`${i.name || i.symbol} ($${i.symbol}), featured`} data-sp-pinned
@@ -126,8 +126,8 @@ export function StarkpadTrendingBar() {
             <TokenAvatar src={i.logo} symbol={i.symbol} address={i.token} size={20} square />
             <bdi dir="ltr" className="min-w-0 max-w-[8rem] truncate font-bold max-sm:max-w-[5.5rem]">{i.symbol ? `$${i.symbol}` : "-"}</bdi>
             <EcosystemPill token={i.token} className="!text-[9px]" />
-            <span dir="ltr" className="num whitespace-nowrap text-[11.5px] text-fg/85 max-sm:hidden" title="Market cap">Mkt cap {i.mcapUsd !== null ? fmtUsdCompact(i.mcapUsd) : "-"}</span>
-            <span dir="ltr" className="num whitespace-nowrap text-[11.5px] text-fg/85 max-md:hidden" title="Volume in the last 24 hours">Vol {i.volUsd !== null ? fmtUsdCompact(i.volUsd) : "-"}</span>
+            <span dir="ltr" className="num whitespace-nowrap text-[11.5px] text-fg/85 max-lg:hidden" title="Market cap">Mkt cap {i.mcapUsd !== null ? fmtUsdCompact(i.mcapUsd) : "-"}</span>
+            <span dir="ltr" className="num whitespace-nowrap text-[11.5px] text-fg/85 max-xl:hidden" title="Volume in the last 24 hours">Vol {i.volUsd !== null ? fmtUsdCompact(i.volUsd) : "-"}</span>
             <span dir="ltr" className={clsx("num text-[11.5px]", i.ch24h === null || Math.abs(i.ch24h) < 0.05 ? "text-mut" : i.ch24h > 0 ? "text-up" : "text-down")} title="24h change">{fmtChange(i.ch24h === null ? null : Math.round(i.ch24h * 10) / 10)}</span>
           </Link>
         ))}

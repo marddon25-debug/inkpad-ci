@@ -83,12 +83,12 @@ export function StockRail({ stocks, markets, picked, onPick, className }: { stoc
   const rows = railRows(found, markets, view);
   return (
     <div className={clsx("glass flex min-h-0 flex-col rounded-3xl p-2.5", className)} data-testid="sn-stocks-b-list">
-      <div className="mb-2 flex items-center justify-between gap-2 px-1.5 pt-1">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-1.5 pt-1">
         <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-fg/80">Markets</p>
-        <div className="flex rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5 text-[10.5px] font-semibold">
+        <div className="flex max-w-full rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5 text-[10.5px] font-semibold">
           {RAIL_VIEWS.map((v) => (
             <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)} data-testid={`sn-stocks-b-view-${v.id}`}
-              className={clsx("rounded-md px-1.5 py-0.5 transition", view === v.id ? (v.id === "gainers" ? "bg-up/15 text-up" : v.id === "losers" ? "bg-down/15 text-down" : "bg-white/[0.09] text-fg") : "text-mut hover:text-fg")}>{v.label}</button>
+              className={clsx("whitespace-nowrap rounded-md px-1.5 py-0.5 transition", view === v.id ? (v.id === "gainers" ? "bg-up/15 text-up" : v.id === "losers" ? "bg-down/15 text-down" : "bg-white/[0.09] text-fg") : "text-mut hover:text-fg")}>{v.label}</button>
           ))}
         </div>
       </div>

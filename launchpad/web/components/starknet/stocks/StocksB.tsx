@@ -122,7 +122,7 @@ export function StocksBTab({ closed = null }: { closed?: string | null } = {}) {
           {/* owner 2026-12-19: the STARKStock logo on the stocks side */}
           <StarkStockMark tile size={52} label="STARKStock" className="mt-0.5 hidden sm:grid" />
           <div className="min-w-0">
-            <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-emerald-300/90" data-testid="sn-stocks-b-brand">
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-emerald-300/90" data-testid="sn-stocks-b-brand">
               <StarkStockMark tile size={18} className="sm:hidden" />
               <span className="normal-case tracking-normal text-[12px] font-bold text-fg">STARK<span className="text-[#EC796B]">Stock</span></span>
               <span aria-hidden className="text-mut">·</span>Tokenized stocks · 1:1 backed

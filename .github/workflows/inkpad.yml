@@ -281,7 +281,7 @@ jobs:
       - name: a fork of Ink as it is now, with the LIVE contracts (nothing deployed)
         if: ${{ matrix.target == 'live' }}
         run: |
-          (anvil --fork-url https://rpc-gel.inkonchain.com --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-live.log 2>&1 &)
+          (anvil --fork-url https://rpc-qnd.inkonchain.com --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-live.log 2>&1 &)
           for i in $(seq 1 60); do cast block-number --rpc-url $INK_FORK_RPC >/dev/null 2>&1 && break; sleep 2; done
           [[ "$(cast chain-id --rpc-url $INK_FORK_RPC)" == 57073 ]]
           cp ci/live-manifest.env $RUNNER_TEMP/ink-manifest.env

@@ -22,7 +22,9 @@ const SOON_KEY_FOR_CARRY = "starknet:tek-soon:v1";
 export const VET_KEY = "starknet:vetted:v1";
 /** Outside tokens the owner badged "Vetted" by name (owner 2026-12-19, STARKStock only: "go for it"). Explicit on
  *  purpose: never the whole STARKs Ecosystem list (STARKPerps must never read as reviewed by the STARKPad team). */
-export const OWNER_VETTED: readonly string[] = ["0x075d2df3538c96034ad4c9b15d6912da1f271fce4ba8c16292a7f642a809ba2a"];
+// owner 2026-12-19: "no need to show these: Vetted by STARKPad team, SAFU for starkstock": the list is empty again;
+// $STARKSTOCK keeps only its STARKs Ecosystem tag (lib/starknet/featuredTokens.ts).
+export const OWNER_VETTED: readonly string[] = [];
 /** The note those badges carry (vettedMap). */
 export const ECOSYSTEM_VET_NOTE = "STARKs Ecosystem project";
 const vetKey = (t: string) => { try { return "0x" + BigInt(t).toString(16); } catch { return String(t).toLowerCase(); } };

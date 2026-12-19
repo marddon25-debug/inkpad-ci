@@ -509,10 +509,11 @@ type LaunchedLog = {
 // serves. Keyed by chain, so it is bounded by the number of configured chains.
 const headCache = new Map<string, { at: number; n: bigint }>();
 const HEAD_TTL = 2000;
+const freshHead = new Set<string>(); // chains whose next head read must come from the node, not from memory
 async function headBlock(c: ChainClients): Promise<bigint> {
   const hit = headCache.get(c.cfg.key);
-  if (hit && Date.now() - hit.at < HEAD_TTL) return hit.n;
-  const n = await c.publicClient.getBlockNumber();
+  if (hit && Date.now() - hit.at < HEAD_TTL && !freshHead.has(c.cfg.key)) return hit.n;
+  const n = await c.publicClient.getBlockNumber(freshHead.delete(c.cfg.key) ? { cacheTime: 0 } : undefined);
   headCache.set(c.cfg.key, { at: Date.now(), n });
   return n;
 }
@@ -2333,6 +2334,9 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
   const cached = tradesCache.get(key);
   const age = cached ? Date.now() - cached.at : Infinity;
   if (cached && age < (live?.fresh ? 1000 : TRADES_FRESH)) return cached.data;
+  // a read asked for right after the viewer's own trade must look at the chain's head as it is now: the head kept for
+  // 2 s (and the client's own short memory of it) made that read answer without the trade for up to 4 s
+  if (live?.fresh) freshHead.add(c.cfg.key);
   const run = () => {
     let p = tradesInflight.get(key);
     if (!p) {
