@@ -307,7 +307,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
             <TokenChart trades={chartTrades} usd={chartUsd} chainId={cfg.chainId} pool={token.pool} token={token.address} hasPool={!onCurve}
               spotUsd={chartUsd ? token.priceBase * chartQUsd : 0} spotBase={token.priceBase} creator={token.creator} supply={1_000_000_000}
               quote={chartUsd && token.quoteSymbol ? { symbol: inkCoinName(token.quoteSymbol), usd: chartQUsd } : null}
-              padCandles={{ chain: INKPAD.chainKey, k: chartUsd ? chartQUsd : 1 }} />
+              padCandles={{ chain: INKPAD.chainKey, k: chartUsd ? chartQUsd : 1 }} slim pulse={tradeTick} />
           </section>
 
           <section className="card order-4 p-4 sm:p-5" aria-labelledby="ink-tape">

@@ -57,7 +57,13 @@ export function TokenChart({
   quote,
   supply,
   padCandles,
+  slim,
+  pulse,
 }: {
+  /** The terminal's slimmer toolbar (PriceChart `slim`). */
+  slim?: boolean;
+  /** Bumped by the page when a trade of the viewer's lands: a brief ring at the newest bar (PriceChart `pulse`). */
+  pulse?: number;
   /** The token's trades in the chart's unit (USD when `usd`, else the quote asset). */
   trades: ChartTrade[];
   usd: boolean;
@@ -99,5 +105,5 @@ export function TokenChart({
   // (built once per price: a fresh `now` on every render slid the flat line along on each poll)
   const flatAt = !trades.length && !hasGt ? (usd ? spotUsd : spotBase) : 0;
   const flat = useMemo(() => baseline(flatAt), [flatAt]);
-  return <PriceChart candles={flat} trades={trades} usd={usd} prefer={useGt ? "candle" : undefined} ohlcv={ohlcv} dev={dev} creator={creator} quote={quote} markerLines={orderLines} supply={supply} defaultMode={supply ? "mcap" : "price"} />;
+  return <PriceChart slim={slim} pulse={pulse} candles={flat} trades={trades} usd={usd} prefer={useGt ? "candle" : undefined} ohlcv={ohlcv} dev={dev} creator={creator} quote={quote} markerLines={orderLines} supply={supply} defaultMode={supply ? "mcap" : "price"} />;
 }
