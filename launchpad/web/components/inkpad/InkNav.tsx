@@ -61,7 +61,7 @@ export function InkNav() {
                 More <span aria-hidden className={clsx("text-[10px] transition-transform", open && "rotate-180")}>&#9662;</span>
               </button>
               {open && (
-                <div role="menu" className="ink-panel absolute right-0 top-[calc(100%+6px)] z-50 min-w-[180px] rounded-xl p-1.5 shadow-2xl sm:left-0 sm:right-auto" data-ink-more-menu>
+                <div role="menu" style={{ background: "#16121f" }} className="absolute right-0 top-[calc(100%+6px)] z-50 min-w-[180px] rounded-xl border border-white/10 p-1.5 shadow-2xl shadow-black/60 sm:left-0 sm:right-auto" data-ink-more-menu>
                   {more.map((l) => (
                     <Link key={l.href} role="menuitem" href={l.href} prefetch={false} onClick={() => setOpen(false)}
                       className={clsx("flex min-h-[40px] items-center rounded-lg px-3 text-[13px]", active === l.href ? "bg-white/[0.09] text-fg" : "text-mut hover:bg-white/[0.06] hover:text-fg")}>
