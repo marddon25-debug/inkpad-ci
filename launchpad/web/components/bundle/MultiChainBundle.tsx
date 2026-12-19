@@ -304,6 +304,12 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     const to = ad.family === "starknet" ? `STARKPad (${short(V2.platformRecipient)})` : "the platform";
     const ref = referrer ? `, 20% of it to your referrer ${short(referrer)}` : "";
     const sym = ad.limits.quoteSymbol;
+    // (`only`, INK Launcher's desk, no fee: the lines say what is spent and sent, with no fee wording)
+    if (only) return {
+      buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym} across ${picked.length} wallet${picked.length === 1 ? "" : "s"}` : null,
+      sell: "",
+      fund: fundHi > 0n ? `Sends ${range(fundLo, fundHi)} ${sym} from your wallet` : null,
+    };
     return {
       buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym} across ${picked.length} wallet${picked.length === 1 ? "" : "s"} · fee ${range((lo * bps) / 10_000n, (hi * bps) / 10_000n)} ${sym} to ${to}${ref}${reserve > 0n && ad.family === "starknet" ? ` · each keeps ${fmt(reserve, 18)} STRK for gas` : ""}` : null,
       sell: `Fee ${Number(bps) / 100}% of the ${sym} each sale returns, taken from it in the same transaction, to ${to}${ref}`,
@@ -537,7 +543,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {buyMode === "pct" && <><input type="range" min={1} max={100} value={pct} onChange={(e) => setPct(+e.target.value)} aria-label="Portion" className="w-40 accent-[#ff4fa3]" /><span className="w-10 text-right font-mono">{pct}%</span></>}
+                  {buyMode === "pct" && <><input type="range" min={1} max={100} value={pct} onChange={(e) => setPct(+e.target.value)} aria-label="Portion" className={`w-40 ${only ? "accent-[#7132f5]" : "accent-[#ff4fa3]"}`} /><span className="w-10 text-right font-mono">{pct}%</span></>}
                   {buyMode === "equal" && <><input value={eachBuy} onChange={(e) => setEachBuy(e.target.value)} inputMode="decimal" placeholder="0.0" aria-label="Buy per wallet" className="w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
                   {buyMode === "random" && <><input value={rMin} onChange={(e) => setRMin(e.target.value)} inputMode="decimal" placeholder="min" aria-label="Random buy minimum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={rMax} onChange={(e) => setRMax(e.target.value)} inputMode="decimal" placeholder="max" aria-label="Random buy maximum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
                   {buyMode === "manual" && <span className="text-mut">Type each wallet&apos;s amount in the list above.</span>}
@@ -550,11 +556,11 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
                     <button key={m} onClick={() => setSellMode(m)} className={`rounded-md border px-2 py-0.5 ${sellMode === m ? "border-acc/40 bg-acc/15 text-acc" : "border-white/10 text-mut hover:text-fg"}`}>{{ pct: "% of holdings", random: "Random %" }[m]}</button>
                   ))}
                   {sellMode === "pct"
-                    ? <>{[25, 50, 100].map((v) => <button key={v} onClick={() => setPct(v)} className={`rounded-md px-1.5 py-0.5 font-mono ${pct === v ? "text-acc" : "text-mut hover:text-fg"}`}>{v}%</button>)}<input type="range" min={1} max={100} value={pct} onChange={(e) => setPct(+e.target.value)} aria-label="Sell portion" className="w-32 accent-[#ff4fa3]" /><span className="w-10 text-right font-mono">{pct}%</span></>
+                    ? <>{[25, 50, 100].map((v) => <button key={v} onClick={() => setPct(v)} className={`rounded-md px-1.5 py-0.5 font-mono ${pct === v ? "text-acc" : "text-mut hover:text-fg"}`}>{v}%</button>)}<input type="range" min={1} max={100} value={pct} onChange={(e) => setPct(+e.target.value)} aria-label="Sell portion" className={`w-32 ${only ? "accent-[#7132f5]" : "accent-[#ff4fa3]"}`} /><span className="w-10 text-right font-mono">{pct}%</span></>
                     : <><input value={sMin} onChange={(e) => setSMin(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" aria-label="Random sell minimum %" className="w-14 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={sMax} onChange={(e) => setSMax(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" aria-label="Random sell maximum %" className="w-14 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">% each</span></>}
                   <button onClick={() => void run("sell")} disabled={busy} className="ml-auto rounded-lg bg-down/15 px-4 py-1.5 font-semibold text-down disabled:opacity-40">Sell</button>
                 </div>
-                {preview && <p className="font-mono text-[10px] text-mut" data-fee-preview="sell">{preview.sell}</p>}
+                {preview?.sell && <p className="font-mono text-[10px] text-mut" data-fee-preview="sell">{preview.sell}</p>}
               </div>
 
               <div className="space-y-2 rounded-lg border border-white/[0.06] p-3">
@@ -584,7 +590,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
               </div>
               {/* (`only`, INK Launcher's desk: auto orders are left out until they are proven on its chain) */}
               {!only && ad.family === "evm" && mkt && <AdapterAutoOrders chain={chain} token={token.token} symbol={token.symbol} selected={sel} run={runAuto} />}
-              <p className="text-[10px] text-mut">Each wallet trades in its own transaction{atomicOk ? " (or all in one, paid from your wallet)" : ""}. Bundle fee {feeOf(wallets.length) / 100}% on buys and sells{referrer ? " (20% of it to your referrer)" : ""}. A buy keeps {fmt(EVM_GAS_ROOM, 18)} {ad.limits.gasSymbol} in each wallet for gas. Your keys never leave this browser.</p>
+              <p className="text-[10px] text-mut">Each wallet trades in its own transaction{atomicOk ? " (or all in one, paid from your wallet)" : ""}. {only ? "No bundle fee and no funding fee" : <>Bundle fee {feeOf(wallets.length) / 100}% on buys and sells</>}{referrer && !only ? " (20% of it to your referrer)" : ""}. A buy keeps {fmt(EVM_GAS_ROOM, 18)} {ad.limits.gasSymbol} in each wallet for gas. Your keys never leave this browser.</p>
             </>
           )}
         </div>

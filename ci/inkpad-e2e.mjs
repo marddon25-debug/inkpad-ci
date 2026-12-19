@@ -565,7 +565,7 @@ async function main() {
       const open = (await desk.innerText()).replace(/\s+/g, " ");
       log(`NOTE Bundler: the desk after unlocking: ${open.slice(0, 1500)}`);
       check(/leaves about 0\.0001 ETH in the wallet/.test(open), "Bundler: the desk says what a sweep leaves behind");
-      check(/Bundle fee 0% on buys and sells/.test(open) && !/0\.5%|\b3%|\b1%/.test(open), "Bundler: the desk states a 0% bundle fee and no funding fee");
+      check(/No bundle fee and no funding fee/.test(open) && !/0\.5%|\b3%|\b1%/.test(open), "Bundler: the desk states there is no bundle fee and no funding fee");
       check(!/Auto orders|stop-loss|take-profit/i.test(open), "Bundler: no auto-orders panel on the desk");
       await brandCheck(page, "Bundler unlocked");
       await shot(page, "bundler-unlocked");
@@ -583,11 +583,44 @@ async function main() {
       check(fundCost >= 0n && fundCost < 10n ** 15n, `Bundler fund: the paying wallet spent the ${formatEther(EACH * BigInt(N))} ETH it sent plus only gas (${formatEther(fundCost)} ETH)`);
       check((await eth(FEE_WALLET)) === feeBefore, "Bundler fund: no fee was taken (the fee wallet's balance is unchanged to the wei)");
 
+      // Export keys, the last-resort recovery: the file's keys must control exactly the wallets on the desk.
+      // (the keys are read here only to derive their addresses; none is printed)
+      {
+        const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), desk.getByRole("button", { name: "Export keys", exact: true }).click()]);
+        const rows = require("fs").readFileSync(await dl.path(), "utf8").trim().split("\n");
+        const { privateKeyToAccount } = require("viem/accounts");
+        const pairs = rows.slice(1).map((r) => r.split(","));
+        check(rows[0] === "address,private_key" && pairs.length === N && pairs.every(([a, k], i) => a === ws[i] && privateKeyToAccount(k.trim()).address.toLowerCase() === a.toLowerCase()), `Bundler export: the file lists the ${N} wallets in order and each key controls its address (${dl.suggestedFilename()})`);
+      }
+
       // buy
       await desk.getByRole("button", { name: "Same amount", exact: true }).first().click();
       await desk.getByLabel("Buy per wallet").fill("0.005");
-      await desk.getByRole("button", { name: "Buy", exact: true }).first().click();
-      await landed("buy");
+      // A round that does not go through whole: the third wallet cannot pay (its ETH is taken down to 0.0001 on the
+      // fork), so its buy does not happen while the others land. Nothing of it may be lost or stuck, and once it has
+      // its ETH again a buy for that wallet alone goes through.
+      {
+        const W3 = ws[2];
+        await rpc("anvil_setBalance", [W3, "0x" + (10n ** 14n).toString(16)]);
+        await desk.getByRole("button", { name: "Refresh", exact: true }).click();
+        await page.waitForTimeout(2500);
+        await desk.getByRole("button", { name: "Buy", exact: true }).first().click();
+        await page.getByText(new RegExp(`Results · ${N - 1} landed`)).first().waitFor({ timeout: 180_000 }).catch(() => {});
+        const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim();
+        check(new RegExp(`^Results · ${N - 1} landed · 1 (failed|sat out)$`).test(r), `Bundler part-way: ${N - 1} wallets bought and the one that cannot pay is reported, not hidden (${r})`);
+        const wethOf = (a) => pub.readContract({ address: "0x4200000000000000000000000000000000000006", abi: erc20, functionName: "balanceOf", args: [a] });
+        check((await eth(W3)) === 10n ** 14n && (await bal(token, W3)) === 0n && (await wethOf(W3)) === 0n, "Bundler part-way: that wallet spent nothing and holds no token and no WETH");
+        await rpc("anvil_setBalance", [W3, "0x" + funded[2].toString(16)]);
+        await desk.getByRole("button", { name: "Refresh", exact: true }).click();
+        await page.waitForTimeout(2500);
+        await desk.locator('label input[type="checkbox"]').nth(2).check();
+        await desk.getByRole("button", { name: "Buy", exact: true }).first().click();
+        await page.getByText(/Results · 1 landed/).first().waitFor({ timeout: 120_000 }).catch(() => {});
+        const r2 = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim();
+        check(/^Results · 1 landed$/.test(r2) && (await bal(token, W3)) > 0n, `Bundler part-way: with its ETH back, a buy for that wallet alone lands (${r2})`);
+        await desk.getByRole("button", { name: "none", exact: true }).click();
+        await page.waitForTimeout(1000);
+      }
       const held = await Promise.all(ws.map((a) => bal(token, a)));
       const afterBuy = await Promise.all(ws.map(eth));
       check(held.every((h) => h > 0n), `Bundler buy: every wallet holds the token (${held.map((h) => String(h / 10n ** 18n)).join(", ")})`);
