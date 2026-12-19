@@ -69,6 +69,40 @@ export function mergeFills(candles: MergeCandle[], fills: MergeFill[], interval:
   return merged;
 }
 
+/** Buckets after the oldest fill that hold no fill of the chart's own pools are flat at the previous close (owner
+ *  2026-12-19, $CUIT 15m: a bucket in which only a 25%-fee CUIT/USDC side pool traded closed at Ekubo's all-pool VWAP,
+ *  2.4x the market, and drew a spike to $500K in a $200K chart). The fills reach back to the oldest one, so such a
+ *  bucket had no trade in any pool the chart draws: Ekubo's price there is another pool's. Older buckets are untouched;
+ *  every candle after a flattened one opens at the previous close. Input is never changed. */
+export function flatUnfilled<C extends MergeCandle>(candles: readonly C[], fills: readonly MergeFill[], interval: number): C[] {
+  const ok = fills.filter((f) => f.priceUsd > 0 && Number.isFinite(f.time));
+  if (!ok.length || !(interval > 0)) return candles as C[];
+  const first = Math.floor(Math.min(...ok.map((f) => f.time)) / interval) * interval;
+  // each filled bucket's fill range (with fills, its wicks come from them and its body: mergeFills' rule)
+  const range = new Map<number, [number, number]>();
+  for (const f of ok) {
+    const t = Math.floor(f.time / interval) * interval, r = range.get(t);
+    range.set(t, r ? [Math.max(r[0], f.priceUsd), Math.min(r[1], f.priceUsd)] : [f.priceUsd, f.priceUsd]);
+  }
+  const had = new Set(range.keys());
+  const out = candles.map((c) => ({ ...c }));
+  let changed = false;
+  for (let i = 1; i < out.length; i++) {
+    const c = out[i], prev = out[i - 1].close;
+    if (c.time > first && !had.has(c.time) && prev > 0) {
+      if (c.open !== prev || c.high !== prev || c.low !== prev || c.close !== prev) changed = true;
+      Object.assign(c, { open: prev, high: prev, low: prev, close: prev });
+    } else if (changed && prev > 0 && c.open !== prev) {
+      // (its old open was the spike: a filled bucket's wicks are redrawn from its fills, an older one keeps its own)
+      const r = range.get(c.time);
+      c.open = prev;
+      c.high = r ? Math.max(r[0], c.open, c.close) : Math.max(c.high, c.open, c.close);
+      c.low = r ? Math.min(r[1], c.open, c.close) : Math.min(c.low, c.open, c.close);
+    }
+  }
+  return changed ? out : (candles as C[]);
+}
+
 /** The chart is one pair's chart, as DexScreener / GeckoTerminal draw it: only the fills of the pool
  *  most of the money trades in (by USD volume). A side pool's fill can sit 2-3x off that market
  *  (measured on $STARKPAD 2026-12-06: a 0.5% pool fill at 1.56e-5 against 3.6e-5 drew a false low

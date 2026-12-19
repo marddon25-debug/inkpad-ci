@@ -104,7 +104,7 @@ test("limit drops between quote and confirm: the confirm reads the limits again 
   assert.match(quote, /allInOrder\(\[openForOrders\(c, "buy"\), pickBuyFunding\(fundingIo, net6\)/);
   assert.match(quote, /const \{ pick, limits: fl \} = funded;\n\s+if \("refuse" in pick\) throw bad\(pick\.refuse, 400, \{ maxUsd6: pick\.maxUsd6\.toString\(\) \}\);/);
   // the page sends the path it quoted
-  assert.match(src("components/starknet/stocks/TradeBox.tsx"), /const path = quote\?\.q\?\.side === "buy" \? quote\.q\.funding\?\.path : undefined;\n\s+const ask = \(\) => stocksConfirm\(\{[^}]*ack, path \}\);/);
+  assert.match(src("components/starknet/stocks/TradeBox.tsx"), /const path = quote\?\.q\?\.side === "buy" \? quote\.q\.funding\?\.path : undefined;\n(\s+\/\/[^\n]*\n\s+const offer = [^\n]*\n\s+const useInstant = [^\n]*\n)?\s+const ask = \(\) => stocksConfirm\(\{[^}]*ack, path(, instant: useInstant)? \}\);/);
 });
 
 // ───────────────────────────── the ETH leg (server) ─────────────────────────────
@@ -283,7 +283,10 @@ test("byte-identical: the USDC path signs exactly Layerswap's USDC deposit, as b
   } finally { restore(); }
   // the server's USDC swap request and deposit call are the same text as before the ETH path existed
   const sv = src("lib/server/starknet/stockRouteB.ts");
-  assert.match(sv, /source_network: LS_NETWORK\.starknet, source_token: "USDC", destination_network: LS_NETWORK\.robinhood, destination_token: "USDG", amount: dec6\(net6\),\n\s+source_address: sn, destination_address: box, refund_address: sn, reference_id: hash, refuel: false,/);
+  assert.match(sv, /source_network: LS_NETWORK\.starknet, source_token: "USDC", destination_network: LS_NETWORK\.robinhood, destination_token: "USDG", amount: dec6\(net6\),\n\s+source_address: sn, destination_address: box, refund_address: onChain, reference_id: hash, refuel: false,/);
+  // the refund goes to the buyer on a standard buy; only an instant order (USDC path only) names its vault
+  assert.match(sv, /const onChain = inst \? snUser32\(inst\.vault\) : sn,/);
+  assert.match(sv, /if \(b\.instant === true && \(!instantServerOn\(\) \|\| pick\.path !== "usdc"\)\) throw bad\(/);
   assert.match(sv, /: buyDepositCalls\(dep, \{ usdc: SN_USDC, amount6: net6, sequence: seq \}\)\)\];/);
   assert.match(sv, /return \[\.\.\.fee, \.\.\.buyDepositCalls\(dep, \{ usdc: SN_USDC, amount6: BigInt\(o\.ls\.amount6\), sequence: BigInt\(o\.ls\.seq\) \}\)\];/);
 });

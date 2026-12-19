@@ -111,6 +111,8 @@ test("u30 c and e: staged Sell all and the timing line", () => {
   assert.match(A, /if \(go\.length\) p\.onTiming\?\.\(\{ plannedMs: reviewAt - t0, sentMs: sentAt - sendAt, confirmedMs: Date\.now\(\) - sendAt \}\);/);
   const D = read("components/bundle/StarknetDesk.tsx");
   assert.match(D, /if \(pv && !pv\.canPay\)/, "refused when the pool can't pay");
-  assert.match(D, /window\.confirm\(`\$\{head\}/, "the expected STRK is shown before anything is sent");
+  // owner 2026-12-19: no Continue? box before a staged Sell all; the summary goes on the stage line as the first part starts
+  assert.doesNotMatch(D, /window\.confirm\(`\$\{head\}/, "no re-confirm box");
+  assert.match(D, /setStage\(head\.split\("\\n"\)\[0\]\);/, "the expected STRK is shown as the sale starts");
   assert.match(D, /data-desk-timing-line>\{timingLine\(timing\)\}/);
 });

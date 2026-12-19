@@ -178,14 +178,16 @@ export function decodeMulticall(calldata: string[]): { to: bigint; selector: big
   }
 }
 
-/** Does the buyer's tx carry EXACTLY the calls they were quoted (same order, same targets, selectors, calldata)?
- *  `selectorOf` maps an entrypoint name to its selector (starknet.js hash.getSelectorFromName on the server). */
+/** Does the buyer's own successful tx carry the calls they were quoted, in order and back to back (same targets,
+ *  selectors, calldata)? Calls before or after them are allowed (a coin swap in front): the quoted calls ran, so the
+ *  payment happened. A tx sent by anyone else (a relayer, an outside execution) never matches: that order is paged and
+ *  minted by hand. `selectorOf` maps an entrypoint name to its selector (starknet.js hash.getSelectorFromName). */
 export function paymentMatches(p: { sender: string; buyer: string; calldata: string[]; expected: SnCall[]; selectorOf(name: string): string }): boolean {
   if (BigInt(p.sender) !== BigInt(p.buyer) || p.expected.length === 0) return false;
   const got = decodeMulticall(p.calldata);
-  if (!got || got.length !== p.expected.length) return false;
-  return p.expected.every((e, k) => {
-    const g = got[k];
-    return g.to === BigInt(e.contractAddress) && g.selector === BigInt(p.selectorOf(e.entrypoint)) && g.data.length === e.calldata.length && g.data.every((x, j) => x === BigInt(e.calldata[j]));
-  });
+  if (!got || got.length < p.expected.length) return false;
+  const want = p.expected.map((e) => ({ to: BigInt(e.contractAddress), selector: BigInt(p.selectorOf(e.entrypoint)), data: e.calldata.map((x) => BigInt(x)) }));
+  const eq = (g: { to: bigint; selector: bigint; data: bigint[] }, w: (typeof want)[number]) => g.to === w.to && g.selector === w.selector && g.data.length === w.data.length && g.data.every((x, j) => x === w.data[j]);
+  for (let i = 0; i + want.length <= got.length; i++) if (want.every((w, k) => eq(got[i + k], w))) return true;
+  return false;
 }

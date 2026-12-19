@@ -936,7 +936,9 @@ function TradeCard(p: {
       if (pv?.empty) { setStage(""); toast({ kind: "err", text: "The pool has no STRK left to sell into. Nothing was sent." }); return; }
       if (pv && !pv.canPay) { setStage(""); toast({ kind: "err", text: `The pool's STRK side can't pay for all ${fmt(pv.tokens, token.decimals)} $${token.symbol}, even in parts. Sell less. Nothing was sent.` }); return; }
       const head = pv ? `Sell all ${fmt(pv.tokens, token.decimals)} $${token.symbol} (${token.address.slice(0, 6)}…${token.address.slice(-4)}) from ${ws.length} wallet${ws.length === 1 ? "" : "s"} in ${stageN} parts, a few blocks apart.\n\nExpected ≈ ${fmt(pv.expected, 18)} STRK in all after fees at today's pool (parts sold later can get less if others sell meanwhile).` : `Sell all $${token.symbol} from ${ws.length} wallets in ${stageN} parts. Each part is priced on chain when it runs.`;
-      if (!window.confirm(`${head}\n\nEvery part keeps each wallet's own minimum (your ${st.slipBps / 100}% slippage). Continue?`)) { setStage(""); return; }
+      // owner 2026-12-19 ("the bundler tx needs to go directly without re-confirming from my side"): no Continue? box;
+      // the summary shows on the stage line while the first part goes out (the pool checks above still refuse)
+      setStage(head.split("\n")[0]);
       const r = await sn.stagedSell({ token: token.address, wallets: ws, parts: stageN, feeBps, referrer: p.referrer, slipBps: st.slipBps, gapMs: 6_000, onLeg: p.onLeg, onTiming: p.onTiming,
         onProgress: (g) => setStage(`Part ${g.part} of ${g.parts}${g.waiting ? " done, next in a few blocks" : ""} · ${g.sold} wallet${g.sold === 1 ? "" : "s"} sold${g.failed ? ` · ${g.failed} failed` : ""} · ≈ ${fmt(g.received, 18)} STRK received`) });
       setStage(`${r.stopped ? `Stopped after part ${r.partsDone}: ${r.stopped}` : `Sold in ${r.partsDone} part${r.partsDone === 1 ? "" : "s"}`} · ≈ ${fmt(r.received, 18)} STRK received${pv ? ` (expected ≈ ${fmt(pv.expected, 18)})` : ""}`);

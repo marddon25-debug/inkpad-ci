@@ -7,7 +7,7 @@ import { lastMarket, tokenMarket } from "./market";
 import { quoteUsd } from "./prices";
 import { snCall } from "./rpc";
 import { kvLoad, kvSave } from "../kv";
-import { fillsForQuote, gtWins, mainPoolFills, mergeFills } from "../../starknet/chartMerge";
+import { fillsForQuote, flatUnfilled, gtWins, mainPoolFills, mergeFills } from "../../starknet/chartMerge";
 import { chartFills, poolSetOf } from "../../starknet/poolSet";
 import { getLaunch } from "./launches";
 import { launchMarket, launchStatus } from "./tape";
@@ -279,7 +279,8 @@ async function build(token: string, tf: ChartTf): Promise<Candle[]> {
   if (pset?.real?.length) poolsMemo.set(token, [...pset.real]);
   const raw = tm?.trades ?? tape?.trades ?? [];
   const fills = chartFills(raw, pset) ?? mainPoolFills(fillsForQuote(raw, quote.address), tm?.poolId);
-  if (fills.length) out.splice(0, out.length, ...mergeFills(out, fills, interval));
+  // (a bucket after the oldest fill with no fill of these pools is flat: Ekubo's VWAP there is a side pool's, chartMerge)
+  if (fills.length) out.splice(0, out.length, ...flatUnfilled(mergeFills(out, fills, interval), fills, interval));
   // Older history from GeckoTerminal (fetched here, stored for good): every bucket before our first
   // fill, back to the pool's creation (1000 candles: 41 days at 1h). Owner 2026-12-06: "charts need history".
   const gt = await gtHistory(token, tf).catch(() => []);

@@ -219,7 +219,9 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   // (the larger of the market read and the landed trades on this page: the market read is cached and can lag a trade)
   const tapeVol = inkTapeVolume24h(tradesAsc, now);
   const volBase = market ? Math.max(market.volume24hBase, tapeVol) : 0;
-  const vol = market ? readUsd({ data: market, usd: volBase > market.volume24hBase ? volBase * market.quoteUsd : market.volume24hUsd, base: volBase, quoteSymbol: token.quoteSymbol, rate: market.quoteUsd, source: UNREAD_TRADES, pendingText: "-" }) : null;
+  // (the page's own landed trades are a read too: when they hold a 24 h volume, it is shown even while the market read
+  // of the history is marked unread; with neither, "-")
+  const vol = market ? readUsd({ data: market, usd: volBase > market.volume24hBase ? volBase * market.quoteUsd : market.volume24hUsd, base: volBase, quoteSymbol: token.quoteSymbol, rate: market.quoteUsd, source: tapeVol > 0 ? undefined : UNREAD_TRADES, pendingText: "-" }) : null;
   const holders = market && !isUnread(market, UNREAD_HOLDERS) && market.holders > 0 ? fmtCompact(market.holders) : "-";
   const tradeValue = (base: number) => readUsd({ ...usdArgs, usd: base * qUsd, base }).text;
   const explorer = inkAddressUrl(cfg, token.address);

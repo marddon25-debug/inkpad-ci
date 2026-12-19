@@ -124,3 +124,21 @@ test("24h/1h change: the reference fill is a main-pool fill, not a side pool's f
   assert.ok(o.any < -50, `without the main pool the side pool's 3e-4 is the reference (the bug): ${o.any}`);
   assert.ok(Math.abs(o.vol - 20) < 1e-9, "volume still counts every pool");
 });
+
+test("a bucket after the oldest fill with no fill of the chart's pools is flat at the previous close ($CUIT 15m 2026-12-19: a side-pool-only bucket drew a 2.4x spike)", () => {
+  const I = 900, t0 = 1796656500;
+  const c = (k, o, h, l, cl, v = 1) => ({ time: t0 + k * I, open: o, high: h, low: l, close: cl, volume: v });
+  const candles = [c(0, 2.0, 2.1, 1.9, 2.04), c(1, 2.04, 2.1, 2.0, 2.04), c(2, 2.04, 5.03, 2.04, 5.03, 0), c(3, 5.03, 5.03, 1.92, 1.92), c(4, 1.92, 2.0, 1.9, 1.95)];
+  const fills = [{ time: t0 + 10, priceUsd: 2.04, valueUsd: 50 }, { time: t0 + I + 10, priceUsd: 2.04, valueUsd: 50 }, { time: t0 + 3 * I + 10, priceUsd: 1.92, valueUsd: 50 }, { time: t0 + 4 * I + 10, priceUsd: 1.95, valueUsd: 50 }];
+  const out = CM.flatUnfilled(candles, fills, I);
+  assert.deepEqual([out[2].open, out[2].high, out[2].low, out[2].close], [2.04, 2.04, 2.04, 2.04]);
+  assert.equal(out[3].open, 2.04);
+  assert.equal(out[3].high, 2.04);
+  assert.equal(Math.max(...out.map((x) => x.high)), 2.1);
+  assert.equal(candles[2].close, 5.03, "input untouched");
+  // buckets before the oldest fill stay as Ekubo drew them; no fills: unchanged input returned
+  const early = [c(-2, 1, 9, 1, 9), ...candles];
+  assert.equal(CM.flatUnfilled(early, fills, I)[0].high, 9);
+  assert.equal(CM.flatUnfilled(candles, [], I), candles);
+  assert.match(read("lib/server/starknet/chart.ts"), /flatUnfilled\(mergeFills\(out, fills, interval\), fills, interval\)/);
+});

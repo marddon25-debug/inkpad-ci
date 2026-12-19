@@ -24,6 +24,7 @@ import { STRK } from "../../starknet/constants";
 import { hexFelt } from "../../starknet/encode";
 import { FINAL_STATES, RH_CHAIN_ID, RH_MAILBOX, SN_SELECTOR, USDG, snDispatchMessage, valueAtBox, type RouteBConfig } from "../../starknet/stockRouteB";
 import { guardIsmAbi, mailboxAbi, routeAbi, rescueBodyParams } from "../../starknet/stockRouteBAbi";
+import { instantKeeperTick, instantWatch } from "./stockMintFirstHooks";
 
 // ───────────────────────────── the keeper ─────────────────────────────
 
@@ -108,6 +109,9 @@ export async function runKeeper(d: KeeperDeps, signal: AbortSignal): Promise<Kee
     await d.beat({ at: d.now(), by: d.owner, pass, passMs: lastMs, ...stats, killed: kill, backoffMs: backoff }).catch(() => {});
     // 5. the watchdog's own silence (it watches the keeper; this is the other direction)
     if (d.watchdog && pass % WATCHDOG_CHECK_PASSES === 1) await d.watchdog().catch(() => {});
+    // 6. STARKStock instant buys (off unless STARKNET_STOCK_MINT_FIRST=1 and this process is the minter): never awaited,
+    //    never throws, throttled inside; stops with the kill switch and the lease like the order loop
+    if (!kill && leader) void instantKeeperTick(() => signal.aborted || !inner).catch(() => {});
     lastMs = d.now() - t0;
     await d.sleep(Math.max(0, passMs - lastMs));
   }
@@ -467,6 +471,7 @@ export async function runWatchdog(d: WatchdogDeps, signal: AbortSignal, once = f
       await d.save(state).catch(() => d.log("the watchdog's state couldn't be saved"));
       await d.beat({ at: d.io.now(), alarms: r.alarms.length, unread: r.unread.length, paused: r.paused, hold: r.hold }).catch(() => {});
       d.log(`pass: ${r.alarms.length} alarm(s), ${r.unread.length} unread${r.unread.length ? ` (${r.unread.slice(0, 3).join(", ")})` : ""}${r.hold ? ", new orders held" : ""}${r.paused ? ", PAUSED" : ""}`);
+      void instantWatch().catch(() => {}); // STARKStock instant buys: off unless its flag is on; never throws, 30 s inside
     } catch (e) {
       d.log(`pass failed (${String((e as Error)?.message ?? e).slice(0, 160)})`);
     }

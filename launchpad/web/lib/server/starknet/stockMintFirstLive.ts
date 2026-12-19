@@ -1,6 +1,6 @@
 import "server-only";
-// STARKStock instant buy ("mint-first"): the LIVE deps for stockMintFirstGate / Keeper / Watch. Nothing imports this
-// file until the patch plan (docs/STOCK_MINT_FIRST_PATCH_PLAN.md) is applied, and every entry is inert unless
+// STARKStock instant buy ("mint-first"): the LIVE deps for stockMintFirstGate / Keeper / Watch. Only stockMintFirstHooks.ts
+// loads it, on demand, past the server flag (docs/STOCK_MINT_FIRST_PATCH_PLAN.md), and every entry is inert unless
 // STARKNET_STOCK_MINT_FIRST=1, lib/starknet/stockMintFirst.json names vaults and a minter, and this process has the
 // minter role with its key. Keys are named here only by env name (STOCK_MF_SN_ACCOUNT, STOCK_MF_SN_KEY); this code
 // never logs or stores them. Route B's own rule is reused unchanged: newOrdersProblem("buy", liveOrderGate(config)).
@@ -11,9 +11,11 @@ import { sessionProblem } from "../../starknet/stockFast";
 import { kvLoad, kvSave } from "../kv";
 import { snCall, snRpc, starknetNodes } from "./rpc";
 import { referenceLive } from "./stockFastLive";
-import { liveOrderGate, newOrdersProblem } from "./stockRouteBGuard";
+import { parseEventLogs, type Hex } from "viem";
+import { boxAbi } from "../../starknet/stockRouteBAbi";
+import { liveOrderGate, newOrdersProblem, notifySilence } from "./stockRouteBGuard";
 import { stockRouteBConfig } from "./stockRouteB";
-import { snTxStatus } from "./stockRouteBRelay";
+import { rhClient, snTxStatus } from "./stockRouteBRelay";
 import type { GateDeps } from "./stockMintFirstGate";
 import type { KeeperDeps, MfOrder } from "./stockMintFirstKeeper";
 
@@ -141,6 +143,29 @@ export async function liveWatchInput() {
   if (!cfg) return null;
   const vaults = await Promise.all(cfg.vaults.map(async (v) => ({ v, view: await readVault(v), px6: (await livePx6(v))?.px6 ?? null })));
   return { now: Date.now(), minter: cfg.minter, vaults, orders: await openOrders() };
+}
+
+/** The live price of a configured stock (two sources or none). */
+export async function pxFor(ticker: string): Promise<bigint | null> {
+  const v = mintFirstConfig()?.vaults.find((x) => x.ticker === ticker);
+  return v ? ((await livePx6(v))?.px6 ?? null) : null;
+}
+
+/** The stock the box sent to Starknet in its Bought event (the same decimals on both sides). null = unread. */
+export async function boughtSent(tx: string, box: string): Promise<bigint | null> {
+  try {
+    const rc = await rhClient().getTransactionReceipt({ hash: tx as Hex });
+    const ev = parseEventLogs({ abi: boxAbi, logs: rc.logs, eventName: "Bought", strict: false }).find((l) => l.address.toLowerCase() === box.toLowerCase());
+    const sent = (ev?.args as { sent?: bigint } | undefined)?.sent;
+    return typeof sent === "bigint" ? sent : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Instant alarms: the same log line and webhook as route B's own (STOCK_ROUTE_B_ALERT_URL). */
+export async function alarm(a: { key: string; level: "page" | "warn" | "info"; text: string }): Promise<void> {
+  await notifySilence("instant", { key: a.key, level: a.level === "info" ? "warn" : a.level, text: a.text }).catch(() => {});
 }
 
 export { MF };
