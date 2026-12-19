@@ -96,7 +96,8 @@ function useDeskData(token: string) {
   const [strkAlerts] = useStrkAlerts();
   const bg = alertRules.some((r) => r.on) || strkAlerts.some((a) => a.on && !a.done);
   // the terminal's Starknet snapshot and its live tail (same URL, same cadence, same receipt rule)
-  const termUrl = withBase(`/api/terminal/${token}?chain=starknet`);
+  // desk=1: the desk reads a token the owner hid from the public lists too (app/api/terminal route)
+  const termUrl = withBase(`/api/terminal/${token}?chain=starknet&desk=1`);
   const [partialPoll, setPartialPoll] = useState(false);
   const q = usePoll<TerminalData>(termUrl, { every: partialPoll ? 1500 : 5000, persist: true, stamp: (x: TerminalData) => x?.at ?? 0, background: bg });
   const d = q.data?.address ? q.data : null;

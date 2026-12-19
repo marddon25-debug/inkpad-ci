@@ -68,8 +68,8 @@ function PinnedRow({ p, onWarm }: { p: PinnedIn; onWarm?: (t: string) => void })
         <span className="grid w-4 shrink-0 place-items-center text-[#EC796B]" aria-hidden><Star size={13} /></span>
         <span className="relative shrink-0"><TokenAvatar src={p.logo} symbol={p.symbol} address={p.token} size={30} square /></span>
         <span className="relative min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <bdi dir="ltr" className="truncate text-[13.5px] font-bold leading-5 text-fg">${p.symbol || "-"}</bdi>
+          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+            <bdi dir="ltr" className="shrink-0 text-[13.5px] font-bold leading-5 text-fg">${p.symbol || "-"}</bdi>
             {isOfficialPin(p.token)
               ? <span className="shrink-0 rounded-full bg-[#EC796B] px-1.5 py-px text-[9px] font-bold uppercase text-[#1a1114]" title="STARKPad's own token" data-side-official>{OFFICIAL_TAG}</span>
               : <span className="shrink-0 rounded-full bg-[#EC796B] px-1.5 py-px text-[9px] font-bold uppercase text-[#1a1114]" title="Promoted on STARKPad" data-side-featured>{FEATURED_TAG}</span>}

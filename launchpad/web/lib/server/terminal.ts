@@ -1776,8 +1776,8 @@ function keepRunning(p: Promise<unknown>): void {
   const keep = p.catch(() => {});
   try { after(() => keep); } catch { /* not in a request */ }
 }
-export async function terminalLive(chainKey: string, address: string, since: number): Promise<{ trades: TerminalTrade[]; at: number; pending?: boolean }> {
-  const full = terminalFor(chainKey, address);
+export async function terminalLive(chainKey: string, address: string, since: number, o?: { desk?: boolean }): Promise<{ trades: TerminalTrade[]; at: number; pending?: boolean }> {
+  const full = terminalFor(chainKey, address, o);
   let d: TerminalData;
   if (chainKey === "starknet") {
     d = await full; // liveStarknet bounds its own wait (~1-2 s) and serves its quick partial copy
@@ -1827,11 +1827,13 @@ export async function terminalLive(chainKey: string, address: string, since: num
   return { trades: trades.filter((t) => t.time >= since), at: Date.now() };
 }
 
-export function terminalFor(chainKey: string, address: string): Promise<TerminalData> {
+/** `desk`: the bundle desk and the trade store read a hidden token too (owner 2026-12-19: "i need to have access in the
+ *  bundle"); the hide is a LISTING rule, enforced where a public page asks (the terminal route without ?desk=1). */
+export function terminalFor(chainKey: string, address: string, o?: { desk?: boolean }): Promise<TerminalData> {
   if (chainKey === "starknet") {
     const a = feltHex(address);
     if (!a) throw new Error("bad starknet address");
-    if (HIDDEN_TOKENS.some((h) => BigInt(h) === BigInt(a))) throw Object.assign(new Error("This token is no longer listed on STARKPad."), { status: 404, expose: true });
+    if (!o?.desk && HIDDEN_TOKENS.some((h) => BigInt(h) === BigInt(a))) throw Object.assign(new Error("This token is no longer listed on STARKPad."), { status: 404, expose: true });
     return liveStarknet(`starknet|${a}`);
   }
   if (chainKey === "solana") {

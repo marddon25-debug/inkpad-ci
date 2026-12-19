@@ -147,7 +147,7 @@ const BUY_Q = { side: "buy", ticker: "NVDA", symbol: "S-NVDA", decimals: 18, pay
 const SELL_Q = { side: "sell", ticker: "NVDA", symbol: "S-NVDA", pay: "1000000000000000000", expect: "188100000", min: "187000000", keeperFee: "100000", feeBps: 25, waitS: 0, seconds: 25,
   costs: { layerswapUsd: 0.1, keeperUsdg: "100000", feeBps: 25, hyperlaneStrk: "0" } };
 
-test("quote: a buy prints one STARKPad fee line (no route details), the minimum you get, the expected amount and ~27 s", async () => {
+test("quote: a buy prints one STARKPad fee line (no route details), the minimum you get, the expected amount and ~1 min", async () => {
   const v = Q.quoteView(BUY_Q);
   assert.deepEqual(v.lines.map((l) => l.key), ["platform", "gas"]);
   assert.deepEqual(v.lines.map((l) => l.key), [...Q.BUY_FEE_KEYS]);
@@ -165,20 +165,20 @@ test("quote: a buy prints one STARKPad fee line (no route details), the minimum 
   assert.equal(v.minimum, "0.263 S-NVDA");
   assert.equal(v.expected, "≈ 0.265 S-NVDA");
   assert.equal(v.pay, "50 USDC");
-  assert.equal(v.eta, "~27 s");
+  assert.equal(v.eta, "~1 min");
   assert.match(v.rate, /^1 S-NVDA ≈ 188\.67\d* USDC$/);
   assert.match(v.ifNotFilled, /come back/);
   assert.equal(Q.quoteMinimum(BUY_Q), 263000000000000000n);
 });
 
-test("quote: a sale prints the Hyperlane hook line instead of the delivery one, the minimum in USDC and ~29 s (+ any wait)", () => {
+test("quote: a sale prints the Hyperlane hook line instead of the delivery one, the minimum in USDC and ~45 s (+ any wait)", () => {
   const v = Q.quoteView(SELL_Q, 18);
   assert.deepEqual(v.lines.map((l) => l.key), [...Q.SELL_FEE_KEYS]);
   const by = Object.fromEntries(v.lines.map((l) => [l.key, l.value]));
   assert.equal(by.platform, "0.25%");
   assert.equal(v.minimum, "187 USDC");
   assert.equal(v.pay, "1 S-NVDA");
-  assert.equal(v.eta, "~29 s");
+  assert.equal(v.eta, "~45 s");
   assert.equal(Q.quoteView({ ...SELL_Q, waitS: 40 }).eta, "~2 min");
 });
 
@@ -251,8 +251,8 @@ test("timeline: refund and rescue states say what happens and what the user can 
   assert.equal(T.stateInfo("sell", "returning").action.kind, "rescue");
   for (const s of ["rescue_requested", "rescue_ready"]) assert.equal(T.stateInfo("buy", s).tone, "rescue");
   assert.match(T.stateInfo("sell", "held").action.text, /on its own/);
-  assert.equal(T.etaSeconds("buy"), 27);
-  assert.equal(T.etaSeconds("sell"), 29);
+  assert.equal(T.etaSeconds("buy"), 60);
+  assert.equal(T.etaSeconds("sell"), 45);
 });
 
 test("owner rule: a result shows only at delivered, refunded or returned WITH its success receipt; \"Sent\" is a status", () => {

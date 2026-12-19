@@ -458,6 +458,9 @@ async function main() {
       await page.goto(`${BASE}/ink`, { waitUntil: "networkidle" });
       const lead = await waitFor(async () => ((await page.locator("[data-ink-lead]").count()) ? (await page.locator("[data-ink-lead]").innerText()).replace(/\s+/g, " ") : null), 60_000, "lead token on Discover").catch(() => "");
       // (on the fork of the live pad a real token may out-trade this one, so the lead is only required to be a token)
+      // the cards carry the token's 24 h volume (the trades this run made), not a dash
+      const cardVol = await waitFor(async () => { const t = (await page.locator(`a[href$="/token/${token}"]`).first().innerText()).replace(/\s+/g, " "); const m = /Vol 24h\s*(\$[\d.,]+[KMB]?)/i.exec(t); return m ? m[1] : null; }, 60_000, "24 h volume on the card").catch(() => "-");
+      check(cardVol !== "-", `Discover: the token's card shows its 24 h volume (${cardVol})`);
       check(/market cap/i.test(lead) && /trade \$/i.test(lead), `Discover: leads with the most traded token (${lead.slice(0, 90) || "not shown"})`);
       const mine = page.locator("[data-ink-card]", { hasText: "DROP" });
       check((await page.locator("[data-ink-trending] a").count()) >= 1 && (await mine.count()) >= 1, "Discover: there is a Trending list and the launched token is on the board");

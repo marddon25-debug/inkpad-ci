@@ -260,3 +260,14 @@ test("unwrap: all of the wrapped ETH, nothing for dust", async () => {
   assert.equal(inkUnwrapAmount(INK_UNWRAP_DUST - 1n), 0n);
   assert.equal(inkUnwrapAmount(0n), 0n);
 });
+
+test("board figures: what read is shown, what did not read is null, never zero", async () => {
+  const { inkBoardStat } = await import("../lib/inkpad/boardStats.ts");
+  const m = { volume24hUsd: 68.2, holders: 2, priceChange24hPct: -0.98, tradesUnread: false, holdersUnread: false };
+  assert.deepEqual(inkBoardStat(m, 1797637331), { volume24hUsd: 68.2, changePct: -0.98, holders: 2, createdAt: 1797637331 });
+  assert.deepEqual(inkBoardStat({ ...m, tradesUnread: true }, null), { volume24hUsd: null, changePct: null, holders: 2, createdAt: null });
+  assert.equal(inkBoardStat({ ...m, holdersUnread: true }, 0).holders, null);
+  assert.equal(inkBoardStat({ ...m, holders: 0 }, 0).holders, null, "no holder count read is not zero holders");
+  assert.deepEqual(inkBoardStat(null, null), { volume24hUsd: null, changePct: null, holders: null, createdAt: null });
+  assert.equal(inkBoardStat({ ...m, volume24hUsd: 0 }, null).volume24hUsd, 0, "a read volume of zero is zero");
+});

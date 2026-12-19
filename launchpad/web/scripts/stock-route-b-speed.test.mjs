@@ -178,9 +178,9 @@ test("S3: kvRead honours a shorter maxAgeMs (another process's save shows within
 
 // ───────────────────────────── honest timers ─────────────────────────────
 
-test("ETA: the page and the quote use the measured p50 legs (buy ~27 s, sale ~29 s plus any release wait)", () => {
-  assert.equal(T.etaSeconds("buy"), 27);
-  assert.equal(T.etaSeconds("sell", 40), 69);
+test("ETA: the page shows the measured live times (buy ~1 min, sale ~45 s plus any release wait)", () => {
+  assert.equal(T.etaSeconds("buy"), 60);
+  assert.equal(T.etaSeconds("sell", 40), 85);
   assert.deepEqual(S.OUR_LEGS_S, { buy: 14, sell: 14 });
   const sv = src("lib/server/starknet/stockRouteB.ts");
   assert.equal((sv.match(/seconds: q\.seconds \+ OUR_LEGS_S\.buy,/g) ?? []).length, 2, "quote and confirm");
@@ -192,4 +192,17 @@ test("the relayer account never reads its class before a delivery (2026-12-15: t
   const rl = readFileSync(new URL("../lib/server/starknet/stockRouteBRelay.ts", import.meta.url), "utf8");
   assert.match(rl, /new Account\(\{ provider, address, signer, cairoVersion: "1" \}\)/);
   assert.doesNotMatch(rl, /new Account\(\{ provider, address, signer \}\)/);
+});
+
+test("2026-12-19: previews reuse a fresh nearby price (10 s); confirm prices live; hidden tabs stop re-quoting", () => {
+  const last = { at: 1_000_000, amountIn: 10_000_000n, out: 40_000n };
+  assert.equal(S.KYBER_PREVIEW_FRESH_MS, 10_000);
+  assert.equal(S.previewFromLast(last, 10_200_000n, 1_009_000, S.KYBER_PREVIEW_FRESH_MS), 40_800n);
+  assert.equal(S.previewFromLast(last, 10_000_000n, 1_010_001, S.KYBER_PREVIEW_FRESH_MS), null, "older than 10 s: asks again");
+  assert.equal(S.previewFromLast(last, 10_000_000n, 1_030_000), 40_000n, "the 45 s fallback on a throttle is unchanged");
+  const sv = src("lib/server/starknet/stockRouteB.ts");
+  assert.match(sv, /const fresh = previewFromLast\(kyberLast\.get\(pair\), amountIn, Date\.now\(\), KYBER_PREVIEW_FRESH_MS\);/);
+  assert.match(sv, /const k = await kyberRouteLive\(USDG, s\.token, kin, null\); \/\/ confirm: the live price/);
+  const tb = src("components/starknet/stocks/TradeBox.tsx");
+  assert.equal((tb.match(/if \(!document\.hidden\) void (preview|payPreview)\(\);/g) ?? []).length, 2);
 });

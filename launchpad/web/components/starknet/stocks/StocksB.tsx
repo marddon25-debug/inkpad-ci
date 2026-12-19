@@ -21,6 +21,10 @@ import { TradeBox } from "./TradeBox";
 import { FastLaneSlot } from "./fast/FastLaneSlot";
 import { StocksRoadmap } from "./StocksRoadmap";
 import { StarkStockMark } from "./StarkStockMark";
+import { FEATURED_EXTRA } from "@/lib/starknet/featuredTokens";
+
+/** $STARKSTOCK, the stocks side's own token (lib/starknet/featuredTokens.ts): the hero links to where it trades. */
+const STARKSTOCK_TOKEN = FEATURED_EXTRA.find((f) => f.symbol === "STARKSTOCK")?.token ?? "";
 
 const ACK_KEY = "starkpad:s-stocks-ack:v1";
 
@@ -125,6 +129,12 @@ export function StocksBTab({ closed = null }: { closed?: string | null } = {}) {
             </p>
             <h2 className="mt-0.5 text-[24px] font-extrabold leading-tight tracking-tight sm:text-[30px]">{t("Stocks")} <span className="bg-gradient-to-r from-emerald-300 to-emerald-500 bg-clip-text text-transparent">on Starknet</span></h2>
             <p className="mt-1 text-[12.5px] text-mut">Real tokenized stocks in your own wallet. Buy with USDC, sell back to USDC, one signature.</p>
+            {/* owner 2026-12-19: "give the logo of starkstock .. and link to buy it" */}
+            {STARKSTOCK_TOKEN && (
+              <Link href={`/terminal/${STARKSTOCK_TOKEN}?chain=starknet`} className="mt-2 inline-flex min-h-[36px] items-center gap-2 rounded-full border border-[#EC796B]/55 bg-[#EC796B]/[0.14] py-1 pl-1.5 pr-3.5 text-[12.5px] font-bold text-fg shadow-[0_0_18px_-8px_rgba(236,121,107,0.8)] transition hover:border-[#EC796B] hover:bg-[#EC796B]/[0.24] [@media(pointer:coarse)]:min-h-[44px]" data-testid="sn-stocks-b-buy-token">
+                <StarkStockMark tile size={24} />Buy $STARKSTOCK<span aria-hidden className="text-[#EC796B]">&rarr;</span>
+              </Link>
+            )}
             {/* the liquidity page (its own flag, components/starknet/stockLiquidity/gate.ts): no link while it is dark */}
             {STOCKS_LP_ON && <Link href="/starknet/stocks/liquidity" className="mt-1.5 inline-block text-[12px] font-semibold text-emerald-300 hover:underline" data-testid="sn-stocks-b-lp-link">Earn swap fees: add liquidity</Link>}
           </div>
@@ -197,7 +207,7 @@ export function StocksBTab({ closed = null }: { closed?: string | null } = {}) {
       {/* owner 2026-12-14, astock.fi style: stock rail | chart | trade box; positions and orders underneath. On a phone:
           chart, then the trade box (thumb reach), then the rail. */}
       <StockStrip stocks={stocks} markets={markets} picked={stock.ticker} onPick={setPicked} className="xl:hidden" />
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[272px_minmax(0,1fr)_380px] min-[1500px]:grid-cols-[300px_minmax(0,1fr)_420px]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[272px_minmax(0,1fr)_380px] min-[1500px]:grid-cols-[300px_minmax(0,1fr)_420px] min-[1900px]:grid-cols-[340px_minmax(0,1fr)_460px]">
         {/* the rail takes the row's height (set by the chart and the trade column), never the other way round */}
         <div className="order-3 min-w-0 lg:col-span-2 xl:relative xl:order-1 xl:col-span-1 xl:min-h-[620px]">
           <StockRail stocks={stocks} markets={markets} picked={stock.ticker} onPick={setPicked} className="max-h-[360px] xl:absolute xl:inset-0 xl:max-h-none" />

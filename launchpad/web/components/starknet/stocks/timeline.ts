@@ -185,9 +185,10 @@ export function showResult(o: OrderLike): boolean {
   return !!receipt && o.showRow !== false;
 }
 
-/** Expected time for an order (docs/STOCK_ROUTE_B_SPEED.md, measured p50 legs 2026-12-11): a buy about 27 s, a sale
- *  about 29 s, plus any wait for release room. */
-export const ETA_S: Record<Side, number> = { buy: 27, sell: 29 };
+/** Expected time for an order, signed to delivered, plus any wait for release room. 2026-12-19: the old 27 s / 29 s
+ *  were the sum of p50 legs and never held live: the last delivered orders (Dec 15-19) took 57-73 s for a buy (one 211 s
+ *  while prices were throttled) and 35-46 s for a sale (one 118 s). Page shows "~1 min" and "~45 s". */
+export const ETA_S: Record<Side, number> = { buy: 60, sell: 45 };
 export function etaSeconds(side: Side, waitS = 0): number {
   return ETA_S[side] + (Number.isFinite(waitS) && waitS > 0 ? Math.ceil(waitS) : 0);
 }

@@ -52,7 +52,7 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
         return;
       }
       if (external) {
-        fetch(withBase(`/api/terminal/${token}?chain=${chain}`), { cache: "no-store" }).then((r) => r.json())
+        fetch(withBase(`/api/terminal/${token}?chain=${chain}&desk=1`), { cache: "no-store" }).then((r) => r.json())
           .then((d) => { if (dead) return; const t = termPick(d); if (t) setTrades(t); if (d?.stats?.priceUsd) setPriceUsd(Number(d.stats.priceUsd) || 0); }).catch(() => {});
         return;
       }
@@ -71,7 +71,7 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
   const liveUrl = useMemo(() => (since: number, fresh: boolean) => elys
     ? withBase(`/api/elysium/market/trades/${token}?since=${since}`)
     : external
-    ? withBase(`/api/terminal/${token}?chain=${chain}&live=1&since=${since}`)
+    ? withBase(`/api/terminal/${token}?chain=${chain}&desk=1&live=1&since=${since}`)
     : withBase(`/api/token/${token}/trades?chain=${chain}&since=${since}${fresh ? "&fresh=1" : ""}`), [token, external, chain, elys]);
   const live = useLiveTrades<Trade>({ url: liveUrl, base: trades, key: elys ? elysiumTapeKey : tapeKey, time: (t) => t.time, every: 1_500, pick: elys ? pickElysiumTrades : external ? termPick : undefined, optimisticToken: token });
   // Elysium: the full history - the 200-trade snapshot, live trades, and older pages on demand (back to the first trade).

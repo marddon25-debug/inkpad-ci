@@ -54,7 +54,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
   if (chain !== "starknet" && chain !== "solana" && !isMoveTerminalChain(chain) && !ix && !evmAppChain(chain)) {
     return NextResponse.json({ error: "unknown chain" }, { status: 400 });
   }
-  if (chain === "starknet" && HIDDEN_TOKENS.some((h) => BigInt(h) === BigInt(key))) {
+  // ?desk=1: the bundle desk only (owner 2026-12-19: the hidden token must still work "in the bundle"). Every public
+  // page asks without it and gets "no longer listed".
+  const desk = sp.get("desk") === "1";
+  if (!desk && chain === "starknet" && HIDDEN_TOKENS.some((h) => BigInt(h) === BigInt(key))) {
     return NextResponse.json({ error: "This token is no longer listed on STARKPad." }, { status: 404 });
   }
   const since = sp.get("since");
@@ -100,9 +103,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
     }
     // The store did not open (logged at boot): the computed answer this route served before it.
     if (live && since !== null && /^\d{1,12}$/.test(since)) {
-      return NextResponse.json(await terminalLive(chain, isMoveTerminalChain(chain) ? decodeURIComponent(address) : address, Number(since)), { headers: { "cache-control": "no-store" } });
+      return NextResponse.json(await terminalLive(chain, isMoveTerminalChain(chain) ? decodeURIComponent(address) : address, Number(since), { desk }), { headers: { "cache-control": "no-store" } });
     }
-    return NextResponse.json(terminalPayload(await terminalFor(chain, isMoveTerminalChain(chain) ? decodeURIComponent(address) : address), sp), { headers: { "cache-control": "public, max-age=0, s-maxage=8, stale-while-revalidate=600" } });
+    return NextResponse.json(terminalPayload(await terminalFor(chain, isMoveTerminalChain(chain) ? decodeURIComponent(address) : address, { desk }), sp), { headers: { "cache-control": "public, max-age=0, s-maxage=8, stale-while-revalidate=600" } });
   } catch (e: any) {
     return apiFail("terminal", e);
   }

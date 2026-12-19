@@ -443,8 +443,12 @@ function kyberRoute(tokenIn: Address, tokenOut: Address, amountIn: bigint, box: 
  *  STARKPad to slow down" (the keyless limit is per IP). A PREVIEW may reuse this pair's last answered price for
  *  KYBER_PREVIEW_STALE_MS, scaled to an amount within 5% of the one priced. Confirm never comes here: it prices live. */
 export const KYBER_PREVIEW_STALE_MS = 45_000;
-export function previewFromLast(last: { at: number; amountIn: bigint; out: bigint } | undefined, amountIn: bigint, now = Date.now()): bigint | null {
-  if (!last || last.amountIn <= 0n || amountIn <= 0n || now - last.at > KYBER_PREVIEW_STALE_MS || now < last.at) return null;
+/** 2026-12-19 live (stocks public): open pages' previews shared the per-IP price limit with the keeper's trade build, and
+ *  buy 0x59a3342cbb waited 27 s in "funded" on "Prices are busy". A preview now reuses this pair's answer for a nearby
+ *  amount for KYBER_PREVIEW_FRESH_MS before asking again. Previews only: confirm and the keeper always price live. */
+export const KYBER_PREVIEW_FRESH_MS = 10_000;
+export function previewFromLast(last: { at: number; amountIn: bigint; out: bigint } | undefined, amountIn: bigint, now = Date.now(), maxAgeMs = KYBER_PREVIEW_STALE_MS): bigint | null {
+  if (!last || last.amountIn <= 0n || amountIn <= 0n || now - last.at > maxAgeMs || now < last.at) return null;
   const d = amountIn > last.amountIn ? amountIn - last.amountIn : last.amountIn - amountIn;
   if (d * 20n > last.amountIn) return null;
   return (last.out * amountIn) / last.amountIn;
@@ -452,6 +456,8 @@ export function previewFromLast(last: { at: number; amountIn: bigint; out: bigin
 const kyberLast = new Map<string, { at: number; amountIn: bigint; out: bigint }>();
 async function kyberPreview(tokenIn: Address, tokenOut: Address, amountIn: bigint): Promise<{ data: Hex; out: bigint }> {
   const pair = `${tokenIn}:${tokenOut}`.toLowerCase();
+  const fresh = previewFromLast(kyberLast.get(pair), amountIn, Date.now(), KYBER_PREVIEW_FRESH_MS);
+  if (fresh !== null && fresh > 0n) return { data: "0x", out: fresh };
   try {
     const k = await kyberRoute(tokenIn, tokenOut, amountIn, null);
     if (k.out > 0n) kyberLast.set(pair, { at: Date.now(), amountIn, out: k.out });

@@ -821,7 +821,8 @@ function backfillBusy(chain: string, id: string): boolean {
 // ── terminal snapshot (and the trades of terminals that have no followable logs) ───────────────
 async function snapshot(st: StreamState): Promise<TerminalData | null> {
   const chain = st.chain;
-  const d = await terminalFor(chain, st.token);
+  // (desk: the store keeps a hidden token's trades for the bundle desk; the terminal route refuses it to public pages)
+  const d = await terminalFor(chain, st.token, { desk: true });
   const prev = snapGet<TerminalData>(st.id);
   const { trades, candles: _c, ...rest } = d;
   void _c;

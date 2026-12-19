@@ -27,7 +27,9 @@ const PAGE = 24;
 
 /** A market cap in dollars when the USD reference was read, else in the unit it was read in (lib/usd.ts). */
 const capOf = (t: TokenSummary) => readUsd({ data: t, usd: t.mcapUsd, base: t.mcapBase, quoteSymbol: t.quoteSymbol });
-const volOf = (t: TokenSummary) => (t.stats ? fmtUsdCompact(t.stats.volume24hUsd) : "-");
+// 24 h change: from the token's own market read when the board has it, else from the card's price line
+const changeOf = (t: TokenSummary) => { const c = (t.stats as { changePct?: number | null } | null | undefined)?.changePct; return typeof c === "number" ? c : inkChangePct(t.spark); };
+const volOf = (t: TokenSummary) => (t.stats && typeof t.stats.volume24hUsd === "number" ? fmtUsdCompact(t.stats.volume24hUsd) : "-");
 const holdersOf = (t: TokenSummary) => (t.stats && t.stats.holders !== null ? fmtCompact(t.stats.holders) : "-");
 const ageOf = (t: TokenSummary, now: number) => ageShort(inkCreated(t), now) || "-";
 
@@ -59,7 +61,7 @@ function Card({ t, now }: { t: TokenSummary; now: number }) {
       </span>
       <span className="mt-5 flex items-center justify-between gap-2">
         <span title={cap.title || "Market cap"} className="num truncate font-display text-[22px] font-semibold leading-tight tracking-tight text-fg">{cap.text}</span>
-        <InkChange pct={inkChangePct(t.spark)} title={CHANGE_TITLE} />
+        <InkChange pct={changeOf(t)} title={CHANGE_TITLE} />
       </span>
       <InkSpark pts={t.spark} className="mt-2 h-10 shrink-0" />
       {pct !== null ? <span className="mt-2.5 block"><InkProgress pct={pct} label={`${pct}%`} symbol={t.symbol} /></span> : null}
@@ -88,7 +90,7 @@ function Row({ t, now }: { t: TokenSummary; now: number }) {
       <span className="num truncate text-right text-[14px] font-semibold text-fg sm:text-left" title={cap.title || "Market cap"}>{cap.text}</span>
       <span className="num hidden truncate text-[13px] text-fg/90 sm:block">{volOf(t)}</span>
       <span className="num hidden truncate text-[13px] text-fg/90 sm:block">{holdersOf(t)}</span>
-      <span className="hidden sm:block"><InkChange pct={inkChangePct(t.spark)} title={CHANGE_TITLE} /></span>
+      <span className="hidden sm:block"><InkChange pct={changeOf(t)} title={CHANGE_TITLE} /></span>
       <span className="num hidden truncate text-right text-[12px] text-mut sm:block">{ageOf(t, now)}</span>
     </Link>
   );
@@ -111,7 +113,7 @@ function Lead({ t, now }: { t: TokenSummary; now: number }) {
       <span className="mt-5 block text-[11px] font-medium uppercase leading-4 tracking-[0.1em] text-mut">Market cap</span>
       <span className="mt-1 flex items-center justify-between gap-2">
         <span title={cap.title} className="num truncate font-display text-[34px] font-bold leading-none tracking-tight text-up">{cap.text}</span>
-        <InkChange pct={inkChangePct(t.spark)} title={CHANGE_TITLE} />
+        <InkChange pct={changeOf(t)} title={CHANGE_TITLE} />
       </span>
       <InkSpark pts={t.spark} className="mt-4 h-28 shrink-0 sm:h-36" />
       <span className="mt-4 grid grid-cols-3 gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5">
@@ -138,7 +140,7 @@ function TrendRow({ t, n }: { t: TokenSummary; n: number }) {
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5">
         <span className="num text-[13px] font-semibold leading-tight text-fg" title={cap.title}>{cap.text}</span>
-        <InkChange pct={inkChangePct(t.spark)} title={CHANGE_TITLE} className="!bg-transparent !px-0 !py-0 !text-[11px]" />
+        <InkChange pct={changeOf(t)} title={CHANGE_TITLE} className="!bg-transparent !px-0 !py-0 !text-[11px]" />
       </span>
     </Link>
   );
@@ -161,7 +163,14 @@ export function InkDiscover() {
   }, []);
   useEffect(() => { setShown(PAGE); }, [q, sort, view]);
 
-  const tokens = data?.tokens ?? null;
+  // the card figures the token list does not carry (24 h volume and change, holders, launch time): /api/ink-board
+  const board = usePoll<{ stats: Record<string, { volume24hUsd: number | null; holders: number | null; createdAt: number | null; changePct: number | null }> }>(cfg ? withBase("/api/ink-board") : null, { every: 20_000, persist: true });
+  const tokens = useMemo(() => {
+    const list = data?.tokens ?? null;
+    const st = board.data?.stats;
+    if (!list || !st) return list;
+    return list.map((t) => { const x = st[t.address.toLowerCase()]; return x ? { ...t, stats: x } : t; });
+  }, [data?.tokens, board.data?.stats]);
   const list = useMemo(() => (tokens ? inkSort(inkFilter(tokens, q), sort) : null), [tokens, q, sort]);
   // the most traded tokens: by 24 h volume as the feed read it (a token whose volume did not read sorts last)
   const trending = useMemo(() => (tokens ? inkSort(tokens, "volume").slice(0, 7) : []), [tokens]);

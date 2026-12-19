@@ -56,3 +56,14 @@ test("search and live feeds: every search query drops it; live swaps and big-buy
   assert.match(read("app/api/starknet/big-buys/route.ts"), /snBigBuys\(min, since\)\.filter\(\(b\) => !HIDDEN_TOKENS\.some/);
   assert.doesNotMatch(read("lib/feedHidden.ts"), /starknet/i, "the Arc feed hide is back as it was");
 });
+
+test("the bundle desk still reads a hidden token (owner 2026-12-19: \"i need to have access in the bundle\"); public pages do not", () => {
+  const route = read("app/api/terminal/[address]/route.ts");
+  assert.match(route, /const desk = sp\.get\("desk"\) === "1";/);
+  assert.match(route, /if \(!desk && chain === "starknet" && HIDDEN_TOKENS\.some/);
+  assert.match(read("lib/server/terminal.ts"), /if \(!o\?\.desk && HIDDEN_TOKENS\.some/);
+  assert.match(read("lib/server/tradeIndexer.ts"), /terminalFor\(chain, st\.token, \{ desk: true \}\)/, "the store keeps its trades for the desk");
+  assert.match(read("components/bundle/DeskChart.tsx"), /\/api\/terminal\/\$\{token\}\?chain=starknet&desk=1/);
+  // only the desk's own files ask with desk=1: the terminal page, the board and search never do
+  for (const f of ["components/TerminalSearch.tsx", "components/starknet/TerminalBoard.tsx", "components/starknet/MarketGrid.tsx", "components/starknet/PhoneBoard.tsx"]) assert.doesNotMatch(read(f), /desk=1/, f);
+});

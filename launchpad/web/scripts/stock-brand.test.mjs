@@ -40,3 +40,15 @@ test("the logo files sit under a folder starkpad.fun serves (u119: /starkstock/*
   }
   assert.match(src("components/starknet/stocks/StarkStockMark.tsx"), /"\/starkpad\/starkstock\/starkstock-mark\.svg"/);
 });
+
+test("owner 2026-12-19: the hero links to $STARKSTOCK with its logo, the tile keeps its size, the page uses a wide screen", () => {
+  const b = src("components/starknet/stocks/StocksB.tsx");
+  assert.match(b, /FEATURED_EXTRA\.find\(\(f\) => f\.symbol === "STARKSTOCK"\)\?\.token/, "one address, from the featured list");
+  assert.match(b, /href=\{`\/terminal\/\$\{STARKSTOCK_TOKEN\}\?chain=starknet`\}[^>]*data-testid="sn-stocks-b-buy-token"/);
+  assert.match(b, /<StarkStockMark tile size=\{24\} \/>Buy \$STARKSTOCK/);
+  const m = src("components/starknet/stocks/StarkStockMark.tsx");
+  assert.doesNotMatch(m, /p-\[\d+%\]/, "no % padding: it resolves against the parent's width");
+  assert.match(m, /padding: Math\.round\(size \* 0\.14\)/);
+  assert.match(src("app/(site)/starknet/stocks/page.tsx"), /min\(1240px,50vw_-_28px\)/);
+  assert.match(b, /min-\[1900px\]:grid-cols-\[340px_minmax\(0,1fr\)_460px\]/);
+});

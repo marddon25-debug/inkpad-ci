@@ -47,7 +47,7 @@ export default async function StarkpadStocks() {
   // web audit M8: the region is decided on the server from the request (CF-IPCountry); the API refuses the same caller
   const region = requestRegion(await headers());
   return (
-    <div className="mx-auto w-full space-y-3 min-[1400px]:mx-[calc(50%_-_min(780px,50vw_-_24px))] min-[1400px]:w-auto">
+    <div className="mx-auto w-full space-y-3 min-[1400px]:mx-[calc(50%_-_min(1240px,50vw_-_28px))] min-[1400px]:w-auto">
       <nav className="text-[12px] text-mut"><Link href="/starknet" className="hover:text-fg">STARKPad</Link> / Stocks</nav>
       <section className="glass min-w-0 p-2.5 sm:p-4 lg:p-5">
         <StocksBTab closed={region.ok ? null : region.reason ?? "Stock trading isn't open to you on STARKPad."} />

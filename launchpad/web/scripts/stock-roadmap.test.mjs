@@ -43,3 +43,12 @@ test("owner preview: a browser allowed before shows the stocks skeleton (not hom
   assert.match(op, /const ok = previewAllowed\(address, access\.data\);/);
   assert.doesNotMatch(op.slice(op.indexOf("function PreviewSkeleton")), /StocksBTab closed=\{closed\} \/>[\s\S]*PreviewSkeleton/);
 });
+
+test("owner 2026-12-19: the strip reads \"What's coming next\", is large and wraps instead of scrolling", () => {
+  const r = src("components/starknet/stocks/StocksRoadmap.tsx");
+  assert.match(r, /What&apos;s coming next/);
+  assert.doesNotMatch(r.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n"), />Coming soon</);
+  assert.match(r, /sm:text-\[18px\]/, "a real heading");
+  assert.match(r, /flex min-w-0 flex-wrap/);
+  assert.doesNotMatch(r, /overflow-x-auto/);
+});

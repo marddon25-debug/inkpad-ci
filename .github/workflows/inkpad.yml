@@ -367,6 +367,9 @@ jobs:
           # the server's trade history reads logs from the chain's explorer by default; on a fork they must come from the fork
           FOLLOW_RPC_INK_MAINNET: http://127.0.0.1:8641
           BACKFILL_RPC_INK_MAINNET: http://127.0.0.1:8641
+          # the site runs on Vercel, where nothing follows the chain in the background: the browser test runs the same way,
+          # so the times it prints for trade rows are the path the real site takes (the always-on store has its own step below)
+          TRADE_INDEXER: "off"
           SHOTS: ${{ runner.temp }}/shots
         run: |
           npm i --no-save --no-audit --no-fund --loglevel=error playwright@1

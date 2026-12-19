@@ -1,6 +1,6 @@
 "use client";
 // Buy or sell one S- stock with ONE Starknet signature (route B, launchpad/docs/STOCK_ROUTE_B_DESIGN.md):
-//   buy : pay Starknet USDC -> receive S-<TICKER> (~27 s);   sell: send S-<TICKER> -> receive Starknet USDC (~29 s).
+//   buy : pay Starknet USDC -> receive S-<TICKER> (~1 min);   sell: send S-<TICKER> -> receive Starknet USDC (~45 s).
 // The quote shows every fee of §10 on its own line, "Minimum you get" (the signed floor) and the expected time.
 // Before the wallet opens, this browser re-derives and checks the server's order (lib/client/stocksVerify.ts, R4) and
 // keeps a copy of it. After signing, the live status timeline follows the order's §11.3 states. Owner rule: nothing
@@ -189,7 +189,8 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
   }, [amount, small, live, side, stock.ticker, slip, address]);
   // speed (owner 2026-12-15 "make sure quoting price is super fast"): asked 250 ms after typing stops, kept fresh every 10 s
   useEffect(() => { setQuote(null); retries.current = 0; const t0 = setTimeout(() => void preview(), QUOTE_DEBOUNCE_MS); return () => clearTimeout(t0); }, [preview]);
-  useEffect(() => { if (step) return; const i = setInterval(() => void preview(), QUOTE_REFRESH_MS); return () => clearInterval(i); }, [preview, step]);
+  // 2026-12-19: a hidden tab stops re-quoting (public pages left open shared the price limit with the keeper's trades)
+  useEffect(() => { if (step) return; const i = setInterval(() => { if (!document.hidden) void preview(); }, QUOTE_REFRESH_MS); return () => clearInterval(i); }, [preview, step]);
   // paying with another coin: how much of it covers the amount (display; the swap signed is sized and checked again)
   const paySeq = useRef(0), payStart = useRef<bigint | null>(null);
   const hasPx = coinPx !== null;
@@ -204,7 +205,7 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
     }
   }, [swapping, coin.key, amount, small, live, address, slip, hasPx]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPayQ(null); payStart.current = null; const t0 = setTimeout(() => void payPreview(), QUOTE_DEBOUNCE_MS); return () => clearTimeout(t0); }, [payPreview]);
-  useEffect(() => { if (step || !swapping) return; const i = setInterval(() => void payPreview(), QUOTE_REFRESH_MS); return () => clearInterval(i); }, [payPreview, step, swapping]);
+  useEffect(() => { if (step || !swapping) return; const i = setInterval(() => { if (!document.hidden) void payPreview(); }, QUOTE_REFRESH_MS); return () => clearInterval(i); }, [payPreview, step, swapping]);
   // until the exact quote is back, the live price gives an estimate at once (display only: the order uses the quote)
   const est = !quote?.q && amount && !small ? estimateOut(side, amount, stock.decimals, priceUsd) : null;
 
@@ -339,16 +340,17 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
         </div>
 
         {PAY_COINS_ON && side === "buy" && (
-          // pay with: USDC (as before) or a coin swapped to USDC in the same transaction; scrolls sideways on a phone
-          <div className="mt-2 -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="radiogroup" aria-label="Pay with" data-testid="sn-stocks-b-paywith">
+          // pay with: USDC (as before) or a coin swapped to USDC in the same transaction. Owner 2026-12-19: every coin in
+          // view, no sideways scroll (the row used to cut WBTC off behind a scrollbar)
+          <div className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${PAY_COINS.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label="Pay with" data-testid="sn-stocks-b-paywith">
             {PAY_COINS.map((c) => {
               const b = c.key === "USDC" ? usdcBal : coinHeld(c);
               return (
                 <button key={c.key} type="button" role="radio" aria-checked={coin.key === c.key} disabled={busy} onClick={() => setPayKey(c.key)}
-                  className={clsx("flex min-h-11 shrink-0 flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-left transition active:scale-95",
+                  className={clsx("flex min-h-11 min-w-0 flex-col items-start justify-center rounded-xl border px-2 py-1.5 text-left transition active:scale-95",
                     coin.key === c.key ? "border-emerald-400/40 bg-emerald-400/[0.08] text-white" : "border-white/[0.07] bg-white/[0.025] text-white/75 hover:border-white/20")}>
                   <span className="text-[12px] font-semibold">{c.symbol}</span>
-                  <span className="num text-[10px] text-mut">{address ? (b === null ? DASH : fmtWei(b, c.decimals)) : "Pay with"}</span>
+                  <span className="num block w-full truncate text-[10px] text-mut">{address ? (b === null ? DASH : fmtWei(b, c.decimals)) : "Pay with"}</span>
                 </button>
               );
             })}
