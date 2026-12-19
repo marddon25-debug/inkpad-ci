@@ -512,6 +512,15 @@ async function main() {
   await section("Tools", async () => {
     await page.goto(`${BASE}/ink/tools`, { waitUntil: "networkidle" });
     await brandCheck(page, "Tools");
+    // phone: every tab is on screen, none under the wallet button and none off the edge
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    const tabs = await page.evaluate(() => {
+      const w = document.querySelector("[data-ink-nav] nav + div")?.getBoundingClientRect();
+      return [...document.querySelectorAll("[data-ink-nav] nav a")].map((a) => { const r = a.getBoundingClientRect(); return { label: (a.textContent || "").trim(), ok: r.left >= 0 && r.right <= window.innerWidth + 0.5 && r.width > 0 && !(w && r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top) }; });
+    });
+    check(tabs.length >= 6 && tabs.every((t) => t.ok), `Tabs: every tab is fully on a 390 px screen (${tabs.map((t) => `${t.label}${t.ok ? "" : " HIDDEN"}`).join(", ")})`);
+    await page.setViewportSize({ width: 1440, height: 900 });
     check((await page.locator('[data-ink-tool="Bundler"]').count()) === 1, "Tools: the bundler is listed");
     check((await page.locator('[data-ink-tool="Multisender"]').count()) === (process.env.NEXT_PUBLIC_INK_AIRDROP ? 1 : 0), "Tools: the multisender is listed when its contract is named in the build");
     await shot(page, "tools");
@@ -523,6 +532,18 @@ async function main() {
     log(`NOTE Bundler: the desk as first shown: ${deskText.slice(0, 600)}`);
     check(!/Robinhood|BNB Chain|Base\b|Monad|Solana|Starknet|Sui\b|Aptos|TON\b/.test(deskText), "Bundler: no other chain is offered on the desk");
     await shot(page, "bundler");
+    // unlock the bundle wallets (one signature from the connected wallet) and read what the desk then offers
+    try {
+      await page.getByRole("button", { name: /Unlock bundle wallets/i }).click({ timeout: 10_000 });
+      await page.locator("[data-fee-preview], [data-desk-multisend], text=/Fund/").first().waitFor({ timeout: 45_000 }).catch(() => {});
+      await page.waitForTimeout(3000);
+      const open = (await page.locator("[data-ink-bundle-desk]").innerText()).replace(/\s+/g, " ");
+      log(`NOTE Bundler: the desk after unlocking: ${open.slice(0, 1800)}`);
+      check(/Fund/.test(open) && /Buy/i.test(open) && /Sell/i.test(open), "Bundler: after unlocking, the desk offers fund, buy and sell");
+      check(!/\b3%|0\.5%|\b1%/.test(open) && /Bundle fee 0%/.test(open), "Bundler: the desk states a 0% bundle fee and no funding fee");
+      await brandCheck(page, "Bundler unlocked");
+      await shot(page, "bundler-unlocked");
+    } catch (e) { check(false, `Bundler: the bundle wallets unlock (${String(e?.message ?? e).slice(0, 200)})`); }
   });
 
   await section("Portfolio", async () => {

@@ -84,7 +84,9 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   const { address: evmOwner } = useAccount();
   const [ad, setAd] = useState<BundleAdapter | null>(null);
   // Elysium's flat bundle fee (1%, owner 2026-11-09), the shared schedule elsewhere
-  const feeOf = (n: number) => (chain === ELYSIUM ? ELYSIUM_BUNDLE_FEE_BPS : bundleFeeBps(n));
+  // (`only`, INK Launcher's desk: no bundle fee and no funding fee until its owner sets one)
+  const feeOf = (n: number) => (only ? 0 : chain === ELYSIUM ? ELYSIUM_BUNDLE_FEE_BPS : bundleFeeBps(n));
+  const fundBps = only ? 0n : 50n;
   const [adErr, setAdErr] = useState("");
   useEffect(() => { let dead = false; setAd(null); setAdErr(""); loadAdapter(chain).then((a) => { if (!dead) setAd(a); }, (e) => { if (!dead) setAdErr(e?.message ?? "unavailable"); }); return () => { dead = true; }; }, [chain]);
   const [input, setInput] = useState(initialToken ?? "");
@@ -305,7 +307,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     return {
       buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym} across ${picked.length} wallet${picked.length === 1 ? "" : "s"} · fee ${range((lo * bps) / 10_000n, (hi * bps) / 10_000n)} ${sym} to ${to}${ref}${reserve > 0n && ad.family === "starknet" ? ` · each keeps ${fmt(reserve, 18)} STRK for gas` : ""}` : null,
       sell: `Fee ${Number(bps) / 100}% of the ${sym} each sale returns, taken from it in the same transaction, to ${to}${ref}`,
-      fund: fundHi > 0n ? `Sends ${range(fundLo, fundHi)} ${sym} from your wallet · fee ${range((fundLo * 50n) / 10_000n, (fundHi * 50n) / 10_000n)} ${sym} (0.5%) to ${to}${ref}` : null,
+      fund: fundHi > 0n ? `Sends ${range(fundLo, fundHi)} ${sym} from your wallet · fee ${range((fundLo * fundBps) / 10_000n, (fundHi * fundBps) / 10_000n)} ${sym} (${Number(fundBps) / 100}%) to ${to}${ref}` : null,
     };
   }, [ad, token, picked, wallets.length, bal, buyMode, pct, eachBuy, manual, rMin, rMax, fundMode, each, fundTotal, fMin, fMax, referrer, qd]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -342,7 +344,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
             await waitForTransactionReceipt(wagmiConfig, { chainId: 99901, hash: fh, timeout: 300_000 });
           }
         }
-        res = await ad.fund({ owner, legs: legsIn, referrer, onLeg: setLegs });
+        res = await ad.fund({ owner, legs: legsIn, referrer, onLeg: setLegs, ...(only ? { feeBps: 0 } : {}) });
       } else if (what === "sweep") {
         if (!sweepTo || !ad.detect(sweepTo)) { toast({ kind: "err", text: `Enter a ${ad.label} address to sweep to.` }); return; }
         { const blocked = recipientBlockReason(sweepTo) ?? solRecipientBlockReason(sweepTo); if (blocked) { toast({ kind: "err", text: blocked }); return; } }
