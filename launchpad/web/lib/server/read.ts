@@ -575,7 +575,9 @@ async function getEventsChunked(
   // the tail - a curve token's trades cluster near launch, so this stays a handful of windows even
   // when the deploy block is 100k+ behind a fast head. The unbounded feed sweep walks backward
   // from head, capped + time-boxed.
-  const fallbackClient = c.blockscout ? c.publicClient : client;
+  // (the explorer did not answer: the windows go to the chain's log RPC. The read RPC was used here before, and on Ink
+  // it refuses any window over 1,000 blocks while `logStep` is 9,000, so every window failed and the tape read empty)
+  const fallbackClient = c.blockscout ? c.logFallbackClient : client;
   const step = c.logStep;
   const LOG_WINDOW_CAP = 800;
   const LOG_BUDGET_MS = 7000;

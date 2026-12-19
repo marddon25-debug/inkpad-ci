@@ -6,9 +6,13 @@ import http from "node:http";
 const FORK = process.env.INK_FORK_RPC || "http://127.0.0.1:8641";
 const PORT = Number(process.env.EXPLORER_PROXY_PORT || 8642);
 let calls = 0;
+// (a switch for one test: while "down", the explorer path answers 429, as a rate-limited explorer does)
+let down = false, logRpc = 0, refused = 0;
+const LOG_RPC_SPAN = 10000; // like Ink's log RPC (rpc-qnd): a getLogs window over 10,000 blocks is refused
 const CAP = 1000;
 http.createServer((req, res) => {
   if (req.method === "POST" && req.url.startsWith("/api/eth-rpc")) {
+    if (down) { req.resume(); res.writeHead(429, { "content-type": "application/json" }); res.end('{"message":"Too many requests"}'); return; }
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
     req.on("end", async () => {
@@ -36,6 +40,35 @@ http.createServer((req, res) => {
     });
     return;
   }
+  // The chain's log RPC, as this CI copy names it (the site reads log windows here when the explorer does not answer).
+  if (req.method === "POST" && req.url.startsWith("/log-rpc")) {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", async () => {
+      try {
+        const body = Buffer.concat(chunks);
+        const q = JSON.parse(body.toString());
+        if (!Array.isArray(q) && q.method === "eth_getLogs") {
+          const f = q.params?.[0] ?? {};
+          const span = /^0x/.test(String(f.fromBlock)) && /^0x/.test(String(f.toBlock)) ? Number(BigInt(f.toBlock) - BigInt(f.fromBlock)) : 0;
+          if (span > LOG_RPC_SPAN) {
+            refused++;
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ jsonrpc: "2.0", id: q.id, error: { code: -32602, message: `block range greater than ${LOG_RPC_SPAN} max` } }));
+            return;
+          }
+          logRpc++;
+          console.log(`log-rpc getLogs ${f.address} ${f.fromBlock}..${f.toBlock}`);
+        }
+        const r = await fetch(FORK, { method: "POST", headers: { "content-type": "application/json" }, body });
+        res.writeHead(r.status, { "content-type": "application/json" });
+        res.end(await r.text());
+      } catch (e) { res.writeHead(502, { "content-type": "application/json" }); res.end(JSON.stringify({ error: String(e) })); }
+    });
+    return;
+  }
+  if (req.url === "/__down?on=1" || req.url === "/__down?on=0") { down = req.url.endsWith("1"); res.writeHead(200); res.end(String(down)); return; }
+  if (req.url === "/__logrpc") { res.writeHead(200); res.end(`${logRpc} ${refused}`); return; }
   if (req.url === "/__calls") { res.writeHead(200); res.end(String(calls)); return; }
   res.writeHead(404, { "content-type": "application/json" });
   res.end('{"message":"Not found"}');

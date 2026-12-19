@@ -27,6 +27,9 @@ export interface ChainClients {
   // getLogs, so event scans (chart/trades) route here; falls back to publicClient when
   // no Blockscout instance is configured for the chain.
   logClient: PublicClient;
+  /** Where log windows are read when the explorer (Blockscout) does not answer: the chain's log RPC when it has one
+   *  (its getLogs window is the one `logStep` was measured against), else the read client. */
+  logFallbackClient: PublicClient;
   blockscout?: string; // Blockscout REST base (holders / wallet-age / stats APIs)
   blockscoutDownUntil?: number; // circuit-breaker: skip Blockscout log-fetches until this ms epoch
   walletClient: WalletClient;
@@ -177,6 +180,7 @@ export function clientsFor(chainKey: string | null | undefined): ChainClients {
     publicClient,
     archiveClient,
     logClient,
+    logFallbackClient: cfg.logRpcUrl ? (createPublicClient({ chain, transport: http(cfg.logRpcUrl, RPC_FETCH) }) as PublicClient) : publicClient,
     blockscout: cfg.blockscout,
     walletClient,
     addr: {

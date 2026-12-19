@@ -110,11 +110,11 @@ test("Discover first, always (owner 2026-12-07); Launch lazy-loaded; old #launch
   assert.doesNotMatch(pg, /import \{ LaunchForm \} from/, "no static import: Discover's first load carries none of the form");
   assert.match(pg, /const LaunchForm = dynamic\(\(\) => import\("@\/components\/starknet\/LaunchForm"\)\.then\(\(m\) => m\.LaunchForm\), \{ ssr: false,/);
   assert.match(pg, /new URLSearchParams\(search\)\.get\("tab"\)/);
-  assert.match(pg, /const h = e \? tabOfHash\(raw\) : tabOfUrl\(raw, window\.location\.search\);/);
+  assert.match(pg, /const asked = e \? tabOfHash\(raw\) : tabOfUrl\(raw, window\.location\.search\);/);
   assert.doesNotMatch(pg, /localStorage/, "no saved tab can override the default");
   assert.doesNotMatch(pg, /go\("launch", true\)/, "no intro banner button: the header's Launch link and the Launch tab open the form");
   const nav = read("components/Nav.tsx");
-  assert.match(nav, /\(!hash && frag === "board"\)/, "no hash lights Discover in the header");
+  assert.match(nav, /\(!hash && frag === \(stocksHere \? "stocks" : "board"\)\)/, "no hash lights Discover in the header (Stocks where Stocks is open, owner 2026-12-19)");
   const links = nav.slice(nav.indexOf('{ href: "/starknet#board"'));
   assert.ok(links.indexOf("#board") < links.indexOf("#launch") && links.indexOf("#launch") < links.indexOf("#trade"));
 });

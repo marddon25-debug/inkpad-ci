@@ -21,6 +21,7 @@ import { ArcMark, CaretDown, Menu, Close, Check } from "./icons";
 import { StarkpadMark } from "./starknet/CurveChart";
 import { useStarkpadActive } from "./starknet/StarkpadTheme";
 import { useOffStarkpad } from "./starknet/useOffStarkpad";
+import { useStocksBHere } from "./starknet/stocks/here";
 import { ChainLogo } from "./ChainLogo";
 import { ChainStatusChip } from "./ChainStatusChip";
 import { DEFAULT_THEME, THEMES, useTheme } from "./ThemeProvider";
@@ -80,6 +81,8 @@ const STARKPAD_LINKS: NavLink[] = [
   { href: "/starknet#bridge", label: "Bridge" },
   { href: "/starknet#portfolio", label: "Portfolio" },
 ];
+// Owner 2026-12-19: where Stocks is open it leads the header on every STARKPad page, and it is the home page's own tab.
+const STARKPAD_LINKS_STOCKS: NavLink[] = [{ href: "/starknet#stocks", label: "Stocks" }, ...STARKPAD_LINKS];
 const STARKPAD_MORE: NavSection[] = [
   {
     title: "STARKPad",
@@ -521,7 +524,8 @@ export function Nav() {
   // STARKPad (/starknet) is its own product: its own mark, its own tabs, no EVM chain picker.
   const starkRoute = useStarkpadActive();
   const stark = path === "/starknet" || path.startsWith("/starknet/") || starkRoute;
-  const primary = stark ? STARKPAD_LINKS : PRIMARY;
+  const stocksHere = useStocksBHere();
+  const primary = stark ? (stocksHere ? STARKPAD_LINKS_STOCKS : STARKPAD_LINKS) : PRIMARY;
   // STARKPad's links on another host (a Starknet token page on unipad.club) redirect to starkpad.fun: never prefetched
   const noPrefetch = useOffStarkpad() && stark ? false : undefined;
   // STARKPad is its own product: no UniPad links on its pages (its More holds its own tools).
@@ -531,7 +535,7 @@ export function Nav() {
   // A tab of the STARKPad page (/starknet#bridge): on when that page shows that tab.
   const isOn = (l: NavLink) => {
     const [p, frag] = l.href.split("#");
-    if (frag !== undefined) return path === p && (hash === frag || (frag === "board" && hash === "discover") || (!hash && frag === "board"));
+    if (frag !== undefined) return path === p && (hash === frag || (frag === "board" && hash === "discover") || (!hash && frag === (stocksHere ? "stocks" : "board")));
     if (stark) return path === l.href || (l.label === "Terminal" && path.startsWith("/terminal"));
     return l.href === "/" ? path === "/" : l.href === activeHref;
   };

@@ -149,7 +149,7 @@ test("page: the Launch tab and #launch reach the form; phone tab bar fits (Mirro
   assert.doesNotMatch(pg, /go\("launch", true\)/);
   assert.match(pg, /onClick=\{\(\) => go\(t\.key\)\}/, "every tab, Launch included, opens its panel");
   assert.match(pg, /\{ key: "launch", label: "Launch"/);
-  assert.match(pg, /if \(!e \|\| !\(e as CustomEvent\)\.detail\?\.quiet\) scrollToTabs\(\);/, "the initial read scrolls too");
+  assert.match(pg, /if \(asked && \(!e \|\| !\(e as CustomEvent\)\.detail\?\.quiet\)\) scrollToTabs\(\);/, "the initial read scrolls too");
   assert.match(pg, /"launch-curve": "launch"/);
   assert.match(pg, /\{ key: "mirror", label: "Mirror", wide: true, soon: true \}/);
   assert.match(pg, /\{ key: "portfolio", label: "Portfolio", wide: true \}/);

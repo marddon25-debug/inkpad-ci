@@ -256,6 +256,19 @@ export const livePriceDeps: PriceDeps = {
     return t.every((x) => m.has(x.toUpperCase())) ? m : lastStockPrints(t, Date.now() + 60_001).then((r) => (r.size ? r : m), () => m);
   },
 };
+export const NO_OFF_HOURS_PRICE = "There is no recent market price for this stock while the US market is closed: it trades again when the market reopens.";
+/** Is there a reference the price gate would use right now (the same choice priceGate makes)? Fetching it also warms
+ *  the feed and multiplier caches, so a quote's own gate is then only arithmetic. false = quotes are being refused;
+ *  null = the market is closed and STARKPad does not trade out of hours (refused by design, not a fault). */
+export async function referenceReady(ticker: string, token: Address, deps: PriceDeps = livePriceDeps): Promise<boolean | null> {
+  const always = deps.alwaysOpen?.() === true, marketOpen = usMarketOpen(deps.now()), ext = deps.extendedHours() || always;
+  if (!marketOpen && !ext) return null;
+  if ((await referenceUsd(ticker, token, deps).catch(() => null)) !== null) return true;
+  if (!(always && !marketOpen && deps.lastPrints)) return false;
+  const T = ticker.toUpperCase();
+  const [q, mult] = await Promise.all([deps.lastPrints([T]).then((m) => m.get(T) ?? null, () => null), deps.multiplier(token).catch(() => null)]);
+  return !!q && mult !== null && lastPrintUsable(q, deps.now()) && q.px > 0;
+}
 /** One whole token's reference price: the share price times the token's multiplier. null = unknown. */
 export async function referenceUsd(ticker: string, token: Address, deps: PriceDeps = livePriceDeps): Promise<number | null> {
   const [q, mult] = await Promise.all([deps.prices([ticker.toUpperCase()]).then((m) => m.get(ticker.toUpperCase()) ?? null, () => null), deps.multiplier(token).catch(() => null)]);
@@ -275,6 +288,9 @@ export async function priceGate(p: { ticker: string; token: Address; decimals: n
     const T = p.ticker.toUpperCase();
     const [q, mult] = await Promise.all([deps.lastPrints([T]).then((m) => m.get(T) ?? null, () => null), deps.multiplier(p.token).catch(() => null)]);
     const last = q && mult !== null && lastPrintUsable(q, deps.now()) && q.px > 0 ? q.px * (Number(mult) / 1e18) : null;
+    // 2026-12-19: no usable last price out of hours is a plain refusal at once, not "retrying" (the page retried for
+    // seconds and then showed nothing). Still a refusal: nothing is priced without a reference.
+    if (last === null) return { ok: false, note: NO_OFF_HOURS_PRICE, execUsd: null, refUsd: null, diffBps: null, marketOpen };
     // the tokenized asset's own on-chain price, when the keeper has sampled it: the last print is only the breaker
     if (typeof p.poolRef === "number" && p.poolRef > 0) return poolVerdict({ usdg: p.usdg, tokens: p.tokens, decimals: p.decimals, poolRef: p.poolRef, lastUsd: last });
     return priceVerdict({ usdg: p.usdg, tokens: p.tokens, decimals: p.decimals, refUsd: last, marketOpen, extendedHours: true, lastPrint: true });

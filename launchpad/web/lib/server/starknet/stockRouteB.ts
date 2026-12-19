@@ -30,7 +30,7 @@ import { dropLease, takeLease, type LeaseOpts } from "./stockRouteBLease";
 import { legOutOfBounds } from "./dollarLeg";
 import { defaultPlan, ethLeg, ethLegOn, pickBuyFunding, readFundingLimits, type EthLeg, type FundingIo, type LsLimitsRaw } from "./stockRouteBFunding";
 import { ETH_PATH_NOTE, ETH_REFUND_NOTE, SN_ETH, checkEthBuySwap, ethDepositCalls, fundingMaxUsd6, weiDec8, type FundingWire } from "../../starknet/stockRouteBFunding";
-import { accessStage, laneReader, alwaysOpen, liveOrderGate, newOrdersProblem, notifySilence, priceGate, tradingHours, type SilenceAlarm, readBeat, readHold, readWatchBeat, routeBRole, startWebDeadMan, watchdogSilent, BEAT_STALE_MS, ORDERS_HELD_TEXT } from "./stockRouteBGuard";
+import { accessStage, laneReader, alwaysOpen, liveOrderGate, newOrdersProblem, notifySilence, priceGate, referenceReady, tradingHours, type SilenceAlarm, readBeat, readHold, readWatchBeat, routeBRole, startWebDeadMan, watchdogSilent, BEAT_STALE_MS, ORDERS_HELD_TEXT } from "./stockRouteBGuard";
 import { POOL_SAMPLE_EVERY_MS, laneHoldNote, laneText, poolMedian, usMarketOpen, type LaneId, type LaneView, type PoolSample, type PriceVerdict } from "../../starknet/stockRouteBSafety";
 import { snCall, snRpc, StarknetRpcError } from "./rpc";
 import { hexFelt, u256 } from "../../starknet/encode";
@@ -707,6 +707,9 @@ export async function stockRouteBQuote(body: unknown) {
   const c = need();
   const b = (body ?? {}) as Record<string, unknown>;
   const s = stockOf(c, b.ticker), sl = slip(b.slippageBps);
+  // speed 2026-12-19: the price gate's inputs (the feed, the multiplier, the off-hours pool samples) start now, beside
+  // the route reads, instead of after them; priceOk below reads them again from the warm caches, at its own clock
+  if (s.token.toLowerCase() !== USDG.toLowerCase()) { void referenceReady(s.ticker, s.token).catch(() => false); void offHoursPoolRef(s.ticker).catch(() => null); }
   if (b.side === "buy") {
     const amount6 = uint(b.amount, "the USDC to spend");
     if (amount6 < MIN_ORDER_USD6) throw bad("The smallest order is $5.");

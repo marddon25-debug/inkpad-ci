@@ -15,7 +15,7 @@ import { kvRead, kvSave } from "../kv";
 import { snCall, snRpc } from "./rpc";
 import { logRelayerStatus, rhClient } from "./stockRouteBRelay";
 import { dropLease, takeLease, LEASE_OWNER } from "./stockRouteBLease";
-import { deadManCheck, laneReader, liveKilled, routeBRole, readBeat, readHold, setHold, setKill, writeBeat, WATCH_BEAT_KEY, type KeeperBeat, type WatchBeat } from "./stockRouteBGuard";
+import { deadManCheck, laneReader, liveKilled, referenceReady, routeBRole, readBeat, readHold, setHold, setKill, writeBeat, WATCH_BEAT_KEY, type KeeperBeat, type WatchBeat } from "./stockRouteBGuard";
 import { loadRouteBOrder, pendingRouteBOrders, setRouteBHalt, stockRouteBConfig, stockRouteBEnabled, stockRouteBLoop } from "./stockRouteB";
 import { boundedWatchIo, emptyWatchState, watchPass, VENUE_IDS, WATCH_EVERY_MS, type Alarm, type ConfigSnapshot, type RescueEvent, type SnRescue, type WatchIo, type WatchOrder, type WatchState, type WatchTicker } from "./stockRouteBWatch";
 import { STARKNET_WARP } from "../../multichain/starknet";
@@ -227,6 +227,7 @@ export function liveWatchIo(c: RouteBConfig): WatchIo {
   const read = <T,>(address: Address, functionName: string, args: readonly unknown[] = []) => pc.readContract({ address, abi: watchAbi, functionName, args } as never) as Promise<T>;
   return {
     now: () => Date.now(),
+    priceReady: (ticker, token) => referenceReady(ticker, token),
     rhHead: async () => { const b = await pc.getBlock(); return { block: b.number, timeS: Number(b.timestamp) }; },
     snHead: async () => {
       const b = await snRpc<{ block_number: number; timestamp: number }>("starknet_getBlockWithTxHashes", { block_id: "latest" });

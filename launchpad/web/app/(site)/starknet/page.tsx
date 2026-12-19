@@ -70,7 +70,10 @@ const TABS: { key: Tab; label: string; wide?: boolean; soon?: boolean }[] = [
 ];
 const PHONE_MORE = TABS.filter((t) => t.wide);
 /** Stocks opens only where the S- stocks gate is on AND the host is starkpad.fun (components/starknet/stocks/here.ts). */
-const openStocks = <T extends { key: Tab; soon?: boolean }>(t: T): T => (t.key === "stocks" ? { ...t, soon: false } : t);
+// Owner 2026-12-19: "stocks section and tab must be as the main page and main thing .. everywhere .. for all devices".
+// Where Stocks is open it is the FIRST tab, in the row on a phone too (not under More), and the tab the page opens on.
+const STOCKS_FIRST = [...TABS.filter((t) => t.key === "stocks").map((t) => ({ ...t, soon: false, wide: false })), ...TABS.filter((t) => t.key !== "stocks")];
+const STOCKS_FIRST_PHONE_MORE = PHONE_MORE.filter((t) => t.key !== "stocks");
 const ALL_TABS: Tab[] = [...TABS.filter((t) => !t.soon).map((t) => t.key), "tools"];
 /** #discover is the header's name for the board; a "soon" tab's link falls back to Discover. */
 const HASH_ALIAS: Record<string, Tab> = { discover: "board", "launch-curve": "launch", ...Object.fromEntries(TABS.filter((t) => t.soon).map((t) => [t.key, "board" as Tab])) };
@@ -83,11 +86,13 @@ const scrollToTabs = () => requestAnimationFrame(() => document.getElementById("
 const TERMINAL_HREF = "/terminal/0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d?chain=starknet";
 
 export default function StarknetPage() {
-  // Discover first, always (owner 2026-12-07): visitors, connected wallets, phones; only a #tab / ?tab= link opens another.
+  // Stocks first where Stocks is open (owner 2026-12-19), Discover first elsewhere (owner 2026-12-07): visitors,
+  // connected wallets, phones; only a #tab / ?tab= link opens another. (The server render is Discover; the effect
+  // below moves to Stocks on load.)
   const [tab, setTab] = useState<Tab>("board");
   const stocksHere = useStocksBHere();
   const phone = usePhone();
-  const tabs = stocksHere ? TABS.map(openStocks) : TABS, phoneMore = stocksHere ? PHONE_MORE.map(openStocks) : PHONE_MORE;
+  const tabs = stocksHere ? STOCKS_FIRST : TABS, phoneMore = stocksHere ? STOCKS_FIRST_PHONE_MORE : PHONE_MORE;
   const [bump, setBump] = useState(0);
   const [toolInit, setToolInit] = useState<"burn" | "send" | "wallets">("burn");
   // Arrived on #launch (header link, shared link): on a phone the hero drops its tagline and stats so the form is near.
@@ -121,11 +126,13 @@ export default function StarknetPage() {
       const raw = window.location.hash.slice(1);
       seen = raw;
       // (?tab= only on load: a later hashchange to an unknown hash keeps the current tab)
-      const h = e ? tabOfHash(raw) : tabOfUrl(raw, window.location.search);
+      const asked = e ? tabOfHash(raw) : tabOfUrl(raw, window.location.search);
+      // No tab asked for on load: Stocks where it is open (the main page), else Discover stays.
+      const h = asked ?? (!e && stocksBHereNow() ? "stocks" as Tab : null);
       if (!h) return;
       setTab(h);
       // On load with a tab hash, or from the header / a link: bring the tab into view, below the intro.
-      if (!e || !(e as CustomEvent).detail?.quiet) scrollToTabs();
+      if (asked && (!e || !(e as CustomEvent).detail?.quiet)) scrollToTabs();
     };
     read();
     // Arriving by an in-app link (the header's "Launch" from a token page): the router can write the #hash after this
@@ -209,7 +216,7 @@ export default function StarknetPage() {
         </section>
       )}
 
-      {phone !== false && <PhoneNav tab={tab} go={(t) => go(t, true)} />}
+      {phone !== false && <PhoneNav tab={tab} go={(t) => go(t, true)} stocks={stocksHere} />}
 
       <details className="mt-6 rounded-2xl border border-white/[0.07] p-4 text-xs text-mut">
         <summary className="cursor-pointer text-sm font-semibold text-fg">Contracts</summary>

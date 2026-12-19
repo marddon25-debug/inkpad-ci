@@ -49,6 +49,8 @@ export const MIN_KEEPER_ETH_WEI = 3_000_000_000_000_000n; // 0.003 ETH
 export const MIN_RELAYER_STRK_RAW = 20n * 10n ** 18n; // 20 STRK
 export const STUCK_AFTER_S = 600;
 export const READ_FAILS_HOLD = 3;
+/** Passes in a row with no reference price before the quotes alarm pages (about 3 minutes). */
+export const NO_PRICE_PASSES = 3;
 /** The pause the watchdog asks for (the contract caps it at MAX_PAUSE; the guardian or the owner lifts it). */
 export const PAUSE_FOR_S = 3 * 86_400;
 /** The same alarm is sent again only after this long. */
@@ -119,6 +121,8 @@ export interface WatchState {
   baselineAcked?: boolean;
   /** Audit round 3 R3-4: the Starknet rescue scan's current chunk (blocks per pass). */
   snChunk?: number;
+  /** 2026-12-19: passes in a row each stock had no reference price (quotes refused), ticker -> count. */
+  noPrice?: Record<string, number>;
 }
 export const emptyWatchState = (): WatchState => ({ rhBlock: null, snBlock: null, short: {}, baseline: null, readFails: 0, rescues: {}, snRescues: {}, alarmed: {}, pausedAt: null, hold: null });
 
@@ -164,6 +168,9 @@ export interface WatchIo {
   kill?(reason: string): Promise<void>;
   setHold(reason: string | null): Promise<void>;
   notify(a: Alarm): Promise<void>;
+  /** 2026-12-19: would a quote for this stock find a reference price now (referenceReady)? null = closed by design.
+   *  Absent (older test doubles) = not checked. */
+  priceReady?(ticker: string, token: Address): Promise<boolean | null>;
 }
 
 // ───────────────────────────── the checks (pure) ─────────────────────────────
@@ -296,7 +303,7 @@ export const WATCH_READ_TIMEOUT_MS = 20_000;
 // new orders were held though nothing was wrong. 120 s + one 20 s timeout = 140 s still lands the beat inside the 180 s
 // page line (WATCH_SILENT_MS); slow-but-answering reads now finish, a truly hung one still times out as unread.
 export const WATCH_PASS_BUDGET_MS = 120_000;
-const WATCH_READS = ["rhHead", "snHead", "supply", "backing", "supplyAt", "backingAt", "snBlockTime", "releases", "dispatchedAfter", "lane", "beat", "gas", "orders", "rescueRequests", "snDispatched", "snRescues", "config", "reserveOpen"] as const;
+const WATCH_READS = ["rhHead", "snHead", "supply", "backing", "supplyAt", "backingAt", "snBlockTime", "releases", "dispatchedAfter", "lane", "beat", "gas", "orders", "rescueRequests", "snDispatched", "snRescues", "config", "reserveOpen", "priceReady"] as const;
 export function boundedWatchIo(io: WatchIo, startMs: number, clock: () => number = Date.now, timeoutMs = WATCH_READ_TIMEOUT_MS, budgetMs = WATCH_PASS_BUDGET_MS): WatchIo {
   const out: WatchIo = { ...io };
   for (const k of WATCH_READS) {
@@ -463,6 +470,22 @@ export async function watchPass(io: WatchIo, tickers: readonly WatchTicker[], pr
       // audit round 3 R3-4: an owner tunable changed: new orders held (sticky), the keeper keeps serving open orders
       for (const c of d.hold) { const text = `CONFIG: ${c}. New orders are held (open orders keep moving). If it was the owner's own change: ${ACK_DRIFT_CMD}.`; alarms.push({ key: `config:${c}`, level: "page", text }); holdDriftWhy.push(text); }
     }
+  }
+
+  // 6b. quotes (2026-12-19 live: a Saturday of "Checking the market price: retrying." on every quote, 0 alarms): a stock
+  //     with no reference price for NO_PRICE_PASSES passes pages. Alarm only: it never holds orders (the gate already
+  //     refuses them), and a failed probe counts as nothing (it is not one of the reads that hold).
+  if (io.priceReady) {
+    const np: Record<string, number> = { ...(st.noPrice ?? {}) };
+    const bad: string[] = [];
+    for (const t of tickers) {
+      const ok = await io.priceReady(t.ticker, t.token).catch(() => undefined);
+      if (ok === undefined) continue;
+      if (ok === false) { np[t.ticker] = (np[t.ticker] ?? 0) + 1; if (np[t.ticker] >= NO_PRICE_PASSES) bad.push(t.ticker); }
+      else delete np[t.ticker];
+    }
+    st.noPrice = np;
+    if (bad.length) alarms.push({ key: "quotes:noprice", level: "page", text: `Stock quotes are being refused: no market price for ${bad.slice(0, 8).join(", ")}${bad.length > 8 ? ` and ${bad.length - 8} more` : ""} for ${NO_PRICE_PASSES}+ passes.` });
   }
 
   // 7. itself: three unread rounds in a row stop new orders

@@ -122,7 +122,20 @@ test("starkpad.fun only: with the gate on, the tab and both pages open on starkp
   assert.match(here, /useSyncExternalStore\(noSub, stocksBHereNow, \(\) => false\)/, "false on the server: hydration matches the Soon pill");
   const pg = read("app/(site)/starknet/page.tsx");
   assert.match(pg, /const stocksHere = useStocksBHere\(\);/);
-  assert.match(pg, /const tabs = stocksHere \? TABS\.map\(openStocks\) : TABS, phoneMore = stocksHere \? PHONE_MORE\.map\(openStocks\) : PHONE_MORE;/);
+  assert.match(pg, /const tabs = stocksHere \? STOCKS_FIRST : TABS, phoneMore = stocksHere \? STOCKS_FIRST_PHONE_MORE : PHONE_MORE;/);
+  // owner 2026-12-19: Stocks is the main thing where it is open: first tab, in the phone row, the tab the page opens on
+  assert.match(pg, /const STOCKS_FIRST = \[\.\.\.TABS\.filter\(\(t\) => t\.key === "stocks"\)\.map\(\(t\) => \(\{ \.\.\.t, soon: false, wide: false \}\)\), \.\.\.TABS\.filter\(\(t\) => t\.key !== "stocks"\)\];/);
+  assert.match(pg, /const STOCKS_FIRST_PHONE_MORE = PHONE_MORE\.filter\(\(t\) => t\.key !== "stocks"\);/, "not under More on a phone");
+  assert.match(pg, /const h = asked \?\? \(!e && stocksBHereNow\(\) \? "stocks" as Tab : null\);/, "no tab asked for on load: Stocks, only here");
+  assert.match(pg, /if \(asked && \(!e \|\| !\(e as CustomEvent\)\.detail\?\.quiet\)\) scrollToTabs\(\);/, "the default tab does not scroll the page");
+  assert.match(pg, /<PhoneNav tab=\{tab\} go=\{\(t\) => go\(t, true\)\} stocks=\{stocksHere\} \/>/);
+  const pn = read("components/starknet/PhoneNav.tsx");
+  assert.match(pn, /data-phone-nav="stocks"/, "Stocks is the raised centre button of the phone bar");
+  assert.match(pn, /\{stocks && btn\("launch", "Launch", <Rocket size=\{20\} \/>\)\}/, "Launch stays in the bar");
+  const hdr = read("components/Nav.tsx");
+  assert.match(hdr, /const STARKPAD_LINKS_STOCKS: NavLink\[\] = \[\{ href: "\/starknet#stocks", label: "Stocks" \}, \.\.\.STARKPAD_LINKS\];/, "Stocks leads the header");
+  assert.match(hdr, /const primary = stark \? \(stocksHere \? STARKPAD_LINKS_STOCKS : STARKPAD_LINKS\) : PRIMARY;/);
+  assert.match(hdr, /\(!hash && frag === \(stocksHere \? "stocks" : "board"\)\)/, "the header lights the tab the page opened on");
   assert.match(pg, /\{tabs\.map\(\(t\) => t\.soon \? \(/);
   assert.match(pg, /phoneActive=\{phoneMore\.some\(\(t\) => t\.key === tab\)\} phoneTabs=\{phoneMore\.map\(/);
   assert.match(pg, /if \(raw === "stocks" && stocksBHereNow\(\)\) return "stocks";/, "#stocks opens the tab only here");

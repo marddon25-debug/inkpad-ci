@@ -150,11 +150,14 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
   const usdcBal = held(SN_USDC), sBal = held(stock.sToken);
   // paying with another coin (behind its flag): that coin's balance, read only while the switch is on
   const [payKey, setPayKey] = useState("USDC");
+  const [payOpen, setPayOpen] = useState(false);
   const coin = PAY_COINS_ON && side === "buy" ? payCoin(payKey) : payCoin("USDC");
   const swapping = needsSwap(coin);
   const coinBal = useStarknetBalances(PAY_COINS_ON && side === "buy" && address ? address : null);
   const coinHeld = (c: { token: string }): bigint | null => { const h = snHolding(coinBal.value, c.token); return coinBal.value ? (h ? BigInt(h.raw) : 0n) : null; };
   const coinPx = (() => { const h = snHolding(coinBal.value, coin.token); return h && h.amount > 0 && h.usd ? h.usd / h.amount : null; })();
+  /** What the wallet holds of a pay coin, for the Pay with line and its list; unread reads as "-". */
+  const payHeld = (c: { key: string; token: string; decimals: number }): string => { const b = c.key === "USDC" ? usdcBal : coinHeld(c); return b === null ? DASH : fmtWei(b, c.decimals); };
   const coinSpend = swapping ? spendableOf(coin, coinHeld(coin)) : null;
   const [payQ, setPayQ] = useState<{ s?: PaySwap; why?: string } | null>(null);
   const payBal = side === "buy" ? (swapping ? coinSpend : usdcBal) : sBal;
@@ -340,20 +343,29 @@ export function TradeBox({ stock, config, ack, live, buyMax, priceUsd }: { stock
         </div>
 
         {PAY_COINS_ON && side === "buy" && (
-          // pay with: USDC (as before) or a coin swapped to USDC in the same transaction. Owner 2026-12-19: every coin in
-          // view, no sideways scroll (the row used to cut WBTC off behind a scrollbar)
-          <div className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${PAY_COINS.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label="Pay with" data-testid="sn-stocks-b-paywith">
-            {PAY_COINS.map((c) => {
-              const b = c.key === "USDC" ? usdcBal : coinHeld(c);
-              return (
-                <button key={c.key} type="button" role="radio" aria-checked={coin.key === c.key} disabled={busy} onClick={() => setPayKey(c.key)}
-                  className={clsx("flex min-h-11 min-w-0 flex-col items-start justify-center rounded-xl border px-2 py-1.5 text-left transition active:scale-95",
-                    coin.key === c.key ? "border-emerald-400/40 bg-emerald-400/[0.08] text-white" : "border-white/[0.07] bg-white/[0.025] text-white/75 hover:border-white/20")}>
-                  <span className="text-[12px] font-semibold">{c.symbol}</span>
-                  <span className="num block w-full truncate text-[10px] text-mut">{address ? (b === null ? DASH : fmtWei(b, c.decimals)) : "Pay with"}</span>
-                </button>
-              );
-            })}
+          // pay with: USDC (as before) or a coin swapped to USDC in the same transaction. Owner 2026-12-19 ("it needs to be
+          // on usdc, people can choose from them there .. without showing this"): ONE line, on USDC; a tap opens the coins.
+          <div className="relative mt-2" data-testid="sn-stocks-b-paywith">
+            <button type="button" aria-haspopup="listbox" aria-expanded={payOpen} disabled={busy} onClick={() => setPayOpen((o) => !o)} data-testid="sn-stocks-b-paywith-open"
+              className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2 text-left transition hover:border-white/20">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-mut">Pay with</span>
+              <span className="flex min-w-0 items-center gap-2">
+                {address && <span className="num truncate text-[11px] text-mut">{payHeld(coin)}</span>}
+                <span className="text-[13px] font-semibold text-white">{coin.symbol}</span>
+                <span aria-hidden className={clsx("text-[10px] text-mut transition-transform", payOpen && "rotate-180")}>▾</span>
+              </span>
+            </button>
+            {payOpen && (
+              <div role="listbox" aria-label="Pay with" className="absolute inset-x-0 z-20 mt-1 rounded-xl border border-white/[0.1] bg-[#0c0c2e] p-1 shadow-[0_18px_40px_-18px_rgba(0,0,0,.8)]">
+                {PAY_COINS.map((c) => (
+                  <button key={c.key} type="button" role="option" aria-selected={coin.key === c.key} onClick={() => { setPayKey(c.key); setPayOpen(false); }}
+                    className={clsx("flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left hover:bg-white/[0.05]", coin.key === c.key ? "text-emerald-300" : "text-white/85")}>
+                    <span className="text-[13px] font-semibold">{c.symbol}</span>
+                    <span className="num truncate text-[11px] text-mut">{address ? payHeld(c) : ""}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {side === "buy" && (

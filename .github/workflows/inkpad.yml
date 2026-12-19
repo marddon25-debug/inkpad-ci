@@ -329,6 +329,10 @@ jobs:
           F=launchpad/web/lib/chains.ts
           [[ $(grep -c 'blockscout: "https://explorer.inkonchain.com"' $F) == 1 ]]
           sed -i 's#blockscout: "https://explorer.inkonchain.com"#blockscout: "http://127.0.0.1:8642"#' $F
+          # the same for Ink's log RPC (where log windows are read when the explorer does not answer): the stand-in's
+          # /log-rpc path serves it from the fork, counts the reads and refuses a window over 10,000 blocks as the real one does
+          [[ $(grep -c 'logRpcUrl: "https://rpc-qnd.inkonchain.com"' $F) == 1 ]]
+          sed -i 's#logRpcUrl: "https://rpc-qnd.inkonchain.com"#logRpcUrl: "http://127.0.0.1:8642/log-rpc"#' $F
           # CI copy only, diagnosis: the store-less trade scan turns any error into an empty list without a word.
           # Print the error and the scan's size, so a run shows why Vercel mode lists no trades.
           R=launchpad/web/lib/server/read.ts
@@ -411,12 +415,20 @@ jobs:
         run: |
           TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)
           RC=0
-          for RUN in vercel-1 vercel-2; do
+          # (the third run is a cold server with the explorer refusing every log read: the trades must still list, read
+          # through the chain's log RPC. Live 2026-12-19: every Ink token listed no trades while the explorer path failed.)
+          for RUN in vercel-1 vercel-2 vercel-explorer-down; do
             pkill -f 'next-server' || true; pkill -f 'next start' || true; sleep 2
             (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next-$RUN.log 2>&1 &)
             for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done
             : > $RUNNER_TEMP/explorer-mark; wc -l < $RUNNER_TEMP/explorer-proxy.log > $RUNNER_TEMP/explorer-mark
+            if [ $RUN = vercel-explorer-down ]; then curl -s 'http://127.0.0.1:8642/__down?on=1' > /dev/null; L0=$(curl -s http://127.0.0.1:8642/__logrpc | cut -d' ' -f1); fi
             node ../../ci/inkpad-cold.mjs $RUN "$TOKEN" || RC=1
+            if [ $RUN = vercel-explorer-down ]; then
+              curl -s 'http://127.0.0.1:8642/__down?on=0' > /dev/null
+              read L1 REF <<< "$(curl -s http://127.0.0.1:8642/__logrpc)"
+              if [ "$L1" -gt "$L0" ] && [ "$REF" = 0 ]; then echo "PASS [explorer down] the log windows were read from the chain's log RPC ($((L1 - L0)) reads, none refused for size)"; else echo "FAIL [explorer down] log RPC reads $L0 -> $L1, refused for size: $REF"; RC=1; fi
+            fi
             echo "--- what the site asked the explorer for in $RUN (first 12 log reads), fork head $(cast block-number --rpc-url $INK_FORK_RPC)"
             tail -n +$(( $(cat $RUNNER_TEMP/explorer-mark) + 1 )) $RUNNER_TEMP/explorer-proxy.log | grep -a getLogs | head -12 || true
             echo "--- server log for $RUN"
@@ -439,13 +451,14 @@ jobs:
           node -e '
             const fs = require("fs"), T = process.env.RUNNER_TEMP;
             const rd = (l) => { try { return JSON.parse(fs.readFileSync(`${T}/ink-trades-${l}.json`, "utf8")); } catch { return null; } };
-            const a = rd("store-on"), b = rd("vercel-1"), c = rd("vercel-2");
+            const a = rd("store-on"), b = rd("vercel-1"), c = rd("vercel-2"), d = rd("vercel-explorer-down");
             let bad = 0;
             const say = (ok, what) => { console.log(`${ok ? "PASS" : "FAIL"} [modes] ${what}`); if (!ok) bad++; };
             if (!a || !b || !c) { say(false, "a trade list is missing for one mode"); process.exit(1); }
             const same = (x, y) => x.keys.length === y.keys.length && x.keys.every((k, i) => k === y.keys[i]);
             const only = (x, y) => x.keys.filter((k) => !y.keys.includes(k)).map((k) => k.split("|").map((p, i) => i ? p : p.slice(0, 12)).join(" "));
             say(same(a, b) && same(b, c), `same trades in both modes (always-on ${a.keys.length}, store-off ${b.keys.length} and ${c.keys.length})`);
+            say(!!d && same(b, d), `same trades with the explorer refusing every log read (${d ? d.keys.length : "no list"} against ${b.keys.length})`);
             if (!same(a, b)) console.log(`  only in always-on: ${only(a, b).join("; ") || "-"}\n  only in store-off: ${only(b, a).join("; ") || "-"}`);
             say(Math.abs(a.volume - b.volume) <= 0.001 * Math.max(a.volume, b.volume), `same summed volume (always-on ${a.volume.toPrecision(8)}, store-off ${b.volume.toPrecision(8)} base)`);
             process.exit(bad ? 1 : 0);'

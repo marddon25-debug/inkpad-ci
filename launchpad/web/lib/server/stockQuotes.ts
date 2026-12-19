@@ -54,6 +54,29 @@ export function cnbcPrint(q: CnbcQuote): TimedQuote | null {
   const a = one(q.last, q.last_time), b = q.ExtendedMktQuote ? one(q.ExtendedMktQuote.last, q.ExtendedMktQuote.last_time) : null;
   return a && b ? (b.at > a.at ? b : a) : (a ?? b);
 }
+/** 2026-12-19 live (Saturday): every off-hours quote answered "Checking the market price: retrying." because the feed
+ *  sends the closing print's time as a date alone ("2026-12-18") once the session is over, and cnbcTime refuses a date
+ *  (audit round 2 M-2, kept as is for the live reference). For the LAST-PRINT path only (the off-hours breaker, max age
+ *  LAST_PRINT_MAX_AGE_MS) a date alone is stamped 04:00 UTC of that day: midnight New York in summer, earlier than any
+ *  print of that day in either season, so the print can only look older than it is, never fresher. */
+export function cnbcLastTime(v: unknown): number | null {
+  const t = cnbcTime(v);
+  if (t !== null) return t;
+  const s = String(v ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const d = Date.parse(`${s}T04:00:00Z`);
+  return Number.isFinite(d) ? d : null;
+}
+/** cnbcPrint for the last-print path: the same choice, with cnbcLastTime. Pure (tested). */
+export function cnbcLastPrint(q: CnbcQuote): TimedQuote | null {
+  const one = (last: unknown, time: unknown): TimedQuote | null => {
+    const px = Number(String(last ?? "").replace(/,/g, "")), at = cnbcLastTime(time);
+    return Number.isFinite(px) && px > 0 && at !== null ? { px, at } : null;
+  };
+  const a = one(q.last, q.last_time), b = q.ExtendedMktQuote ? one(q.ExtendedMktQuote.last, q.ExtendedMktQuote.last_time) : null;
+  // same day, both dated only: the extended-hours print came after the close
+  return a && b ? (b.at >= a.at ? b : a) : (a ?? b);
+}
 /** Is this print fresh enough to price a trade at `now`? Pure (tested). */
 export const printFresh = (q: TimedQuote | null | undefined, now: number) => !!q && q.at <= now + STOCK_PRICE_SKEW_MS && now - q.at <= STOCK_PRICE_MAX_AGE_MS;
 const timed = new Map<string, { fetched: number; q: TimedQuote | null }>();
@@ -104,7 +127,7 @@ export async function lastStockPrints(tickers: string[], now = Date.now(), fetch
       const j = (r?.ok ? await r.json().catch(() => null) : null) as { FormattedQuoteResult?: { FormattedQuote?: CnbcQuote[] } } | null;
       for (const q of j?.FormattedQuoteResult?.FormattedQuote ?? []) {
         const s = q.symbol?.toUpperCase();
-        if (s && ch.includes(s)) lastPrints.set(s, { fetched: now, q: cnbcPrint(q) });
+        if (s && ch.includes(s)) lastPrints.set(s, { fetched: now, q: cnbcLastPrint(q) });
       }
     }),
   );

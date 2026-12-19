@@ -380,9 +380,9 @@ test("price gate: the reference is the keyless stock feed times the token's on-c
   assert.match((await G.priceGate({ ...ask, usdg: 217_000_000n }, day())).note, /more than 8% away/);
   assert.match((await G.priceGate({ ...ask, usdg: 600_000_000n, tokens: 3n * 10n ** 18n }, day())).note, /up to \$500 each/);
   assert.equal((await G.priceGate({ ...ask, usdg: 500_000_000n, tokens: 25n * 10n ** 17n }, day())).ok, true, "the cap itself passes");
-  assert.match((await G.priceGate(ask, day({ noLast: true }))).note, /Checking the market price: retrying/);
-  assert.match((await G.priceGate(ask, day({ lastErr: true }))).note, /Checking the market price: retrying/);
-  assert.match((await G.priceGate(ask, day({ age: 101 * 3_600_000 }))).note, /Checking the market price: retrying/, "a print older than 100 h is no reference");
+  assert.match((await G.priceGate(ask, day({ noLast: true }))).note, /no recent market price for this stock while the US market is closed/);
+  assert.match((await G.priceGate(ask, day({ lastErr: true }))).note, /no recent market price for this stock while the US market is closed/);
+  assert.match((await G.priceGate(ask, day({ age: 101 * 3_600_000 }))).note, /no recent market price for this stock while the US market is closed/, "a print older than 100 h is no reference");
   assert.match((await G.priceGate(ask, { ...day(), alwaysOpen: () => false })).note, /market is closed/, "off = today's rule");
   const live = { ...day(), prices: async () => new Map([["NVDA", 100]]) };
   assert.equal((await G.priceGate({ ...ask, usdg: 600_000_000n, tokens: 3n * 10n ** 18n }, live)).ok, true, "a live print: no cap, the last print isn't asked");
@@ -403,7 +403,7 @@ test("price gate: the reference is the keyless stock feed times the token's on-c
   assert.equal((await G.priceGate({ ...big, poolRef: 228 }, day())).ok, true, "a weekend move the pool itself shows: fills, no $500 cap");
   assert.match((await G.priceGate({ ...big, poolRef: 220 }, day())).note, /more than 2\.5% away from the stock's on-chain price/);
   assert.match((await G.priceGate({ ...big, usdg: 2_450_000_000n, poolRef: 245 }, day())).note, /more than 20% from its last market price/);
-  assert.match((await G.priceGate({ ...big, poolRef: 228 }, day({ noLast: true }))).note, /Checking the market price: retrying/, "no last print: no breaker: refused");
+  assert.match((await G.priceGate({ ...big, poolRef: 228 }, day({ noLast: true }))).note, /no recent market price for this stock while the US market is closed/, "no last print: no breaker: refused");
   assert.match((await G.priceGate({ ...big, poolRef: null }, day())).note, /up to \$500 each/, "no pool reference: the last-print rule");
   assert.match((await G.priceGate({ ...big, poolRef: 228 }, { ...day(), alwaysOpen: () => false })).note, /market is closed/);
   assert.equal((await G.priceGate({ ...ask, poolRef: 999 }, feed())).ok, true, "in market hours the pool reference is ignored");
@@ -1313,4 +1313,56 @@ test("watchdog 2026-12-18: a hung read times out as unread, the pass budget cuts
   // the run loop uses it; the validator rule and the unread -> hold rule are unchanged
   const wk = readFileSync(new URL("../lib/server/starknet/stockRouteBWorker.ts", import.meta.url), "utf8");
   assert.match(wk, /const r = await watchPass\(boundedWatchIo\(d\.io, Date\.now\(\)\), d\.tickers, state\);/);
+});
+
+test("2026-12-19 Saturday: a closing print dated only is a last print (stamped early), a missing one is a plain refusal, and the watchdog pages on refused quotes", async () => {
+  const Q = await import("../lib/server/stockQuotes.ts");
+  // the live reference rule is unchanged (audit round 2 M-2)
+  assert.equal(Q.cnbcTime("2026-12-18"), null);
+  assert.equal(Q.cnbcPrint({ symbol: "AAPL", last: "337.76", last_time: "2026-12-18" }), null);
+  // the last-print path: 04:00 UTC of that day, never later than any print of that day
+  assert.equal(Q.cnbcLastTime("2026-12-18"), Date.parse("2026-12-18T04:00:00Z"));
+  assert.equal(Q.cnbcLastTime("2026-12-18T19:59:58.000-0500"), Date.parse("2026-12-19T00:59:58Z"), "a real time is kept");
+  assert.equal(Q.cnbcLastTime("18/12/2026"), null);
+  assert.equal(Q.cnbcLastTime(""), null);
+  const sat = { symbol: "AAPL", last: "337.76", last_time: "2026-12-18", ExtendedMktQuote: { last: "338.63", last_time: "2026-12-18" } };
+  assert.deepEqual(Q.cnbcLastPrint(sat), { px: 338.63, at: Date.parse("2026-12-18T04:00:00Z") }, "both dated only: the after-hours print");
+  const satNoon = Date.parse("2026-12-19T17:50:00Z");
+  assert.equal(Q.lastPrintUsable(Q.cnbcLastPrint(sat), satNoon), true, "Saturday: 38 h old, inside 100 h");
+  assert.equal(Q.lastPrintUsable(Q.cnbcLastPrint(sat), Date.parse("2026-12-22T08:01:00Z")), false, "the 100 h limit still applies, counted from the early stamp");
+  // the fetch path uses it (the fresh path does not)
+  const src2 = readFileSync(new URL("../lib/server/stockQuotes.ts", import.meta.url), "utf8");
+  assert.match(src2, /lastPrints\.set\(s, \{ fetched: now, q: cnbcLastPrint\(q\) \}\)/);
+  assert.match(src2, /timed\.set\(s, \{ fetched: now, q: cnbcPrint\(q\) \}\)/);
+  // the gate: no usable last price out of hours is said plainly, and it is not a "retrying" note the page loops on
+  assert.equal(G.NO_OFF_HOURS_PRICE.includes("retrying"), false);
+  assert.doesNotMatch(G.NO_OFF_HOURS_PRICE, /retrying|slow down|try again shortly|try again in a few seconds|busy right now|price moved/i);
+  // referenceReady mirrors the gate: null when closed by design, true with a last print in 24/7, false with none
+  const SHUT = Date.parse("2026-12-19T17:50:00Z"), tok = "0x00000000000000000000000000000000000000A1";
+  const base = { now: () => SHUT, extendedHours: () => false, prices: async () => new Map(), multiplier: async () => 10n ** 18n };
+  assert.equal(await G.referenceReady("NVDA", tok, base), null);
+  const day = (last) => ({ ...base, alwaysOpen: () => true, lastPrints: async () => new Map(last ? [["NVDA", last]] : []) });
+  assert.equal(await G.referenceReady("NVDA", tok, day({ px: 100, at: SHUT - 3_600_000 })), true);
+  assert.equal(await G.referenceReady("NVDA", tok, day(null)), false);
+  // the watchdog: three passes with no price page once; a working price clears the streak; it never holds orders
+  const world = watchWorld();
+  let ready = false;
+  world.io.priceReady = async (t) => (t === "NVDA" ? ready : null);
+  for (let i = 0; i < 3; i++) await world.pass();
+  const page = world.w.notes.find((a) => a.key === "quotes:noprice");
+  assert.ok(page, "paged after 3 passes");
+  assert.equal(page.level, "page");
+  assert.match(page.text, /Stock quotes are being refused: no market price for NVDA/);
+  assert.equal(world.w.holds.filter((h) => h && /quote|price/i.test(h)).length, 0, "no hold for it");
+  ready = true;
+  await world.pass();
+  assert.equal(world.state.noPrice?.NVDA, undefined);
+  // a probe that throws counts as nothing
+  world.io.priceReady = async () => { throw new Error("down"); };
+  await world.pass();
+  assert.equal(world.state.readFails, 0);
+  assert.equal(WD.NO_PRICE_PASSES, 3);
+  // the quote warms the gate's inputs beside the route reads
+  const sv = readFileSync(new URL("../lib/server/starknet/stockRouteB.ts", import.meta.url), "utf8");
+  assert.match(sv, /void referenceReady\(s\.ticker, s\.token\)\.catch\(\(\) => false\); void offHoursPoolRef\(s\.ticker\)/);
 });
