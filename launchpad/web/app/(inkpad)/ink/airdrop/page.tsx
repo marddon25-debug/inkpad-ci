@@ -16,7 +16,6 @@ export default function InkAirdropPage() {
     <div className="mx-auto max-w-2xl space-y-5">
       <div>
         <h1 className="font-display text-[26px] font-bold leading-tight tracking-tight text-fg sm:text-[32px]">Airdrop</h1>
-        <p className="mt-2 text-[14px] leading-relaxed text-mut">Send a token to many wallets in one transaction. No fee.</p>
       </div>
       <InkGate><InkAirdrop /></InkGate>
     </div>

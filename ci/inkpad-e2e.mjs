@@ -234,8 +234,10 @@ async function main() {
     const terms = await waitFor(async () => { const t = await page.locator("[data-ink-terms]").innerText(); return /\d+(\.\d+)?%/.test(t) ? t : null; }, 60_000, "pad terms read from chain");
     check(true, `Discover: pad terms read from the fork (${terms.replace(/\s+/g, " ").slice(0, 120)})`);
     // the site must be wired to the pad's own zero-fee pool venue (rewire writes it as the chain's router)
-    const hero = await waitFor(async () => { const t = await page.locator("[data-ink-discover]").innerText(); return /opens its own \S/.test(t) ? t : null; }, 30_000, "venue named on the board").catch(() => "");
-    check(/opens its own Uniswap v4 pool\b/.test(hero), `Discover: a launch opens the token's own Uniswap v4 pool (${(/opens its own ([^.]{0,40})/.exec(hero) || [])[1] ?? "not named"})`);
+    // no explaining sentences on the board: the venue is a fact row beside the fees
+    const hero = await waitFor(async () => { const t = (await page.locator("[data-ink-discover]").innerText()).replace(/\s+/g, " "); return /Trades on\s*\S/i.test(t) ? t : null; }, 30_000, "venue named on the board").catch(() => "");
+    check(/Trades on\s*Uniswap v4/i.test(hero), `Discover: the board names where a launch trades (${(/Trades on\s*([^.]{0,20})/i.exec(hero) || [])[1] ?? "not named"})`);
+    check(!/One transaction creates/.test(hero), "Discover: no description sentence under the headline");
     // (the page's own wording, without the token cards: on the fork of the live chain the board carries the two real
     // tokens launched on the curve before launches became pool only, and their cards say so truthfully)
     const own = await page.locator("[data-ink-discover]").evaluate((el) => { const c = el.cloneNode(true); c.querySelectorAll(".ink-card").forEach((x) => x.remove()); return c.textContent || ""; });

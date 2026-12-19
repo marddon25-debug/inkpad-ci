@@ -192,9 +192,6 @@ export function InkDiscover() {
           <div className="ink-card flex min-w-0 flex-col rounded-[22px] p-5 sm:p-6">
             <p className="ink-eyebrow self-start text-[11px] font-semibold uppercase tracking-[0.12em]">Live on {INKPAD.chainLabel}</p>
             <h1 className="mt-4 font-display text-[26px] font-bold leading-[1.1] tracking-tight text-fg sm:text-[30px]">{INKPAD.tagline}</h1>
-            <p className="mt-3 text-[14px] leading-relaxed text-mut">
-              One transaction creates the token and opens its own {venue} pool. It trades from the first block, and you add no liquidity.
-            </p>
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
               <Link href="/ink/launch" prefetch={false} className="btn-primary min-h-[46px] px-5 text-[14.5px] font-semibold"><Rocket size={16} /> Launch a token</Link>
               <Link href="/ink/docs" prefetch={false} className="btn-ghost min-h-[46px] px-5 text-[14.5px]">How it works</Link>
@@ -202,6 +199,7 @@ export function InkDiscover() {
             {/* The pad's own terms, read from the contract. No platform-wide totals here (launch counts, summed volume):
                 the owner's rule for a new pad. Each token's own figures are on its card. */}
             <div className="mt-auto grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/[0.07] pt-4" data-ink-terms>
+              <InkStat k="Trades on" v={facts.v4Venue === null ? "-" : venue} title="Each token opens its own pool here" />
               <InkStat k="Launch fee" v={facts.creationFee === null ? "-" : facts.creationFee === 0n ? "None" : `${formatWei(facts.creationFee)} ETH`} title="Read from the pad contract" />
               <InkStat k="Pool fee" v={facts.v4Venue === true ? inkPoolFeeText(facts.poolFeePpm) : "-"} title="The pool's own fee. Read from the pool venue contract" />
               <InkStat k="Creator tax, at most" v={fmtBps(facts.taxCapBps)} title="The most a creator can set on a meme token. Read from the pad contract" />

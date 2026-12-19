@@ -23,9 +23,6 @@ export function InkBridge() {
   }, []);
   return (
     <div className="mx-auto max-w-lg space-y-3" data-ink-bridge>
-      <p className="text-[13px] leading-relaxed text-mut">
-        Launches and trades on {INKPAD.name} are paid in ETH on {INKPAD.chainLabel}. Move it in here, or out again later.
-      </p>
       {ready ? <BridgeTabs /> : null}
     </div>
   );

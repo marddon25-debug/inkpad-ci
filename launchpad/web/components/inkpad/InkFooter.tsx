@@ -9,9 +9,6 @@ export function InkFooter() {
       <div className="mx-auto flex max-w-7xl flex-col gap-5 px-3 py-8 sm:flex-row sm:items-start sm:justify-between sm:px-4">
         <div className="max-w-md space-y-2.5">
           <div className="flex items-center gap-2.5"><InkMark size={26} /><InkName /></div>
-          <p className="text-[13px] leading-relaxed text-mut">
-            The token launchpad on {INKPAD.chainLabel}. Every price, fee and balance on these pages is read from the chain.
-          </p>
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] font-semibold">
           {INKPAD_LINKS.map((l) => <Link key={l.href} href={l.href} prefetch={false} className="tap text-mut hover:text-fg">{l.label}</Link>)}
