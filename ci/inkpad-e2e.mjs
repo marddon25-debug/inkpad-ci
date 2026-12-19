@@ -537,7 +537,7 @@ async function main() {
       const FEE_WALLET = "0xa6274c9b22C127143B201294EDdc51C344444444";
       const desk = page.locator("[data-ink-bundle-desk]");
       const eth = (a) => pub.getBalance({ address: a });
-      const N = 3, EACH = 20_000_000_000_000_000n, BUY = 5_000_000_000_000_000n; // 0.02 ETH funded, 0.005 ETH bought, per wallet
+      const N = 20, EACH = 20_000_000_000_000_000n, BUY = 5_000_000_000_000_000n; // 0.02 ETH funded, 0.005 ETH bought, per wallet
       const feeBefore = await eth(FEE_WALLET);
       const unlock = async () => {
         await desk.getByLabel("Wallets", { exact: true }).fill(String(N)).catch(() => {});
@@ -569,7 +569,7 @@ async function main() {
       await landed("fund");
       const funded = await Promise.all(ws.map(eth));
       // (the first bundle wallet passes the funds on to the others and keeps the unspent part of its gas allowance)
-      check(funded.every((b, k) => b - start[k] >= EACH && b - start[k] < EACH + 10n ** 14n) && funded.slice(1).every((b, k) => b - start[k + 1] === EACH), `Bundler fund: every wallet received its 0.02 ETH, exact on all but the first, which also keeps unspent gas (${funded.map((b, k) => formatEther(b - start[k])).join(", ")})`);
+      check(funded.every((b, k) => b - start[k] >= EACH && b - start[k] < EACH + 10n ** 15n) && funded.slice(1).every((b, k) => b - start[k + 1] === EACH), `Bundler fund: every wallet received its 0.02 ETH, exact on all but the first, which also keeps unspent gas (${funded.map((b, k) => formatEther(b - start[k])).join(", ")})`);
       const fundCost = meBeforeFund - (await eth(ME)) - EACH * BigInt(N);
       check(fundCost >= 0n && fundCost < 10n ** 15n, `Bundler fund: the paying wallet spent the ${formatEther(EACH * BigInt(N))} ETH it sent plus only gas (${formatEther(fundCost)} ETH)`);
       check((await eth(FEE_WALLET)) === feeBefore, "Bundler fund: no fee was taken (the fee wallet's balance is unchanged to the wei)");
@@ -586,11 +586,34 @@ async function main() {
       check((await eth(FEE_WALLET)) === feeBefore, "Bundler buy: no fee was taken (the fee wallet's balance is unchanged to the wei)");
       await shot(page, "bundler-bought");
 
-      // a reload in the middle: the same wallets come back from the same signature, with their funds
+      // The site's storage is wiped in the middle (as a phone does on its own): local and session storage, IndexedDB
+      // and cookies all cleared, then a reload. Nothing is left but the connected wallet's signature, and the same
+      // wallets must come back from it with their funds.
+      await page.context().clearCookies();
+      const wiped = await page.evaluate(async () => {
+        localStorage.clear(); sessionStorage.clear();
+        for (const d of (await indexedDB.databases?.()) ?? []) if (d.name) indexedDB.deleteDatabase(d.name);
+        return localStorage.length + sessionStorage.length;
+      });
       await page.reload({ waitUntil: "networkidle" });
+      check(wiped === 0 && (await page.evaluate(() => Object.keys(localStorage).filter((k) => /bundle|wallet-set|wset/i.test(k)).length)) === 0, "Bundler: the site's storage was wiped (no saved bundle wallets left in the browser)");
+      {
+        const cb = page.locator('button[aria-label="Connect wallet"]:visible').first();
+        await page.waitForTimeout(2500);
+        if (await cb.count()) {
+          await cb.click();
+          const pick = page.getByRole("button", { name: /MetaMask/ }).first();
+          await waitFor(async () => { if (!(await page.locator('button[aria-label="Connect wallet"]:visible').count())) return true; if (await pick.isVisible().catch(() => false)) await pick.click({ timeout: 5_000 }).catch(() => {}); return false; }, 60_000, "wallet connected again after the wipe");
+        }
+      }
       await desk.locator("input").first().waitFor({ timeout: 60_000 });
+      await desk.getByRole("button", { name: /Unlock bundle wallets/i }).waitFor({ timeout: 60_000 });
       const again = await unlock();
-      check(again.join() === ws.join(), `Bundler: after a reload the same ${N} wallets are unlocked again (${again.join(", ")})`);
+      check(again.join() === ws.join(), `Bundler: after the wipe the same ${N} wallets come back from the signature alone (${again.slice(0, 3).join(", ")}, ...)`);
+      {
+        const [e2, t2] = [await Promise.all(again.map(eth)), await Promise.all(again.map((a) => bal(token, a)))];
+        check(e2.every((b, k) => b === afterBuy[k]) && t2.every((h, k) => h === held[k]), "Bundler: those wallets still hold exactly the ETH and tokens they had before the wipe");
+      }
 
       // sell everything
       await desk.getByRole("button", { name: "100%", exact: true }).first().click();

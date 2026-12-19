@@ -388,7 +388,7 @@ jobs:
           NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
           NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
           # the browser test's trades on its token: the opening buy (in the launch), buy, sell, larger buy, larger sell
-          INK_EXPECT_TRADES: "11" # 5 on the token page, then the bundler round: 3 buys and 3 sells
+          INK_EXPECT_TRADES: "45" # 5 on the token page, then the bundler round: 20 buys and 20 sells
           SHOTS: ${{ runner.temp }}/shots
         run: |
           TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)
@@ -406,7 +406,7 @@ jobs:
           NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
           NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
           TRADE_INDEXER: "off"
-          INK_EXPECT_TRADES: "11" # 5 on the token page, then the bundler round: 3 buys and 3 sells
+          INK_EXPECT_TRADES: "45" # 5 on the token page, then the bundler round: 20 buys and 20 sells
           SHOTS: ${{ runner.temp }}/shots
         run: |
           TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)
