@@ -118,3 +118,4 @@ export const curveStagedAt = (createdAt: number, from: number | null): boolean =
   if (from === null || !Number.isFinite(createdAt) || createdAt <= 0) return false;
   return (createdAt > 1e12 ? Math.floor(createdAt / 1000) : createdAt) >= from;
 };
+

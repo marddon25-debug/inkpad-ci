@@ -226,7 +226,12 @@ async function runStarknet(kind: string, q: string): Promise<SearchResult> {
   ]);
   const indexer: SearchResult["sources"]["indexer"] = ds.ok ? "dexscreener" : gt.ok ? "geckoterminal" : "none";
   const r = finish(kind, q, mergeStarknet([...board, ...mine, ...ds.v, ...gt.v].map(feltNorm)), indexer, SN_MAX);
-  return { ...r, hits: r.hits.filter((h) => h.chain === "starknet"), open: kind === "starknet" ? r.open : null };
+  // hidden from listings: the owner's hidden tokens (external.ts HIDDEN_TOKENS) for every query; staged launches only from
+  // a name / symbol search (a pasted address still finds a staged launch)
+  const stg = await import("./starknet/launchStage");
+  const hidden = kind === "text" ? await stg.hiddenLaunches().catch(() => new Set<string>(stg.ownerHidden())) : new Set<string>(stg.ownerHidden());
+  const { stageKey } = await import("@/lib/starknet/launchStage");
+  return { ...r, hits: r.hits.filter((h) => h.chain === "starknet" && !hidden.has(stageKey(h.address))), open: kind === "starknet" ? r.open : null };
 }
 
 const cached = swrCache<[], SearchResult>((key) => run(key), { fresh: 60_000, stale: 300_000, max: 500, serveStaleOnError: true });

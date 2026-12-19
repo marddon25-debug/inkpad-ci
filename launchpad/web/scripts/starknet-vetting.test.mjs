@@ -114,7 +114,7 @@ test("checklist: look-alike tickers (protected and other launches), official exe
 test("section split: one board request carries `vetted`; the board renders Utility above Memes with the badges", () => {
   const r = src("app/api/starknet/launches/route.ts");
   assert.match(r, /Promise\.allSettled\(\[launchIndex\(\), listLaunches\([A-Z_0-9]+\), externalTokens\(\), vettedMap\(\)\]/, "read alongside the board, not a second request");
-  assert.match(r, /featured: FEATURED_TOKENS,\n\s*vetted(: vettedShown)?,/);
+  assert.match(r, /featured: FEATURED_TOKENS(\.filter\(\(t\) => !hidden\.has\(stageKey\(t\)\)\))?,\n\s*vetted(: vettedShown)?/);
   // ?vetting=1 never goes through the route cache (audit 2026-12-07 #3/#5): owner fresh, public one shared copy
   assert.doesNotMatch(r, /const LAUNCHES_PARAMS = \[[^\]]*"vetting"/);
   assert.match(r, /if \(new URL\(req\.url\)\.searchParams\.has\("vetting"\)\) return vettingGET\(req\);/);

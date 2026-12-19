@@ -20,8 +20,13 @@ import { crawlReady, crawlStep, type CrawlPage, type CrawlSort, type CrawlState 
 // The old $STARKPAD (launched on Launchy 2026-10-11): hidden at the owner's request, then brought back and pinned
 // first, owner 2026-12-05 ("i want this to be on the starkpad launchpad").
 export const FEATURED_TOKENS: string[] = [STARKPAD_TOKEN];
-/** Never listed on STARKPad (board, featured, token pickers): the owner's request. Empty since 2026-12-05. */
-export const HIDDEN_TOKENS: string[] = [];
+/** Never listed on STARKPad, and its token page / terminal say "no longer listed": the owner's request. Covers outside
+ *  tokens AND STARKPad's own launches (the staged-launch hidden set includes it: lib/server/starknet/launchStage.ts). */
+export const HIDDEN_TOKENS: string[] = [
+  // STARKStock ($STARSTOCK, paired with $STARKPAD): typo in the name, being relaunched; "hide starstock from all pages,
+  // like at all" (owner 2026-12-19)
+  "0x005aced0bff85802a406af54c6fff4135ee06cc1c7bf793bdaa30fc59d9eb39b",
+];
 /** Launchy's own token, listed on the board by address (owner 2026-12-16); look-alikes named after it stay off. */
 export const LISTED_NAMED_LAUNCHY: string[] = ["0x03663d816450fa6d639d9d3e0b72187007d733266d70fc507a20671c32a7bfd1"];
 const hidden = (t: string) => HIDDEN_TOKENS.some((h) => BigInt(h) === BigInt(t));

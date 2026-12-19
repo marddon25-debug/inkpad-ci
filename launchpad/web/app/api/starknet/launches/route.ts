@@ -134,7 +134,7 @@ async function buildBoard() {
   const top = [...newest, ...extra];
   const inExtra = new Set(extra.map((l) => BigInt(l.token)));
   const restOf = rest.filter((l) => !inExtra.has(BigInt(l.token)));
-  const external = extR.status === "fulfilled" ? extR.value : [];
+  const external = (extR.status === "fulfilled" ? extR.value : []).filter((t) => !hidden.has(stageKey(t.token)));
   const status = await Promise.all(top.map((l) => sg.part("launchStatus", launchStatus(l), PART_MS, null)));
   // Live-contract audit H-1: a launch whose locked range doesn't hold the price is flagged and kept out of the vetted
   // and trending lists (activity null is never trending); "unknown" is shown "-", never "locked".
@@ -155,8 +155,8 @@ async function buildBoard() {
     // Starknet's trending tokens, traded here too; featured ones first. (Where they were
     // launched is not part of the answer.)
     external: [...external].map(({ url: _u, source: _s, ...t }) => t).sort((a, b) => Number(FEATURED_TOKENS.includes(b.token)) - Number(FEATURED_TOKENS.includes(a.token)) || (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0)),
-    featured: FEATURED_TOKENS,
-    vetted: vettedShown,
+    featured: FEATURED_TOKENS.filter((t) => !hidden.has(stageKey(t))),
+    vetted: vettedShown && Object.fromEntries(Object.entries(vettedShown).filter(([t]) => !hidden.has(stageKey(t)))),
     // our own list: unread (a notice on the board, never "0 launches"), or rebuilt from the chain (no logos then)
     ownUnread,
     ownSource: ownUnread ? null : indexSource,

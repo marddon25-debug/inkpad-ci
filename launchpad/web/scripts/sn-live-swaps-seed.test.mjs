@@ -45,6 +45,6 @@ test("server: stored landed trades only, merged per transaction, memoised, publi
   assert.match(ix, /now - recentSwapsMemo\.at < 15_000/);
   const r = read("app/api/starknet/recent-swaps/route.ts");
   assert.match(r, /rateLimit\(`sn:recentswaps:\$\{callerIp\(req\)\}`, 30, 60_000\)/);
-  assert.match(r, /\{ swaps: snRecentSwaps\(\) \}/);
+  assert.match(r, /\{ swaps: snRecentSwaps\(\)(\.filter\(\(x\) => !HIDDEN_TOKENS\.some\(\(h\) => BigInt\(h\) === BigInt\(x\.t\)\)\))? \}/);
   assert.match(read("components/starknet/LiveSwapsStrip.tsx"), /symbolOf\(c\.t\) \?\? c\.y/);
 });

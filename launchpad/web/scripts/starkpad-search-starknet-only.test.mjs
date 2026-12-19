@@ -37,7 +37,7 @@ test("server: the Starknet-only search never asks another chain's source and ret
   assert.ok(fn.length > 100, "runStarknet exists");
   assert.doesNotMatch(fn, /beyondFeed|tokenInfoAnyChain|ELYSPAD/, "no ElysPad indexer, no EVM token-info lookup");
   assert.match(fn, /fromGeckoTerminal\(q, "starknet-alpha"\)/, "GeckoTerminal scoped to Starknet's network");
-  assert.match(fn, /hits: r\.hits\.filter\(\(h\) => h\.chain === "starknet"\)/, "only Starknet rows leave");
+  assert.match(fn, /hits: r\.hits\.filter\(\(h\) => h\.chain === "starknet"( && !hidden\.has\(stageKey\(h\.address\)\))?\)/, "only Starknet rows leave");
   assert.match(s, /cached\(opts\.starknetOnly \? STARKNET_KEY \+ key : key\)/, "its own cache entry (never shares the any-chain answer)");
   assert.match(s, /if \(sn\) return runStarknet\(kind, q\);/);
 });

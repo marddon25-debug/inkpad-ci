@@ -15,6 +15,8 @@ export interface FeaturedPick {
 
 /** The promoted tokens, in order (the cards and the pinned rows follow it). Empty = no promotion anywhere. */
 export const FEATURED_EXTRA: readonly FeaturedPick[] = [
+  // owner 2026-12-19: $STARKSTOCK (STARKStock, paired with $STARKPAD) pinned first, with the ecosystem tag
+  { token: "0x075d2df3538c96034ad4c9b15d6912da1f271fce4ba8c16292a7f642a809ba2a", symbol: "STARKSTOCK", name: "STARKStock", quoteSymbol: "STARKPAD" },
   { token: "0x05024cc1a8db991e8f2d232bf941261dc07d5b1f85279ea99c1bd3891a63cedd", symbol: "STARKPERPS", name: "STARKPerps", quoteSymbol: "STRK" },
 ];
 
@@ -74,6 +76,6 @@ export function featuredPins<T>(items: readonly T[] | null | undefined, stub?: (
 // coral-outline pill wherever these tokens render. An ecosystem tag only: it never says who built the project.
 export const ECOSYSTEM_TAG = "STARKs Ecosystem";
 export const ECOSYSTEM_HINT = "A project in the Starknet ecosystem, listed on STARKPad. Independent project.";
-export const ECOSYSTEM_TOKENS: readonly string[] = ["0x05024cc1a8db991e8f2d232bf941261dc07d5b1f85279ea99c1bd3891a63cedd"];
+export const ECOSYSTEM_TOKENS: readonly string[] = ["0x075d2df3538c96034ad4c9b15d6912da1f271fce4ba8c16292a7f642a809ba2a", "0x05024cc1a8db991e8f2d232bf941261dc07d5b1f85279ea99c1bd3891a63cedd"];
 /** The tag a token carries, or null. */
 export const ecosystemTagOf = (token: string | null | undefined): string | null => (token && ECOSYSTEM_TOKENS.some((t) => key(t) === key(token)) ? ECOSYSTEM_TAG : null);

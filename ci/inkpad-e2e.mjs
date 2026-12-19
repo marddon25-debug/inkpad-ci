@@ -88,6 +88,12 @@ const SHIM = ({ rpc, me }) => {
           // window.__inkRejectAt = [2] refuses the second transaction asked for since __inkTxN was reset
           window.__inkTxN = (window.__inkTxN || 0) + 1;
           if (Array.isArray(window.__inkRejectAt) && window.__inkRejectAt.includes(window.__inkTxN)) { const e = new Error("User rejected the request."); e.code = 4001; throw e; }
+          // window.__inkRejectTokenApprove = true refuses, once, the next approval of a token other than wrapped ETH
+          // (the hand-over's approval after a launch, however many confirmations the launch itself took)
+          if (window.__inkRejectTokenApprove && String(params?.[0]?.data || "").startsWith("0x095ea7b3") && String(params?.[0]?.to || "").toLowerCase() !== "0x4200000000000000000000000000000000000006") {
+            window.__inkRejectTokenApprove = false; window.__inkTxAtReject = window.__inkTxN;
+            const e = new Error("User rejected the request."); e.code = 4001; throw e;
+          }
           const tx = { ...params[0], from: me };
           return fwd("eth_sendTransaction", [tx]);
         }
@@ -283,7 +289,7 @@ async function main() {
     // the share-of-supply helper: asking for 2% fills in a buy, and the form's own estimate reads back about 2%
     if (await page.locator("[data-ink-share-pct]").count()) {
       await page.locator("[data-ink-share-pct]").fill("2");
-      const est = await waitFor(async () => { const t = (await page.locator("[data-ink-share]").innerText()).replace(/\s+/g, " "); const m = /about ([\d.]+)%/.exec(t); return m ? Number(m[1]) : null; }, 15_000, "share estimate").catch(() => null);
+      const est = await waitFor(async () => { const t = (await page.locator("[data-ink-share]").innerText()).replace(/\s+/g, " "); const m = /about ([\d.]+)%/i.exec(t); return m ? Number(m[1]) : null; }, 15_000, "share estimate").catch(() => null);
       check(est !== null && Math.abs(est - 2) < 0.05 && Number(await page.locator("[data-ink-pool-buy]").inputValue()) > 0, `Launch: asking for 2% of the supply fills in the buy (${await page.locator("[data-ink-pool-buy]").inputValue()}), estimate ${est}%`);
     } else check(false, "Launch: the share-of-supply helper is not shown");
     await page.locator("[data-ink-pool-buy]").fill("0.05");
@@ -293,7 +299,7 @@ async function main() {
     await page.locator("[data-ink-wallet-amount]").first().fill("0.02");
     await shot(page, "launch-filled");
     // the form's estimate of the supply the whole opening buy (0.07 ETH) gets, to compare with what lands
-    const estPct = await waitFor(async () => { const m = /about ([\d.]+)%/.exec((await page.locator("[data-ink-share]").innerText().catch(() => "")).replace(/\s+/g, " ")); return m ? Number(m[1]) : null; }, 10_000, "estimate before launch").catch(() => null);
+    const estPct = await waitFor(async () => { const m = /about ([\d.]+)%/i.exec((await page.locator("[data-ink-share]").innerText().catch(() => "")).replace(/\s+/g, " ")); return m ? Number(m[1]) : null; }, 10_000, "estimate before launch").catch(() => null);
     const btn = page.getByRole("button", { name: /^Launch on Ink$/ });
     await waitFor(async () => btn.isEnabled(), 30_000, "launch button enabled");
     const blockBefore = BigInt(await rpc("eth_blockNumber"));
@@ -355,6 +361,9 @@ async function main() {
         speed(`trades list (${what}: landed on chain to its row shown)`, ms);
         check(ok && ms <= 3_000, `Token page: the ${what} shows in the Trades list ${ok ? `${ms} ms after it landed` : "not within 30 s"} (limit 3,000 ms)`);
       };
+      // (first let the list finish loading the opening buy, so a late first load is not counted as the new row)
+      await waitFor(async () => (await rows()) >= 1, 60_000, "opening buy listed").catch(() => {});
+      await page.waitForTimeout(2_500);
       let rowsBefore = await rows();
       await trade("buy", "0.01");
       await waitFor(async () => (await bal(token, ME)) > b0, 120_000, "pool buy landed");
@@ -396,8 +405,12 @@ async function main() {
     if (process.env.INK_TARGET === "live") await section("Bundle rows", async () => {
       const T = "0x432736fBdE322595f8CbAfa9EC4947aD96611d1B", TX = "0x4ad21531cdbb3f13a37d44c5853f75b7782489a54e471ac56903ffbe04ad00cc";
       const want = ["0xa6274c9b22c127143b201294eddc51c344444444", "0x627674e6ac2a851710500a4e9e9c499299860c8c"];
-      const j = await (await fetch(`${BASE}/api/token/${T}/trades?chain=ink-mainnet`)).json();
-      const got = (j.trades ?? []).filter((t) => t.txHash.toLowerCase() === TX && t.side === "buy").map((t) => String(t.trader).toLowerCase());
+      // (the first read of a real token's history through the fork can take a while: asked again for up to two minutes)
+      const got = await waitFor(async () => {
+        const j = await (await fetch(`${BASE}/api/token/${T}/trades?chain=ink-mainnet`)).json().catch(() => ({}));
+        const g = (j.trades ?? []).filter((t) => t.txHash.toLowerCase() === TX && t.side === "buy").map((t) => String(t.trader).toLowerCase());
+        return g.length ? g : null;
+      }, 120_000, "the live launch's trades").catch(() => []);
       check(got.length === 2 && want.every((w) => got.includes(w)), `Bundle rows: the live launch's two buys are listed under the two wallets that received them (${got.join(", ") || "none read"})`);
       await page.goto(`${BASE}/ink/token/${T}`, { waitUntil: "networkidle" });
       const tape = await waitFor(async () => { const t = (await page.locator('[aria-labelledby="ink-tape"]').innerText()).toLowerCase(); return t.includes("0x6276") ? t : null; }, 60_000, "second wallet in the tape").catch(() => "");
@@ -427,7 +440,7 @@ async function main() {
       check((await page.locator('header img[alt="DROP logo"]').count()) === 1, "Token page: the token's own logo is shown in the header");
       check((await page.locator('header a[aria-label="X"]').count()) === 1, "Token page: the creator's X link is shown as an icon in the header");
       // buys against sells among the landed trades (this run made 3 buys and 2 sells within the last hour)
-      const win = await waitFor(async () => { const t = (await page.locator("[data-ink-windows]").innerText()).replace(/\s+/g, " "); return /\d+ buys/.test(t) ? t : null; }, 30_000, "trade windows").catch(() => "");
+      const win = await waitFor(async () => { const t = (await page.locator("[data-ink-windows]").innerText()).replace(/\s+/g, " "); const m = /24H\s*\S+\s*(\d+) buys\s*(\d+) sells/.exec(t); return m && Number(m[1]) >= 3 && Number(m[2]) >= 2 ? t : null; }, 30_000, "trade windows").catch(async () => (await page.locator("[data-ink-windows]").innerText().catch(() => "")).replace(/\s+/g, " "));
       const h24 = /24H\s*(\S+)\s*(\d+) buys\s*(\d+) sells/.exec(win);
       check(!!h24 && Number(h24[2]) >= 3 && Number(h24[3]) >= 2, `Token page: the 24H window counts the landed trades (${h24 ? `${h24[2]} buys, ${h24[3]} sells, ${h24[1]}` : win || "not shown"})`);
       await shot(page, "token-after-trades");
@@ -435,7 +448,7 @@ async function main() {
       await page.goto(`${BASE}/ink`, { waitUntil: "networkidle" });
       const lead = await waitFor(async () => ((await page.locator("[data-ink-lead]").count()) ? (await page.locator("[data-ink-lead]").innerText()).replace(/\s+/g, " ") : null), 60_000, "lead token on Discover").catch(() => "");
       // (on the fork of the live pad a real token may out-trade this one, so the lead is only required to be a token)
-      check(/Market cap/.test(lead) && /Trade \$/.test(lead), `Discover: leads with the most traded token (${lead.slice(0, 90) || "not shown"})`);
+      check(/market cap/i.test(lead) && /trade \$/i.test(lead), `Discover: leads with the most traded token (${lead.slice(0, 90) || "not shown"})`);
       const mine = page.locator("[data-ink-card]", { hasText: "DROP" });
       check((await page.locator("[data-ink-trending] a").count()) >= 1 && (await mine.count()) >= 1, "Discover: there is a Trending list and the launched token is on the board");
       check((await mine.first().locator('img[alt="DROP logo"]').count()) === 1, "Discover: the token's own logo is on its card");
@@ -622,12 +635,14 @@ async function main() {
     await shot(page, "bundle-20-filled");
     const btn = page.getByRole("button", { name: /^Launch on Ink$/ });
     await waitFor(async () => btn.isEnabled(), 30_000, "launch button enabled with 20 wallets");
-    // 1. the launch is confirmed, the approval is rejected
-    await page.evaluate(() => { window.__inkTxN = 0; window.__inkRejectAt = [2]; });
+    // 1. the launch is confirmed, the hand-over's approval is rejected
+    await page.evaluate(() => { window.__inkTxN = 0; window.__inkRejectAt = []; window.__inkRejectTokenApprove = true; });
     let t0 = Date.now();
     await btn.click();
     await page.locator("[data-ink-launched]").waitFor({ timeout: 240_000 });
     speed("bundle of 20: launch with the whole opening buy (click to landed, approval rejected)", Date.now() - t0);
+    // how many confirmations the launch itself asked for (a wallet with no wrapped ETH wraps and approves first)
+    log(`NOTE bundle of 20: the launch took ${(await page.evaluate(() => window.__inkTxAtReject || 0)) - 1} wallet confirmation(s) before the hand-over's approval`);
     const t = (await page.locator("[data-ink-launched] p.num").first().innerText()).trim();
     check(/^0x[0-9a-fA-F]{40}$/.test(t), `Bundle limits: the launch landed (${t})`);
     const received = await bal(t, ME);

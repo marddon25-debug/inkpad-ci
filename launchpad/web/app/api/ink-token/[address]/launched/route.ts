@@ -18,11 +18,17 @@ export async function GET(_req: Request, ctx: { params: Promise<{ address: strin
   const cfg = CHAINS.find((c) => c.key === INKPAD.chainKey);
   const explorer = (cfg as { blockscout?: string } | undefined)?.blockscout;
   if (!/^0x[0-9a-fA-F]{40}$/.test(address) || !explorer) return NextResponse.json({ launchedAt: null }, { status: 404 });
-  const get = async (path: string): Promise<unknown> => {
-    const r = await fetch(`${explorer.replace(/\/+$/, "")}${path}`, { cache: "no-store", signal: AbortSignal.timeout(6_000), headers: { accept: "application/json" } });
-    if (!r.ok) throw new Error(String(r.status));
-    return r.json();
-  };
-  const launchedAt = await inkLaunchTime(address, get).catch(() => null);
+  // the configured explorer first, then Ink's own public one (the same data; a build may point the first elsewhere)
+  const hosts = [...new Set([explorer.replace(/\/+$/, ""), "https://explorer.inkonchain.com"])];
+  let launchedAt: number | null = null;
+  for (const host of hosts) {
+    const get = async (path: string): Promise<unknown> => {
+      const r = await fetch(`${host}${path}`, { cache: "no-store", signal: AbortSignal.timeout(6_000), headers: { accept: "application/json" } });
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    };
+    launchedAt = await inkLaunchTime(address, get).catch(() => null);
+    if (launchedAt) break;
+  }
   return NextResponse.json({ launchedAt }, { headers: { "cache-control": launchedAt ? "public, max-age=3600, s-maxage=86400" : "no-store" } });
 }

@@ -90,10 +90,10 @@ test("typed data: SNIP-12 rev 1, binds token, stage and time", () => {
 
 test("wiring: server store is flag-dark, creator-signed, one record per launch", () => {
   const s = read("lib/server/starknet/launchStage.ts");
-  assert.match(s, /if \(!stagedOn\(\)\) return new Set\(\);/, "hidden list empty with the flag off");
+  assert.match(s, /if \(!stagedOn\(\)\) return new Set\(ownerHidden\(\)\);/, "flag off: only the owner\'s hidden tokens (external.ts HIDDEN_TOKENS)");
   assert.match(s, /export async function initStage[\s\S]*?if \(!stagedOn\(\)\) return;/);
   assert.match(s, /cur \? \{ result: false \} : \{ next: \{ stage: "dev"/, "init writes only if absent");
-  assert.match(s, /verifyStarknetTyped\(creator, stageTypedData\(t, to, at\), r\.signature\)/);
+  assert.match(s, /const typed = stageTypedData\(t, to, at\);\n  let ok = await verifyStarknetTyped\(creator, typed, r\.signature\)/);
   assert.match(s, /starknet:launch-stage:v1:\$\{t\}/);
   assert.doesNotMatch(s, /process\.env\.[A-Z_]*KEY/, "no server signing key");
 });
@@ -140,4 +140,15 @@ test("wiring (u114): limit/trigger orders, cross-chain buys and bundle templates
   assert.match(h, /5,000,000 or more/);
   assert.doesNotMatch(h, /UniPad/);
   assert.match(read("app/(site)/starknet/page.tsx"), /\{tab === "board" && <HolderLaunches \/>\}/);
+});
+
+test("STARKPad's owner (V2.platformRecipient) can open any launch, as the creator can", () => {
+  const sv = read("lib/server/starknet/launchStage.ts");
+  assert.match(sv, /let ok = await verifyStarknetTyped\(creator, typed, r\.signature\);/, "the creator is checked first");
+  assert.match(sv, /const owner = await verifyStarknetTyped\(V2\.platformRecipient, typed, r\.signature\);/, "then the owner");
+  assert.match(sv, /only the creator's wallet or STARKPad's owner can open this launch/);
+  assert.ok(sv.indexOf("verifyStarknetTyped(V2.platformRecipient") < sv.indexOf("let saved"), "before anything is written");
+  const p = read("components/starknet/LaunchStagePanel.tsx");
+  assert.match(p, /sameWallet\(address, v\.creator\) \|\| sameWallet\(address, V2\.platformRecipient\)/, "the owner sees the open button");
+  assert.match(p, /import \{ V2 \} from "@\/lib\/starknet\/v2";/);
 });

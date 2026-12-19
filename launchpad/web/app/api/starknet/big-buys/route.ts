@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { snBigBuys } from "@/lib/server/tradeIndexer";
+import { HIDDEN_TOKENS } from "@/lib/server/starknet/external";
 import { callerIp, apiFail } from "@/lib/server/apiError";
 import { rateLimit } from "@/lib/server/comments";
 
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
     const now = Math.floor(Date.now() / 1000);
     const min = Math.max(BIG_BUY_MIN_USD, Math.min(1e9, Number(u.searchParams.get("min")) || BIG_BUY_MIN_USD));
     const since = Math.max(now - DAY_S, Math.min(now, Math.trunc(Number(u.searchParams.get("since")) || now - DAY_S)));
-    return NextResponse.json({ min, since, buys: snBigBuys(min, since) }, { headers: { "cache-control": "no-store" } });
+    return NextResponse.json({ min, since, buys: snBigBuys(min, since).filter((b) => !HIDDEN_TOKENS.some((h) => BigInt(h) === BigInt(b.token))) }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     return apiFail("starknet big buys", e);
   }

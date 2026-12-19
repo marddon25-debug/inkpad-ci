@@ -32,7 +32,10 @@ test("the old $STARKPAD is back (owner 2026-12-05): featured, hidden nowhere; La
   const e = read("lib/server/starknet/external.ts");
   assert.match(e, /FEATURED_TOKENS: string\[\] = \[STARKPAD_TOKEN\]/);
   assert.match(read("lib/starknet/featuredScrub.ts"), /STARKPAD_TOKEN = "0x039db4cc1c98ebb3e7dbf74b9af26f551a114e8de10dadce764b070386acc779"/);
-  assert.match(e, /HIDDEN_TOKENS: string\[\] = \[\]/);
+  // hidden: only STARKStock (owner 2026-12-19, "hide starstock from all pages"), never the old $STARKPAD
+  const hiddenList = /HIDDEN_TOKENS: string\[\] = \[([\s\S]*?)\];/.exec(e)?.[1] ?? "";
+  assert.deepEqual([...hiddenList.matchAll(/"(0x[0-9a-f]+)"/g)].map((m) => m[1]), ["0x005aced0bff85802a406af54c6fff4135ee06cc1c7bf793bdaa30fc59d9eb39b"]);
+  assert.doesNotMatch(hiddenList, /039db4cc1c98ebb3e7dbf74b9af26f551a114e8de10dadce764b070386acc779/);
   assert.match(e, /api\/ui\/tokens\?sort=trending&status=all&pair=all/);
 });
 

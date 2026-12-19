@@ -92,6 +92,6 @@ rm -f $S; echo "scan: clean"
 if [[ -n $PUSH ]]; then
   git add -A >/dev/null
   git -c user.name=inkpad-ci -c user.email=inkpad-ci@users.noreply.github.com commit -q -m "INK Launcher CI source $(date -u +%Y-%m-%dT%H:%MZ)${SKIP_CI:+ [skip ci]}" || echo "nothing new to commit"
-  git push -q -u origin main
+  GH_TOKEN="$(gh auth token -u marddon25-debug 2>/dev/null)" git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' push -q -u origin main
   echo "pushed $(git rev-parse --short HEAD)"
 fi

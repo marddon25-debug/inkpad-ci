@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { snRecentSwaps } from "@/lib/server/tradeIndexer";
+import { HIDDEN_TOKENS } from "@/lib/server/starknet/external";
 import { callerIp, apiFail } from "@/lib/server/apiError";
 import { rateLimit } from "@/lib/server/comments";
 
@@ -11,7 +12,7 @@ export const fetchCache = "force-no-store";
 export async function GET(req: Request) {
   if (!rateLimit(`sn:recentswaps:${callerIp(req)}`, 30, 60_000)) return NextResponse.json({ swaps: [] }, { status: 429 });
   try {
-    return NextResponse.json({ swaps: snRecentSwaps() }, { headers: { "cache-control": "no-store" } });
+    return NextResponse.json({ swaps: snRecentSwaps().filter((x) => !HIDDEN_TOKENS.some((h) => BigInt(h) === BigInt(x.t))) }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     return apiFail("starknet recent swaps", e);
   }

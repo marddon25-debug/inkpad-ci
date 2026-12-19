@@ -5,7 +5,9 @@ import "server-only";
 // NEXT_PUBLIC_STARKPAD_STAGED unset nothing is written and nothing is hidden.
 // Not enforcement on chain: the pool is public once the launch lands (see the design note 2026-12-16).
 import { kvMutate, kvRead } from "../kv";
+import { HIDDEN_TOKENS } from "./external";
 import { verifyStarknetTyped } from "../communityVerify";
+import { V2 } from "../../starknet/v2";
 import {
   STAGE_CLOCK_SKEW, buyRefusal, curveStagedAt, curveStagedFrom, meetsStageMin, isStage, stageKey, stageOf, stagedOn, stageTypedData, stepProblem,
   type LaunchStage,
@@ -16,17 +18,22 @@ const recKey = (t: string) => `starknet:launch-stage:v1:${t}`;
 const HIDDEN_KEY = "starknet:launch-stage:hidden:v1";
 const bad = (m: string, status = 400) => Object.assign(new Error(m), { status, expose: true });
 
+/** external.ts HIDDEN_TOKENS as stageKey()s. */
+export const ownerHidden = (): string[] => HIDDEN_TOKENS.map(stageKey).filter(Boolean);
+
 let hiddenMemo: { at: number; v: Set<string> } | null = null;
 const HIDDEN_MS = 5_000;
 
 /** Launches not yet public (stageKey form). Empty with the flag off. A failed read hides nothing new but keeps the last
  *  copy (a hidden launch must not pop onto the board because the store hiccuped). */
 export async function hiddenLaunches(): Promise<Set<string>> {
-  if (!stagedOn()) return new Set();
+  // the owner's hidden tokens (external.ts HIDDEN_TOKENS: off every list, their pages say "no longer listed") are in it too
+  if (!stagedOn()) return new Set(ownerHidden());
   if (hiddenMemo && Date.now() - hiddenMemo.at < HIDDEN_MS) return hiddenMemo.v;
   const got = await kvRead<string[]>(HIDDEN_KEY, []).catch(() => ({ v: [] as string[], read: false }));
   if (!got.read && hiddenMemo) return hiddenMemo.v;
-  const v = new Set((got.v ?? []).map(stageKey).filter(Boolean));
+  if (!got.read) return new Set(ownerHidden());
+  const v = new Set([...(got.v ?? []).map(stageKey).filter(Boolean), ...ownerHidden()]);
   hiddenMemo = { at: Date.now(), v };
   return v;
 }
@@ -58,7 +65,7 @@ export async function initStage(token: string, creator: string, now = Date.now()
 }
 
 /**
- * Moves a launch one stage on. Only its creator: the creator's account must accept the SNIP-12 signature over
+ * Moves a launch one stage on. Only its creator (or STARKPad's owner, V2.platformRecipient): the creator's account must accept the SNIP-12 signature over
  * (token, stage, at), within the clock window and newer than the last move. `creator` comes from the launch record.
  */
 export async function setStage(r: { token: unknown; stage: unknown; at: unknown; signature: unknown }, creator: string): Promise<StageRecord> {
@@ -75,9 +82,15 @@ export async function setStage(r: { token: unknown; stage: unknown; at: unknown;
   if (why) throw bad(why, 409);
   if (from === to) return cur ?? { stage: to, creator: stageKey(creator), at };
   if (cur && at <= cur.at) throw bad("that request is older than the last change");
-  const ok = await verifyStarknetTyped(creator, stageTypedData(t, to, at), r.signature);
+  // the creator, or STARKPad's owner (V2.platformRecipient, the KYC signer): the owner can open any launch
+  const typed = stageTypedData(t, to, at);
+  let ok = await verifyStarknetTyped(creator, typed, r.signature);
+  if (ok !== true && stageKey(V2.platformRecipient) !== stageKey(creator)) {
+    const owner = await verifyStarknetTyped(V2.platformRecipient, typed, r.signature);
+    if (owner === true || ok !== "unreachable") ok = owner;
+  }
   if (ok === "unreachable") throw bad("couldn't reach Starknet to check your signature - try again", 503);
-  if (!ok) throw bad("only the creator's wallet can open this launch", 403);
+  if (!ok) throw bad("only the creator's wallet or STARKPad's owner can open this launch", 403);
   let saved: StageRecord | null = null;
   await kvMutate<StageRecord | null, null>(recKey(t), () => null, (c) => {
     const f = stageOf(c);

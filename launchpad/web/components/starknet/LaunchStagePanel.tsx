@@ -7,6 +7,7 @@ import { withBase } from "@/lib/basePath";
 import { useStarknetWallet } from "@/lib/client/starknetWallet";
 import { signCommunity } from "@/lib/client/communityWallets";
 import { walletError } from "@/lib/client/walletError";
+import { V2 } from "@/lib/starknet/v2";
 import { STAGE_ACTION, STAGE_LABEL, isStage, nextStage, sameWallet, stagedOn, stageTypedData, type LaunchStage } from "@/lib/starknet/launchStage";
 
 interface View { on: boolean; stage: LaunchStage | null; creator: string | null }
@@ -27,7 +28,8 @@ export function LaunchStagePanel({ token, className }: { token: string; classNam
   useEffect(() => { void load(); }, [load]);
 
   if (!v?.on || !v.stage || v.stage === "public") return null;
-  const mine = !!address && sameWallet(address, v.creator);
+  // the creator, or STARKPad's owner (the server accepts V2.platformRecipient's signature for any launch)
+  const mine = !!address && (sameWallet(address, v.creator) || sameWallet(address, V2.platformRecipient));
   const next = nextStage(v.stage);
 
   async function open() {

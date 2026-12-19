@@ -12,11 +12,16 @@ const { barBoard } = await import("../lib/starknet/boardBar.ts");
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 const PERPS = "0x05024cc1a8db991e8f2d232bf941261dc07d5b1f85279ea99c1bd3891a63cedd";
+const STOCK = "0x075d2df3538c96034ad4c9b15d6912da1f271fce4ba8c16292a7f642a809ba2a";   // owner 2026-12-19: $STARKSTOCK pinned first
 const NOW_MS = 1_800_000_000_000, NOW = NOW_MS / 1000;
 
-test("the config: STARKPerps is the one promoted token, STARKPad-branded fields, no other launchpad named", () => {
-  assert.equal(T.FEATURED_EXTRA.length, 1);
-  const [p] = T.FEATURED_EXTRA;
+test("the config: STARKStock then STARKPerps are the promoted tokens, STARKPad-branded fields, no other launchpad named", () => {
+  assert.equal(T.FEATURED_EXTRA.length, 2);
+  const [s0, p] = T.FEATURED_EXTRA;
+  assert.equal(BigInt(s0.token), BigInt(STOCK));
+  assert.deepEqual([s0.symbol, s0.name, s0.quoteSymbol], ["STARKSTOCK", "STARKStock", "STARKPAD"]);
+  assert.equal(T.ecosystemTagOf(STOCK), T.ECOSYSTEM_TAG);
+  assert.deepEqual(T.PINNED_FEATURED.map((t) => BigInt(t)), [BigInt(T.STARKPAD_PIN), BigInt(STOCK), BigInt(PERPS)]);
   assert.equal(BigInt(p.token), BigInt(PERPS));
   assert.equal(p.symbol, "STARKPERPS");
   assert.equal(p.name, "STARKPerps");
@@ -32,11 +37,11 @@ test("the config: STARKPerps is the one promoted token, STARKPad-branded fields,
 
 test("featuredExtras: the board's own item when present, else the stub (every figure unknown); config order, one each", () => {
   const stub = (p) => ({ token: p.token, symbol: p.symbol, mcapUsd: null, stub: true });
-  assert.deepEqual(T.featuredExtras(null, stub), [{ token: PERPS, symbol: "STARKPERPS", mcapUsd: null, stub: true }]);
+  assert.deepEqual(T.featuredExtras(null, stub), [{ token: STOCK, symbol: "STARKSTOCK", mcapUsd: null, stub: true }, { token: PERPS, symbol: "STARKPERPS", mcapUsd: null, stub: true }]);
   const board = [{ token: "0xabc", mcapUsd: 1 }, { token: "0x5024cc1a8db991e8f2d232bf941261dc07d5b1f85279ea99c1bd3891a63cedd", symbol: "STARKPERPS", mcapUsd: 12_345 }];
   const got = T.featuredExtras(board, stub);
-  assert.equal(got.length, 1);
-  assert.equal(got[0], board[1], "the board's own item, figures untouched");
+  assert.equal(got.length, 2);
+  assert.equal(got[1], board[1], "the board's own item, figures untouched");
   const list = [{ token: "0x2", symbol: "B", name: "B", quoteSymbol: "STRK" }, { token: "0x1", symbol: "A", name: "A", quoteSymbol: "STRK" }, { token: "0x02", symbol: "B", name: "B", quoteSymbol: "STRK" }];
   assert.deepEqual(T.featuredExtras([], stub, list).map((i) => i.symbol), ["B", "A"]);
   assert.deepEqual(T.featuredExtras([], stub, []), [], "an empty config promotes nothing");
