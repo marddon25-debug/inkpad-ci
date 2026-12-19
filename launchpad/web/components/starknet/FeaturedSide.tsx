@@ -23,7 +23,7 @@ import { TRENDING_HOW } from "@/lib/starknet/trendingScore";
 import { EcosystemPill } from "./EcosystemPill";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { Skeleton } from "@/components/ui";
-import { CaretDown, CaretUp } from "@/components/icons";
+import { CaretDown, CaretUp, Star } from "@/components/icons";
 import { useReducedMotion, useRowFlashes, type Tick } from "./featuredFx";
 import s from "./featured.module.css";
 
@@ -61,16 +61,18 @@ function PinnedRow({ p, onWarm }: { p: PinnedIn; onWarm?: (t: string) => void })
   return (
     <li className="lg:flex lg:max-h-[66px] lg:flex-1 lg:flex-col">
       <Link prefetch={false} href={href(p.token)} onMouseEnter={() => onWarm?.(p.token)} onTouchStart={() => onWarm?.(p.token)} aria-label={`${p.name || p.symbol} ($${p.symbol}), featured`}
-        className="relative flex min-h-[44px] min-w-0 items-center gap-2.5 overflow-hidden rounded-xl bg-[#EC796B]/[0.07] px-2 py-1 ring-1 ring-inset ring-[#EC796B]/25 lg:flex-1 transition duration-150 hover:-translate-y-px hover:bg-[#EC796B]/[0.11] motion-reduce:hover:translate-y-0 max-md:[@media(pointer:coarse)]:min-h-[48px]" data-side-pinned>
+        className="relative flex min-h-[44px] min-w-0 items-center gap-2.5 overflow-hidden rounded-xl bg-gradient-to-r from-[#EC796B]/[0.24] via-[#EC796B]/[0.10] to-[#EC796B]/[0.04] px-2 py-1 shadow-[0_0_16px_-6px_rgba(236,121,107,0.75)] ring-1 ring-inset ring-[#EC796B]/60 lg:flex-1 transition duration-150 hover:-translate-y-px hover:ring-[#EC796B] motion-reduce:hover:translate-y-0 max-md:[@media(pointer:coarse)]:min-h-[48px]" data-side-pinned>
         {/* the rank column stays empty: a promotion is never a rank */}
-        <span className="w-4 shrink-0" aria-hidden />
+        {/* owner 2026-12-19 "really highlighted": a coral edge and a star where the rank would be (still no number) */}
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-[#EC796B]" />
+        <span className="grid w-4 shrink-0 place-items-center text-[#EC796B]" aria-hidden><Star size={13} /></span>
         <span className="relative shrink-0"><TokenAvatar src={p.logo} symbol={p.symbol} address={p.token} size={30} square /></span>
         <span className="relative min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
-            <bdi dir="ltr" className="truncate text-[13px] font-semibold leading-5 text-fg">${p.symbol || "-"}</bdi>
+            <bdi dir="ltr" className="truncate text-[13.5px] font-bold leading-5 text-fg">${p.symbol || "-"}</bdi>
             {isOfficialPin(p.token)
               ? <span className="shrink-0 rounded-full bg-[#EC796B] px-1.5 py-px text-[9px] font-bold uppercase text-[#1a1114]" title="STARKPad's own token" data-side-official>{OFFICIAL_TAG}</span>
-              : <span className="shrink-0 rounded-full px-1.5 py-px text-[9px] font-bold uppercase text-[#EC796B] ring-1 ring-inset ring-[#EC796B]/50" title="Promoted on STARKPad" data-side-featured>{FEATURED_TAG}</span>}
+              : <span className="shrink-0 rounded-full bg-[#EC796B] px-1.5 py-px text-[9px] font-bold uppercase text-[#1a1114]" title="Promoted on STARKPad" data-side-featured>{FEATURED_TAG}</span>}
             <EcosystemPill token={p.token} className="!text-[9px]" />
           </span>
           <span className="num block truncate text-[11.5px] leading-4 text-mut" title="Volume in the last 24 hours">Vol 24h {p.volUsd === null ? "-" : fmtUsdCompact(p.volUsd)}</span>

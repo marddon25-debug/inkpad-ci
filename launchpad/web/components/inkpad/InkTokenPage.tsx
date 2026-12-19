@@ -156,8 +156,10 @@ export function InkTokenPage({ address }: { address: string }) {
       if (burst.current !== run || n >= 20) return;
       try {
         const r = await fetch(inkApi.tradesSince(address, since), { cache: "no-store" });
-        const j = (await r.json()) as { trades?: Trade[] };
+        const j = (await r.json()) as { trades?: Trade[]; pending?: boolean };
         const fresh = (j.trades ?? []).filter((t) => !t.pending && !known.has(tradeKey(t)));
+        // a short trace of the reads, for the browser test to print when a row is slow to show
+        if (typeof window !== "undefined") ((window as unknown as { __inkTapeReads?: unknown[] }).__inkTapeReads ??= []).push({ try: n, ms: Date.now() - t0, status: r.status, got: j.trades?.length ?? -1, fresh: fresh.length, pending: !!j.pending, newest: Math.max(0, ...(j.trades ?? []).map((t) => t.time)), since });
         if (fresh.length) {
           setLandedNow((prev) => [...prev, ...fresh].slice(-200));
           if (typeof document !== "undefined") document.documentElement.setAttribute("data-ink-tape-lag-ms", String(Date.now() - t0));

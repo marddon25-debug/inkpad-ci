@@ -2,7 +2,7 @@
 // public/starkstock). Used on the stocks side only; STARKPad keeps its own logo everywhere else.
 import { withBase } from "@/lib/basePath";
 
-export const STARKSTOCK_MARK = "/starkstock/starkstock-mark.svg";
+export const STARKSTOCK_MARK = "/starkpad/starkstock/starkstock-mark.svg";
 
 /** The three candles on STARKStock's navy tile. `size` in px; decorative unless `label` is given. */
 export function StarkStockMark({ size = 16, tile = false, label, className }: { size?: number; tile?: boolean; label?: string; className?: string }) {

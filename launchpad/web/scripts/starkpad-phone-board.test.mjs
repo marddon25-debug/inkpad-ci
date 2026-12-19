@@ -48,7 +48,14 @@ test("wiring: phone list under md only, desktop grid kept, featured pinned witho
   assert.match(grid, /<PhoneBoard className="md:hidden"/);
   assert.match(grid, /phone !== true && <div className=\{clsx\(SP_SECTIONS, "max-md:hidden"\)\} data-market-desktop>/);
   const ui = read("components/starknet/PhoneBoard.tsx");
-  assert.match(ui, /rank=\{null\}/, "a promoted row takes no rank");
+  // owner 2026-12-19: the featured tokens sit side by side on every device, so the phone shows the same lit strip
+  // (PinnedFeatured: one row, up to three cards, no rank number) instead of full-width rows.
+  assert.match(ui, /data-phone-pins>[\s\S]{0,200}<PinnedFeatured items=\{pins\}/, "the phone shows the featured strip");
+  const strip = read("components/starknet/PinnedFeatured.tsx");
+  assert.match(strip, /gridTemplateColumns: `repeat\(\$\{shown\.length\}, minmax\(0, 1fr\)\)`/, "one row at every width");
+  assert.match(strip, /PINNED_COLS_MAX = 3/);
+  assert.doesNotMatch(strip, /grid-cols-1|sm:grid-cols-2/, "never wraps to a second line");
+  assert.doesNotMatch(strip, /data-side-rank|\{rank\}/, "a promotion takes no rank");
   assert.match(ui, /\{FEATURED_TAG\}/);
   assert.match(ui, /fmtPrice\(price\)/, "the site's small-number format");
   assert.match(ui, /PHONE_PAGE/);

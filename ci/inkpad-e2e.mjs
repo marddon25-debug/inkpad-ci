@@ -360,6 +360,13 @@ async function main() {
         const ms = Date.now() - t0;
         speed(`trades list (${what}: landed on chain to its row shown)`, ms);
         check(ok && ms <= 3_000, `Token page: the ${what} shows in the Trades list ${ok ? `${ms} ms after it landed` : "not within 30 s"} (limit 3,000 ms)`);
+        if (!ok || ms > 3_000) {
+          const reads = await page.evaluate(() => JSON.stringify((window.__inkTapeReads || []).slice(-24)));
+          log(`NOTE slow ${what} row: the page's own reads after the trade: ${reads}`);
+          const head = await pub.getBlock();
+          log(`NOTE slow ${what} row: chain head ${head.number} at ${head.timestamp}, clock ${Math.floor(Date.now() / 1000)}`);
+        }
+        await page.evaluate(() => { window.__inkTapeReads = []; });
       };
       // (first let the list finish loading the opening buy, so a late first load is not counted as the new row)
       await waitFor(async () => (await rows()) >= 1, 60_000, "opening buy listed").catch(() => {});
@@ -406,12 +413,15 @@ async function main() {
       const T = "0x432736fBdE322595f8CbAfa9EC4947aD96611d1B", TX = "0x4ad21531cdbb3f13a37d44c5853f75b7782489a54e471ac56903ffbe04ad00cc";
       const want = ["0xa6274c9b22c127143b201294eddc51c344444444", "0x627674e6ac2a851710500a4e9e9c499299860c8c"];
       // (the first read of a real token's history through the fork can take a while: asked again for up to two minutes)
+      let lastRead = "no answer";
       const got = await waitFor(async () => {
-        const j = await (await fetch(`${BASE}/api/token/${T}/trades?chain=ink-mainnet`)).json().catch(() => ({}));
+        const res = await fetch(`${BASE}/api/token/${T}/trades?chain=ink-mainnet`);
+        const j = await res.json().catch(() => ({}));
+        lastRead = `status ${res.status}, ${(j.trades ?? []).length} trades${j.error ? `, error ${j.error}` : ""}${j.syncing ? ", syncing" : ""}; tx ${[...new Set((j.trades ?? []).map((t) => t.txHash.slice(0, 10)))].join(" ")}`;
         const g = (j.trades ?? []).filter((t) => t.txHash.toLowerCase() === TX && t.side === "buy").map((t) => String(t.trader).toLowerCase());
         return g.length ? g : null;
       }, 120_000, "the live launch's trades").catch(() => []);
-      check(got.length === 2 && want.every((w) => got.includes(w)), `Bundle rows: the live launch's two buys are listed under the two wallets that received them (${got.join(", ") || "none read"})`);
+      check(got.length === 2 && want.every((w) => got.includes(w)), `Bundle rows: the live launch's two buys are listed under the two wallets that received them (${got.join(", ") || `none read; last answer: ${lastRead}`})`);
       await page.goto(`${BASE}/ink/token/${T}`, { waitUntil: "networkidle" });
       const tape = await waitFor(async () => { const t = (await page.locator('[aria-labelledby="ink-tape"]').innerText()).toLowerCase(); return t.includes("0x6276") ? t : null; }, 60_000, "second wallet in the tape").catch(() => "");
       check(tape.includes("0x6276") && tape.includes("0xa627"), "Bundle rows: the token page lists both wallets");

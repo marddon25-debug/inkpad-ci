@@ -1305,9 +1305,11 @@ test("watchdog 2026-12-18: a hung read times out as unread, the pass budget cuts
   for (const k of ["pause", "setHold", "notify", "now"]) assert.equal(b[k], io[k], k);
   t = 1_001;
   await assert.rejects(b.config(), /the pass budget is spent/, "after the budget: unread at once, no wait");
-  assert.equal(Wt.WATCH_READ_TIMEOUT_MS, 15_000);
-  assert.equal(Wt.WATCH_PASS_BUDGET_MS, 40_000);
-  assert.ok(Wt.WATCH_PASS_BUDGET_MS + Wt.WATCH_READ_TIMEOUT_MS <= 60_000, "a pass ends within a minute, well under the 180 s page line");
+  assert.equal(Wt.WATCH_READ_TIMEOUT_MS, 20_000);
+  assert.equal(Wt.WATCH_PASS_BUDGET_MS, 120_000);
+  const G2 = await import("../lib/server/starknet/stockRouteBGuard.ts");
+  assert.ok(Wt.WATCH_PASS_BUDGET_MS + Wt.WATCH_READ_TIMEOUT_MS <= G2.WATCH_SILENT_MS - 30_000, "a pass ends at least 30 s before the page line");
+  assert.equal(G2.WATCH_SILENT_MS, 180_000, "the page line is unchanged");
   // the run loop uses it; the validator rule and the unread -> hold rule are unchanged
   const wk = readFileSync(new URL("../lib/server/starknet/stockRouteBWorker.ts", import.meta.url), "utf8");
   assert.match(wk, /const r = await watchPass\(boundedWatchIo\(d\.io, Date\.now\(\)\), d\.tickers, state\);/);

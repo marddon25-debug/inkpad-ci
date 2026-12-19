@@ -20,6 +20,12 @@ import { soonCarryOver, type SoonStored } from "../../starknet/tek";
 const SOON_KEY_FOR_CARRY = "starknet:tek-soon:v1";
 
 export const VET_KEY = "starknet:vetted:v1";
+/** Outside tokens the owner badged "Vetted" by name (owner 2026-12-19, STARKStock only: "go for it"). Explicit on
+ *  purpose: never the whole STARKs Ecosystem list (STARKPerps must never read as reviewed by the STARKPad team). */
+export const OWNER_VETTED: readonly string[] = ["0x075d2df3538c96034ad4c9b15d6912da1f271fce4ba8c16292a7f642a809ba2a"];
+/** The note those badges carry (vettedMap). */
+export const ECOSYSTEM_VET_NOTE = "STARKs Ecosystem project";
+const vetKey = (t: string) => { try { return "0x" + BigInt(t).toString(16); } catch { return String(t).toLowerCase(); } };
 /** `at`: the last signed mark (replay guard); `since`: when it was first vetted (a note edit keeps it), which starts the
  *  holders' early window. */
 export interface VetEntry { vetted: boolean; note: string; at: number; since?: number }
@@ -42,6 +48,11 @@ export async function vettedMap(now = Date.now(), hours = holderPreviewHours(pro
   const out: Record<string, { note: string }> = {};
   for (const [t, e] of Object.entries(got.v ?? {})) if (e?.vetted && vetVisible(vetSince(e), false, now, hours)) out[t] = { note: String(e.note ?? "") };
   if (soon.read) Object.assign(out, soonCarryOver(Object.values(soon.v ?? {}), got.v ?? {}, (at) => vetVisible(at, false, now, hours)));
+  // OWNER_VETTED (STARKStock) is vetted too, unless the owner's own list marks it (an owner un-vet, vetted:false, wins).
+  // Public at once: the entry is { note } like every other (no time; vetVisible only gates the owner's own marks above,
+  // and every reader, vetLookup / splitSections / splitTableRows, sorts by activity, never by a vet time).
+  const marked = new Set(Object.keys(got.v ?? {}).map(vetKey));
+  for (const t of OWNER_VETTED) if (!marked.has(vetKey(t)) && !Object.keys(out).some((k) => vetKey(k) === vetKey(t))) out[t] = { note: ECOSYSTEM_VET_NOTE };
   return out;
 }
 

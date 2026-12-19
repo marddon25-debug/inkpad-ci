@@ -24,6 +24,8 @@ const V = await import("../lib/starknet/vetting.ts");
 const S = await import("../lib/server/starknet/vetting.ts");
 const { V2 } = await import("../lib/starknet/v2.ts");
 const KV = await import("../lib/server/kv.ts");
+// the owner's own marks only (vettedMap also badges the STARKs Ecosystem tokens: their own test below)
+const own = (m) => m && Object.fromEntries(Object.entries(m).filter(([, v]) => v.note !== S.ECOSYSTEM_VET_NOTE));
 
 const row = (i, o = {}) => ({ token: "0x" + (0x100 + i).toString(16), symbol: `T${i}`, ...o });
 const act = (vol24Usd, trades24h = 0, holders = null) => ({ activity: { vol24Usd, trades24h, holders } });
@@ -72,7 +74,7 @@ test("owner-only write: the platform account's signature over (token, vetted, no
   await assert.rejects(S.setVetted({ token: T, vet: true, note: "x", at: now, signature: ["0x1"] }, deps(false)), (e) => e.status === 403);
   assert.equal(seen[0].addr, V2.platformRecipient, "checked against STARKPad's owner account, nothing else");
   assert.equal(seen[0].typed.primaryType, "VetMark");
-  assert.deepEqual(await S.vettedMap(), {}, "a refused signature writes nothing");
+  assert.deepEqual(own(await S.vettedMap()), {}, "a refused signature writes nothing");
   await assert.rejects(S.setVetted({ token: T, vet: true, at: now, signature: ["0x1"] }, deps("unreachable")), (e) => e.status === 503);
   await assert.rejects(S.setVetted({ token: "0x0" + "cd".repeat(31), vet: true, at: now, signature: ["0x1"] }, deps(true)), /only STARKPad launches/);
   await assert.rejects(S.setVetted({ token: T, vet: true, at: now - 11 * 60_000, signature: ["0x1"] }, deps(true)), /clock/);
@@ -81,13 +83,13 @@ test("owner-only write: the platform account's signature over (token, vetted, no
   assert.equal(v.note, "Real b docs /b , team KYC'd".replace(/\s+/g, " "));
   assert.equal(seen.at(-1).typed.message.digest, V.vetTypedData(v.token, true, v.note, now).message.digest, "the note is what was signed");
   assert.notEqual(V.vetTypedData(v.token, true, "other", now).message.digest, seen.at(-1).typed.message.digest);
-  assert.deepEqual(Object.values(await S.vettedMap(now + 25 * 3_600_000)).map((x) => x.note), [v.note]);
+  assert.deepEqual(Object.values(own(await S.vettedMap(now + 25 * 3_600_000))).map((x) => x.note), [v.note]);
   // replay of the same (or an older) signature after a removal is refused
   now += 1000;
   await S.setVetted({ token: T, vet: false, at: now, signature: ["0x1"] }, deps(true));
-  assert.deepEqual(await S.vettedMap(), {});
+  assert.deepEqual(own(await S.vettedMap()), {});
   await assert.rejects(S.setVetted({ token: T, vet: true, note: v.note, at: now - 1000, signature: ["0x1"] }, deps(true)), /older/);
-  assert.deepEqual(await S.vettedMap(), {});
+  assert.deepEqual(own(await S.vettedMap()), {});
   // the stored blob itself
   const blob = await KV.kvRead(S.VET_KEY, {});
   assert.equal(Object.values(blob.v)[0].vetted, false);
@@ -185,4 +187,24 @@ test("holder preview: a fresh vet is hidden from the public map for STARKPAD_HOL
   assert.match(sv, /vetVisible\(vetSince\(e\), false, now, hours\)/);
   const hr = src("app/api/starknet/holder/route.ts");
   assert.match(hr, /snConditionAuthorized\(req, address\)[\s\S]*if \(!status\.holder\) return NextResponse\.json\(\{ error: "holders only" \}, \{ status: 403 \}\)[\s\S]*!vetVisible\(e\.since \?\? e\.at, false, now, hours\)/);
+});
+
+test("STARKStock (OWNER_VETTED only) carries the Vetted badge for everyone at once; STARKPerps never does", async () => {
+  const STOCK = "0x075d2df3538c96034ad4c9b15d6912da1f271fce4ba8c16292a7f642a809ba2a";
+  const PERPS = "0x05024cc1a8db991e8f2d232bf941261dc07d5b1f85279ea99c1bd3891a63cedd";
+  assert.deepEqual([...S.OWNER_VETTED], [STOCK], "one explicit address");
+  const now = Date.now();
+  for (const hours of [0, 24, 720]) {
+    const m = await S.vettedMap(now, hours);
+    assert.deepEqual(m[STOCK], { note: "STARKs Ecosystem project" }, `public with a ${hours} h holders window`);
+    assert.equal(V.vetLookup(m)(PERPS), null, "STARKPerps is not vetted");
+  }
+  assert.deepEqual(V.vetLookup(await S.vettedMap())(STOCK.replace("0x0", "0x")), { note: "STARKs Ecosystem project" }, "any felt spelling");
+  // the board's sections: in the vetted section, sorted by activity (no time read)
+  const rows = [{ token: STOCK, activity: { vol24Usd: 1, trades24h: 1, holders: null } }, { token: PERPS, activity: { vol24Usd: 9, trades24h: 9, holders: null } }];
+  const sec = V.splitSections(rows, await S.vettedMap());
+  assert.deepEqual(sec.vetted.map((r) => r.token), [STOCK]);
+  const sv = src("lib/server/starknet/vetting.ts");
+  assert.match(sv, /for \(const t of OWNER_VETTED\) if \(!marked\.has\(vetKey\(t\)\) && /, "an owner mark (even vetted:false) wins");
+  assert.doesNotMatch(sv, /ECOSYSTEM_TOKENS/);
 });

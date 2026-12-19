@@ -28,7 +28,7 @@ import { SpSelect } from "@/components/SpSelect";
 import { LookalikePill } from "./LookalikePill";
 import { LockPill } from "./LockPill";
 import { EcosystemPill } from "./EcosystemPill";
-import { TrendingHow } from "./PinnedFeatured";
+import { PinnedFeatured, TrendingHow } from "./PinnedFeatured";
 import { TRENDING_HOW } from "@/lib/starknet/trendingScore";
 import { SparkArea } from "./SparkArea";
 
@@ -139,9 +139,10 @@ export function PhoneBoard(p: PhoneBoardProps) {
 
       {section === "tek" ? p.tek : (<>
         {showPins && (
-          <ul aria-label="Featured" className="-mx-2 space-y-1.5" data-phone-pins>
-            {pins.map((i) => <Row key={`pin-${i.token}`} i={i} rank={null} price={p.priceOf(i.token)} spark={p.sparkOf(i.token)} onWarm={p.onWarm} />)}
-          </ul>
+          <div className="-mx-2" data-phone-pins>
+            {/* owner 2026-12-19: the featured tokens side by side on every device, lit (PinnedFeatured.tsx) */}
+            <PinnedFeatured items={pins} onWarm={p.onWarm} />
+          </div>
         )}
         <p className="num flex items-center justify-between text-[12px] leading-5 text-mut" data-phone-count>
           <span className="flex items-center gap-1.5"><span>{list ? `${list.length} tokens` : "-"}</span>{sort === "trending" && !heat && <TrendingHow text={TRENDING_HOW} className="!px-0" />}</span>

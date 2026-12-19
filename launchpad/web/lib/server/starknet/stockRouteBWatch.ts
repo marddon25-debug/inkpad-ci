@@ -291,8 +291,11 @@ export interface WatchResult { state: WatchState; alarms: Alarm[]; paused: boole
  *  A timed-out read is a failed read: it is recorded as unread, exactly like an RPC error (never a pass, never a
  *  violation), so READ_FAILS_HOLD still stops new orders after three such rounds. Writes and actions (pause, veto, kill,
  *  the hold row, alarms, receipts) and paused() are never cut short. Worst case a pass ends within budget + 1 timeout. */
-export const WATCH_READ_TIMEOUT_MS = 15_000;
-export const WATCH_PASS_BUDGET_MS = 40_000;
+export const WATCH_READ_TIMEOUT_MS = 20_000;
+// 2026-12-19 live: a 40 s budget was spent under load (Mac load ~8), 14-18 reads came back unread three rounds running and
+// new orders were held though nothing was wrong. 120 s + one 20 s timeout = 140 s still lands the beat inside the 180 s
+// page line (WATCH_SILENT_MS); slow-but-answering reads now finish, a truly hung one still times out as unread.
+export const WATCH_PASS_BUDGET_MS = 120_000;
 const WATCH_READS = ["rhHead", "snHead", "supply", "backing", "supplyAt", "backingAt", "snBlockTime", "releases", "dispatchedAfter", "lane", "beat", "gas", "orders", "rescueRequests", "snDispatched", "snRescues", "config", "reserveOpen"] as const;
 export function boundedWatchIo(io: WatchIo, startMs: number, clock: () => number = Date.now, timeoutMs = WATCH_READ_TIMEOUT_MS, budgetMs = WATCH_PASS_BUDGET_MS): WatchIo {
   const out: WatchIo = { ...io };
