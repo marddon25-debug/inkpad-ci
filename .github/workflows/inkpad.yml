@@ -437,6 +437,23 @@ jobs:
             grep -a -A14 "\[scan\]" $RUNNER_TEMP/next-$RUN.log | head -45 || true
             grep -a "\[trades\]\|\[boot\]" $RUNNER_TEMP/next-$RUN.log | head -5 || true
           done
+          # A cold server with EVERY log source refusing: the trades route must say it could not read (not 200 with an
+          # empty list, which the page would show as "Trades 0"), and must list the trades once a source answers again.
+          if [ -n "$TOKEN" ]; then
+            pkill -f 'next-server' || true; pkill -f 'next start' || true; sleep 2
+            curl -s 'http://127.0.0.1:8642/__down?on=2' > /dev/null
+            (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next-all-down.log 2>&1 &)
+            for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done
+            U="http://127.0.0.1:3112/launchpad/api/token/$TOKEN/trades?chain=ink-mainnet&limit=2000"
+            CODE=$(curl -s -m 90 -o $RUNNER_TEMP/all-down.json -w '%{http_code}' "$U"); BODY=$(head -c 300 $RUNNER_TEMP/all-down.json)
+            if [ "$CODE" != 200 ] && grep -q '"unread":true' $RUNNER_TEMP/all-down.json && ! grep -q '"trades":\[\]' $RUNNER_TEMP/all-down.json; then echo "PASS [all sources down] the trades route says it could not read (HTTP $CODE), not an empty list"; else echo "FAIL [all sources down] the trades route answered HTTP $CODE: $BODY"; RC=1; fi
+            LIVE=$(curl -s -m 30 "http://127.0.0.1:3112/launchpad/api/token/$TOKEN/trades?chain=ink-mainnet&since=0&fresh=1" | head -c 200)
+            if echo "$LIVE" | grep -q '"pending":true'; then echo "PASS [all sources down] the live poll answers pending, not an empty list"; else echo "FAIL [all sources down] the live poll answered: $LIVE"; RC=1; fi
+            curl -s 'http://127.0.0.1:8642/__down?on=0' > /dev/null
+            N=0; for i in $(seq 1 45); do N=$(curl -s -m 30 "$U&_=$i" | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{try{console.log((JSON.parse(s).trades||[]).length)}catch{console.log(0)}})'); [ "$N" -gt 0 ] && break; sleep 2; done
+            if [ "$N" -gt 0 ]; then echo "PASS [all sources down] once the sources answer again the route lists trades ($N)"; else echo "FAIL [all sources down] no trades listed 90 s after the sources came back"; RC=1; fi
+            grep -a "\[scan\]" $RUNNER_TEMP/next-all-down.log | head -4 || true
+          fi
           echo "explorer stand-in served $(curl -s http://127.0.0.1:8642/__calls) log/rpc calls"
           # the store-less scan starts at the block the token's code first appears (a search by eth_getCode on the node)
           HEAD=$(cast block-number --rpc-url $INK_FORK_RPC); BASE=$(grep -m1 'PAD_INK_MAINNET_fromBlock=' $RUNNER_TEMP/ink-manifest.env | cut -d= -f2)

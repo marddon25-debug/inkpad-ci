@@ -24,6 +24,8 @@ export interface MfOrder {
   firmPx6: string;
   livePx6: string;
   quotedAt: number;
+  /** the exact Starknet calls the buyer was given to sign (the payment); the minter mints only against these */
+  payCalls?: SnCall[];
   state: MfState;
   payTx?: string;
   paidAt?: number;
@@ -55,8 +57,9 @@ export interface KeeperDeps {
   alarm(a: { key: string; level: "page" | "warn" | "info"; text: string }): Promise<void>;
 }
 
-export function newOrder(p: { hash: string; ticker: string; vault: string; decimals: number; buyer: string; usdcIn6: bigint; shares: bigint; firmPx6: bigint; livePx6: bigint; now: number }): MfOrder {
+export function newOrder(p: { hash: string; ticker: string; vault: string; decimals: number; buyer: string; usdcIn6: bigint; shares: bigint; firmPx6: bigint; livePx6: bigint; now: number; payCalls?: SnCall[] }): MfOrder {
   return {
+    payCalls: p.payCalls,
     hash: p.hash, orderId: earlyOrderId(p.hash), ticker: p.ticker, vault: p.vault, decimals: p.decimals, buyer: p.buyer,
     usdcIn6: String(p.usdcIn6), shares: String(p.shares), firmPx6: String(p.firmPx6), livePx6: String(p.livePx6), quotedAt: p.now, state: "quoted",
   };

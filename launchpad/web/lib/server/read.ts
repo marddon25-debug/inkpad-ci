@@ -521,6 +521,9 @@ async function headBlock(c: ChainClients): Promise<bigint> {
 const BLOCKSCOUT_LOG_CAP = 1000;
 // Public RPCs cap eth_getLogs at ~10k blocks; scan [fromBlock, latest] in windows.
 // `address` accepts an ARRAY so one sweep can cover every pool in the feed at once.
+/** Sweeps that came back with at least one window unanswered (refused, rate-limited, timed out): what they hold is
+ *  not the whole range, and an EMPTY one is not "no events". */
+const incompleteSweeps = new WeakSet<object>();
 async function getEventsChunked(
   c: ChainClients,
   params: { address: Address | Address[]; abi: any; eventName: string; args?: Record<string, unknown>; fromBlock?: bigint },
@@ -656,6 +659,7 @@ async function getEventsChunked(
       }
       if (tail.length) out.push(...(await mapLimited(tail, CONC, fetchWindow)).flat());
     }
+    if (refused > 0) incompleteSweeps.add(out);
     return out;
   }
 
@@ -2301,6 +2305,12 @@ const tradesInflight = new Map<string, Promise<Trade[]>>();
 // instance (or Blockscout-heavy chains) is the slow part behind /trades, /candles AND /market.
 // A cold instance seeds from the last instance's snapshot and serves it instantly.
 const tradesLastKv = new Map<string, number>();
+/** Tapes whose last scan failed with no earlier good scan to serve. getTrades answers [] for these (its callers sum
+ *  and filter it); a caller that SHOWS the list asks here first, so a failed read is never shown as "no trades". */
+const tradesUnreadKeys = new Set<string>();
+export function tradesUnread(chainKey: string, address: string): boolean {
+  try { return tradesUnreadKeys.has(`${clientsFor(chainKey).cfg.key}:${address.toLowerCase()}`); } catch { return false; }
+}
 function writeTradesSnapshot(key: string, data: Trade[]): void {
   if (!KV_ENABLED || !data.length || !isLeader()) return; // a cold-start seed: written by the leader only (KV budget)
   if (Date.now() - (tradesLastKv.get(key) ?? 0) < 60_000) return;
@@ -2356,6 +2366,7 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
             return prev.data;
           }
           // Union with the last good tape so a trade never drops once seen.
+          tradesUnreadKeys.delete(key);
           const merged = prev && prev.data.length ? dedupSortTrades([...prev.data, ...data]) : data;
           tradesCache.set(key, { at: Date.now(), data: merged });
           capMap(tradesCache);
@@ -2366,6 +2377,7 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
           // A transient scan error (Blockscout 429, RPC hiccup) must not surface as
           // "read failed" and blank the tape - serve the last good scan, or [] if never scanned.
           const prev = tradesCache.get(key);
+          if (!prev) tradesUnreadKeys.add(key); // nothing good to serve: the caller is told, it is not "no trades"
           return prev ? prev.data : [];
         })
         .finally(() => tradesInflight.delete(key));
@@ -2432,9 +2444,16 @@ async function scanTrades(c: ChainClients, chainKey: string, address: string): P
   const baseDiv = 10 ** c.baseDecimals;
   const quoteDiv = 10 ** quoteInfo(c, summary.quote).decimals;
   const trades: Trade[] = [];
+  // (a sweep that lost windows is remembered: an empty tape built from one is unread, never "no trades")
+  let incomplete = false;
+  const ev = async (cc: ChainClients, p: Parameters<typeof getEventsChunked>[1]) => {
+    const r = await getEventsChunked(cc, p);
+    if (incompleteSweeps.has(r)) incomplete = true;
+    return r;
+  };
 
   if (isCurve) {
-    const curveLogs = await getEventsChunked(c, { address: c.addr.launchpad, abi: launchpadAbi, eventName: "CurveTrade", args: { token }, fromBlock: tapeFromBlock(await deployBlock(c, token), sweep.since) });
+    const curveLogs = await ev(c, { address: c.addr.launchpad, abi: launchpadAbi, eventName: "CurveTrade", args: { token }, fromBlock: tapeFromBlock(await deployBlock(c, token), sweep.since) });
     // The pad names its CALLER as the trader, and a trade sent through the fee router (every site trade on Ink) or the
     // bundler is called by that contract: such a row is shown under the wallet that signed the transaction.
     const ours = padContractSet(c.cfg);
@@ -2469,7 +2488,7 @@ async function scanTrades(c: ChainClients, chainKey: string, address: string): P
   if (hasPool && summary.gradV2 && !onV4) {
     const pair = summary.pool as Address;
     const isT0 = await poolTokenIsToken0(c, pair, token);
-    const swaps = await getEventsChunked(c, { address: pair, abi: v2SwapAbi, eventName: "Swap", fromBlock: tapeFromBlock(await deployBlock(c, pair), sweep.since) });
+    const swaps = await ev(c, { address: pair, abi: v2SwapAbi, eventName: "Swap", fromBlock: tapeFromBlock(await deployBlock(c, pair), sweep.since) });
     const uniq = [...new Set((swaps as any[]).map((sw) => sw.blockNumber as bigint))];
     const tsByBlock = new Map<bigint, number>();
     await mapLimited(uniq, 8, async (bn) => {
@@ -2516,7 +2535,7 @@ async function scanTrades(c: ChainClients, chainKey: string, address: string): P
     // a v4-venue launch (lib/server/padV4Venue.ts): its swaps are the PoolManager's Swap events for its pool id. v4's
     // amounts are the SWAPPER's deltas (positive = received), the opposite sign of v3's pool deltas.
     const { isT0, poolId } = await v4Price(c, v4!, token);
-    const swaps = await getEventsChunked(c, { address: v4!.pm, abi: V4_SWAP_ABI, eventName: "Swap", args: { id: poolId }, fromBlock: tapeFromBlock(await deployBlock(c, token), sweep.since) });
+    const swaps = await ev(c, { address: v4!.pm, abi: V4_SWAP_ABI, eventName: "Swap", args: { id: poolId }, fromBlock: tapeFromBlock(await deployBlock(c, token), sweep.since) });
     const tsByBlock = new Map<bigint, number>();
     await mapLimited([...new Set((swaps as any[]).map((sw) => sw.blockNumber as bigint))], 8, async (bn) => { tsByBlock.set(bn, await blockTime(c, bn)); });
     // the PoolManager's `sender` is the router: the trader is the tx's signer
@@ -2541,8 +2560,8 @@ async function scanTrades(c: ChainClients, chainKey: string, address: string): P
     // RPC and missed PAD's swaps between its launch day and the newest blocks).
     const swept = await launchSwaps(c.cfg.key, token, pool).catch(() => null);
     const swaps = swept
-      ? [...swept.swaps, ...(swept.next <= sweep.head ? await getEventsChunked(c, { address: pool, abi: poolAbi, eventName: "Swap", fromBlock: swept.next }) : [])]
-      : await getEventsChunked(c, { address: pool, abi: poolAbi, eventName: "Swap", fromBlock: tapeFromBlock(await deployBlock(c, pool), sweep.since) });
+      ? [...swept.swaps, ...(swept.next <= sweep.head ? await ev(c, { address: pool, abi: poolAbi, eventName: "Swap", fromBlock: swept.next }) : [])]
+      : await ev(c, { address: pool, abi: poolAbi, eventName: "Swap", fromBlock: tapeFromBlock(await deployBlock(c, pool), sweep.since) });
     const uniq = [...new Set((swaps as any[]).map((sw) => sw.blockNumber as bigint))];
     const tsByBlock = new Map<bigint, number>();
     await mapLimited(uniq, 8, async (bn) => {
@@ -2571,6 +2590,7 @@ async function scanTrades(c: ChainClients, chainKey: string, address: string): P
   // Only a sweep that completed moves the mark (a throw above leaves the previous one in place).
   if (tapeSwept.size > 2000) tapeSwept.clear();
   tapeSwept.set(tapeKey, { fullAt: sweep.full ? Date.now() : tapeSwept.get(tapeKey)?.fullAt ?? 0, head: sweep.head });
+  if (incomplete && trades.length === 0) throw new Error("trade logs unread: every source refused or lost windows");
   return dedupSortTrades(trades);
 }
 

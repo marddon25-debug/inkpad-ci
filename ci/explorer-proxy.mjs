@@ -7,7 +7,7 @@ const FORK = process.env.INK_FORK_RPC || "http://127.0.0.1:8641";
 const PORT = Number(process.env.EXPLORER_PROXY_PORT || 8642);
 let calls = 0;
 // (a switch for one test: while "down", the explorer path answers 429, as a rate-limited explorer does)
-let down = false, logRpc = 0, refused = 0;
+let down = 0, logRpc = 0, refused = 0;
 const LOG_RPC_SPAN = 10000; // like Ink's log RPC (rpc-qnd): a getLogs window over 10,000 blocks is refused
 const CAP = 1000;
 http.createServer((req, res) => {
@@ -42,6 +42,7 @@ http.createServer((req, res) => {
   }
   // The chain's log RPC, as this CI copy names it (the site reads log windows here when the explorer does not answer).
   if (req.method === "POST" && req.url.startsWith("/log-rpc")) {
+    if (down === 2) { req.resume(); res.writeHead(429, { "content-type": "application/json" }); res.end('{"message":"Too many requests"}'); return; }
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
     req.on("end", async () => {
@@ -67,7 +68,8 @@ http.createServer((req, res) => {
     });
     return;
   }
-  if (req.url === "/__down?on=1" || req.url === "/__down?on=0") { down = req.url.endsWith("1"); res.writeHead(200); res.end(String(down)); return; }
+  // on=1: the explorer refuses; on=2: the explorer and the log RPC both refuse; on=0: both answer
+  if (/^\/__down\?on=[012]$/.test(req.url)) { down = Number(req.url.slice(-1)); res.writeHead(200); res.end(String(down)); return; }
   if (req.url === "/__logrpc") { res.writeHead(200); res.end(`${logRpc} ${refused}`); return; }
   if (req.url === "/__calls") { res.writeHead(200); res.end(String(calls)); return; }
   res.writeHead(404, { "content-type": "application/json" });

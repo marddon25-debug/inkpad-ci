@@ -1,0 +1,5 @@
+{
+  "_note": "STARKStock instant buy vaults (docs/STOCK_MINT_FIRST_GO.md). Empty = instant off. Filled by the owner after deploy.",
+  "minter": "",
+  "vaults": []
+}

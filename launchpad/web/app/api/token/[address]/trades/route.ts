@@ -1,6 +1,6 @@
 import { tapeWindow } from "@/lib/server/tokenCandles";
 import { NextResponse } from "next/server";
-import { getTrades } from "@/lib/server/read";
+import { getTrades, tradesUnread } from "@/lib/server/read";
 import { isMoveChain, moveTrades } from "@/lib/server/moveRead";
 import { apiFail, callerIp } from "@/lib/server/apiError";
 import { rateLimit } from "@/lib/server/comments";
@@ -71,9 +71,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
     if (move) return NextResponse.json(windowed({ trades: (await moveTrades(chain, address)).filter((t) => since === null || t.time >= since) }, limit), { headers: liveHeaders });
     if (since !== null) {
       const t = await getTrades(chain, address, { fresh, noWait: true });
-      return NextResponse.json(t ? { trades: await withRemoteFills(homeId, address, t.filter((x) => x.time >= since - (homeId != null ? MERGE_LOOKBACK_S : 0)), since) } : { trades: [], pending: true }, { headers: liveHeaders });
+      return NextResponse.json(t && !(t.length === 0 && tradesUnread(chain, address)) ? { trades: await withRemoteFills(homeId, address, t.filter((x) => x.time >= since - (homeId != null ? MERGE_LOOKBACK_S : 0)), since) } : { trades: [], pending: true }, { headers: liveHeaders });
     }
-    return NextResponse.json(windowed({ trades: await withRemoteFills(homeId, address, await getTrades(chain, address)) }, limit), { headers: cdnHeaders(3, 30) });
+    const tape = await getTrades(chain, address);
+    // A scan that failed with nothing good to fall back on is NOT an empty history: say so (the page keeps what it has,
+    // or shows "-"), and never let a CDN keep it.
+    if (tape.length === 0 && tradesUnread(chain, address)) {
+      return NextResponse.json({ error: "The trade history could not be read just now.", unread: true }, { status: 503, headers: liveHeaders });
+    }
+    return NextResponse.json(windowed({ trades: await withRemoteFills(homeId, address, tape) }, limit), { headers: cdnHeaders(3, 30) });
   } catch (e: any) {
     return apiFail("read", e, { trades: [] });
   }

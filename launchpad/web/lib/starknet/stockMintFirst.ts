@@ -154,3 +154,38 @@ export function decodeVault(config: string[], backing: string[], room: string[],
     room: decodeU256(room, 0), unbackedSince: Number(BigInt(since[0])),
   };
 }
+
+// ───────────────────────────── the payment check ─────────────────────────────
+
+/** A Cairo 1 account's __execute__ calldata: [n, (to, selector, len, ...data) x n]. null = not that shape. */
+export function decodeMulticall(calldata: string[]): { to: bigint; selector: bigint; data: bigint[] }[] | null {
+  try {
+    const v = calldata.map((x) => BigInt(x));
+    const n = Number(v[0]);
+    if (!Number.isSafeInteger(n) || n < 1 || n > 64) return null;
+    const out: { to: bigint; selector: bigint; data: bigint[] }[] = [];
+    let i = 1;
+    for (let k = 0; k < n; k++) {
+      if (i + 3 > v.length) return null;
+      const len = Number(v[i + 2]);
+      if (!Number.isSafeInteger(len) || len < 0 || i + 3 + len > v.length) return null;
+      out.push({ to: v[i], selector: v[i + 1], data: v.slice(i + 3, i + 3 + len) });
+      i += 3 + len;
+    }
+    return i === v.length ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Does the buyer's tx carry EXACTLY the calls they were quoted (same order, same targets, selectors, calldata)?
+ *  `selectorOf` maps an entrypoint name to its selector (starknet.js hash.getSelectorFromName on the server). */
+export function paymentMatches(p: { sender: string; buyer: string; calldata: string[]; expected: SnCall[]; selectorOf(name: string): string }): boolean {
+  if (BigInt(p.sender) !== BigInt(p.buyer) || p.expected.length === 0) return false;
+  const got = decodeMulticall(p.calldata);
+  if (!got || got.length !== p.expected.length) return false;
+  return p.expected.every((e, k) => {
+    const g = got[k];
+    return g.to === BigInt(e.contractAddress) && g.selector === BigInt(p.selectorOf(e.entrypoint)) && g.data.length === e.calldata.length && g.data.every((x, j) => x === BigInt(e.calldata[j]));
+  });
+}
