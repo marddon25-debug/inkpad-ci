@@ -708,6 +708,7 @@ async function main() {
   await section("Bridge", async () => {
     await page.goto(`${BASE}/ink/bridge`, { waitUntil: "networkidle" });
     await brandCheck(page, "Bridge");
+    check(/refunded to your wallet on the chain you sent from/.test(await page.locator("[data-ink-bridge-refund]").innerText().catch(() => "")), "Bridge: the page says what happens to a transfer that is not filled");
     check(/[?&]to=57073(%3A|:)ETH/.test(page.url()), `Bridge: opens on ETH to Ink (${page.url()})`);
     check((await page.locator("[data-ink-bridge] h1").innerText().catch(() => "")).includes("Bridge"), "Bridge: the bridge renders");
     // a real quote for 0.01 ETH from Base to Ink, from the bridge's own provider (a live service, reached from CI). No
