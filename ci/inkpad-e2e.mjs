@@ -196,7 +196,16 @@ async function main() {
 
   // Each section records its own failure and the run goes on, so one run lists every failing check.
   const section = async (name, fn) => {
-    try { return await fn(); } catch (e) { check(false, `${name}: ${String(e?.message ?? e).split("\n")[0].slice(0, 300)}`); return null; }
+    try { return await fn(); } catch (e) {
+      check(false, `${name}: ${String(e?.message ?? e).split("\n")[0].slice(0, 300)}`);
+      // what the page showed when the step gave up
+      try {
+        const said = await page.evaluate(() => [...document.querySelectorAll('[role="alert"], [role="status"], [data-ink-problem], [data-ink-send-problem], .text-down, button:disabled')].map((n) => (n.textContent || "").trim()).filter(Boolean).slice(0, 12).join(" | "));
+        log(`NOTE ${name} gave up at ${page.url()}; the page said: ${said.slice(0, 900)}; wallet calls ${await page.evaluate(() => `${window.__inkTxN ?? "-"} asked, reject-approve ${window.__inkRejectTokenApprove}`)}`);
+        await page.screenshot({ path: `${SHOTS}/fail-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`, fullPage: true });
+      } catch { /* the page is gone */ }
+      return null;
+    }
   };
   const amount = () => page.locator('input[aria-label^="Amount of"]').first();
   // Measured, never claimed: SPEED lines are wall time in this CI runner against a local fork node (a real wallet
