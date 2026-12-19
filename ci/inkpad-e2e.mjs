@@ -810,6 +810,15 @@ async function main() {
   // The multi-wallet buy at its limits: the most wallets the form allows, uneven amounts, and the creator pressing
   // Reject on the approval and then on the send. Run last, so the second token does not disturb the checks above.
   if (connected && token) await section("Bundle limits", async () => {
+    // The fork node stamps each block at least a second after the last, so the Bundler round's ~100 quick blocks leave
+    // the fork's clock ahead of the real one, and the launch form (rightly) refuses a chain whose latest block is not
+    // current. Wait for the real clock to catch up, then mine one block. A real chain has no such drift.
+    {
+      const ts = Number((await pub.getBlock()).timestamp), ahead = ts - Math.floor(Date.now() / 1000);
+      log(`NOTE fork clock: latest block is ${ahead} s ahead of the real clock`);
+      if (ahead > 0) await new Promise((r) => setTimeout(r, (ahead + 2) * 1000));
+      await rpc("evm_mine", []);
+    }
     const N = 20;
     const wallets = Array.from({ length: N }, (_, i) => "0x00000000000000000000000000000000b0b0" + (i + 1).toString(16).padStart(4, "0"));
     const amt = (i) => (0.001 * (i + 1)).toFixed(3); // 0.001 to 0.020 ETH, every one different
