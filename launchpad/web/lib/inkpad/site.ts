@@ -53,6 +53,7 @@ export const inkOrderPath = (chain: string | null | undefined, token: string | n
 /** Every tab, in order. `needs` names the build setting a tab's feature depends on. */
 const INKPAD_ALL_LINKS: readonly { href: string; label: string; needs?: "airdrop" | "referrals" }[] = [
   { href: "/ink", label: "Discover" },
+  { href: "/ink/terminal", label: "Terminal" },
   { href: "/ink/launch", label: "Launch" },
   { href: "/ink/portfolio", label: "Portfolio" },
   { href: "/ink/bridge", label: "Bridge" },

@@ -53,11 +53,11 @@ test("the shared site name: INK Launcher on /ink pages and its own hosts, the ot
 });
 
 test("tabs and token links", () => {
-  assert.deepEqual(I.inkLinks("0x" + "1".repeat(40), "1").map((l) => l.label), ["Discover", "Launch", "Portfolio", "Bridge", "Airdrop", "Referrals", "Docs"]);
+  assert.deepEqual(I.inkLinks("0x" + "1".repeat(40), "1").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Airdrop", "Referrals", "Docs"]);
   // a switched-off feature has no tab at all
-  assert.deepEqual(I.inkLinks("", "1").map((l) => l.label), ["Discover", "Launch", "Portfolio", "Bridge", "Referrals", "Docs"]);
-  assert.deepEqual(I.inkLinks("", "").map((l) => l.label), ["Discover", "Launch", "Portfolio", "Bridge", "Docs"]);
-  assert.deepEqual(I.inkLinks("", "0").map((l) => l.label), ["Discover", "Launch", "Portfolio", "Bridge", "Docs"]);
+  assert.deepEqual(I.inkLinks("", "1").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Referrals", "Docs"]);
+  assert.deepEqual(I.inkLinks("", "").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Docs"]);
+  assert.deepEqual(I.inkLinks("", "0").map((l) => l.label), ["Discover", "Terminal", "Launch", "Portfolio", "Bridge", "Docs"]);
   assert.equal(I.inkReferralsOn(undefined), false);
   assert.deepEqual(I.inkLinks(undefined).map((l) => l.label), I.INKPAD_LINKS.map((l) => l.label));
   assert.equal(I.inkActiveTab("/ink/token/0xabc"), "/ink");
@@ -270,4 +270,23 @@ test("board figures: what read is shown, what did not read is null, never zero",
   assert.equal(inkBoardStat({ ...m, holders: 0 }, 0).holders, null, "no holder count read is not zero holders");
   assert.deepEqual(inkBoardStat(null, null), { volume24hUsd: null, changePct: null, holders: null, createdAt: null });
   assert.equal(inkBoardStat({ ...m, volume24hUsd: 0 }, null).volume24hUsd, 0, "a read volume of zero is zero");
+});
+
+test("terminal: the token asked for opens when listed, else the first of the list as sorted", async () => {
+  const T = await import("../lib/inkpad/terminal.ts");
+  const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), C = "0x" + "c".repeat(40);
+  const row = (address, name, vol, createdAt) => ({ address, name, symbol: name.toUpperCase(), createdAt, mode: "V3LP", graduated: true, progressBps: 0, mcapUsd: 1, stats: { volume24hUsd: vol, holders: null, createdAt } });
+  const rows = [row(A, "alpha", 5, 100), row(B, "beta", 50, 200), row(C, "gamma", null, 300)];
+  assert.equal(T.inkTerminalPick("0x" + "A".repeat(40)), A);
+  assert.equal(T.inkTerminalPick("nope"), "");
+  assert.equal(T.inkTerminalPick(null), "");
+  assert.equal(T.inkTerminalView(null, "", "volume", A).open, A, "before the list is read the asked token is opened");
+  assert.equal(T.inkTerminalView(rows, "", "volume", "").open, B, "most traded first");
+  assert.equal(T.inkTerminalView(rows, "", "new", "").open, C, "newest first");
+  assert.equal(T.inkTerminalView(rows, "", "volume", A).open, A);
+  assert.equal(T.inkTerminalView(rows, "", "volume", "0x" + "d".repeat(40)).open, B, "an unlisted address falls back to the list");
+  const v = T.inkTerminalView(rows, "gam", "volume", A);
+  assert.deepEqual(v.rows.map((t) => t.address), [C], "the search narrows the list");
+  assert.equal(v.open, A, "and does not change the open token");
+  assert.equal(T.inkTerminalView([], "", "volume", "").open, "");
 });

@@ -474,6 +474,30 @@ async function main() {
     check(false, "Larger trades: NOT RUN (the launch gave no token)");
   }
 
+  if (token) await section("Terminal", async () => {
+    await page.goto(`${BASE}/ink/terminal?t=${token}`, { waitUntil: "networkidle" });
+    await brandCheck(page, "Terminal");
+    await page.locator(`[data-ink-terminal="${token.toLowerCase()}"]`).waitFor({ timeout: 60_000 });
+    check(true, "Terminal: opens the token named in the link");
+    await page.locator(`[data-ink-token]`).waitFor({ timeout: 60_000 });
+    const rows = await page.locator("[data-ink-term-row]").count();
+    check(rows >= 1, `Terminal: the token list is shown (${rows} token(s))`);
+    check((await page.locator(".trade-panel").count()) === 1, "Terminal: the trade box is beside the chart");
+    const tape = await waitFor(async () => { const n = await page.locator('[aria-labelledby="ink-tape"] tbody tr').count(); return n > 0 ? n : null; }, 60_000, "trades in the terminal").catch(() => 0);
+    check(tape > 0, `Terminal: the token's trades are listed (${tape})`);
+    check((await page.getByText("All tokens", { exact: true }).locator("visible=true").count()) === 0 || (await page.viewportSize()).width < 1024, "Terminal: no way-back link inside the terminal on a wide screen");
+    // picking another token changes the view without leaving the page
+    const other = await page.locator(`[data-ink-term-row]:not([data-ink-term-row="${token.toLowerCase()}"])`).first();
+    if (await other.count()) {
+      const to = await other.getAttribute("data-ink-term-row");
+      if (!(await other.isVisible())) await page.locator("[data-ink-term-toggle]").click();
+      await other.click();
+      await page.locator(`[data-ink-terminal="${to}"]`).waitFor({ timeout: 30_000 });
+      check(page.url().includes(`t=${to}`) && page.url().includes("/ink/terminal"), "Terminal: picking a token switches the view and keeps the address in the link");
+    } else log("NOTE Terminal: only one token is listed, so switching tokens was not exercised");
+    await shot(page, "terminal");
+  });
+
   await section("Portfolio", async () => {
     await page.goto(`${BASE}/ink/portfolio`, { waitUntil: "networkidle" });
     await brandCheck(page, "Portfolio");

@@ -87,7 +87,8 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 
 const tradeKey = (t: { txHash: string; side: string; tokenAmount: number }) => `${t.txHash.toLowerCase()}|${t.side}|${t.tokenAmount}`;
 
-export function InkTokenPage({ address }: { address: string }) {
+/** `embedded`: shown inside the terminal, beside its token list, so the page leaves out its own way back. */
+export function InkTokenPage({ address, embedded = false }: { address: string; embedded?: boolean }) {
   const { address: me } = useAccount();
   const { data: wallet } = useWalletClient();
   const [watch, setWatch] = useState<"" | "asked" | "added" | "failed">("");
@@ -199,7 +200,7 @@ export function InkTokenPage({ address }: { address: string }) {
     if (tq.error === "not found") return <Notice title={`This token was not launched on ${INKPAD.name}.`}>{INKPAD.name} lists the tokens launched through its own pad on {INKPAD.chainLabel}. Check the address, or look for the token on the Discover page.</Notice>;
     return (
       <div className="space-y-4" aria-busy="true">
-        <Back />
+        {embedded ? null : <Back />}
         {tq.error ? <p role="alert" className="text-[12.5px] text-mut">Could not read this token from {INKPAD.chainLabel} just now. Retrying.</p> : null}
         <Skeleton className="h-[72px] w-full rounded-2xl" />
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]"><Skeleton className="h-[460px] rounded-2xl" /><Skeleton className="h-[460px] rounded-2xl" /></div>
@@ -227,7 +228,7 @@ export function InkTokenPage({ address }: { address: string }) {
 
   return (
     <div className="space-y-4" data-ink-token={token.address}>
-      <Back />
+      {embedded ? null : <Back />}
 
       <header className="ink-panel rounded-[22px] p-4 sm:p-5">
         <div className="flex items-start gap-3.5">
