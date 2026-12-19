@@ -128,7 +128,13 @@ async function brandCheck(page, name) {
   check(!hm, `${name}: no other site's name in the page's metadata, labels or tooltips${hm ? ` (found "${hm[0]}")` : ""}`);
 }
 // Type an opening market cap of about 5 ETH: in dollars when the form asks for dollars, else 5 of the pair coin.
+// The cap sits behind the form's Advanced button, which is opened first.
+async function openAdvanced(page) {
+  const adv = page.locator("[data-ink-adv-toggle]");
+  if ((await adv.getAttribute("aria-expanded")) !== "true") await adv.click();
+}
 async function fillCap(page) {
+  await openAdvanced(page);
   const cap = page.locator("[data-ink-cap]");
   // the field turns to dollars once the price read lands; give it a moment, then use whichever it is
   await waitFor(async () => (await cap.getAttribute("data-ink-cap-unit")) === "usd", 8_000, "dollar cap field").catch(() => {});
@@ -224,7 +230,10 @@ async function main() {
     // the site must be wired to the pad's own zero-fee pool venue (rewire writes it as the chain's router)
     const hero = await waitFor(async () => { const t = await page.locator("[data-ink-discover]").innerText(); return /opens its own \S/.test(t) ? t : null; }, 30_000, "venue named on the board").catch(() => "");
     check(/opens its own Uniswap v4 pool\b/.test(hero), `Discover: a launch opens the token's own Uniswap v4 pool (${(/opens its own ([^.]{0,40})/.exec(hero) || [])[1] ?? "not named"})`);
-    check(!/bonding curve|graduat/i.test(hero), "Discover: no curve or graduation wording (launches are pool only)");
+    // (the page's own wording, without the token cards: on the fork of the live chain the board carries the two real
+    // tokens launched on the curve before launches became pool only, and their cards say so truthfully)
+    const own = await page.locator("[data-ink-discover]").evaluate((el) => { const c = el.cloneNode(true); c.querySelectorAll(".ink-card").forEach((x) => x.remove()); return c.textContent || ""; });
+    check(!/bonding curve|graduat/i.test(own), "Discover: no curve or graduation wording in the page's own text (launches are pool only)");
     await shot(page, "discover");
   });
 
@@ -261,6 +270,9 @@ async function main() {
     await page.locator("label", { hasText: /^X$/ }).locator("input").fill("@inktestdrop");
     // pool only: no way to pick a bonding curve, and no curve wording on the form
     check((await page.locator("[data-ink-market]").count()) === 0 && !/bonding curve|graduat/i.test(await page.locator("main").innerText()), "Launch: pool is the only mode, with no curve wording");
+    // the simple form: token details and a first buy only; the pair, the cap, taxes and other wallets are not shown
+    check((await page.locator("[data-ink-pool-buy]").count()) === 1 && (await page.locator("[data-ink-pair], [data-ink-cap], [data-ink-bundle], [data-ink-advanced]").count()) === 0, "Launch: the form opens simple (token and first buy), the rest behind Advanced");
+    await openAdvanced(page);
     const pairOpt = await page.locator("[data-ink-pair] option").allInnerTexts();
     const ethPair = pairOpt.find((x) => /^W?ETH$/i.test(x.trim()));
     check(!!ethPair, `Launch: ETH is a pairing coin (${pairOpt.filter((x) => x !== "Pick a coin").join(", ")})`);
@@ -355,6 +367,10 @@ async function main() {
       await trade("sell", formatEther(b0 / 4n));
       await waitFor(async () => (await bal(token, ME)) < b0, 120_000, "pool sell landed");
       await listed("sell", rowsBefore);
+      // a sell pays wrapped ETH; the page then asks the wallet to unwrap it, so the wallet ends with ETH and no WETH
+      const WETH = "0x4200000000000000000000000000000000000006";
+      const unwrapped = await waitFor(async () => (await bal(WETH, ME)) === 0n, 60_000, "WETH unwrapped after the sell").then(() => true, () => false);
+      check(unwrapped, `Token page: after a sell the wallet holds ETH, not WETH (WETH left: ${formatEther(await bal(WETH, ME))})`);
       await landed("pool sell");
       check(true, "Token page: sell landed on chain (the token's own pool)");
       // the launch build has orders switched off: no order tabs, no orders panel, no alert button
@@ -386,6 +402,8 @@ async function main() {
       await page.goto(`${BASE}/ink/token/${T}`, { waitUntil: "networkidle" });
       const tape = await waitFor(async () => { const t = (await page.locator('[aria-labelledby="ink-tape"]').innerText()).toLowerCase(); return t.includes("0x6276") ? t : null; }, 60_000, "second wallet in the tape").catch(() => "");
       check(tape.includes("0x6276") && tape.includes("0xa627"), "Bundle rows: the token page lists both wallets");
+      const launched = await waitFor(async () => { const t = (await page.locator("[data-ink-launched]").innerText()).trim(); return t && t !== "-" ? t : null; }, 30_000, "launch time").catch(() => "-");
+      check(/2026/.test(launched), `Bundle rows: the live token shows when it launched (${launched})`);
       await shot(page, "bundle-rows-live");
     });
     await section("Larger trades", async () => {
@@ -588,6 +606,7 @@ async function main() {
     await page.locator('input[type="file"]').first().setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") });
     await waitFor(async () => (await page.getByRole("button", { name: "Change the logo" }).count()) > 0, 15_000, "the logo is taken");
     await page.locator("label", { hasText: /^X$/ }).locator("input").fill("@inkbundlemax");
+    await openAdvanced(page);
     const opts = await page.locator("[data-ink-pair] option").allInnerTexts();
     await page.locator("[data-ink-pair]").selectOption({ label: opts.find((x) => /^W?ETH$/i.test(x.trim())) });
     await fillCap(page);

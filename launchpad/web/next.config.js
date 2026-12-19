@@ -114,7 +114,7 @@ const nextConfig = {
               "https://arc.gateway.tenderly.co https://arc-mainnet.drpc.org https://5042.rpc.thirdweb.com https://eth.drpc.org https://cloudflare-eth.com " +
               "https://base-rpc.publicnode.com https://base.drpc.org https://arbitrum-one-rpc.publicnode.com https://arbitrum.drpc.org https://optimism-rpc.publicnode.com " +
               "https://optimism.drpc.org https://polygon.drpc.org https://avalanche-c-chain-rpc.publicnode.com https://avalanche.drpc.org https://rpc.xdcrpc.com " +
-              "https://zksync.drpc.org https://1rpc.io " +
+              "https://zksync.drpc.org https://1rpc.io https://rpc-qnd.inkonchain.com https://ink.gateway.tenderly.co https://ink.drpc.org " +
               // Relay quotes + fill status from the visitor's browser (lib/client/relayDirect.ts): the server's shared quota was refused
               "https://api.relay.link",
             "frame-src 'none'",

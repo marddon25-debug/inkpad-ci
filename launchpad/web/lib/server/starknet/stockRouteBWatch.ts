@@ -285,6 +285,30 @@ export function configDrift(base: ConfigSnapshot, cur: ConfigSnapshot): { pause:
 export interface WatchResult { state: WatchState; alarms: Alarm[]; paused: boolean; pauseTx: Hex | null; hold: string | null; unread: string[] }
 
 /** One round of every check. Never throws: a read that fails is recorded as unread (a failed check, not a pass). */
+/** 2026-12-18 live: 48 passes over 150 s and one of 277 s, each stretched by ONE slow read (the stock chain head, a
+ *  ticker's releases), so the heartbeat went silent past the 180 s page line though the process was fine. Every READ
+ *  in a pass now gets its own timeout, and once the pass budget is spent the remaining reads answer "unread" at once.
+ *  A timed-out read is a failed read: it is recorded as unread, exactly like an RPC error (never a pass, never a
+ *  violation), so READ_FAILS_HOLD still stops new orders after three such rounds. Writes and actions (pause, veto, kill,
+ *  the hold row, alarms, receipts) and paused() are never cut short. Worst case a pass ends within budget + 1 timeout. */
+export const WATCH_READ_TIMEOUT_MS = 15_000;
+export const WATCH_PASS_BUDGET_MS = 40_000;
+const WATCH_READS = ["rhHead", "snHead", "supply", "backing", "supplyAt", "backingAt", "snBlockTime", "releases", "dispatchedAfter", "lane", "beat", "gas", "orders", "rescueRequests", "snDispatched", "snRescues", "config", "reserveOpen"] as const;
+export function boundedWatchIo(io: WatchIo, startMs: number, clock: () => number = Date.now, timeoutMs = WATCH_READ_TIMEOUT_MS, budgetMs = WATCH_PASS_BUDGET_MS): WatchIo {
+  const out: WatchIo = { ...io };
+  for (const k of WATCH_READS) {
+    const f = io[k] as ((...a: unknown[]) => Promise<unknown>) | undefined;
+    if (typeof f !== "function") continue;
+    (out as unknown as Record<string, unknown>)[k] = (...args: unknown[]) => {
+      if (clock() - startMs > budgetMs) return Promise.reject(new Error(`${k}: the pass budget is spent`));
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(`${k}: no answer in ${timeoutMs} ms`)), timeoutMs); });
+      return Promise.race([f.apply(io, args), late]).finally(() => clearTimeout(timer));
+    };
+  }
+  return out;
+}
+
 export async function watchPass(io: WatchIo, tickers: readonly WatchTicker[], prev: WatchState): Promise<WatchResult> {
   const now = io.now(), nowS = Math.floor(now / 1000);
   const st: WatchState = { ...prev, short: { ...prev.short }, rescues: { ...prev.rescues }, snRescues: { ...prev.snRescues }, alarmed: { ...prev.alarmed } };

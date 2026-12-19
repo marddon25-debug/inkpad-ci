@@ -264,8 +264,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: free disk
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+      # (no RPC cache and a time limit: on 2026-12-19 this step hung for the whole hour on the fresh leg, twice slow before)
       - uses: foundry-rs/foundry-toolchain@v1
-        with: { version: stable }
+        timeout-minutes: 6
+        with: { version: stable, cache: false }
       - uses: actions/setup-node@v4
         with: { node-version-file: launchpad/web/.nvmrc }
       - name: tools

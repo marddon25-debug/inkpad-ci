@@ -20,6 +20,7 @@ import { Positions } from "./Positions";
 import { TradeBox } from "./TradeBox";
 import { FastLaneSlot } from "./fast/FastLaneSlot";
 import { StocksRoadmap } from "./StocksRoadmap";
+import { StarkStockMark } from "./StarkStockMark";
 
 const ACK_KEY = "starkpad:s-stocks-ack:v1";
 
@@ -113,12 +114,20 @@ export function StocksBTab({ closed = null }: { closed?: string | null } = {}) {
         <span aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-emerald-400/20 blur-3xl" />
         <span aria-hidden className="pointer-events-none absolute -bottom-28 left-1/3 h-56 w-56 rounded-full bg-[#EC796B]/10 blur-3xl" />
         <div className="relative flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+          <div className="flex min-w-0 items-start gap-3 sm:gap-4">
+          {/* owner 2026-12-19: the STARKStock logo on the stocks side */}
+          <StarkStockMark tile size={52} label="STARKStock" className="mt-0.5 hidden sm:grid" />
           <div className="min-w-0">
-            <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-emerald-300/90">Tokenized stocks · 1:1 backed</p>
+            <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-emerald-300/90" data-testid="sn-stocks-b-brand">
+              <StarkStockMark tile size={18} className="sm:hidden" />
+              <span className="normal-case tracking-normal text-[12px] font-bold text-fg">STARK<span className="text-[#EC796B]">Stock</span></span>
+              <span aria-hidden className="text-mut">·</span>Tokenized stocks · 1:1 backed
+            </p>
             <h2 className="mt-0.5 text-[24px] font-extrabold leading-tight tracking-tight sm:text-[30px]">{t("Stocks")} <span className="bg-gradient-to-r from-emerald-300 to-emerald-500 bg-clip-text text-transparent">on Starknet</span></h2>
             <p className="mt-1 text-[12.5px] text-mut">Real tokenized stocks in your own wallet. Buy with USDC, sell back to USDC, one signature.</p>
             {/* the liquidity page (its own flag, components/starknet/stockLiquidity/gate.ts): no link while it is dark */}
             {STOCKS_LP_ON && <Link href="/starknet/stocks/liquidity" className="mt-1.5 inline-block text-[12px] font-semibold text-emerald-300 hover:underline" data-testid="sn-stocks-b-lp-link">Earn swap fees: add liquidity</Link>}
+          </div>
           </div>
           <div className="flex min-w-0 flex-col items-start gap-2 lg:shrink-0 lg:items-end">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 lg:justify-end">

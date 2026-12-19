@@ -45,6 +45,7 @@ import { PhoneNav } from "@/components/starknet/PhoneNav";
 import { JoinViaLink } from "@/components/starknet/JoinViaLink";
 import { usePhone } from "@/components/starknet/usePhone";
 import { PHONE_SEARCH_PLACEHOLDER } from "@/lib/starknet/phoneBoard";
+import { StarkStockMark } from "@/components/starknet/stocks/StarkStockMark";
 
 // A lazy tab's placeholder holds about the tab's own height while its code downloads: the panel no longer collapses
 // to ~40 px and springs back (measured 2026-12-07: Bridge CLS 0.11 desktop / 0.29 phone from that collapse).
@@ -177,7 +178,7 @@ export default function StarknetPage() {
           ) : (
             <button key={t.key} role="tab" id={`sp-tab-${t.key}`} aria-selected={tab === t.key} aria-controls="sp-panel" type="button" onClick={() => go(t.key)}
               className={clsx(t.wide && "hidden sm:block", "min-h-[44px] flex-auto whitespace-nowrap rounded-xl px-1 py-2 text-[12px] font-semibold tracking-[-0.01em] transition sm:flex-none sm:px-4 sm:text-sm", tab === t.key ? "bg-[#EC796B]/15 text-[#EC796B] shadow-[inset_0_0_0_1px_rgba(236,121,107,.35)]" : "text-mut hover:bg-white/[0.03] hover:text-fg")}>
-              {t.label}
+              {t.key === "stocks" && <StarkStockMark size={16} className="mr-1.5 inline-block h-4 w-4 align-[-3px]" />}{t.label}
             </button>
           ))}
         </div>
@@ -252,7 +253,7 @@ function MoreMenu({ active, phoneActive = false, phoneTabs = [], onTools }: { ac
             <div className="sm:hidden">
               {phoneTabs.map((t) => t.soon
                 ? <span key={t.key} role="menuitem" aria-disabled="true" title="Coming soon" data-soon className={clsx(item, "cursor-not-allowed text-mut/50 hover:bg-transparent")}>{t.label}<SoonPill /></span>
-                : <button key={t.key} type="button" role="menuitem" className={clsx(item, t.on && "text-[#EC796B]")} onClick={() => { setOpen(false); t.go(); }}>{t.label}</button>)}
+                : <button key={t.key} type="button" role="menuitem" className={clsx(item, t.on && "text-[#EC796B]")} onClick={() => { setOpen(false); t.go(); }}>{t.key === "stocks" && <StarkStockMark size={16} className="mr-1.5 inline-block h-4 w-4 align-[-3px]" />}{t.label}</button>)}
               <div className="my-1 border-t border-white/[0.07]" />
             </div>
           )}

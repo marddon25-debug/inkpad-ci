@@ -17,7 +17,7 @@ import { logRelayerStatus, rhClient } from "./stockRouteBRelay";
 import { dropLease, takeLease, LEASE_OWNER } from "./stockRouteBLease";
 import { deadManCheck, laneReader, liveKilled, routeBRole, readBeat, readHold, setHold, setKill, writeBeat, WATCH_BEAT_KEY, type KeeperBeat, type WatchBeat } from "./stockRouteBGuard";
 import { loadRouteBOrder, pendingRouteBOrders, setRouteBHalt, stockRouteBConfig, stockRouteBEnabled, stockRouteBLoop } from "./stockRouteB";
-import { emptyWatchState, watchPass, VENUE_IDS, WATCH_EVERY_MS, type Alarm, type ConfigSnapshot, type RescueEvent, type SnRescue, type WatchIo, type WatchOrder, type WatchState, type WatchTicker } from "./stockRouteBWatch";
+import { boundedWatchIo, emptyWatchState, watchPass, VENUE_IDS, WATCH_EVERY_MS, type Alarm, type ConfigSnapshot, type RescueEvent, type SnRescue, type WatchIo, type WatchOrder, type WatchState, type WatchTicker } from "./stockRouteBWatch";
 import { STARKNET_WARP } from "../../multichain/starknet";
 import { decodeMessage, messageId } from "../../multichain/starknetRelay";
 import { STRK } from "../../starknet/constants";
@@ -461,7 +461,7 @@ export async function runWatchdog(d: WatchdogDeps, signal: AbortSignal, once = f
     const t0 = d.io.now();
     try {
       state = adoptOperatorAck(state, await d.load().catch(() => null));
-      const r = await watchPass(d.io, d.tickers, state);
+      const r = await watchPass(boundedWatchIo(d.io, Date.now()), d.tickers, state);
       state = r.state;
       await d.save(state).catch(() => d.log("the watchdog's state couldn't be saved"));
       await d.beat({ at: d.io.now(), alarms: r.alarms.length, unread: r.unread.length, paused: r.paused, hold: r.hold }).catch(() => {});

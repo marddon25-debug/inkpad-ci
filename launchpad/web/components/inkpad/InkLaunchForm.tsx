@@ -92,13 +92,23 @@ export function InkLaunchForm() {
   const pairs: InkPair[] = useMemo(() => (cfg ? quotesFor(cfg).map((q) => ({ address: q.address, symbol: q.symbol, decimals: q.decimals, unit: capUnitFor(cfg.key, q) })) : []), [cfg]);
   const [pairAddr, setPairAddr] = useState("");
   const pair = pairs.find((q) => q.address.toLowerCase() === pairAddr.toLowerCase()) ?? null;
+  // the simple form pairs with wrapped ETH unless another coin is picked under Advanced
+  useEffect(() => {
+    if (pairAddr || !pairs.length) return;
+    setPairAddr((pairs.find((q) => q.symbol === "WETH" || q.symbol === "ETH") ?? pairs[0]).address);
+  }, [pairAddr, pairs]);
   // The opening market cap is typed in dollars wherever a dollar price is known for the pair coin (a dollar coin is
   // about $1; WETH and kBTC use the live ETH and BTC price). What the pad receives is still an amount of the pair
   // coin: the dollars are converted at the price shown under the field. No price read = the field is in the coin.
   const usdRef = inkCoinUsdRef(pair?.address);
   const refPrice = useNativeUsd(typeof usdRef === "string" ? usdRef : "ETH");
   const pairUsd = usdRef === 1 ? 1 : typeof usdRef === "string" ? liveUsd(refPrice) : 0;
-  const [capUsd, setCapUsd] = useState("");
+  // The simple form asks for the token and a first buy. Everything else sits behind Advanced with these starting
+  // values: paired with the chain's wrapped ETH, opening market cap $5,000 (typed in the pair coin when no dollar
+  // price is read, in which case Advanced opens by itself because the cap has no default there).
+  const [capUsd, setCapUsd] = useState("5000");
+  const [adv, setAdv] = useState(false);
+  useEffect(() => { if (pair && inkCoinUsdRef(pair.address) === null) setAdv(true); }, [pair]);
   const capInUsd = !!pair && pairUsd > 0;
   const pairDecimals = pair?.decimals ?? 18;
   useEffect(() => {
@@ -292,13 +302,17 @@ export function InkLaunchForm() {
               <label className="block min-w-0"><span className={LABEL}>Telegram</span><input className="input mt-1 w-full" autoComplete="off" spellCheck={false} maxLength={200} value={d.telegram} onChange={(e) => set("telegram", e.target.value)} placeholder="@group" /></label>
             </div>
           </details>
-          <p className={HINT}>The name, ticker, logo and links are written on chain with the launch and cannot be changed afterwards.</p>
         </section>
 
         {isPool && (
           <section className={SECTION} aria-label="Pool" data-ink-pool>
-            <Head n={2} title="Pair and opening price" />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Head n={2} title="First buy" />
+              <label className="block"><span className={LABEL}>Your first buy{pair ? ` (${pair.symbol})` : ""}</span>
+                <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.buyText} onChange={(e) => setPool((s) => ({ ...s, buyText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-pool-buy />
+              </label>
+            <button type="button" className="tap inline-flex min-h-[40px] items-center gap-1.5 text-[13px] font-semibold text-acc [@media(pointer:coarse)]:min-h-[44px]" aria-expanded={adv} onClick={() => setAdv((v) => !v)} data-ink-adv-toggle>{adv ? "Hide advanced" : "Advanced"}</button>
+            {adv && (<>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="block"><span className={LABEL}>Pair with</span>
                 <span className="relative mt-1 block">
                   {pair ? <InkCoin address={pair.address} symbol={pair.symbol} size={20} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" /> : null}
@@ -307,7 +321,6 @@ export function InkLaunchForm() {
                     {pairs.map((q) => <option key={q.address} value={q.address}>{q.symbol}</option>)}
                   </select>
                 </span>
-                <span className={clsx(HINT, "block")}>The coin your token trades against, and the coin taxes on sells are paid in.</span>
               </label>
               <label className="block"><span className={LABEL}>Opening market cap{capInUsd ? " (USD)" : pair ? ` (${pair.symbol})` : ""}</span>
                 {capInUsd ? (
@@ -318,15 +331,7 @@ export function InkLaunchForm() {
                 ) : (
                   <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.capText} onChange={(e) => setPool((s) => ({ ...s, capText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-cap data-ink-cap-unit="coin" />
                 )}
-                <span className={clsx(HINT, "block")}>
-                  {poolTerms ? `Opens at ${formatCap(poolTerms.capRaw, poolTerms.pair)}${poolTerms.capRounded ? ", the nearest step the pad allows" : ""}${capInUsd && pair ? `, at ${usdRef === 1 ? "about $1" : fmtUsdCompact(pairUsd)} per ${pair.symbol}` : ""}.`
-                    : capInUsd ? "The value of the whole supply at the first trade, in dollars."
-                    : pair && usdRef !== 1 ? `No dollar price was read for ${pair.symbol}, so this is in ${pair.symbol}.` : "The value of the whole supply at the first trade."}
-                </span>
-              </label>
-              <label className="block"><span className={LABEL}>Buy some yourself{pair ? ` (${pair.symbol})` : ""}</span>
-                <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.buyText} onChange={(e) => setPool((s) => ({ ...s, buyText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-pool-buy />
-                <span className={clsx(HINT, "block")}>Optional. Bought in the same transaction as the launch, so nobody can buy before you.</span>
+                {poolTerms ? <span className={clsx(HINT, "block")} data-ink-cap-note>Opens at {formatCap(poolTerms.capRaw, poolTerms.pair)}</span> : null}
               </label>
             </div>
             {pair && poolTerms && shareKnown ? (
@@ -334,15 +339,9 @@ export function InkLaunchForm() {
                 <label className="block"><span className={LABEL}>Or buy a share of the supply (%)</span>
                   <input className="input mt-1 w-28" inputMode="decimal" autoComplete="off" value={shareText} onChange={(e) => pickShare(e.target.value)} placeholder="0" data-ink-share-pct />
                 </label>
-                <p className={clsx(HINT, "min-w-0 flex-1 basis-56")}>
-                  {sharePct !== null ? <>Your opening buy gets about <span className="num font-semibold text-fg">{sharePct.toFixed(sharePct < 10 ? 2 : 1)}%</span> of the supply. </> : null}
-                  Fills in the amount above. An estimate from the pool&apos;s formula: the more of the supply you buy, the more each further percent costs. What you really received is read from the chain after the launch lands. Send it on to other wallets from the Multisender page.
-                </p>
+                {sharePct !== null ? <p className="num min-w-0 flex-1 basis-40 text-[13px] text-fg/90">About {sharePct.toFixed(sharePct < 10 ? 2 : 1)}% of the supply</p> : null}
               </div>
             ) : null}
-            <p className={HINT}>
-              The whole supply goes into the token&apos;s own {venue} pool. You add no {pair ? pair.symbol : "coins"} to open it.
-            </p>
             <details className="group rounded-xl border border-white/[0.07] px-4 py-3" open={d.bundle.length > 0} data-ink-bundle>
               <summary className="tap cursor-pointer list-none text-[13.5px] font-semibold text-fg [&::-webkit-details-marker]:hidden">
                 Buy for other wallets <span className="ml-1 font-normal text-mut">up to {INK_POOL_WALLETS_MAX}, bought in the launch transaction</span>
@@ -362,11 +361,10 @@ export function InkLaunchForm() {
                 {d.bundle.length < INK_POOL_WALLETS_MAX && (
                   <button type="button" disabled={d.bundle.length >= INK_POOL_WALLETS_MAX} onClick={() => set("bundle", [...d.bundle, { wallet: "", amountText: "" }])} className="btn-ghost min-h-[40px] !px-4 !text-[13px] [@media(pointer:coarse)]:min-h-[44px]">Add a wallet</button>
                 )}
-                <p className={HINT}>
-                  Three confirmations in your wallet: 1. the launch, which buys for every wallet at once, so nobody can buy before them; 2. an approval; 3. the send. The tokens are bought by your wallet and each wallet receives its share from your wallet, which anyone can see on chain.
-                </p>
+                <p className={HINT} data-ink-bundle-steps>3 confirmations: launch, approval, send. Each wallet receives from your wallet.</p>
               </div>
             </details>
+            </>)}
           </section>
         )}
 
@@ -437,7 +435,7 @@ export function InkLaunchForm() {
         </section>
         </>)}
 
-        <section className={SECTION} aria-label="Taxes and rewards" data-ink-advanced>
+        {(adv || !isPool) && <section className={SECTION} aria-label="Taxes and rewards" data-ink-advanced>
           <div className="flex flex-wrap items-center gap-2.5">
             <span className={STEP} aria-hidden>%</span>
             <h2 className="text-[15px] font-semibold text-fg">Taxes and rewards</h2>
@@ -455,7 +453,7 @@ export function InkLaunchForm() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="block"><span className={LABEL}>Creator tax (%)</span>
               <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.taxPct} onChange={(e) => set("taxPct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
-              <span className={clsx(HINT, "block")}>Up to {inkTaxCap(d, limits) / 100}%, on every buy and sell. {inkCreatorTaxNote(facts.creatorTaxPlatformBps)}</span>
+              <span className={clsx(HINT, "block")}>Up to {inkTaxCap(d, limits) / 100}%. {inkCreatorTaxNote(facts.creatorTaxPlatformBps)}</span>
             </label>
             {!isPool && (<>
             <label className="block"><span className={LABEL}>Anti-snipe tax (%)</span>
@@ -470,15 +468,12 @@ export function InkLaunchForm() {
           </div>
           <div className="mt-5 border-t border-white/[0.06] pt-4" data-ink-split>
             <p className="text-[13.5px] font-semibold text-fg">Share the creator tax</p>
-            <p className={clsx(HINT, "mt-1 block")}>Optional. Send part of your creator tax to holders and to a marketing wallet. The rest stays with you. It is set at launch and written into the token&apos;s rewards contract.</p>
             <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
               <label className="block"><span className={LABEL}>To holders (% of the tax)</span>
                 <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.holdersPct} onChange={(e) => set("holdersPct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
-                <span className={clsx(HINT, "block")}>Holders claim it. The tax on sells is paid in {isPool && pair ? pair.symbol : "ETH"}; the tax on buys reaches holders in the token itself.</span>
               </label>
               <label className="block"><span className={LABEL}>To marketing (% of the tax)</span>
                 <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.marketingPct} onChange={(e) => set("marketingPct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
-                <span className={clsx(HINT, "block")}>Paid to the marketing wallet each time the tax is shared out.</span>
               </label>
               <label className="block"><span className={LABEL}>Marketing wallet</span>
                 <input className="input num mt-1 w-full" autoComplete="off" spellCheck={false} value={d.marketingWallet} onChange={(e) => set("marketingWallet", e.target.value.trim())} placeholder="0x wallet" />
@@ -486,7 +481,7 @@ export function InkLaunchForm() {
               </label>
             </div>
           </div>
-        </section>
+        </section>}
       </div>
 
       <aside className="lg:sticky lg:top-20 lg:self-start" aria-label="Launch summary">

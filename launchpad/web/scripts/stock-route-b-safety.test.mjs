@@ -1288,3 +1288,27 @@ test("a validator store read is retried only when the read itself failed, and st
   assert.match(src, /for \(const lane of \(side === "buy" \? \["rhsn"\] : \["snrh", "rhsn"\]\) as LaneId\[\]\)/);
   assert.match(src, /return laneUnread\(lane, vals\.length, now\); \/\/ fail closed/);
 });
+
+test("watchdog 2026-12-18: a hung read times out as unread, the pass budget cuts the rest, and writes are never cut short", async () => {
+  const Wt = await import("../lib/server/starknet/stockRouteBWatch.ts");
+  const hang = () => new Promise(() => {});
+  const calls = [];
+  const io = { now: () => 0, rhHead: hang, snHead: async () => ({ block: 1, timeS: 0 }), supply: async () => 1n, backing: async () => 1n,
+    releases: async () => [], dispatchedAfter: async () => new Set(), lane: async () => ({ ok: true }), beat: async () => ({ v: null, read: true }),
+    gas: async () => ({ ethWei: 1n, strkRaw: 1n }), orders: async () => [], rescueRequests: async () => [], snRescues: async () => [],
+    config: hang, paused: hang, pause: async () => { calls.push("pause"); return "0x1"; }, setHold: async () => { calls.push("hold"); }, notify: async () => {} };
+  let t = 0;
+  const b = Wt.boundedWatchIo(io, 0, () => t, 20, 1_000);
+  await assert.rejects(b.rhHead(), /rhHead: no answer in 20 ms/);
+  assert.deepEqual(await b.snHead(), { block: 1, timeS: 0 }, "a fast read is untouched");
+  assert.equal(b.paused, io.paused, "paused() is not wrapped (a timeout would read as not paused)");
+  for (const k of ["pause", "setHold", "notify", "now"]) assert.equal(b[k], io[k], k);
+  t = 1_001;
+  await assert.rejects(b.config(), /the pass budget is spent/, "after the budget: unread at once, no wait");
+  assert.equal(Wt.WATCH_READ_TIMEOUT_MS, 15_000);
+  assert.equal(Wt.WATCH_PASS_BUDGET_MS, 40_000);
+  assert.ok(Wt.WATCH_PASS_BUDGET_MS + Wt.WATCH_READ_TIMEOUT_MS <= 60_000, "a pass ends within a minute, well under the 180 s page line");
+  // the run loop uses it; the validator rule and the unread -> hold rule are unchanged
+  const wk = readFileSync(new URL("../lib/server/starknet/stockRouteBWorker.ts", import.meta.url), "utf8");
+  assert.match(wk, /const r = await watchPass\(boundedWatchIo\(d\.io, Date\.now\(\)\), d\.tickers, state\);/);
+});

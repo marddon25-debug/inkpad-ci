@@ -48,6 +48,9 @@ export const ARC_LANE: CctpLane = {
  *  read surfaces as "HTTP request failed." - so every read gets a second and third door. Used
  *  by the browser (lib/wagmi.ts) and by the server's read clients alike. */
 export const RPC_ALTERNATES: Record<number, string[]> = {
+  // Ink: page reads fall over to these when the default endpoint fails. All three measured 2026-12-18 from a browser
+  // origin: CORS open, answering in 0.11-0.46 s, at the chain's head. (A wallet still gets the one official URL.)
+  57073: ["https://rpc-qnd.inkonchain.com", "https://ink.gateway.tenderly.co", "https://ink.drpc.org"],
   8453: ["https://base-rpc.publicnode.com", "https://base.drpc.org"],
   1: ["https://eth.drpc.org", "https://cloudflare-eth.com"],
   42161: ["https://arbitrum-one-rpc.publicnode.com", "https://arbitrum.drpc.org"],

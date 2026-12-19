@@ -241,3 +241,22 @@ test("orders: an Ink order opens on INK Launcher's token page, other chains keep
   const layout = readFileSync(new URL("../app/(inkpad)/ink/layout.tsx", import.meta.url), "utf8");
   assert.match(layout, /<OrderAlerts \/>/);
 });
+
+test("launch time: the creating transaction's time from the explorer, null when it does not say", async () => {
+  const { inkLaunchTime } = await import("../lib/inkpad/launchTime.ts");
+  const H = "0x" + "4a".repeat(32);
+  const ok = async (p) => (p.includes("/addresses/") ? { creation_transaction_hash: H } : { timestamp: "2026-12-18T23:42:11.000000Z" });
+  assert.equal(await inkLaunchTime("0x" + "1".repeat(40), ok), Date.UTC(2026, 11, 18, 23, 42, 11) / 1000);
+  assert.equal(await inkLaunchTime("0x" + "1".repeat(40), async (p) => (p.includes("/addresses/") ? { creation_tx_hash: H } : { timestamp: "2026-12-18T23:42:11Z" })), Date.UTC(2026, 11, 18, 23, 42, 11) / 1000, "the older field name");
+  assert.equal(await inkLaunchTime("0x" + "1".repeat(40), async () => ({})), null);
+  assert.equal(await inkLaunchTime("0x" + "1".repeat(40), async (p) => (p.includes("/addresses/") ? { creation_transaction_hash: "nope" } : {})), null);
+  assert.equal(await inkLaunchTime("0x" + "1".repeat(40), async (p) => (p.includes("/addresses/") ? { creation_transaction_hash: H } : { timestamp: "soon" })), null);
+});
+
+test("unwrap: all of the wrapped ETH, nothing for dust", async () => {
+  const { inkUnwrapAmount, INK_UNWRAP_DUST } = await import("../lib/inkpad/unwrap.ts");
+  assert.equal(inkUnwrapAmount(11_610_348_000_000_000n), 11_610_348_000_000_000n);
+  assert.equal(inkUnwrapAmount(INK_UNWRAP_DUST), INK_UNWRAP_DUST);
+  assert.equal(inkUnwrapAmount(INK_UNWRAP_DUST - 1n), 0n);
+  assert.equal(inkUnwrapAmount(0n), 0n);
+});

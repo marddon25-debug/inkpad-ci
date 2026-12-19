@@ -26,7 +26,9 @@ import { quotesFor, v2DexName } from "@/lib/chains";
 import { inkPoolVenue } from "@/lib/inkpad/venue";
 import { useInkPadFacts } from "./useInkPad";
 import { LIVE_ORDERS_ENABLED } from "@/lib/live/flag";
-import { useAccount } from "wagmi";
+import { useAccount, useWalletClient } from "wagmi";
+import { withBase } from "@/lib/basePath";
+import { InkUnwrap } from "@/components/inkpad/InkUnwrap";
 import { type Address } from "viem";
 import { INKPAD } from "@/lib/inkpad/site";
 import { inkProgressPct, inkWindows } from "@/lib/inkpad/board";
@@ -86,10 +88,14 @@ const tradeKey = (t: { txHash: string; side: string; tokenAmount: number }) => `
 
 export function InkTokenPage({ address }: { address: string }) {
   const { address: me } = useAccount();
+  const { data: wallet } = useWalletClient();
+  const [watch, setWatch] = useState<"" | "asked" | "added" | "failed">("");
   const cfg = inkChain();
   const { facts } = useInkPadFacts();
   const ok = ADDR.test(address);
   const on = !!cfg && ok;
+  // the pad keeps no launch time: the explorer's time for the transaction that created the token (never changes)
+  const launchedQ = usePoll<{ launchedAt: number | null }>(on ? withBase(`/api/ink-token/${address}/launched`) : null, { every: 600_000, persist: true });
   const tq = usePoll<{ token: TokenSummary }>(on ? inkApi.token(address) : null, { every: 10_000, persist: true });
   const token = tq.data?.token ?? null;
   const [syncing, setSyncing] = useState(false);
@@ -136,7 +142,9 @@ export function InkTokenPage({ address }: { address: string }) {
   // tape is also read straight from the chain, once a second, until it shows a trade the page does not have yet
   // (at most 20 s), and that row is listed at once.
   const burst = useRef(0);
+  const [tradeTick, setTradeTick] = useState(0);
   const onTraded = useCallback(() => {
+    setTradeTick((n) => n + 1);
     refreshAll();
     setTimeout(refreshAll, 1_500);
     setTimeout(refreshAll, 4_000);
@@ -236,6 +244,16 @@ export function InkTokenPage({ address }: { address: string }) {
                 {copied ? <Check size={14} /> : <Copy size={14} />}<span className="num">{copied ? "Copied" : shortAddr(token.address)}</span>
               </button>
               {explorer && <a href={explorer} target="_blank" rel="noopener noreferrer" className={ICON_BTN} aria-label="View on the explorer" title="Explorer"><ExternalLink size={14} /></a>}
+              {me && wallet ? (
+                <button type="button" className={ICON_BTN} data-ink-add-wallet title="A wallet does not list a new token by itself. This asks your wallet to show it" onClick={() => {
+                  setWatch("asked");
+                  const image = typeof window !== "undefined" ? `${window.location.origin}${withBase(`/api/ink-token/${token.address}/logo`)}` : undefined;
+                  wallet.watchAsset({ type: "ERC20", options: { address: token.address, symbol: token.symbol.slice(0, 11), decimals: 18, image } })
+                    .then((ok) => setWatch(ok ? "added" : "failed"), () => setWatch("failed"));
+                }}>
+                  <span>{watch === "added" ? "Added to your wallet" : watch === "asked" ? "Confirm in your wallet" : watch === "failed" ? "Not added. Try again" : "Add to wallet"}</span>
+                </button>
+              ) : null}
               {links.map((l) => (
                 <a key={l.k} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" className={ICON_BTN} aria-label={linkName[l.k]} title={`${linkName[l.k]} (set by the token's creator)`}>
                   {l.k === "website" ? <Globe size={14} /> : l.k === "twitter" ? <XLogo size={13} /> : <Telegram size={14} />}
@@ -323,6 +341,9 @@ export function InkTokenPage({ address }: { address: string }) {
 
         <aside className="min-w-0 space-y-5">
           <div className="trade-panel"><TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={token.priceBase} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote} /></div>
+          {/^0x[0-9a-fA-F]{40}$/.test(String(cfg.contracts.weth ?? "")) && cfg.baseIsWrappedNative !== false ? (
+            <InkUnwrap chainId={cfg.chainId} weth={cfg.contracts.weth as `0x${string}`} owner={me} tradeTick={tradeTick} />
+          ) : null}
 
           {/* this wallet's resting orders on the token (stop-loss, take-profit, limit): armed in the trade box, signed
               by the wallet when they trigger; the alert itself comes from the layout's OrderAlerts */}
@@ -343,7 +364,7 @@ export function InkTokenPage({ address }: { address: string }) {
             <dl className="space-y-2.5">
               <Fact k="Creator tax">{fmtBps(token.taxBps)}</Fact>
               <Fact k="Creator">{creatorUrl ? <a href={creatorUrl} target="_blank" rel="noopener noreferrer" className="hover:text-acc">{shortAddr(token.creator)}</a> : shortAddr(token.creator) || "-"}</Fact>
-              <Fact k="Launched">{token.createdAt > 0 ? fmtDate(token.createdAt, { time: true }) : "-"}</Fact>
+              <Fact k="Launched"><span data-ink-launched>{token.createdAt > 0 ? fmtDate(token.createdAt, { time: true }) : launchedQ.data?.launchedAt ? fmtDate(launchedQ.data.launchedAt, { time: true }) : "-"}</span></Fact>
             </dl>
           </section>
 

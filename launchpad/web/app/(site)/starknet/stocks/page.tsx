@@ -7,6 +7,7 @@ import { STOCKS_B_ON, STOCKS_B_PREVIEW_ON, gateOffAction, requestHost } from "@/
 import { StocksBOwnerPreview } from "@/components/starknet/stocks/OwnerPreview";
 import { StocksBTab } from "@/components/starknet/stocks/StocksB";
 import { requestRegion } from "@/lib/server/starknet/stockRouteBGuard";
+import { withBase } from "@/lib/basePath";
 import StarknetHome from "../page";
 
 // /starknet/stocks: STARKPad's S- stocks (route B). Behind components/starknet/stocks/gate.ts. While it is off this
@@ -14,12 +15,20 @@ import StarknetHome from "../page";
 // rewrite served it), a 404 anywhere else. (The host decides, so the answer is per request.)
 export const dynamic = "force-dynamic";
 
+const STOCKS_DESC = "Buy and sell S- stock tokens on Starknet with USDC in one signature. Each one is a real tokenized stock, locked 1:1.";
+const STOCKS_CARD = "https://starkpad.fun/launchpad/starkstock/starkstock-banner-1500x500.png";
+
 export async function generateMetadata(): Promise<Metadata> {
   if (!STOCKS_B_ON || !stocksBHost(requestHost(await headers()))) return {};
   return {
     title: { absolute: "Stocks on Starknet · STARKPad" },
-    description: "Buy and sell S- stock tokens on Starknet with USDC in one signature. Each one is a real tokenized stock, locked 1:1.",
+    description: STOCKS_DESC,
     alternates: { canonical: "https://starkpad.fun/launchpad/starknet/stocks" },
+    // owner 2026-12-19: the STARKStock logo for the stocks page (tab icon and share card); the rest of STARKPad keeps its own
+    icons: { icon: [{ url: withBase("/starkstock/starkstock-favicon.svg"), type: "image/svg+xml" }, { url: withBase("/starkstock/starkstock-favicon-32.png"), sizes: "32x32" }], apple: withBase("/starkstock/starkstock-favicon-180.png") },
+    openGraph: { title: "STARKStock: stocks on Starknet", description: STOCKS_DESC, type: "website", url: "https://starkpad.fun/launchpad/starknet/stocks", siteName: "STARKPad",
+      images: [{ url: STOCKS_CARD, width: 1500, height: 500, alt: "STARKStock" }] },
+    twitter: { card: "summary_large_image", title: "STARKStock: stocks on Starknet", description: STOCKS_DESC, images: [STOCKS_CARD] },
   };
 }
 
