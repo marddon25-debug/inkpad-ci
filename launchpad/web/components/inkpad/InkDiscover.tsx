@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { usePoll } from "@/lib/client/poll";
+import { withBase } from "@/lib/basePath";
 import { Avatar, Skeleton } from "@/components/ui";
 import { Rocket, Search } from "@/components/icons";
 import type { TokenSummary } from "@/components/TokenCard";
@@ -169,7 +170,7 @@ export function InkDiscover() {
     const list = data?.tokens ?? null;
     const st = board.data?.stats;
     if (!list || !st) return list;
-    return list.map((t) => { const x = st[t.address.toLowerCase()]; return x ? { ...t, stats: x } : t; });
+    return list.map((t) => { const x = st[t.address.toLowerCase()]; return x ? ({ ...t, stats: { ...(t.stats ?? {}), ...x } as unknown as TokenSummary["stats"] } as TokenSummary) : t; });
   }, [data?.tokens, board.data?.stats]);
   const list = useMemo(() => (tokens ? inkSort(inkFilter(tokens, q), sort) : null), [tokens, q, sort]);
   // the most traded tokens: by 24 h volume as the feed read it (a token whose volume did not read sorts last)

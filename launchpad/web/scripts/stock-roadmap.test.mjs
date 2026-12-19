@@ -9,7 +9,7 @@ test("the mini roadmap sits at the very top: titles only, no descriptions, no ro
   assert.match(p, /<div className="space-y-3" data-testid="sn-stocks-b">\n      \{\/\* owner 2026-12-16: "show roadmap on the upper side": the very top of the page \*\/\}\n      <StocksRoadmap \/>/);
   assert.equal(p.indexOf("<StocksRoadmap />") < p.indexOf("<header"), true, "above the header");
   assert.equal(p.split("<StocksRoadmap />").length, 2, "shown once");
-  assert.match(r, /export const ROADMAP: readonly string\[\] = \["Instant trades", "STARKStock Rewards", "Stocks as launch collateral"\];/);
+  assert.match(r, /export const ROADMAP: readonly string\[\] = \["Instant trades", "Meme stocks", "STARKStock Rewards", "Stocks as launch collateral"\];/);
   assert.doesNotMatch(r, /note|title=|Pay with/, "no description text; paying with coins is live, not coming");
   const shown = r.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
   assert.doesNotMatch(shown, /robinhood|hyperlane|bridge|kyber|alchemy|layerswap/i);

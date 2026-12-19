@@ -155,7 +155,7 @@ export default function StarknetPage() {
   const s = board.data?.stats;
 
   return (
-    <div className="mx-auto w-full max-w-[1080px] min-[1440px]:max-w-none">
+    <div className={clsx("mx-auto w-full", tab === "stocks" ? "max-w-none" : "max-w-[1080px] min-[1440px]:max-w-none")}>
       {/* No intro banner (owner 2026-12-09, of the hero with the headline, three buttons and three tiles: "this is not
           needed"): the page opens on search and the tabs. Launch, Bridge and the wallet are in the header, Claim creator
           fees is under More, the token count is on the grid. The page keeps one heading for readers and crawlers. */}
@@ -185,7 +185,7 @@ export default function StarknetPage() {
         <MoreMenu active={tab === "tools"} phoneActive={phoneMore.some((t) => t.key === tab)} phoneTabs={phoneMore.map((t) => ({ ...t, on: tab === t.key, go: () => go(t.key) }))} onTools={(t = "burn") => { setToolInit(t); go("tools"); }} />
       </nav>
 
-      <section id="sp-panel" role="tabpanel" aria-labelledby={tab === "tools" ? "sp-more" : `sp-tab-${tab}`} className={clsx("glass min-w-0 p-4 sm:p-6 lg:p-8", tab !== "board" && "min-[1440px]:mx-auto min-[1440px]:max-w-[1080px]")}>
+      <section id="sp-panel" role="tabpanel" aria-labelledby={tab === "tools" ? "sp-more" : `sp-tab-${tab}`} className={clsx("glass min-w-0", tab === "stocks" ? "p-2.5 sm:p-4 lg:p-5" : "p-4 sm:p-6 lg:p-8", tab !== "board" && tab !== "stocks" && "min-[1440px]:mx-auto min-[1440px]:max-w-[1080px]")}>
         {/* Before the board's stats land, the deployed contracts (v2.json) answer: a form filled in
             the first seconds built a v1 plan that the server refused (409 "reload the page"). */}
         {tab === "launch" && <LaunchForm feeBps={s?.feeBps ?? 0} swapBps={s?.swapBps} supplyBps={s?.supplyBps ?? 0} v2={s ? !!s.v2 : !!V2.locker} platformBps={s?.platformBps ?? V2.platformBps} owner={s?.owner ?? V2.platformRecipient} onchainFee={s?.onchainFee ?? null} onLaunched={() => setBump((b) => b + 1)} />}

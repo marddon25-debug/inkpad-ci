@@ -52,3 +52,9 @@ test("owner 2026-12-19: the hero links to $STARKSTOCK with its logo, the tile ke
   assert.match(src("app/(site)/starknet/stocks/page.tsx"), /min\(1240px,50vw_-_28px\)/);
   assert.match(b, /min-\[1900px\]:grid-cols-\[340px_minmax\(0,1fr\)_460px\]/);
 });
+
+test("owner 2026-12-19: the Stocks tab on the home page is not held to the 1080 px column (the chart was crushed)", () => {
+  const home = src("app/(site)/starknet/page.tsx");
+  assert.match(home, /tab === "stocks" \? "max-w-none" : "max-w-\[1080px\] min-\[1440px\]:max-w-none"/);
+  assert.match(home, /tab !== "board" && tab !== "stocks" && "min-\[1440px\]:mx-auto min-\[1440px\]:max-w-\[1080px\]"/);
+});

@@ -1,6 +1,6 @@
 // Owner 2026-12-16: a roadmap at the very top of the stocks page, "a mini one with only what's coming without description
 // texts". Titles only. No route, provider or bridge names, no numbers.
-export const ROADMAP: readonly string[] = ["Instant trades", "STARKStock Rewards", "Stocks as launch collateral"];
+export const ROADMAP: readonly string[] = ["Instant trades", "Meme stocks", "STARKStock Rewards", "Stocks as launch collateral"];
 
 /** Owner 2026-12-19: "this needs to show as what is coming next and needs to be bigger": a lit panel with its own
  *  heading and large chips that wrap (no sideways scroll), still titles only. */
