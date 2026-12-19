@@ -37,6 +37,7 @@ export const inkSpec: ChainSpec = {
     notes: [
       "Buys spend ETH and sells return ETH; every wallet keeps a little ETH for its own gas.",
       "Tokens launched here and paired with ETH trade on their own pool. Other tokens cannot be bundled here.",
+      "A sweep sends each wallet's tokens and ETH to your address and leaves about 0.0001 ETH in the wallet, kept for gas.",
     ],
   },
 };

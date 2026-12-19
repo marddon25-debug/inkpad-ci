@@ -555,6 +555,7 @@ async function main() {
       check(ws.length === N && ws.every((a) => /^0x[0-9a-fA-F]{40}$/.test(a)) && new Set(ws).size === N, `Bundler: unlocking shows ${N} bundle wallets (${ws.join(", ")})`);
       const open = (await desk.innerText()).replace(/\s+/g, " ");
       log(`NOTE Bundler: the desk after unlocking: ${open.slice(0, 1500)}`);
+      check(/leaves about 0\.0001 ETH in the wallet/.test(open), "Bundler: the desk says what a sweep leaves behind");
       check(/Bundle fee 0% on buys and sells/.test(open) && !/0\.5%|\b3%|\b1%/.test(open), "Bundler: the desk states a 0% bundle fee and no funding fee");
       check(!/Auto orders|stop-loss|take-profit/i.test(open), "Bundler: no auto-orders panel on the desk");
       await brandCheck(page, "Bundler unlocked");
@@ -620,7 +621,7 @@ async function main() {
       const sumBefore = afterSell.reduce((a, b) => a + b, 0n), sumEnd = end.reduce((a, b) => a + b, 0n);
       const gas = sumBefore - sumEnd - got;
       check(got > 0n && gas >= 0n && gas < 10n ** 15n, `Bundler sweep: what left the wallets arrived at the sweep address, less only gas (left ${formatEther(sumBefore - sumEnd)}, arrived ${formatEther(got)}, gas ${formatEther(gas)} ETH)`);
-      check(end.every((b) => b < 10n ** 14n), `Bundler sweep: each wallet is emptied to dust (${end.map((b) => formatEther(b)).join(", ")} ETH left)`);
+      check(end.every((b) => b < 15n * 10n ** 13n), `Bundler sweep: each wallet is emptied but for the gas reserve the desk states, under 0.00015 ETH (${end.map((b) => formatEther(b)).join(", ")} ETH left)`);
       check((await eth(FEE_WALLET)) === feeBefore, "Bundler sweep: no fee was taken (the fee wallet's balance is unchanged to the wei)");
       log(`NOTE Bundler round: ${N} wallets, funded ${formatEther(EACH * BigInt(N))} ETH, swept back ${formatEther(got)} ETH; the difference ${formatEther(EACH * BigInt(N) - got)} ETH is trading cost and gas`);
       await shot(page, "bundler-swept");
