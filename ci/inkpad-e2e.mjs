@@ -497,6 +497,30 @@ async function main() {
           });
           const first = await framed();
           check(!first.err && first.real > 0 && first.inView > 0, `Token page chart, trades 12 h old, first load (${first.tf || "-"}): opens with candles in view (${first.err || `${first.inView} of ${first.real} traded candles in bars ${first.from?.toFixed(1)}-${first.to?.toFixed(1)} of ${first.n}`})`);
+          // (the live case was a visitor with a stored 15m pick: the same first load with that pick saved)
+          {
+            const pick = await later.newPage();
+            await pick.addInitScript(() => { try { localStorage.setItem("chart:tf", "15m"); } catch {} });
+            await pick.goto(`${BASE}/ink/token/${token}`, { waitUntil: "networkidle" });
+            await pick.waitForTimeout(6000);
+            const r = await pick.evaluate(() => {
+              const h = [...document.querySelectorAll("div")].find((d) => d.__chart);
+              if (!h) return { err: "no chart" };
+              const fk = Object.keys(h).find((k) => k.startsWith("__reactFiber"));
+              let f = h[fk], chart = null;
+              for (let up = 0; f && up < 12 && !chart; up++, f = f.return) {
+                let st = f.memoizedState;
+                for (let i = 0; st && i < 200; i++, st = st.next) { const v = st.memoizedState; if (v && typeof v === "object" && v.current && typeof v.current.timeScale === "function") { chart = v.current; break; } }
+              }
+              if (!chart) return { err: "no chart instance" };
+              const g = chart.timeScale().getVisibleLogicalRange();
+              const bars = h.__chart.bars;
+              const real = bars.map((b, i) => (b.volume > 0 ? i : -1)).filter((i) => i >= 0);
+              return { tf: h.__chart.tf, n: bars.length, from: g ? g.from : null, to: g ? g.to : null, real: real.length, inView: real.filter((i) => g && i >= g.from && i <= g.to).length };
+            });
+            check(!r.err && r.real > 0 && r.inView > 0, `Token page chart, trades 12 h old, first load with a saved 15m pick (${r.tf || "-"}): opens with candles in view (${r.err || `${r.inView} of ${r.real} traded candles in bars ${r.from?.toFixed(1)}-${r.to?.toFixed(1)} of ${r.n}`})`);
+            await pick.close();
+          }
           const tfs = ["1m", "5m", "15m", "1h", "1d"];
           for (const k of tfs) {
             const chip = lp.getByRole("button", { name: k, exact: true }).first();

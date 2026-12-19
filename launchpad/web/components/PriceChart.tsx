@@ -215,6 +215,9 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
   const priceRef = useRef<ISeriesApi<"Candlestick"> | ISeriesApi<"Area"> | null>(null);
   const volRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const fitKeyRef = useRef("");
+  // The visitor has scrolled, zoomed or dragged this chart since it was last framed: until then every change of its
+  // bars frames it again (as the first paint did); after, the view is theirs.
+  const userMovedRef = useRef(false);
   const accRef = useRef("");
   const ptRef = useRef<{ x: number; y: number } | null>(null);
   const keepRef = useRef<{ at: number; data: Candle[] }>({ at: 0, data: [] });
@@ -439,6 +442,11 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
       autoSize: true,
     });
     chartRef.current = chart;
+    {
+      const box = boxRef.current;
+      const moved = () => { userMovedRef.current = true; };
+      for (const ev of ["wheel", "pointerdown", "touchstart", "keydown"]) box.addEventListener(ev, moved, { passive: true });
+    }
     if (logRef.current) chart.priceScale("right").applyOptions({ mode: PriceScaleMode.Logarithmic }); // (a rebuilt chart keeps the log axis)
     // (development builds only: lets the browser checks read the visible range)
     if (process.env.NODE_ENV !== "production") (window as unknown as { __lwc?: IChartApi }).__lwc = chart;
@@ -737,7 +745,9 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
       // join it, never slid along: sliding kept its width, so a token whose trades were hours old opened on the flat
       // candles run on to now, its real candles off screen to the left (measured on Ink 2026-12-19: 15m view at bars
       // 32-39 of 37, every trade at 0-2). A view scrolled back, or a long history opened on its recent part, is kept.
-      const reframe = !!was && atLatest && was.from <= 0.5 && list.length > sh.bars.length;
+      // (and any view the visitor has not moved since it was framed, whenever its bars change: measured live, a 15m chart
+      // framed on its first few bars was slid to bars 35-42 of 40 when the flat run to now joined it)
+      const reframe = (!!was && atLatest && was.from <= 0.5 && list.length > sh.bars.length) || (!!was && !userMovedRef.current && (list.length !== sh.bars.length || !inPlace));
       if (was && ts && !reframe) ts.setVisibleLogicalRange(shift ? { from: was.from + shift, to: was.to + shift } : was);
       shownRef.current = { key, bars: list };
       const lastBar = list[list.length - 1];
@@ -765,6 +775,7 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
       }
       const fitKey = `${tf}|${type}|${extForTf?.length ? "ext" : "ticks"}`;
       if (fitKey !== fitKeyRef.current || reframe) {
+        if (fitKey !== fitKeyRef.current) userMovedRef.current = false; // a new timeframe or type is framed afresh
         fitKeyRef.current = fitKey;
         // A long history opens on its recent part (readable candles); Fit shows all of it.
         const ts = chartRef.current?.timeScale();
