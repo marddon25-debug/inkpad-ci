@@ -369,7 +369,8 @@ jobs:
           BACKFILL_RPC_INK_MAINNET: http://127.0.0.1:8641
           # the site runs on Vercel, where nothing follows the chain in the background: the browser test runs the same way,
           # so the times it prints for trade rows are the path the real site takes (the always-on store has its own step below)
-          TRADE_INDEXER: "off"
+          # (not by TRADE_INDEXER=off: by VERCEL being set, which is all the real host gives; the code then keeps the store off)
+          VERCEL: "1"
           SHOTS: ${{ runner.temp }}/shots
         run: |
           npm i --no-save --no-audit --no-fund --loglevel=error playwright@1

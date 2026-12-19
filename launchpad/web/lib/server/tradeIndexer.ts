@@ -175,7 +175,8 @@ export function evmAppChain(chain: string): boolean {
 export function ensureIndexer(): void {
   const s = G();
   if (s.started || !storeReady()) return;
-  if (process.env.TRADE_INDEXER === "off") return;
+  // (on Vercel nothing runs between requests: unless TRADE_INDEXER is set, the store and its follower stay off there)
+  if (process.env.TRADE_INDEXER === "off" || (!process.env.TRADE_INDEXER && !!process.env.VERCEL)) return;
   s.started = true;
   startLoopLag(); // the event-loop lag the tape-health route reports (lib/server/loopLag.ts)
   for (const st of allStreams()) if (st.kind === "evm" && st.hi && indexesChain(st.chain)) followState(st.chain); // resume cursors

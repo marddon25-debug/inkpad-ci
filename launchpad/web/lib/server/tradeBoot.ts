@@ -6,7 +6,8 @@
 // once the server listens this asks its status route, which starts it. A restart then resumes every
 // follower and backfill from the store's checkpoints without waiting for a page view.
 export function bootTradeIndexer(): void {
-  if (process.env.TRADE_INDEXER === "off") return;
+  // (on Vercel nothing runs between requests: unless TRADE_INDEXER is set, the store and its follower stay off there)
+  if (process.env.TRADE_INDEXER === "off" || (!process.env.TRADE_INDEXER && !!process.env.VERCEL)) return;
   const argv = process.argv;
   const flag = argv.findIndex((a) => a === "-p" || a === "--port");
   const port = process.env.PORT || (flag >= 0 ? argv[flag + 1] : "") || "3000";

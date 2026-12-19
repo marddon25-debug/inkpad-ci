@@ -187,7 +187,8 @@ setInterval(() => { try { db.exec("PRAGMA wal_checkpoint(PASSIVE)"); } catch {} 
 export function storeReady(): boolean {
   // TRADE_INDEXER=off: the kill switch. Nothing follows the chains, so nothing reads the store
   // either: every route and getTrades go back to their own chain reads.
-  if (process.env.TRADE_INDEXER === "off") return false;
+  // (on Vercel nothing runs between requests: unless TRADE_INDEXER is set, the store and its follower stay off there)
+  if (process.env.TRADE_INDEXER === "off" || (!process.env.TRADE_INDEXER && !!process.env.VERCEL)) return false;
   return !!state().db;
 }
 export function storeInfo(): { path: string; ready: boolean; err: string; streams: number; bytes: number } {
