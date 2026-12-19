@@ -7,6 +7,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { usePoll } from "@/lib/client/poll";
 import { withBase } from "@/lib/basePath";
+import { inkCoinName } from "@/lib/inkpad/coins";
 import { Avatar, Skeleton } from "@/components/ui";
 import { Rocket, Search } from "@/components/icons";
 import type { TokenSummary } from "@/components/TokenCard";
@@ -57,7 +58,7 @@ function Card({ t, now }: { t: TokenSummary; now: number }) {
         <Avatar address={t.address} symbol={t.symbol} logo={t.logo} size={42} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold leading-tight text-fg">{t.name || "-"}</span>
-          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-mut"><span className="truncate"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className="text-mut/70"> / {t.quoteSymbol}</span> : null}</span><Flags t={t} /></span>
+          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-mut"><span className="truncate"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className="text-mut/70"> / {inkCoinName(t.quoteSymbol)}</span> : null}</span><Flags t={t} /></span>
         </span>
       </span>
       <span className="mt-5 flex items-center justify-between gap-2">
@@ -108,7 +109,7 @@ function Lead({ t, now }: { t: TokenSummary; now: number }) {
         <Avatar address={t.address} symbol={t.symbol} logo={t.logo} size={48} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[17px] font-semibold leading-tight text-fg">{t.name || "-"}</span>
-          <span className="mt-1 block truncate text-[12px] leading-4 text-mut"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className="text-mut/70"> / {t.quoteSymbol}</span> : null}</span>
+          <span className="mt-1 block truncate text-[12px] leading-4 text-mut"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className="text-mut/70"> / {inkCoinName(t.quoteSymbol)}</span> : null}</span>
         </span>
       </span>
       <span className="mt-5 block text-[11px] font-medium uppercase leading-4 tracking-[0.1em] text-mut">Market cap</span>

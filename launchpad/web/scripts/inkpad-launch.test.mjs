@@ -277,3 +277,12 @@ test("pair coins: logo and dollar reference by address; dollars to coin text", a
   assert.equal(C.inkUsdToCoinText("abc", 1500, 18), "");
   assert.equal(C.inkUsdToCoinText("100", 0, 18), "", "no price: nothing is converted");
 });
+
+test("wrapped ETH is shown as ETH; other coins keep their names", async () => {
+  const C = await import("../lib/inkpad/coins.ts");
+  assert.equal(C.inkCoinName("WETH"), "ETH");
+  assert.equal(C.inkCoinName("weth"), "ETH");
+  assert.equal(C.inkCoinName("USDC"), "USDC");
+  assert.equal(C.inkCoinName("ETH"), "ETH");
+  assert.equal(C.inkCoinName(null), "");
+});

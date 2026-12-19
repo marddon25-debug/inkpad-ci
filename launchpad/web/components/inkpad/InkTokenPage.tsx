@@ -30,6 +30,7 @@ import { useAccount, useWalletClient } from "wagmi";
 import { withBase } from "@/lib/basePath";
 import { InkUnwrap } from "@/components/inkpad/InkUnwrap";
 import { type Address } from "viem";
+import { inkCoinName } from "@/lib/inkpad/coins";
 import { INKPAD } from "@/lib/inkpad/site";
 import { inkProgressPct, inkWindows } from "@/lib/inkpad/board";
 import { inkAddressUrl, inkApi, inkChain, inkTxUrl } from "./inkChain";
@@ -236,7 +237,7 @@ export function InkTokenPage({ address }: { address: string }) {
               <h1 className="max-w-full truncate font-display text-[20px] font-bold leading-tight tracking-tight text-fg sm:text-[22px]">{token.name || "-"}</h1>
               <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-mut">
                 <bdi dir="ltr" className="num">${token.symbol || "-"}</bdi>
-                {token.quoteSymbol ? <span className="inline-flex items-center gap-1">/ <InkCoin address={token.quote} symbol={token.quoteSymbol} size={14} /> {token.quoteSymbol}</span> : null}
+                {token.quoteSymbol ? <span className="inline-flex items-center gap-1">/ <InkCoin address={token.quote} symbol={token.quoteSymbol} size={14} /> {inkCoinName(token.quoteSymbol)}</span> : null}
                 {onCurve && <InkChip tone="acc">Curve</InkChip>}
                 {token.currentTaxBps > 0 && <InkChip tone={token.currentTaxBps > token.taxBps ? "warn" : "mut"} title="The token's own tax on a trade right now, read from the token">Tax {fmtBps(token.currentTaxBps)}</InkChip>}
               </span>
@@ -302,7 +303,7 @@ export function InkTokenPage({ address }: { address: string }) {
           <section className="card overflow-hidden p-2 sm:p-3" aria-label="Price chart">
             <TokenChart trades={chartTrades} usd={chartUsd} chainId={cfg.chainId} pool={token.pool} token={token.address} hasPool={!onCurve}
               spotUsd={chartUsd ? token.priceBase * chartQUsd : 0} spotBase={token.priceBase} creator={token.creator} supply={1_000_000_000}
-              quote={chartUsd && token.quoteSymbol ? { symbol: token.quoteSymbol, usd: chartQUsd } : null}
+              quote={chartUsd && token.quoteSymbol ? { symbol: inkCoinName(token.quoteSymbol), usd: chartQUsd } : null}
               padCandles={{ chain: INKPAD.chainKey, k: chartUsd ? chartQUsd : 1 }} />
           </section>
 

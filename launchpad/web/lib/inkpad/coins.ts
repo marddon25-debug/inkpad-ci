@@ -37,3 +37,6 @@ export function inkUsdToCoinText(usdText: string, coinUsd: number, decimals: num
   const out = (usd / coinUsd).toFixed(Math.max(0, Math.min(decimals, 8)));
   return out.includes(".") ? out.replace(/0+$/, "").replace(/\.$/, "") : out;
 }
+
+/** The name a coin is shown under: wrapped ETH is shown as ETH (the site wraps and unwraps for the person; they hold ETH). */
+export const inkCoinName = (symbol: string | null | undefined): string => (symbol && symbol.toUpperCase() === "WETH" ? "ETH" : symbol ?? "");
