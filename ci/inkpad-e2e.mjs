@@ -482,7 +482,18 @@ async function main() {
     await page.locator(`[data-ink-token]`).waitFor({ timeout: 60_000 });
     const rows = await page.locator("[data-ink-term-row]").count();
     check(rows >= 1, `Terminal: the token list is shown (${rows} token(s))`);
-    check((await page.locator(".trade-panel").count()) === 1, "Terminal: the trade box is beside the chart");
+    {
+      // wide screen: the trade box sits to the right of the chart; phone: straight under the chart, above the trades
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const box = async (sel) => page.locator(sel).first().boundingBox();
+      const [c, t] = [await box('section[aria-label="Price chart"]'), await box(".trade-panel")];
+      check(!!c && !!t && t.x >= c.x + c.width - 1, `Terminal: on a wide screen the trade box is beside the chart (chart ends at ${c ? Math.round(c.x + c.width) : "-"}, trade box starts at ${t ? Math.round(t.x) : "-"})`);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(300);
+      const [c2, t2, l2] = [await box('section[aria-label="Price chart"]'), await box(".trade-panel"), await box('[aria-labelledby="ink-tape"]')];
+      check(!!c2 && !!t2 && !!l2 && t2.y >= c2.y + c2.height - 1 && l2.y >= t2.y + t2.height - 1, "Terminal: on a phone the trade box comes straight after the chart, before the trades list");
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
     const tape = await waitFor(async () => { const n = await page.locator('[aria-labelledby="ink-tape"] tbody tr').count(); return n > 0 ? n : null; }, 60_000, "trades in the terminal").catch(() => 0);
     check(tape > 0, `Terminal: the token's trades are listed (${tape})`);
     check((await page.getByText("All tokens", { exact: true }).locator("visible=true").count()) === 0 || (await page.viewportSize()).width < 1024, "Terminal: no way-back link inside the terminal on a wide screen");

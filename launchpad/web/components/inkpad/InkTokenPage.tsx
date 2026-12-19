@@ -299,16 +299,18 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
         })}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0 space-y-5">
-          <section className="card overflow-hidden p-2 sm:p-3" aria-label="Price chart">
+      {/* Phones: one column in trading order (chart, trade box and its panels, trades, facts): the two columns' children
+          are laid out as one list (display: contents) and ordered. Wide screens: two columns as written. */}
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="contents lg:block lg:min-w-0 lg:space-y-5">
+          <section className="card order-1 overflow-hidden p-2 sm:p-3" aria-label="Price chart">
             <TokenChart trades={chartTrades} usd={chartUsd} chainId={cfg.chainId} pool={token.pool} token={token.address} hasPool={!onCurve}
               spotUsd={chartUsd ? token.priceBase * chartQUsd : 0} spotBase={token.priceBase} creator={token.creator} supply={1_000_000_000}
               quote={chartUsd && token.quoteSymbol ? { symbol: inkCoinName(token.quoteSymbol), usd: chartQUsd } : null}
               padCandles={{ chain: INKPAD.chainKey, k: chartUsd ? chartQUsd : 1 }} />
           </section>
 
-          <section className="card p-4 sm:p-5" aria-labelledby="ink-tape">
+          <section className="card order-4 p-4 sm:p-5" aria-labelledby="ink-tape">
             <div className="flex items-baseline justify-between gap-3">
               <h2 id="ink-tape" className="text-[15px] font-semibold text-fg">Trades</h2>
               <span className="num text-[12px] text-mut">{trq.data ? `${fmtCompact(total)} landed` : "-"}{syncing ? " · reading history" : ""}</span>
@@ -343,8 +345,8 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
           </section>
         </div>
 
-        <aside className="min-w-0 space-y-5">
-          <div className="trade-panel"><TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={token.priceBase} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote} /></div>
+        <aside className="contents lg:block lg:min-w-0 lg:space-y-5 [&>*]:order-3">
+          <div className="trade-panel !order-2"><TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={token.priceBase} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote} /></div>
           {/^0x[0-9a-fA-F]{40}$/.test(String(cfg.contracts.weth ?? "")) && cfg.baseIsWrappedNative !== false ? (
             <InkUnwrap chainId={cfg.chainId} weth={cfg.contracts.weth as `0x${string}`} owner={me} tradeTick={tradeTick} />
           ) : null}
@@ -361,7 +363,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
             <InkBurnPanel token={token.address} vault={token.vault} symbol={token.symbol} quoteSymbol={token.quoteSymbol} quoteDecimals={quotesFor(cfg).find((q) => q.address.toLowerCase() === (token.quote ?? "").toLowerCase())?.decimals ?? 18} priceBase={token.priceBase} onDone={refreshAll} />
           )}
 
-          <section className="card space-y-3.5 p-5" aria-label="Market">
+          <section className="card !order-5 space-y-3.5 p-5" aria-label="Market">
             {pct !== null
               ? <InkProgress pct={pct} label={`${pct}%`} symbol={token.symbol} />
               : <p className="text-[13px] text-fg/90">Trading on {venue}.</p>}
@@ -373,7 +375,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
           </section>
 
           {token.description && (
-            <section className="card space-y-3 p-5" aria-label="About">
+            <section className="card !order-5 space-y-3 p-5" aria-label="About">
               <h2 className="text-[15px] font-semibold text-fg">About</h2>
               {token.description ? <p className="whitespace-pre-line break-words text-[13px] leading-relaxed text-mut">{token.description}</p> : null}
               <p className="text-[11.5px] leading-relaxed text-mut/80">Written by the token&apos;s creator, like the links above. {INKPAD.name} does not check it.</p>
