@@ -68,6 +68,7 @@ async function main() {
   // a pool launch: the liquidity read is the pool's own and is a real number
   if (market) check(Number(market.liquidityBase) > 0, `market API: the pool's liquidity is read (${market.liquidityBase} base)`);
 
+  const liqShown = (v) => (money(v) ?? 0) > 0 || (/^[\d.,]+\s+ETH$/.test(String(v ?? "")) && Number(String(v).replace(/[^\d.]/g, "")) > 0);
   const browser = await chromium.launch();
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   const t0 = Date.now();
@@ -83,12 +84,13 @@ async function main() {
   let fig = {};
   for (const end = Date.now() + 60_000; Date.now() < end; await sleep(1000)) {
     const t = (await page.locator("main").innerText()).replace(/\n+/g, " ");
-    fig = { liq: (/Liquidity\s+(\S+)/.exec(t) || [])[1], vol: (/Volume 24h\s+(\S+)/.exec(t) || [])[1], trades: (/Trades\s+(\S+)/.exec(t) || [])[1], holders: (/Holders\s+(\S+)/.exec(t) || [])[1] };
-    if (fig.vol && fig.vol !== "-" && (money(fig.liq) ?? 0) > 0) break;
+    fig = { liq: (/Liquidity\s+(\S+(?:\s+ETH\b)?)/.exec(t) || [])[1], vol: (/Volume 24h\s+(\S+)/.exec(t) || [])[1], trades: (/Trades\s+(\S+)/.exec(t) || [])[1], holders: (/Holders\s+(\S+)/.exec(t) || [])[1] };
+    if (fig.vol && fig.vol !== "-" && liqShown(fig.liq)) break;
   }
   speed("page: liquidity and 24h volume shown", Date.now() - t0);
   check(fig.vol && fig.vol !== "-", `page: 24h volume shown (${fig.vol ?? "not found"})`);
-  check((money(fig.liq) ?? 0) > 0, `page: the pool's liquidity is shown (${fig.liq ?? "not found"})`);
+  // (in dollars, or, when the ETH price could not be read, in ETH with its unit: never a bare number)
+  check(liqShown(fig.liq), `page: the pool's liquidity is shown (${fig.liq ?? "not found"})`);
   log(`NOTE [${label}] page figures: liquidity ${fig.liq}, volume 24h ${fig.vol}, trades ${fig.trades}, holders ${fig.holders} (holders come from the explorer, which has no fork tokens)`);
   await page.screenshot({ path: `${SHOTS}/cold-${label}-desktop.png`, fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
