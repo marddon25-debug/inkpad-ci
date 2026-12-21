@@ -84,8 +84,8 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   const { address: evmOwner } = useAccount();
   const [ad, setAd] = useState<BundleAdapter | null>(null);
   // Elysium's flat bundle fee (1%, owner 2026-11-09), the shared schedule elsewhere
-  // (`only`, INK Launcher's desk: no bundle fee and no funding fee until its owner sets one)
-  const feeOf = (n: number) => (only ? 0 : chain === ELYSIUM ? ELYSIUM_BUNDLE_FEE_BPS : bundleFeeBps(n));
+  // (`only`, INK Launcher's desk: a flat 1% bundle fee on buys and sells, owner 2026-12-21; no funding fee)
+  const feeOf = (n: number) => (only ? 100 : chain === ELYSIUM ? ELYSIUM_BUNDLE_FEE_BPS : bundleFeeBps(n));
   const fundBps = only ? 0n : 50n;
   const [adErr, setAdErr] = useState("");
   useEffect(() => { let dead = false; setAd(null); setAdErr(""); loadAdapter(chain).then((a) => { if (!dead) setAd(a); }, (e) => { if (!dead) setAdErr(e?.message ?? "unavailable"); }); return () => { dead = true; }; }, [chain]);
@@ -304,10 +304,10 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     const to = ad.family === "starknet" ? `STARKPad (${short(V2.platformRecipient)})` : "the platform";
     const ref = referrer ? `, 20% of it to your referrer ${short(referrer)}` : "";
     const sym = ad.limits.quoteSymbol;
-    // (`only`, INK Launcher's desk, no fee: the lines say what is spent and sent, with no fee wording)
+    // (`only`, INK Launcher's desk: 1% on buys and sells to its own fee wallet, no referrer share, no funding fee)
     if (only) return {
-      buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym} across ${picked.length} wallet${picked.length === 1 ? "" : "s"}` : null,
-      sell: "",
+      buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym} across ${picked.length} wallet${picked.length === 1 ? "" : "s"} · fee ${range((lo * bps) / 10_000n, (hi * bps) / 10_000n)} ${sym} (1%) to INK Launcher` : null,
+      sell: `Fee 1% of the ${sym} each sale returns, taken from it in the same transaction, to INK Launcher`,
       fund: fundHi > 0n ? `Sends ${range(fundLo, fundHi)} ${sym} from your wallet` : null,
     };
     return {
@@ -381,7 +381,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
           if (!amounts.length) { toast({ kind: "err", text: "Set an amount first." }); return; }
           res = await atomicElysiumBuy({ token: token.token as `0x${string}`, owner: evmOwner, legs: amounts, feeBps: feeOf(wallets.length), onLeg: setLegs });
         } else {
-          res = await ad.trade({ token: token.token, side: what, legs: legsIn, feeBps: feeOf(wallets.length), referrer, onLeg: setLegs });
+          res = await ad.trade({ token: token.token, side: what, legs: legsIn, feeBps: feeOf(wallets.length), referrer: only ? null : referrer, onLeg: setLegs });
           // (`only`, INK Launcher's desk) a picked wallet that had nothing to trade with is listed as sat out, not left out
           const out = only ? picked.filter((w) => !legsIn.some((l) => l.wallet.address === w.address)) : [];
           if (out.length) { res = [...res, ...out.map((w) => ({ address: w.address, phase: "skipped" as const, note: what === "sell" ? "holds none of the token" : `not enough ${ad.limits.quoteSymbol} to buy` }))]; setLegs(res); }
@@ -595,7 +595,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
               </div>
               {/* (`only`, INK Launcher's desk: auto orders are left out until they are proven on its chain) */}
               {!only && ad.family === "evm" && mkt && <AdapterAutoOrders chain={chain} token={token.token} symbol={token.symbol} selected={sel} run={runAuto} />}
-              <p className="text-[10px] text-mut">Each wallet trades in its own transaction{atomicOk ? " (or all in one, paid from your wallet)" : ""}. {only ? "No bundle fee and no funding fee" : <>Bundle fee {feeOf(wallets.length) / 100}% on buys and sells</>}{referrer && !only ? " (20% of it to your referrer)" : ""}. A buy keeps {fmt(EVM_GAS_ROOM, 18)} {ad.limits.gasSymbol} in each wallet for gas. Your keys never leave this browser.</p>
+              <p className="text-[10px] text-mut">Each wallet trades in its own transaction{atomicOk ? " (or all in one, paid from your wallet)" : ""}. {only ? "Bundle fee 1% on buys and sells, no fee to fund wallets" : <>Bundle fee {feeOf(wallets.length) / 100}% on buys and sells</>}{referrer && !only ? " (20% of it to your referrer)" : ""}. A buy keeps {fmt(EVM_GAS_ROOM, 18)} {ad.limits.gasSymbol} in each wallet for gas. Your keys never leave this browser.</p>
             </>
           )}
         </div>

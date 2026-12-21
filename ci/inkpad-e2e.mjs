@@ -666,7 +666,7 @@ async function main() {
       const open = (await desk.innerText()).replace(/\s+/g, " ");
       log(`NOTE Bundler: the desk after unlocking: ${open.slice(0, 1500)}`);
       check(/leaves about 0\.0001 ETH in the wallet/.test(open), "Bundler: the desk says what a sweep leaves behind");
-      check(/No bundle fee and no funding fee/.test(open) && !/0\.5%|\b3%|\b1%/.test(open), "Bundler: the desk states there is no bundle fee and no funding fee");
+      check(/Bundle fee 1% on buys and sells, no fee to fund wallets/.test(open) && !/0\.5%|\b3%/.test(open), "Bundler: the desk states its 1% bundle fee on buys and sells and no funding fee");
       check(!/Auto orders|stop-loss|take-profit/i.test(open), "Bundler: no auto-orders panel on the desk");
       await brandCheck(page, "Bundler unlocked");
       await shot(page, "bundler-unlocked");
@@ -725,8 +725,10 @@ async function main() {
       const held = await Promise.all(ws.map((a) => bal(token, a)));
       const afterBuy = await Promise.all(ws.map(eth));
       check(held.every((h) => h > 0n), `Bundler buy: every wallet holds the token (${held.map((h) => String(h / 10n ** 18n)).join(", ")})`);
-      check(afterBuy.every((b, k) => funded[k] - b >= BUY && funded[k] - b < BUY + 10n ** 15n), `Bundler buy: each wallet spent 0.005 ETH plus only gas (${afterBuy.map((b, k) => formatEther(funded[k] - b)).join(", ")})`);
-      check((await eth(FEE_WALLET)) === feeBefore, "Bundler buy: no fee was taken (the fee wallet's balance is unchanged to the wei)");
+      check(afterBuy.every((b, k) => funded[k] - b >= BUY + BUY / 100n && funded[k] - b < BUY + 10n ** 15n), `Bundler buy: each wallet spent 0.005 ETH, its 1% fee and gas (${afterBuy.map((b, k) => formatEther(funded[k] - b)).join(", ")})`);
+      // (owner 2026-12-21: the bundler charges 1%) one fee per landed buy: N wallets bought 0.005 ETH each over the two rounds
+      const feeAfterBuy = await eth(FEE_WALLET);
+      check(feeAfterBuy - feeBefore === (BUY / 100n) * BigInt(N), `Bundler buy: the fee wallet received exactly 1% of every landed buy (${formatEther(feeAfterBuy - feeBefore)} ETH for ${N} buys of 0.005 ETH)`);
       await shot(page, "bundler-bought");
 
       // The site's storage is wiped in the middle (as a phone does on its own): local and session storage, IndexedDB
@@ -769,7 +771,12 @@ async function main() {
       const wethAbi = erc20;
       const weth = await Promise.all(ws.map((a) => pub.readContract({ address: "0x4200000000000000000000000000000000000006", abi: wethAbi, functionName: "balanceOf", args: [a] })));
       check(weth.every((w) => w === 0n), `Bundler sell: no wallet is left holding WETH (${weth.join(", ")})`);
-      check((await eth(FEE_WALLET)) === feeBefore, "Bundler sell: no fee was taken (the fee wallet's balance is unchanged to the wei)");
+      {
+        const sellFee = (await eth(FEE_WALLET)) - feeAfterBuy;
+        const back = afterSell.reduce((a, b, k) => a + (b - afterBuy[k]), 0n);
+        const share = Number(sellFee) / Number(sellFee + back);
+        check(sellFee > 0n && share > 0.008 && share < 0.012, `Bundler sell: the fee wallet received 1% of what the sales returned (${formatEther(sellFee)} ETH, ${(share * 100).toFixed(2)}% of ${formatEther(sellFee + back)} ETH)`);
+      }
 
       // sweep back to the paying wallet
       // (to a fresh address: the desk refuses to sweep to a published test wallet, which the test's own wallet is)
