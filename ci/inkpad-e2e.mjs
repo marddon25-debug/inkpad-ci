@@ -547,13 +547,36 @@ async function main() {
       const lead = await waitFor(async () => ((await page.locator("[data-ink-lead]").count()) ? (await page.locator("[data-ink-lead]").innerText()).replace(/\s+/g, " ") : null), 60_000, "lead token on Discover").catch(() => "");
       // (on the fork of the live pad a real token may out-trade this one, so the lead is only required to be a token)
       // the cards carry the token's 24 h volume (the trades this run made), not a dash
-      const cardVol = await waitFor(async () => { const t = (await page.locator(`a[href$="/token/${token}"]`).first().innerText()).replace(/\s+/g, " "); const m = /Vol 24h\s*(\$[\d.,]+[KMB]?)/i.exec(t); return m ? m[1] : null; }, 60_000, "24 h volume on the card").catch(() => "-");
+      const cardVol = await waitFor(async () => { const t = (await page.locator(`[data-ink-board] a[href$="/token/${token}"]`).first().innerText()).replace(/\s+/g, " "); const m = /Vol 24h\s*(\$[\d.,]+[KMB]?)/i.exec(t); return m ? m[1] : null; }, 60_000, "24 h volume on the card").catch(() => "-");
       check(cardVol !== "-", `Discover: the token's card shows its 24 h volume (${cardVol})`);
       check(/market cap/i.test(lead) && /trade \$/i.test(lead), `Discover: leads with the most traded token (${lead.slice(0, 90) || "not shown"})`);
       const mine = page.locator("[data-ink-card]", { hasText: "DROP" });
       check((await page.locator("[data-ink-trending] a").count()) >= 1 && (await mine.count()) >= 1, "Discover: there is a Trending list and the launched token is on the board");
       check((await mine.first().locator('img[alt="DROP logo"]').count()) === 1, "Discover: the token's own logo is on its card");
       await shot(page, "discover-with-token");
+      // The home's landing sections (2026-12-21 redesign): the price line names the token, the carousel carries it,
+      // the bento links every tool, the steps answer a click, and the fee example adds up from the read figures.
+      {
+        const tick = page.locator(`[data-ink-ticker] a[href$="/token/${token}"]`);
+        check((await tick.count()) >= 1, "Home: the price line under the header lists the launched token");
+        check((await page.locator(`[data-ink-trend-row] a[href$="/token/${token}"]`).count()) >= 1, "Home: the Trending carousel carries the launched token");
+        const bento = await page.locator("[data-ink-bento]").evaluateAll((els) => els.map((e) => [e.getAttribute("data-ink-bento"), e.getAttribute("href")]));
+        const want = ["Launch a token", "Terminal", "Bundler", "Bridge", "Portfolio", "Tools"];
+        check(want.every((w) => bento.some(([n]) => n === w)), `Home: the bento links every tool (${bento.map(([n]) => n).join(", ")})`);
+        let dead = [];
+        for (const [n, h] of bento) { const r = await page.request.get(new URL(h, page.url()).href).catch(() => null); if (!r || r.status() >= 400) dead.push(`${n} ${r ? r.status() : "no answer"}`); }
+        check(dead.length === 0, `Home: every bento link opens (${dead.join(", ") || "none dead"})`);
+        await page.locator("[data-ink-steps] button", { hasText: "Many wallets, one click" }).click();
+        check(/Up to 300 wallets/.test(await page.locator("[data-ink-discover]").innerText()), "Home: clicking a step shows that step");
+        const fees = (await page.locator("[data-ink-fees]").innerText()).replace(/\s+/g, " ");
+        check(/Platform fee\s*[\d.]+ ETH/.test(fees) && /Total fee\s*[\d.]+ ETH/.test(fees), `Home: the fee example adds up from the read figures (${(/Total fee\s*([^)]*\))/.exec(fees) || [])[1] ?? fees.slice(0, 120)})`);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await shot(page, "home-top");
+        await page.locator("[data-ink-steps]").scrollIntoViewIfNeeded();
+        await shot(page, "home-steps");
+        await page.locator("[data-ink-fees]").scrollIntoViewIfNeeded();
+        await shot(page, "home-fees");
+      }
     });
   } else {
     check(false, "Token page: NOT RUN (the launch gave no token)");

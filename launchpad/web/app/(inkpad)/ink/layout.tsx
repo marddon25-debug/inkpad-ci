@@ -3,6 +3,8 @@
 // (app/layout.tsx) still provides the wallet, the chain list, toasts and the fonts.
 import { OrderAlerts } from "@/components/LazyOverlays";
 import "./inkpad.css";
+import { Instrument_Serif, Unbounded } from "next/font/google";
+import { InkTicker } from "@/components/inkpad/InkHome";
 import type { Metadata, Viewport } from "next";
 import { withBase } from "@/lib/basePath";
 import { BrandProvider } from "@/components/starknet/brand";
@@ -38,6 +40,11 @@ export const metadata: Metadata = {
   twitter: { card: "summary", title: INKPAD.title, description: INKPAD.description, images: [CARD] },
 };
 
+// INK Launcher's headline faces (2026-12-21 home redesign): a wide display face for titles and an italic serif for
+// the accent word. Scoped to these pages through CSS variables (inkpad.css: .ink-h1, .ink-h2, .ink-h3, .ink-serif).
+const inkDisplay = Unbounded({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-ink-display", display: "swap" });
+const inkSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["italic"], variable: "--font-ink-serif", display: "swap" });
+
 export const viewport: Viewport = { themeColor: INKPAD.themeColor };
 
 export default function InkpadLayout({ children }: { children: React.ReactNode }) {
@@ -53,10 +60,14 @@ export default function InkpadLayout({ children }: { children: React.ReactNode }
       {inkReferralsOn() ? <><ReferralCapture /><BindReferral /></> : null}
       <BrandProvider value={INKPAD.name}>
         <InkScope>
+          <div className={`${inkDisplay.variable} ${inkSerif.variable}`}>
           <InkNav />
+          {/* the live price line: every token with its logo and market cap */}
+          <InkTicker />
           {/* at least one screen tall: the footer starts below the fold, so late data never pushes it around */}
           <main id="main-content" tabIndex={-1} className="mx-auto min-h-[100svh] max-w-7xl px-3 py-5 sm:px-4 sm:py-7">{children}</main>
           <InkFooter />
+          </div>
           {/* resting orders: tells the visitor when one of theirs has triggered and opens the trade to sign */}
           <OrderAlerts />
         </InkScope>

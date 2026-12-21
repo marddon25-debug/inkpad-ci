@@ -148,7 +148,9 @@ function TrendRow({ t, n }: { t: TokenSummary; n: number }) {
   );
 }
 
-export function InkDiscover() {
+/** `embedded`: under the home's landing sections (components/inkpad/InkHome.tsx), which carry the pad's terms and
+ *  the page's data-ink-discover mark: the board then opens on its lead token and Trending list. */
+export function InkDiscover({ embedded = false }: { embedded?: boolean } = {}) {
   const cfg = inkChain();
   const { data, error } = usePoll<{ tokens: TokenSummary[]; error?: string }>(cfg ? inkApi.tokens() : null, { every: 15_000, persist: true });
   const { facts } = useInkPadFacts();
@@ -181,7 +183,7 @@ export function InkDiscover() {
   const none = !!tokens && tokens.length === 0;
 
   return (
-    <div className="space-y-4" data-ink-discover>
+    <div className="space-y-4" data-ink-discover={embedded ? undefined : ""} data-ink-board>
       <label className="relative block">
         <span className="sr-only">Search tokens</span>
         <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-mut" />
@@ -189,8 +191,8 @@ export function InkDiscover() {
       </label>
 
       <div className="ink-panel space-y-6 rounded-[24px] p-3.5 sm:p-6">
-        <section className={clsx("grid grid-cols-1", INK_GRID_GAP, trending.length > 0 ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
-          <div className="ink-card flex min-w-0 flex-col rounded-[22px] p-5 sm:p-6">
+        <section className={clsx("grid grid-cols-1", INK_GRID_GAP, embedded ? "lg:grid-cols-2" : trending.length > 0 ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+          {!embedded && <div className="ink-card flex min-w-0 flex-col rounded-[22px] p-5 sm:p-6">
             <p className="ink-eyebrow self-start text-[11px] font-semibold uppercase tracking-[0.12em]">Live on {INKPAD.chainLabel}</p>
             <h1 className="mt-4 font-display text-[26px] font-bold leading-[1.1] tracking-tight text-fg sm:text-[30px]">{INKPAD.tagline}</h1>
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
@@ -206,7 +208,7 @@ export function InkDiscover() {
               <InkStat k="Creator tax, at most" v={fmtBps(facts.taxCapBps)} title="The most a creator can set on a meme token. Read from the pad contract" />
               <InkStat k="Platform fee on a trade" v={fmtBps(facts.tokenFeeBps)} title="Taken by the pad's contract on the pool. The pool's own fee is 0. Read from the pad contract" />
             </div>
-          </div>
+          </div>}
 
           {trending.length > 0 ? (
             <>
