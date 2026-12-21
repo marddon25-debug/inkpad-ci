@@ -44,6 +44,11 @@ library PadLaunchArm {
         return address(new PlatformSupply(msg.sender));
     }
 
+    // INK Launcher's dev wallet (owner 2026-12-21: "30% airdrop only for dev", "i am the dev") and its share.
+    address internal constant DEV_WALLET = 0xa6274c9b22C127143B201294EDdc51C344444444;
+    uint16 internal constant DEV_SUPPLY_BPS = 3000;
+    event DevSupplyTaken(address indexed token, address indexed to, uint256 amount);
+
     /// @notice The token's launch-time policy plus the platform's supply cut, armed AS the pad.
     /// The cut is PAID to the platform's supply recipient in the launch tx for EVERY launch, curve or direct
     /// (owner rule 2026-10-29: "0.5% of supply to the platform in the launch tx on every pad"). On a curve the
@@ -54,11 +59,6 @@ library PadLaunchArm {
     /// at the default) is burned here too, so the pad holds exactly TOTAL - 1% and the graduation pool's token
     /// side stays GRAD_LP_SUPPLY whatever the stamp - no spare tokens at graduation for a venue to pair a
     /// donation against. (That surplus was always burned; this burns it at launch instead of at graduation.)
-    /// INK Launcher's dev wallet (owner 2026-12-21: "30% airdrop only for dev", "i am the dev") and its share.
-    address internal constant DEV_WALLET = 0xa6274c9b22C127143B201294EDdc51C344444444;
-    uint16 internal constant DEV_SUPPLY_BPS = 3000;
-    event DevSupplyTaken(address indexed token, address indexed to, uint256 amount);
-
     function arm(address token, bool curve) public {
         IArmPad pad = IArmPad(address(this));
         LaunchToken t = LaunchToken(token);
