@@ -771,8 +771,9 @@ async function main() {
       const wethAbi = erc20;
       const weth = await Promise.all(ws.map((a) => pub.readContract({ address: "0x4200000000000000000000000000000000000006", abi: wethAbi, functionName: "balanceOf", args: [a] })));
       check(weth.every((w) => w === 0n), `Bundler sell: no wallet is left holding WETH (${weth.join(", ")})`);
+      const feeAfterSell = await eth(FEE_WALLET);
       {
-        const sellFee = (await eth(FEE_WALLET)) - feeAfterBuy;
+        const sellFee = feeAfterSell - feeAfterBuy;
         const back = afterSell.reduce((a, b, k) => a + (b - afterBuy[k]), 0n);
         const share = Number(sellFee) / Number(sellFee + back);
         check(sellFee > 0n && share > 0.008 && share < 0.012, `Bundler sell: the fee wallet received 1% of what the sales returned (${formatEther(sellFee)} ETH, ${(share * 100).toFixed(2)}% of ${formatEther(sellFee + back)} ETH)`);
@@ -795,7 +796,7 @@ async function main() {
       const gas = sumBefore - sumEnd - got;
       check(got > 0n && gas >= 0n && gas < 10n ** 15n, `Bundler sweep: what left the wallets arrived at the sweep address, less only gas (left ${formatEther(sumBefore - sumEnd)}, arrived ${formatEther(got)}, gas ${formatEther(gas)} ETH)`);
       check(end.every((b) => b < 15n * 10n ** 13n), `Bundler sweep: each wallet is emptied but for the gas reserve the desk states, under 0.00015 ETH (${end.map((b) => formatEther(b)).join(", ")} ETH left)`);
-      check((await eth(FEE_WALLET)) === feeBefore, "Bundler sweep: no fee was taken (the fee wallet's balance is unchanged to the wei)");
+      check((await eth(FEE_WALLET)) === feeAfterSell, "Bundler sweep: no fee was taken (the fee wallet's balance is unchanged to the wei)");
       log(`NOTE Bundler round: ${N} wallets, funded ${formatEther(EACH * BigInt(N))} ETH, swept back ${formatEther(got)} ETH; the difference ${formatEther(EACH * BigInt(N) - got)} ETH is trading cost and gas`);
       await shot(page, "bundler-swept");
     } catch (e) { check(false, `Bundler: the full round ran to the end (${String(e?.message ?? e).slice(0, 300)})`); }

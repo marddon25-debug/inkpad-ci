@@ -37,7 +37,7 @@ jobs:
         working-directory: launchpad/contracts
         run: |
           forge build --skip test --skip script >/dev/null
-          forge test --match-path 'test/{InkPadBurner,InkPadAirdrop,Launchpad,LaunchpadSplit,CustomCurve,CurveGraduationV2,CurvePayoutAsset,LaunchBundlerChunks,LaunchBundlerCurve,LaunchBundlerFixes,LaunchBundlerV3LP,FeesAndCaps,PadV32OnchainFee,PadV32PlatformSupply,PlatformLocker,PlatformReceiverPowers,OpeningCapUnits,CappedRouter,SwapRouterSettableFee,AuditFixes,AuditPreInitV3LP,DeployMainnetGuards,TransferTaxVenue,ReviewFindings,RewardsVaultSolvency,Presale,PadFeeRouterPaths,PadFeeRouterV3Path,BlocklistedFeeRecipients}.t.sol' 2>&1 \
+          forge test --match-path 'test/{InkPadBurner,InkPadAirdrop,InkPadDevSupply,Launchpad,LaunchpadSplit,CustomCurve,CurveGraduationV2,CurvePayoutAsset,LaunchBundlerChunks,LaunchBundlerCurve,LaunchBundlerFixes,LaunchBundlerV3LP,FeesAndCaps,PadV32OnchainFee,PadV32PlatformSupply,PlatformLocker,PlatformReceiverPowers,OpeningCapUnits,CappedRouter,SwapRouterSettableFee,AuditFixes,AuditPreInitV3LP,DeployMainnetGuards,TransferTaxVenue,ReviewFindings,RewardsVaultSolvency,Presale,PadFeeRouterPaths,PadFeeRouterV3Path,BlocklistedFeeRecipients}.t.sol' 2>&1 \
             | grep -av 'warning\[\|│\|╭\|╰\|help:' | grep -av '^\s*$' | tail -120
 
   fork:

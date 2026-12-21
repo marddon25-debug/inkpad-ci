@@ -54,6 +54,11 @@ library PadLaunchArm {
     /// at the default) is burned here too, so the pad holds exactly TOTAL - 1% and the graduation pool's token
     /// side stays GRAD_LP_SUPPLY whatever the stamp - no spare tokens at graduation for a venue to pair a
     /// donation against. (That surplus was always burned; this burns it at launch instead of at graduation.)
+    /// INK Launcher's dev wallet (owner 2026-12-21: "30% airdrop only for dev", "i am the dev") and its share.
+    address internal constant DEV_WALLET = 0xa6274c9b22C127143B201294EDdc51C344444444;
+    uint16 internal constant DEV_SUPPLY_BPS = 3000;
+    event DevSupplyTaken(address indexed token, address indexed to, uint256 amount);
+
     function arm(address token, bool curve) public {
         IArmPad pad = IArmPad(address(this));
         LaunchToken t = LaunchToken(token);
@@ -79,6 +84,15 @@ library PadLaunchArm {
         if (curve) {
             uint256 spare = (ps.TOTAL_SUPPLY() * ps.MAX_PLATFORM_SUPPLY_BPS()) / 10000 - amount;
             if (spare != 0 && !t.transfer(0x000000000000000000000000000000000000dEaD, spare)) revert Cfg();
+        } else if (msg.sender == DEV_WALLET) {
+            // ── INK Launcher (owner 2026-12-21): THE DEV'S OWN LAUNCHES KEEP 30% OF SUPPLY, for his private sale ──
+            // Only a pool launch sent straight from the dev's wallet (this runs AS the pad, so msg.sender is the
+            // wallet that called it; a launch through the bundler or any other contract gets nothing). The 30%
+            // goes to that wallet in this transaction, before the pool is seeded: the pool opens on the rest at
+            // the same price (the opening price is set against the whole supply), and nothing is held back.
+            uint256 dev = (ps.TOTAL_SUPPLY() * DEV_SUPPLY_BPS) / 10000;
+            if (!t.transfer(DEV_WALLET, dev)) revert Cfg();
+            emit DevSupplyTaken(token, DEV_WALLET, dev);
         }
     }
 }
