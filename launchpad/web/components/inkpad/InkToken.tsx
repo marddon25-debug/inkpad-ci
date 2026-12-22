@@ -1,7 +1,7 @@
 "use client";
 // How a token looks on INK Launcher: its picture in a round coin (still, or turning), and the figures every list shows.
 import clsx from "clsx";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { usePoll } from "@/lib/client/poll";
 import { withBase } from "@/lib/basePath";
 import { RemoteImg } from "@/components/TokenAvatar";
@@ -9,6 +9,7 @@ import type { TokenSummary } from "@/components/TokenCard";
 import { fmtCompact, fmtUsdCompact } from "@/lib/format";
 import { readUsd } from "@/lib/usd";
 import { inkChangePct } from "@/lib/inkpad/board";
+import { inkLentEdition, onInkLent, withInkLent } from "@/lib/inkpad/lent";
 import { inkApi, inkChain } from "./inkChain";
 
 type BoardStat = { volume24hUsd: number | null; holders: number | null; createdAt: number | null; changePct: number | null };
@@ -19,11 +20,14 @@ export function useInkTokens(): { tokens: TokenSummary[] | null; error: string }
   const cfg = inkChain();
   const { data, error } = usePoll<{ tokens: TokenSummary[]; error?: string }>(cfg ? inkApi.tokens() : null, { every: 15_000, persist: true });
   const board = usePoll<{ stats: Record<string, BoardStat> }>(cfg ? withBase("/api/ink-board") : null, { every: 20_000, persist: true });
+  // (and the figures a token's own page has just read go before the list's older ones)
+  const lent = useSyncExternalStore(onInkLent, inkLentEdition, () => 0);
   const tokens = useMemo(() => {
     const list = data?.tokens ?? null, st = board.data?.stats;
-    if (!list || !st) return list;
-    return list.map((t) => { const x = st[t.address.toLowerCase()]; return x ? ({ ...t, stats: { ...(t.stats ?? {}), ...x } as unknown as TokenSummary["stats"] } as TokenSummary) : t; });
-  }, [data?.tokens, board.data?.stats]);
+    if (!list) return list;
+    return withInkLent(!st ? list : list.map((t) => { const x = st[t.address.toLowerCase()]; return x ? ({ ...t, stats: { ...(t.stats ?? {}), ...x } as unknown as TokenSummary["stats"] } as TokenSummary) : t; }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `lent` says when the lent figures changed
+  }, [data?.tokens, board.data?.stats, lent]);
   return { tokens, error: error ?? "" };
 }
 

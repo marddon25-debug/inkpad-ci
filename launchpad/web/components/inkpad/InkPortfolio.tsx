@@ -13,14 +13,12 @@ import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
 import { fmtAmount, fmtUsdCompact, shortAddr } from "@/lib/format";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import { inkPortfolioRows, inkPrices, type InkWallet } from "@/lib/inkpad/portfolio";
-import type { TokenSummary } from "@/components/TokenCard";
 import { UNREAD_QUOTE_USD } from "@/lib/unread";
 import { InkEth } from "./InkBrand";
-import { inkApi, inkChain } from "./inkChain";
 import { InkPageHead } from "./InkPageHead";
 import { InkPick } from "./InkPick";
 import { InkScene } from "./InkStage";
-import { InkFace } from "./InkToken";
+import { InkFace, useInkTokens } from "./InkToken";
 
 /** The wallet as drops of ink: ETH and each token it holds, each as large as its share of the total, with its own logo. */
 function Held({ parts }: { parts: { key: string; usd: number; face: React.ReactNode }[] }) {
@@ -40,8 +38,8 @@ export function InkPortfolio() {
   const url = isConnected && address ? withBase(`/api/wallet?chain=${encodeURIComponent(INKPAD.chainKey)}&address=${address}`) : null;
   const { data, error } = usePoll<InkWallet>(url, { every: 20_000 });
   // the prices: the same token feed the board shows (the wallet read has balances only)
-  const feed = usePoll<{ tokens: TokenSummary[] }>(url && inkChain() ? inkApi.tokens() : null, { every: 15_000, persist: true });
-  const prices = useMemo(() => inkPrices(feed.data?.tokens ?? [], UNREAD_QUOTE_USD), [feed.data?.tokens]);
+  const { tokens: feed } = useInkTokens();
+  const prices = useMemo(() => inkPrices(feed ?? [], UNREAD_QUOTE_USD), [feed]);
 
   const v = data && address ? inkPortfolioRows(data, prices) : null;
   const parts = [

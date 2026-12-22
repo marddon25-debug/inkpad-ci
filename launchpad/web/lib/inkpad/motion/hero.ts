@@ -166,6 +166,9 @@ const REST = [0.031, 0.625, 0.297];
 const BAR_X = [-0.39, 0, 0.39];
 /** What each step of quality costs: canvas sharpness, ink detail, fluid detail, pressure passes. */
 const LEVELS = [[1.5, 640, 144, 18], [1.15, 480, 128, 14], [0.9, 360, 104, 12], [0.7, 256, 80, 10]] as const;
+/** The lightest a real graphics chip goes down to (the one below is for tests on a processor: too coarse to look at), and
+ *  what that takes of each step's work. */
+const LIGHTEST = 2, SHARE = [0.34, 0.58, 1, 1] as const;
 /** One step of time in the picture; a slow screen takes several per frame, so the mark always rises at the same speed. */
 const STEP = 1 / 30;
 /** The ink runs unseen for this long (seconds, in even steps, two a frame), so that it is already in the air when the
@@ -311,7 +314,7 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
     tri();
   };
 
-  let slow = 0, wall = 0, calm = 0, probe = false; const gaps: number[] = [];
+  let slow = 0, wall = 0, calm = 0, over = 0, probe = false; const gaps: number[] = [];
   const frame = (now: number) => {
     raf = 0;
     if (dead || !seen || !awake || !ready) return;
@@ -338,14 +341,16 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
     // a machine that cannot keep up gets a lighter picture, and one that still cannot, the still one. When pictures come
     // slowly, the next one is timed: only if drawing it is what takes long does anything change
     if (probe) {
-      const ms = finish(gl) - from; probe = false; gaps.length = 0; wall = 0;
-      if (ms < 12) calm = now + 10_000;
-      else if (level < LEVELS.length - 1) { level++; sizeTo(); }
-      else if (ms > 45 && !opts.force) { stop(); opts.onStill?.("slow"); }
+      const ms = finish(gl) - from; gaps.length = 0; wall = 0;
+      // (as with the icons, goo.ts: straight to the still for a machine the lightest version would be too much for, timed three times)
+      over = !opts.force && ms * SHARE[level] > 45 ? over + 1 : 0;
+      if (over >= 3) { stop(); opts.onStill?.("slow"); return; }
+      probe = over > 0;
+      if (probe) { /* the next picture is timed too */ } else if (ms < 12) calm = now + 10_000; else if (level < LIGHTEST) { level++; sizeTo(); }
       return;
     }
     gaps.push(gap); wall += gap;
-    const early = t < OPEN + 2.5, crawl = gaps.length >= 5 && wall > 2 && gaps.length < 16; // (a few pictures in two seconds: no need to wait for more)
+    const early = t < OPEN + 2.5, crawl = gaps.length >= 3 && wall > 1.5 && gaps.length < 16; // (a few pictures in two seconds: no need to wait for more)
     if (crawl || gaps.length >= (early ? 16 : 45)) {
       const ms = gaps.sort((a, b) => a - b)[gaps.length >> 1] * 1000; gaps.length = 0; wall = 0; // (the usual one, not the worst: a page that is still loading stutters)
       slow = ms > 24 ? slow + (crawl ? 2 : 1) : 0;

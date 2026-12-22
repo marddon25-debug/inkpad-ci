@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 const require = createRequire(`${process.cwd()}/package.json`);
 const { chromium } = require("playwright");
-const { createPublicClient, http, parseAbi, formatEther } = require("viem");
+const { createPublicClient, http, parseAbi, formatEther, keccak256, encodeAbiParameters } = require("viem");
 
 const RPC = process.env.INK_FORK_RPC || "http://127.0.0.1:8641";
 const APP = process.env.APP_URL || "http://127.0.0.1:3112";
@@ -530,7 +530,7 @@ async function main() {
     });
     // On the fork of the LIVE contracts: the owner's own launch of 18 December 2026 bought for two wallets in one
     // transaction. Each of its two buys must be listed under the wallet that received the tokens.
-    if (process.env.INK_TARGET === "live") await section("Bundle rows", async () => {
+    if (process.env.INK_TARGET !== "fresh") await section("Bundle rows", async () => {
       const T = "0x432736fBdE322595f8CbAfa9EC4947aD96611d1B", TX = "0x4ad21531cdbb3f13a37d44c5853f75b7782489a54e471ac56903ffbe04ad00cc";
       const want = ["0xa6274c9b22c127143b201294eddc51c344444444", "0x627674e6ac2a851710500a4e9e9c499299860c8c"];
       // (the first read of a real token's history through the fork can take a while: asked again for up to two minutes)
@@ -1506,6 +1506,58 @@ async function main() {
     if (ahead > 0) await new Promise((r) => setTimeout(r, (ahead + 2) * 1000));
     await rpc("evm_mine", []);
   };
+  // Tokens launched before this run, on the pad that is live today. On the switch leg the site has moved on to a new pad, and
+  // these must go on as before: in the list, at the chain's own price, with their trades, bought and sold from their pages.
+  if (connected && token && process.env.INK_TARGET !== "fresh") await section("Tokens from before", async () => {
+    const VENUE = "0xABA58478EccDEeD0d2399684fD45d9724173E8Ff", PM = "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32", WETH = "0x4200000000000000000000000000000000000006";
+    const POOLED = "0x99C7A1C652Ee73379b0292318603de5636187743", CURVE = "0x432736fBdE322595f8CbAfa9EC4947aD96611d1B";
+    const all = ["0x27a9165A216545191aE86cAaA7eB2fD9E51A3CA4", POOLED, CURVE, "0xd4F06E0bba99C5a8BE3FC1019Ac416507DD9759E"];
+    const get = async (path) => (await fetch(`${BASE}${path}${path.includes("?") ? "&" : "?"}_=${Date.now()}`)).json();
+    const listed = await waitFor(async () => { const l = ((await get("/api/tokens?chain=ink-mainnet&listed=1")).tokens ?? []).map((t) => t.address.toLowerCase()); return [...all, token].every((t) => l.includes(t.toLowerCase())) ? l : null; }, 90_000, "all of them in the list").catch(() => []);
+    check(listed.length >= 5, `Tokens from before: all four are in the list beside the new token (${listed.length} listed)`);
+    // the pool's own price, straight from the pool manager
+    const onChain = async (t) => {
+      const k = await pub.readContract({ address: VENUE, abi: parseAbi(["function keyOf(address token) view returns ((address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks))"]), functionName: "keyOf", args: [t] });
+      const id = keccak256(encodeAbiParameters(["address", "address", "uint24", "int24", "address"].map((type) => ({ type })), [k.currency0, k.currency1, k.fee, k.tickSpacing, k.hooks]));
+      const word = await pub.readContract({ address: PM, abi: parseAbi(["function extsload(bytes32) view returns (bytes32)"]), functionName: "extsload", args: [keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [id, 6n]))] });
+      const r = (Number(BigInt(word) & ((1n << 160n) - 1n)) / 2 ** 96) ** 2;
+      return k.currency0.toLowerCase() === t.toLowerCase() ? r : 1 / r;
+    };
+    for (const [t, kind] of [[POOLED, "pool"], [CURVE, "curve"]]) {
+      const tape = await waitFor(async () => { const l = (await get(`/api/token/${t}/trades?chain=ink-mainnet`)).trades ?? []; return l.length >= 4 ? l : null; }, 120_000, `the ${kind} token's trades`).catch(() => []);
+      check(tape.length >= 4, `Tokens from before: the ${kind} token lists its trades (${tape.length})`);
+      const want = kind === "pool" ? await onChain(t) : [...tape].sort((a, b) => a.time - b.time).at(-1)?.priceBase;
+      const said = await waitFor(async () => { const x = (await get(`/api/token/${t}?chain=ink-mainnet`)).token; return x?.priceBase > 0 ? x.priceBase : null; }, 60_000, `the ${kind} token's price`).catch(() => 0);
+      check(want > 0 && Math.abs(said / want - 1) < 0.005, `Tokens from before: the ${kind} token shows the chain's price (site ${said}, chain ${want})`);
+      const liq = await waitFor(async () => { const m = (await get(`/api/token/${t}/market?chain=ink-mainnet`)).market; return m?.liquidityBase > 0 ? m : null; }, 60_000, `the ${kind} token's liquidity`).catch(() => null);
+      check(!!liq, `Tokens from before: the ${kind} token's liquidity is read (${liq ? `${liq.liquidityBase} base, ${liq.holders} holders` : "not read"})`);
+      await page.goto(`${BASE}/ink/token/${t}`, { waitUntil: "networkidle" });
+      await page.locator('input[aria-label^="Amount of"]').first().waitFor({ timeout: 60_000 });
+      // the page's market cap and the one the price line above it gives for the same token, read in the same moment
+      const caps = () => page.evaluate((a) => {
+        const fig = [...document.querySelectorAll("[data-ink-figures] .lq-fig")].find((x) => /^Market cap/.test(x.textContent.trim()))?.querySelector(".lq-num")?.textContent.trim() ?? "";
+        const line = [...document.querySelectorAll("[data-ink-ticker] a")].find((x) => x.getAttribute("href").toLowerCase().includes(a))?.querySelector(".num")?.textContent.trim() ?? "";
+        return [fig, line];
+      }, t.toLowerCase());
+      const [cap0] = await caps();
+      let b0 = await bal(t, ME);
+      await trade("buy", "0.01");
+      await waitFor(async () => (await bal(t, ME)) > b0, 120_000, `buying the ${kind} token landed`);
+      const [cap1, line1] = await waitFor(async () => { const c = await caps(); return c[0] !== cap0 && c[0] === c[1] ? c : null; }, 5_000, "one market cap everywhere").catch(caps);
+      // (a buy too small to move the figures it is written with proves nothing, and is not counted)
+      if (cap1 === cap0) log(`NOTE Tokens from before: the buy did not move the ${kind} token's market cap (${cap0})`);
+      check(cap1 === line1 && /\d/.test(cap1), `Tokens from before: after the buy the price line says the ${kind} token's market cap as its page does (${cap0} before, page ${cap1}, line ${line1})`);
+      b0 = await bal(t, ME);
+      await trade("sell", formatEther(b0 / 2n));
+      await waitFor(async () => (await bal(t, ME)) < b0, 120_000, `selling the ${kind} token landed`);
+      await waitFor(async () => (await bal(WETH, ME)) === 0n, 60_000, "WETH unwrapped after the sell").catch(() => {});
+      check(true, `Tokens from before: the ${kind} token was bought and sold on its page`);
+      const now = await waitFor(async () => { const l = (await get(`/api/token/${t}/trades?chain=ink-mainnet`)).trades ?? []; return l.length >= tape.length + 2 ? l : null; }, 60_000, "both trades listed").catch(() => []);
+      const mine = now.filter((x) => String(x.trader).toLowerCase() === ME.toLowerCase()).map((x) => x.side).sort().join(" ");
+      check(now.length === tape.length + 2 && mine === "buy sell", `Tokens from before: both trades of the ${kind} token are listed under the wallet that made them (${now.length} trades, "${mine}")`);
+      await shot(page, `before-${kind}`);
+    }
+  });
   if (connected) await section("Dev's own launch", async () => {
     const DEV = "0xa6274c9b22C127143B201294EDdc51C344444444", KEPT = 300_000_000n * 10n ** 18n;
     const live = process.env.INK_TARGET === "live"; // (the pad that is live today does not carry the rule)

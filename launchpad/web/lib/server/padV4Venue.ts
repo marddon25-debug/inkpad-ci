@@ -12,6 +12,7 @@ const VENUE = parseAbi([
   "function hook() view returns (address)",
   "function poolManager() view returns (address)",
   "function keyOf(address token) view returns ((address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks))",
+  "function quoteOf(address token) view returns (address)",
 ]);
 const PM = parseAbi(["function extsload(bytes32 slot) view returns (bytes32)"]);
 /** PoolManager's `_pools` mapping slot (v4-core StateLibrary.POOLS_SLOT). */
@@ -21,8 +22,18 @@ const KEY_TUPLE = [{ type: "tuple", components: [
   { name: "tickSpacing", type: "int24" }, { name: "hooks", type: "address" },
 ] }] as const;
 
-export type V4Venue = { venue: Address; hook: Address; pm: Address };
+export type V4Venue = { venue: Address; hook: Address; pm: Address; /** The venues of the pads this one replaced: their tokens trade on in the pools those opened. */ before?: V4Venue[] };
 export type V4Key = { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
+
+/** The v4 venue of one pad. Throws for a v3 / v2 pad and for a pad that could not be read. */
+async function venueOfPad(c: ChainClients, pad: Address): Promise<V4Venue> {
+  const venue = (await c.publicClient.readContract({ address: pad, abi: PAD, functionName: "router" })) as Address;
+  const [hook, pm] = await Promise.all([
+    c.publicClient.readContract({ address: venue, abi: VENUE, functionName: "hook" }),
+    c.publicClient.readContract({ address: venue, abi: VENUE, functionName: "poolManager" }),
+  ]);
+  return { venue: getAddress(venue), hook: getAddress(hook as Address), pm: getAddress(pm as Address) };
+}
 
 const venues = new Map<number, { at: number; v: V4Venue | null }>();
 const keys = new Map<string, V4Key>();
@@ -35,12 +46,11 @@ export async function v4VenueOf(c: ChainClients): Promise<V4Venue | null> {
   let v: V4Venue | null = null;
   if (/^0x[0-9a-fA-F]{40}$/.test(c.addr.launchpad)) {
     try {
-      const venue = (await c.publicClient.readContract({ address: c.addr.launchpad as Address, abi: PAD, functionName: "router" })) as Address;
-      const [hook, pm] = await Promise.all([
-        c.publicClient.readContract({ address: venue, abi: VENUE, functionName: "hook" }),
-        c.publicClient.readContract({ address: venue, abi: VENUE, functionName: "poolManager" }),
-      ]);
-      v = { venue: getAddress(venue), hook: getAddress(hook as Address), pm: getAddress(pm as Address) };
+      const before = Promise.allSettled(c.addr.legacyLaunchpads.map((pad) => venueOfPad(c, pad)));
+      v = await venueOfPad(c, c.addr.launchpad as Address);
+      v.before = (await before).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+      // (a replaced pad that did not answer this time: what is known of it stays)
+      for (const x of hit?.v?.before ?? []) if (!v.before.some((y) => y.venue === x.venue)) v.before.push(x);
     } catch {
       // a v3 router has neither view: a v3 pad. (A transport failure lands here too; retried after the cache window,
       // and a v3 pad's reads are unchanged by a null.)
@@ -53,7 +63,20 @@ export async function v4VenueOf(c: ChainClients): Promise<V4Venue | null> {
 
 /** Whether `pool` (getLaunch(token).pool) is this chain's v4 venue hook rather than a v3 pool / v2 pair. */
 export function isV4Hook(v: V4Venue | null, pool: string | null | undefined): boolean {
-  return !!v && !!pool && pool.toLowerCase() === v.hook.toLowerCase();
+  return !!v && !!pool && [v, ...(v.before ?? [])].some((x) => x.hook.toLowerCase() === pool.toLowerCase());
+}
+
+const homes = new Map<string, V4Venue>();
+/** The venue that opened the launch's pool: this pad's, or that of a pad it replaced. */
+async function homeOf(c: ChainClients, v: V4Venue, token: Address): Promise<V4Venue> {
+  if (!v.before?.length) return v;
+  const ck = `${c.cfg.chainId}:${token.toLowerCase()}`, hit = homes.get(ck);
+  if (hit) return hit;
+  const all = [v, ...v.before];
+  const quotes = await Promise.all(all.map((x) => c.publicClient.readContract({ address: x.venue, abi: VENUE, functionName: "quoteOf", args: [token] })));
+  const home = all.find((_, i) => !/^0x0+$/.test(quotes[i] as string));
+  if (home) homes.set(ck, home);
+  return home ?? v;
 }
 
 export const poolIdOf = (k: V4Key): Hex => keccak256(encodeAbiParameters(KEY_TUPLE, [k]));
@@ -63,7 +86,7 @@ export async function v4KeyOf(c: ChainClients, v: V4Venue, token: Address): Prom
   const ck = `${c.cfg.chainId}:${token.toLowerCase()}`;
   const hit = keys.get(ck);
   if (hit) return hit;
-  const k = (await c.publicClient.readContract({ address: v.venue, abi: VENUE, functionName: "keyOf", args: [token] })) as V4Key;
+  const k = (await c.publicClient.readContract({ address: (await homeOf(c, v, token)).venue, abi: VENUE, functionName: "keyOf", args: [token] })) as V4Key;
   const key = { currency0: getAddress(k.currency0), currency1: getAddress(k.currency1), fee: Number(k.fee), tickSpacing: Number(k.tickSpacing), hooks: getAddress(k.hooks) };
   keys.set(ck, key);
   return key;
@@ -100,7 +123,7 @@ export function amountsForLiquidity(L: number, sp: number, tickLower: number, ti
  *  the launch: the pool is opened, and its liquidity added, only by the venue). Null once the position was released. */
 export async function v4Reserves(c: ChainClients, v: V4Venue, token: Address): Promise<[number, number] | null> {
   const [pos, px] = await Promise.all([
-    c.publicClient.readContract({ address: v.venue, abi: POSITION, functionName: "positionOf", args: [token] }) as Promise<readonly [number, number, bigint, bigint, boolean]>,
+    homeOf(c, v, token).then((home) => c.publicClient.readContract({ address: home.venue, abi: POSITION, functionName: "positionOf", args: [token] })) as Promise<readonly [number, number, bigint, bigint, boolean]>,
     v4Price(c, v, token),
   ]);
   if (pos[4]) return null;

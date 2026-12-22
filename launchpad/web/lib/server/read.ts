@@ -18,6 +18,7 @@ import { poolAbi } from "../generated/pool.abi";
 import { MULTICALL3, mapLimited } from "./cache";
 import { isRateLimitError, logGate, logSweepConcurrency, rateLimitBackoffMs } from "./logSweep";
 import { searchFirstBlock as searchDeployBlock } from "../inkpad/firstBlock"; // the same search, eight reads at a time
+import { inkTape } from "../inkpad/server/padReader";
 import { launchSwaps } from "./evmHolders";
 import { storedEvmTape } from "./tradeStore";
 import { isV4Hook, v4Price, v4VenueOf } from "./padV4Venue";
@@ -1768,6 +1769,14 @@ async function sparkAll(c: ChainClients, list: TokenSummary[]): Promise<void> {
     } else stale.push(s);
   }
   if (stale.length === 0) return;
+  if (c.cfg.key === "ink-mainnet") {
+    // Ink: every token's trades are in the pad's one history (lib/inkpad/server/padReader.ts); nothing else is swept
+    for (const s of stale) {
+      const own = await inkTape(s.address, 60_000).catch(() => null);
+      if (own) s.spark = finishSpark(`${c.cfg.key}:${s.address.toLowerCase()}`, s, own.map((t) => t.priceBase).filter((p) => p > 0));
+    }
+    return;
+  }
 
   const padStale = stale.filter((s) => s.mode !== "V2PAIR");
   for (const s of stale.filter((x) => x.mode === "V2PAIR")) {
@@ -2346,6 +2355,12 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
   const key = `${c.cfg.key}:${address.toLowerCase()}`;
   const cached = tradesCache.get(key);
   const age = cached ? Date.now() - cached.at : Infinity;
+  if (cached && live?.fresh && c.cfg.key === "ink-mainnet") {
+    // Ink: the list held here can come from a reading that began before the viewer's own trade landed, however new it
+    // looks. The pad's history begins one now, and one serves everyone who asks in that moment.
+    const own = await inkTape(address, 0).catch(() => null);
+    if (own) { wholeTapes.add(own); tradesCache.set(key, { at: Date.now(), data: own }); return own; }
+  }
   if (cached && age < (live?.fresh ? 1000 : TRADES_FRESH)) return cached.data;
   // a read asked for right after the viewer's own trade must look at the chain's head as it is now: the head kept for
   // 2 s (and the client's own short memory of it) made that read answer without the trade for up to 4 s
@@ -2353,7 +2368,7 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
   const run = () => {
     let p = tradesInflight.get(key);
     if (!p) {
-      p = scanTrades(c, chainKey, address)
+      p = scanTrades(c, chainKey, address, !!live?.fresh)
         .then((data) => {
           // Trade logs are append-only, so a scan that comes back EMPTY for a token we
           // have already seen trade is a failed read, never real history. getEventsChunked
@@ -2368,7 +2383,8 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
           }
           // Union with the last good tape so a trade never drops once seen.
           tradesUnreadKeys.delete(key);
-          const merged = prev && prev.data.length ? dedupSortTrades([...prev.data, ...data]) : data;
+          // (one reading of the pad's history is the whole list, in the chain's own order: nothing to add to it)
+          const merged = prev && prev.data.length && !wholeTapes.has(data) ? dedupSortTrades([...prev.data, ...data]) : data;
           tradesCache.set(key, { at: Date.now(), data: merged });
           capMap(tradesCache);
           writeTradesSnapshot(key, merged); // share so cold instances serve it instantly
@@ -2429,7 +2445,14 @@ async function tapeSweepStart(c: ChainClients, key: string): Promise<{ since: bi
 }
 const tapeFromBlock = (deployed: bigint, since: bigint | null) => (since !== null && since > deployed ? since : deployed);
 
-async function scanTrades(c: ChainClients, chainKey: string, address: string): Promise<Trade[]> {
+const wholeTapes = new WeakSet<Trade[]>();
+async function scanTrades(c: ChainClients, chainKey: string, address: string, fresh = false): Promise<Trade[]> {
+  if (c.cfg.key === "ink-mainnet") {
+    // Ink: one reading of the chain covers every token of the pad (lib/inkpad/server/padReader.ts). Null: not one of the
+    // pad's tokens, or the log node did not answer; then the token's own scan below, which has other sources to ask.
+    const own = await inkTape(address, fresh ? 0 : 1_000).catch(() => null);
+    if (own) { wholeTapes.add(own); return own; }
+  }
   const token = getAddress(address) as Address;
   const summary = await getToken(chainKey, token);
   if (!summary) return [];

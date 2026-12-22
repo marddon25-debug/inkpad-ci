@@ -254,10 +254,12 @@ jobs:
     # fresh: the kit deploys the pad on a fork, then the browser drives it (proves the deploy kit and the code).
     # live:  a fork of Ink as it is NOW, nothing deployed: the browser drives the contracts the owner deployed on
     #        2026-12-18, at their real addresses with their real settings (proves the live contracts and the live wiring).
+    # switch: the next pad deployed BESIDE the live one, and the site switched to it the way a release would do it
+    #        (NEXT_PUBLIC_EVM_PAD_NEXT, no source edit): new launches on the new pad, the live pad's tokens still trading.
     name: e2e (${{ matrix.target }})
     strategy:
       fail-fast: false
-      matrix: { target: [fresh, live] }
+      matrix: { target: [fresh, live, switch] }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -293,7 +295,7 @@ jobs:
           done
           echo "fork head $(cast block-number --rpc-url $INK_FORK_RPC)"
       - name: the e2e's own fork (deploy only, no smoke launches)
-        if: ${{ matrix.target == 'fresh' }}
+        if: ${{ matrix.target != 'live' }}
         env: { NO_SMOKES: "1" }
         run: timeout 40m zsh ci/rehearse-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
       - name: the deploy itself set INK Launcher's supply cut and supply-cut wallet (as live)
@@ -310,7 +312,16 @@ jobs:
           [[ "${FEEW,,}" == "${INKPAD_FEE_WALLET,,}" ]] || { echo "FAIL fee wallet is $FEEW, not $INKPAD_FEE_WALLET"; exit 1; }
           echo "PASS supply-cut wallet $TO and fee wallet $FEEW are the owner's"
           echo "PASS deploy set the supply cut ($BPS bps) and the supply-cut wallet"
+      - name: switch the site to the new pad, the live one beside it (no source edit)
+        if: ${{ matrix.target == 'switch' }}
+        run: |
+          NEXT=$(python3 ci/pad-next.py $RUNNER_TEMP/ink-manifest.env ci/live-manifest.env)
+          echo "$NEXT"
+          echo "NEXT_PUBLIC_EVM_PAD_NEXT=$NEXT" >> $GITHUB_ENV
+          # the airdrop contract belongs to no pad: the live one stays
+          grep '^AIRDROP_INK_MAINNET=' ci/live-manifest.env >> $RUNNER_TEMP/ink-manifest.env
       - name: point the web at the fork (rewire.py, CI copy only)
+        if: ${{ matrix.target != 'switch' }}
         run: |
           # The kit's rewire.py handles the v4 venue for Robinhood only: for any other chain it expects a V2 graduator and
           # writes the unwired LaunchRouter as the site's router (trades after graduation would revert). deploy/rewire-v4.patch
@@ -421,6 +432,7 @@ jobs:
             (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next-$RUN.log 2>&1 &)
             for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done
             : > $RUNNER_TEMP/explorer-mark; wc -l < $RUNNER_TEMP/explorer-proxy.log > $RUNNER_TEMP/explorer-mark
+            export INK_LOG_READS=$(curl -s http://127.0.0.1:8642/__logrpc | cut -d' ' -f1)
             if [ $RUN = vercel-explorer-down ]; then curl -s 'http://127.0.0.1:8642/__down?on=1' > /dev/null; L0=$(curl -s http://127.0.0.1:8642/__logrpc | cut -d' ' -f1); fi
             node ../../ci/inkpad-cold.mjs $RUN "$TOKEN" || RC=1
             if [ $RUN = vercel-explorer-down ]; then
@@ -507,19 +519,22 @@ jobs:
             echo "$SYM $TOK $MADE" >> $RUNNER_TEMP/scale-tokens.txt
             echo "made $MADE curve buys on $TOK in $TXS transactions, $(( $(date +%s) - T0 )) s"
           done
+          # 800 trades in 800 transactions, by eight wallets: each trade has its own signer and its own block
+          node ../../ci/inkpad-many.mjs $PAD M800 800 | tee $RUNNER_TEMP/many.txt
+          grep -a '^M800 ' $RUNNER_TEMP/many.txt >> $RUNNER_TEMP/scale-tokens.txt
           RC=0
           start() { pkill -f 'next-server' || true; pkill -f 'next start' || true; sleep 2; (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next-scale-$1.log 2>&1 &); for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done; }
-          while read SYM TOK MADE; do
+          while read SYM TOK MADE WALLETS; do
             export TRADE_INDEXER=off; start off-$SYM; M=$(wc -l < $RUNNER_TEMP/explorer-proxy.log)
-            node ../../ci/inkpad-scale.mjs off-$SYM $TOK $MADE || RC=1
+            node ../../ci/inkpad-scale.mjs off-$SYM $TOK $MADE $WALLETS || RC=1
             echo "explorer calls for this token: $(tail -n +$((M+1)) $RUNNER_TEMP/explorer-proxy.log | grep -c '^getLogs 0x') log reads, $(tail -n +$((M+1)) $RUNNER_TEMP/explorer-proxy.log | grep -c 'capped') capped at 1,000"
             grep -a "\[scan\]" $RUNNER_TEMP/next-scale-off-$SYM.log | head -3 || true
           done < $RUNNER_TEMP/scale-tokens.txt
           unset TRADE_INDEXER; start on
-          while read SYM TOK MADE; do SCALE_WAIT_MS=300000 node ../../ci/inkpad-scale.mjs on-$SYM $TOK $MADE || RC=1; done < $RUNNER_TEMP/scale-tokens.txt
+          while read SYM TOK MADE WALLETS; do SCALE_WAIT_MS=300000 node ../../ci/inkpad-scale.mjs on-$SYM $TOK $MADE $WALLETS || RC=1; done < $RUNNER_TEMP/scale-tokens.txt
           node -e '
             const fs = require("fs"), T = process.env.RUNNER_TEMP; let bad = 0;
-            for (const s of ["S1500", "S5000"]) {
+            for (const s of ["S1500", "S5000", "M800"]) {
               const rd = (l) => { try { return JSON.parse(fs.readFileSync(`${T}/ink-scale-${l}-${s}.json`, "utf8")); } catch { return null; } };
               const off = rd("off"), on = rd("on");
               const ok = off && on && off.n === on.n && Math.abs(off.volume - on.volume) <= 1e-9 * Math.max(off.volume, on.volume);
@@ -535,7 +550,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: ink-shots${{ matrix.target == 'live' && '-live' || '' }}
+          name: ink-shots${{ matrix.target != 'fresh' && format('-{0}', matrix.target) || '' }}
           path: ${{ runner.temp }}/shots
           retention-days: 1
           if-no-files-found: ignore

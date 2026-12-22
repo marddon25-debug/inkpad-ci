@@ -70,7 +70,10 @@ let raf = 0, starting = false, broken = false, reuse = 1, tick = 0, turns = 0;
 const made = new Map<string, Prog | null>(); // the solid icons' programs, one each however many times an icon is on the page
 const items = new Set<Item>();
 const A = new Float32Array(MAX * 4), B = new Float32Array(MAX * 4);
-let slow = 0, seenFrames = 0, spent = 0, wall = 0, prev = 0, calm = 0, probe = false, forced = false;
+let slow = 0, seenFrames = 0, spent = 0, wall = 0, prev = 0, calm = 0, over = 0, probe = false, forced = false;
+/** The coarsest drawing allowed, three quarters at a time from where it is: a pixel drawn for every pixel of the page. Below
+ *  that the sharp still is the better picture. */
+export function lightest(from: number, dpr: number): number { let low = from; while (low * 0.75 * Math.min(dpr, 2) >= 0.95) low *= 0.75; return low; }
 
 function boot(force: boolean): boolean {
   if (gl || broken) return !broken;
@@ -144,13 +147,17 @@ function frame(now: number) {
   }
   // pictures that come slowly: the next round is timed, and only if drawing it is what takes long are they made lighter
   if (probe) {
-    const ms = finish(gl) - from; probe = false; seenFrames = 0; spent = 0; wall = 0;
-    if (ms < 12) calm = now + 10_000;
-    else if (reuse > 0.5) reuse *= 0.75;
-    else if (ms > 45 && !forced) return giveUp();
+    const ms = finish(gl) - from; seenFrames = 0; spent = 0; wall = 0;
+    const low = lightest(reuse, window.devicePixelRatio || 1);
+    // a machine that even the lightest version would be too much for gets the stills, now and not step by step. It is timed
+    // three times over: a chip that is busy with something else for a moment is not a slow one
+    over = !forced && ms * (low / reuse) ** 2 > 45 ? over + 1 : 0;
+    if (over >= 3) return giveUp();
+    probe = over > 0;
+    if (probe) { /* the next round is timed too */ } else if (ms < 12) calm = now + 10_000; else if (low < reuse) reuse *= 0.75;
   } else if (prev && any) { const g = now - prev; seenFrames++; spent += Math.min(g, 250); wall += g; } // (one long stall while a page loads is not a slow machine)
   prev = now;
-  const crawl = seenFrames >= 5 && seenFrames < 50 && wall > 2000;
+  const crawl = seenFrames >= 3 && seenFrames < 50 && wall > 1500;
   if (crawl || seenFrames >= 50) {
     slow = spent / seenFrames > 26 ? slow + (crawl ? 2 : 1) : 0; seenFrames = 0; spent = 0; wall = 0;
     if (slow >= 2) { slow = 0; probe = now > calm; }

@@ -7,7 +7,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { ArrowRight, Check, Close, Copy, ExternalLink, Refresh } from "@/components/icons";
-import type { TokenSummary } from "@/components/TokenCard";
 import { withBase } from "@/lib/basePath";
 import { usePoll } from "@/lib/client/poll";
 import { cancelConnect, checkStillConnected, connectOne, disconnectNet, discoverAll, rescan } from "@/lib/client/wallets/adapters";
@@ -22,8 +21,9 @@ import { inkPortfolioRows, inkPrices, type InkWallet } from "@/lib/inkpad/portfo
 import { INKPAD } from "@/lib/inkpad/site";
 import { UNREAD_QUOTE_USD } from "@/lib/unread";
 import { walletChainNames } from "@/lib/walletChains";
-import { inkAddressUrl, inkApi, inkChain } from "./inkChain";
+import { inkAddressUrl, inkChain } from "./inkChain";
 import { InkIcon, InkSolid } from "./InkStage";
+import { useInkTokens } from "./InkToken";
 
 const NET: Network = "evm";
 type Conn = NonNullable<HubState["conns"][Network]>;
@@ -31,6 +31,10 @@ type Conn = NonNullable<HubState["conns"][Network]>;
 const onInk = (brand: string) => evmCovers(brand, INKPAD.chainId);
 /** The wallets worth getting for Ink, the best known first. */
 const GET = ["metamask", "rabby", "okx", "coinbase", "trust", "bitget"];
+
+/** The logos of the wallets this window can name before one has shown its own picture (public/ink-icons/wallets). */
+const LOGOS = new Set(["metamask", "okx", "trust", "coinbase", "rabby", "bitget", "phantom", "rainbow", "zerion", "backpack", "walletconnect"]);
+const logoOf = (brand: string) => (LOGOS.has(brand) ? withBase(`/ink-icons/wallets/${brand}.webp`) : undefined);
 
 /** A wallet's own picture, or its first letter. */
 function Face({ src, name, size = 44 }: { src?: string; name: string; size?: number }) {
@@ -135,7 +139,7 @@ function Pick({ hub, flow, conn }: { hub: HubState; flow: HubState["progress"]; 
     const done = step?.state === "done";
     return (
       <div className="lq-wal-wait" role="status" data-done={done ? "" : undefined}>
-        <span className="lq-wal-rings"><Face src={asked.icon} name={asked.name} size={76} />{done ? <span className="lq-wal-ok"><Check size={20} /></span> : null}</span>
+        <span className="lq-wal-rings"><Face src={asked.icon || logoOf(asked.id)} name={asked.name} size={76} />{done ? <span className="lq-wal-ok"><Check size={20} /></span> : null}</span>
         <b>{done ? (conn ? shortAddress(conn.address) : "Connected") : asked.web ? "Scan the code with your phone" : `Approve in ${asked.name}`}</b>
         {quiet && !done ? <p>No answer yet. Open {asked.name}: it may be locked, or behind this window.</p> : null}
         {done ? null : <button type="button" onClick={cancelConnect} className="btn-ghost min-h-[46px] px-6 text-[14.5px] font-bold">Start over</button>}
@@ -146,7 +150,7 @@ function Pick({ hub, flow, conn }: { hub: HubState; flow: HubState["progress"]; 
   const phone = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const known = new Set(groups.map((g) => g.id));
   const get = GET.flatMap((id) => { const c = CATALOG.find((x) => x.id === id); return c && !known.has(id) && onInk(id) ? [c] : []; });
-  const Get = () => <div className="lq-wal-get">{get.map((c) => <a key={c.id} href={c.url} target="_blank" rel="noreferrer" aria-label={`Get ${c.name}`}><Face name={c.name} size={30} /><span>{c.name.replace(/ Wallet$/, "")}</span><ExternalLink size={13} /></a>)}</div>;
+  const Get = () => <div className="lq-wal-get">{get.map((c) => <a key={c.id} href={c.url} target="_blank" rel="noreferrer" aria-label={`Get ${c.name}`}><Face src={logoOf(c.id)} name={c.name} size={30} /><span>{c.name.replace(/ Wallet$/, "")}</span><ExternalLink size={13} /></a>)}</div>;
   const Again = ({ text }: { text: string }) => <button type="button" onClick={rescan} className="lq-wal-line"><Refresh size={16} />{text}</button>;
   return (
     <>
@@ -154,7 +158,7 @@ function Pick({ hub, flow, conn }: { hub: HubState; flow: HubState["progress"]; 
       {!here.length && phone ? (
         <ul aria-label="Open in a wallet app">
           {handoffsFor(NET).filter((w) => onInk(walletBrand(w.name))).map((w) => (
-            <li key={w.name}><a href={w.link(window.location.href)} data-handoff={w.name} className="lq-wal-row"><Face name={w.name} /><span><b>{w.name}</b><small>Open this page in the app</small></span><i aria-hidden><ArrowRight size={18} /></i></a></li>
+            <li key={w.name}><a href={w.link(window.location.href)} data-handoff={w.name} className="lq-wal-row"><Face src={logoOf(walletBrand(w.name))} name={w.name} /><span><b>{w.name}</b><small>Open this page in the app</small></span><i aria-hidden><ArrowRight size={18} /></i></a></li>
           ))}
         </ul>
       ) : null}
@@ -177,7 +181,7 @@ function Row({ g, hub, flow, last }: { g: WalletGroup; hub: HubState; flow: HubS
   return (
     <li data-wallet={g.id}>
       <button type="button" disabled={mine} aria-label={mine ? `${g.name}, connected` : `Connect ${g.name}`} onClick={() => (locked ? rescan() : void connectOne(g, NET))} className="lq-wal-row">
-        <Face src={g.icon} name={g.name} />
+        <Face src={g.icon || logoOf(g.id)} name={g.name} />
         <span><b>{g.name}</b><small className={clsx(!onInk(g.id) && "text-warn")}>{sub}</small></span>
         {mine ? <Check size={20} className="text-up" /> : <em>{locked ? "Retry" : "Connect"}</em>}
       </button>
@@ -199,8 +203,8 @@ function CopyLink() {
 /** What it holds on Ink: the wallet read and the token feed the Portfolio page uses, so the two always say the same. */
 function useHeld(address: string) {
   const { data, error } = usePoll<InkWallet>(withBase(`/api/wallet?chain=${encodeURIComponent(INKPAD.chainKey)}&address=${address}`), { every: 20_000 });
-  const feed = usePoll<{ tokens: TokenSummary[] }>(inkChain() ? inkApi.tokens() : null, { every: 15_000, persist: true });
-  const prices = useMemo(() => inkPrices(feed.data?.tokens ?? [], UNREAD_QUOTE_USD), [feed.data?.tokens]);
+  const { tokens: feed } = useInkTokens();
+  const prices = useMemo(() => inkPrices(feed ?? [], UNREAD_QUOTE_USD), [feed]);
   return { held: data ? inkPortfolioRows(data, prices) : null, error: !!error };
 }
 
@@ -210,7 +214,7 @@ function Sum({ conn }: { conn: Conn }) {
   const total = held && held.ethUsd !== null && held.tokensUsd !== null ? fmtUsdCompact(held.ethUsd + held.tokensUsd) : held || error ? "-" : "";
   return (
     <>
-      <span className="lq-wal-who"><Face src={conn.icon} name={conn.name} size={26} />{conn.name}</span>
+      <span className="lq-wal-who"><Face src={conn.icon || logoOf(conn.brand)} name={conn.name} size={26} />{conn.name}</span>
       {total ? <div key={total} className="lq-num lq-roll lq-wal-sum" data-ink-wallet-total>{total}</div> : <div className="skeleton my-[5px] h-[36px] w-[132px] !rounded-[14px]" />}
       <div className="lq-wal-eth">{held ? held.eth.replace(" (incl. wrapped)", "") : error ? "-" : "…"} on {INKPAD.chainLabel}</div>
       <div className="lq-wal-addr">

@@ -5,39 +5,29 @@
 // without leaving the page; the address is kept in ?t= so the view can be linked to.
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
-import { usePoll } from "@/lib/client/poll";
-import { withBase } from "@/lib/basePath";
 import { Skeleton } from "@/components/ui";
 import { CaretDown, Search } from "@/components/icons";
-import type { TokenSummary } from "@/components/TokenCard";
 import { fmtUsdCompact } from "@/lib/format";
 import { readUsd } from "@/lib/usd";
 import { inkChangePct, type InkSort } from "@/lib/inkpad/board";
 import { INK_TERMINAL_SORTS, inkTerminalPick, inkTerminalView } from "@/lib/inkpad/terminal";
 import { INKPAD } from "@/lib/inkpad/site";
-import { inkApi, inkChain } from "./inkChain";
+import { inkChain } from "./inkChain";
 import { InkChange } from "./inkBits";
-import { InkFace } from "./InkToken";
+import { InkFace, useInkTokens } from "./InkToken";
 import { InkTokenPage } from "./InkTokenPage";
 
 type Stat = { volume24hUsd: number | null; holders: number | null; createdAt: number | null; changePct: number | null };
 
 export function InkTerminal() {
   const cfg = inkChain();
-  const { data, error } = usePoll<{ tokens: TokenSummary[] }>(cfg ? inkApi.tokens() : null, { every: 15_000, persist: true });
-  const board = usePoll<{ stats: Record<string, Stat> }>(cfg ? withBase("/api/ink-board") : null, { every: 20_000, persist: true });
+  const { tokens, error } = useInkTokens();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<InkSort>("volume");
   const [asked, setAsked] = useState("");
   const [listOpen, setListOpen] = useState(false); // phones: the list is folded away under the picked token
   useEffect(() => { setAsked(inkTerminalPick(new URLSearchParams(window.location.search).get("t"))); }, []);
 
-  const tokens = useMemo(() => {
-    const list = data?.tokens ?? null;
-    const st = board.data?.stats;
-    if (!list || !st) return list;
-    return list.map((t) => { const x = st[t.address.toLowerCase()]; return x ? ({ ...t, stats: { ...(t.stats ?? {}), ...x } as unknown as TokenSummary["stats"] } as TokenSummary) : t; });
-  }, [data?.tokens, board.data?.stats]);
   const view = useMemo(() => inkTerminalView(tokens, q, sort, asked), [tokens, q, sort, asked]);
 
   const pick = (address: string) => {
