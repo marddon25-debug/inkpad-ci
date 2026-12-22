@@ -30,8 +30,8 @@ export default function InkDocsPage() {
   return (
     <article className="mx-auto max-w-3xl space-y-9">
       <header>
-        <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-acc">The {INKPAD.chainLabel} launchpad</p>
-        <h1 className="mt-3 font-display text-[28px] font-bold leading-tight tracking-tight text-fg sm:text-[34px]">How {INKPAD.name} works</h1>
+        <p className="ink-kicker">The {INKPAD.chainLabel} launchpad</p>
+        <h1 className="ink-h-page mt-3">How {INKPAD.name} <em className="ink-serif">works.</em></h1>
         <p className={`mt-3 ${P}`}>
           Anyone can launch a token on {INKPAD.chainLabel} in one transaction, and anyone can trade it from the first block. The contracts hold the rules: this page states them and shows where to check each one.
         </p>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { InkPageHead } from "@/components/inkpad/InkPageHead";
 import Link from "next/link";
 import { InkGate } from "@/components/inkpad/InkGate";
 import { INKPAD, inkReferralsOn } from "@/lib/inkpad/site";
@@ -29,19 +30,16 @@ export default function InkToolsRoute() {
   return (
     <InkGate>
       <div className="mx-auto max-w-5xl space-y-6" data-ink-tools>
-        <div>
-          <h1 className="font-display text-[26px] font-bold tracking-tight text-fg sm:text-[30px]">Tools</h1>
-          <p className="mt-1 text-[13px] text-mut">Tools for your {INKPAD.chainLabel} wallets and tokens. You see every fee before you sign.</p>
-        </div>
+        <InkPageHead kicker="Tools" title="Every tool," accent="one place." />
         {groups.map((g) => (
           <section key={g} className="space-y-2.5" data-ink-tool-group={g}>
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-mut">{g}</h2>
+            <h2 className="ink-kicker">{g}</h2>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {tools.filter((t) => t.group === g).map((t) => (
-                <Link key={t.name} href={t.href} prefetch={false} className="ink-card flex min-h-[112px] flex-col rounded-[18px] p-4" data-ink-tool={t.name}>
-                  <span className="font-display text-[16px] font-semibold text-fg">{t.name}</span>
+                <Link key={t.name} href={t.href} prefetch={false} className="ink-card ink-bento group flex min-h-[124px] flex-col rounded-[20px] p-5" data-ink-tool={t.name}>
+                  <span className="font-display text-[17px] font-bold tracking-tight text-fg">{t.name}</span>
                   <span className="mt-1 flex-1 text-[12.5px] leading-snug text-mut">{t.what}</span>
-                  <span className="mt-2 text-[11px] text-mut/80">{t.cost}</span>
+                  <span className="mt-3 flex items-center justify-between gap-2"><span className="ink-chip rounded-full px-2.5 py-0.5 text-[11px]">{t.cost}</span><span className="text-[12.5px] font-semibold text-acc2 group-hover:text-fg">Open</span></span>
                 </Link>
               ))}
             </div>

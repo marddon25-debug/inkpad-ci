@@ -312,3 +312,28 @@ html[data-inkpad] .ink-art-in { animation: ink-art 0.5s ease both; }
   html[data-inkpad] .ink-ticker-run, html[data-inkpad] .ink-hero-mark, html[data-inkpad] .ink-art-in { animation: none; }
   html[data-inkpad] .ink-ticker-band { overflow-x: auto; }
 }
+
+/* ── 2026-12-22 every page in the home's look (owner: "all pages needs to look somehow like" the new home) ──
+   One page title (components/inkpad/InkPageHead.tsx), the display face on every heading, the home's fine grid
+   behind the top of each page, and its chip, tile and kicker language on the shared panels. */
+html[data-inkpad] .ink-h-page {
+  font-family: var(--font-ink-display), var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 700; letter-spacing: -0.032em; line-height: 1.04; font-size: clamp(30px, 5.4vw, 52px);
+  background: linear-gradient(180deg, #ffffff 0%, #d8ccf5 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+html[data-inkpad] .ink-h3 { background: linear-gradient(180deg, #ffffff 0%, #d8ccf5 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+html[data-inkpad] .ink-h3 .ink-serif, html[data-inkpad] .ink-h-page .ink-serif, html[data-inkpad] .ink-h1 .ink-serif { -webkit-text-fill-color: transparent; }
+/* the display face on the panels' own headings (not on figures: a wide face would cut long numbers) */
+html[data-inkpad] main :is(h1, h2, h3).font-display { font-family: var(--font-ink-display), var(--font-display), ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.025em; }
+html[data-inkpad] main h2.text-\[15px\].font-semibold { font-family: var(--font-ink-display), var(--font-display), ui-sans-serif, system-ui, sans-serif; font-weight: 600; letter-spacing: -0.02em; }
+/* the home's grid, faded, behind the top of every page */
+html[data-inkpad] #main-content { position: relative; isolation: isolate; }
+html[data-inkpad] #main-content::before {
+  content: ""; position: absolute; left: 0; right: 0; top: -12px; height: 520px; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(rgb(174 134 255 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(174 134 255 / 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 80% at 50% 0%, #000 20%, transparent 75%); mask-image: radial-gradient(ellipse 70% 80% at 50% 0%, #000 20%, transparent 75%);
+}
+html[data-inkpad] #main-content:has(.ink-home)::before { display: none; }
+/* small uppercase labels on the panels read as the home's mono kickers */
+html[data-inkpad] main .text-\[11px\].font-semibold.uppercase { font-family: var(--font-mono), ui-monospace, monospace; letter-spacing: 0.14em; }

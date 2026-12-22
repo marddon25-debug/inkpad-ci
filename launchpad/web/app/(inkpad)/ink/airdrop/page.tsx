@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { InkPageHead } from "@/components/inkpad/InkPageHead";
 import { notFound } from "next/navigation";
 import { InkAirdrop } from "@/components/inkpad/InkAirdrop";
 import { InkGate } from "@/components/inkpad/InkGate";
@@ -14,9 +15,7 @@ export default function InkAirdropPage() {
   if (!inkAirdropAddress()) notFound(); // switched off until the airdrop contract is deployed and named in the build
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <div>
-        <h1 className="font-display text-[26px] font-bold leading-tight tracking-tight text-fg sm:text-[32px]">Airdrop</h1>
-      </div>
+      <InkPageHead kicker="Multisender" title="Send to many" accent="wallets." />
       <InkGate><InkAirdrop /></InkGate>
     </div>
   );

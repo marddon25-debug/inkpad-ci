@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { InkPageHead } from "@/components/inkpad/InkPageHead";
 import { InkGate } from "@/components/inkpad/InkGate";
 import { InkLaunchForm } from "@/components/inkpad/InkLaunchForm";
 import { INKPAD } from "@/lib/inkpad/site";
@@ -11,9 +12,7 @@ export const metadata: Metadata = {
 export default function InkLaunchPage() {
   return (
     <div className="space-y-6">
-      <div className="max-w-2xl">
-        <h1 className="font-display text-[32px] font-bold leading-[1.05] tracking-tight text-fg sm:text-[44px]">Launch a token</h1>
-      </div>
+      <InkPageHead kicker="Launchpad" title="Launch a" accent="token." />
       <InkGate><InkLaunchForm /></InkGate>
     </div>
   );
