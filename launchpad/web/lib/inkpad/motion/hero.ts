@@ -55,7 +55,7 @@ vec4 behind(vec3 p, vec3 d){
 }
 float smin(float a, float b, float k){ float h = max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 float bar(vec3 p, float x, float top){
-  float d = length(vec2(p.x-x, p.y-clamp(p.y,-1.5,top-.156)))-.156;
+  vec2 b = vec2(abs(p.x-x)-.090, p.y-top+.066); float d = length(max(b,0.))+min(max(b.x,b.y),0.)-.066;   // straight sides, a flat top with soft corners
   d = max(d, length(p.xy)-.955);
   vec2 w = vec2(d+.055, abs(p.z)-.235+.055);
   return min(max(w.x,w.y),0.)+length(max(w,0.))-.055;
@@ -85,7 +85,8 @@ vec3 shade(vec3 p, vec3 rd, bool full){
     float lit = q.x < -.195 ? uLit.x : (q.x < .195 ? uLit.y : uLit.z), h = smoothstep(-.75,.55,q.y);
     float wrap = clamp(.50+.58*dot(n,KEY),0.,1.);
     vec3 pale = mix(vec3(.66,.50,1.), vec3(1.), smoothstep(.12,.72,wrap)), foot = mix(vec3(.24,.08,.66), vec3(.52,.30,1.), wrap);
-    vec3 c = mix(foot, pale, h);
+    float wet = 0.; for(int i=0;i<4;i++){ vec4 k = uDrop[i]; if(k.w>.001){ vec3 v = q-vec3(k.xy,0.); v.y /= k.z; wet = max(wet, 1.-smoothstep(.01,.13,length(v)-k.w)); } }
+    vec3 c = mix(mix(foot, pale, h), mix(vec3(.20,.05,.66), vec3(.60,.42,1.), smoothstep(.25,.95,wrap)), wet);   // a thrown drop is ink, not bar
     c += LIL*lit*.30+env(r)*(.07+.9*F)+vec3(1.)*pow(max(dot(r,KEY),0.),70.)*.9;
     return c+LIL*pow(1.-nv,2.5)*.25;
   }
@@ -136,7 +137,8 @@ void main(){
     if(near < .02){ float a = 1.-smoothstep(0.,2.2/uM.z*1.6,near); c = mix(c, vec4(mix(VIO,LIL,.7),1.), a*.85); }
   }
   for(int i=0;i<12;i++){ vec3 k = uSpray[i]; if(k.z <= 0.) continue; vec2 v = (s-k.xy)/k.z; float d = length(v), a = fall(.86,1.,d); if(a <= 0.) continue;
-    vec3 n = vec3(v, sqrt(max(0.,1.-d*d))); vec3 q = mix(vec3(.50,.30,1.), vec3(1.), clamp(.45+.75*dot(n,KEY),0.,1.))+vec3(1.)*pow(max(dot(reflect(vec3(0.,0.,-1.),n),KEY),0.),30.); c = mix(c, vec4(min(q,1.),1.), a); }
+    vec3 n = vec3(v, sqrt(max(0.,1.-d*d))); vec3 q = mix(vec3(.30,.10,.86), vec3(.78,.66,1.), clamp(.45+.75*dot(n,KEY),0.,1.))+vec3(1.)*pow(max(dot(reflect(vec3(0.,0.,-1.),n),KEY),0.),30.); c = mix(c, vec4(min(q,1.),1.), a); }
+  c *= 1.-smoothstep(.84,1.,uv.y);   // ink that climbs to the top thins out before the picture's edge
   c.rgb += (hash(f+fract(uT))-.5)/200.;
   c = clamp(c,0.,1.); c.a = max(c.a, max(c.r, max(c.g, c.b))); o = c;   // light needs its own cover: a page clips colour brighter than its alpha
 }`;
@@ -164,6 +166,8 @@ const REST = [0.031, 0.625, 0.297];
 const BAR_X = [-0.39, 0, 0.39];
 /** What each step of quality costs: canvas sharpness, ink detail, fluid detail, pressure passes. */
 const LEVELS = [[1.5, 640, 144, 18], [1.15, 480, 128, 14], [0.9, 360, 104, 12], [0.7, 256, 80, 10]] as const;
+/** One step of time in the picture; a slow screen takes several per frame, so the mark always rises at the same speed. */
+const STEP = 1 / 30;
 
 /** Starts the picture on `canvas` and returns a function that stops it and gives everything back. */
 export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => void {
@@ -192,7 +196,8 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
   const sizeTo = () => {
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
     const [sharp, ink, flow] = LEVELS[level];
-    dpr = Math.min(window.devicePixelRatio || 1, sharp);
+    // drawn a little finer than an ordinary screen shows, which smooths every edge; a phone's small, dense screen gets more
+    dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.3), coarse ? sharp * 1.35 : sharp);
     const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
     const asp = w / h, fit = (n: number): [number, number] => (asp >= 1 ? [Math.round(n * asp), n] : [n, Math.round(n / asp)]);
@@ -247,7 +252,7 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
   const live = (dt: number, m: HeroSpot): Emit[] => {
     const list: Emit[] = [];
     const X = (x: number) => (m.x + x * m.r) / W, Y = (y: number) => 1 - (m.y - y * m.r) / H, k = m.r / H;
-    grow = Math.min(1, grow + dt / 1.5);
+    grow = Math.min(1, grow + dt / 1.2);
     if (!jump && t > nextJump) { let b = Math.floor(rnd(0, 3)); if (b === lastBar) b = (b + 1) % 3; lastBar = b; jump = { bar: b, at: t }; }
     for (let i = 0; i < 3; i++) {
       let goal = REST[i] + 0.045 * Math.sin(t * (0.9 + i * 0.17) + i * 2.1);
@@ -280,8 +285,6 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
     for (const r of rips) r.age += dt;
     while (rips.length && rips[rips.length - 1].age > 4) rips.pop();
     if (ptr.on && (Math.abs(ptr.dx) > 1e-4 || Math.abs(ptr.dy) > 1e-4)) list.push({ x: ptr.x, y: ptr.y, r: 0.055, vx: ptr.dx * 52000, vy: ptr.dy * 52000, ink: 2.4, light: 2.6 });
-    ptr.dx *= 0.35; ptr.dy *= 0.35;
-    list.push(...extra.splice(0, MAX - list.length));
     return list;
   };
 
@@ -307,26 +310,35 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
     tri();
   };
 
-  let slow = 0, frames = 0, spent = 0;
+  let slow = 0, before = 0, held = false; const gaps: number[] = [];
   const frame = (now: number) => {
     raf = 0;
     if (dead || !seen || !awake || !ready) return;
     raf = requestAnimationFrame(frame);
     const gap = last ? (now - last) / 1000 : 1 / 60; last = now;
-    const dt = Math.min(gap, 1 / 30);
-    t += dt;
+    const dt = Math.min(gap, STEP), turns = Math.max(1, Math.min(5, Math.round(gap / STEP)));
     const m = opts.mark();
-    ptr.yaw += ((ptr.on ? (ptr.px - 0.5) * 0.95 : 0) - ptr.yaw) * Math.min(1, dt * 4);
-    ptr.pitch += ((ptr.on ? (0.5 - ptr.py) * -0.42 : 0) - ptr.pitch) * Math.min(1, dt * 4);
-    flow(dt, live(dt, m));
+    let list: Emit[] = [];
+    for (let i = 0; i < turns; i++) { t += dt; list = live(dt, m); }
+    ptr.dx *= 0.35; ptr.dy *= 0.35;
+    list.push(...extra.splice(0, Math.max(0, MAX - list.length)));
+    const turn = Math.min(1, dt * turns * 4);
+    ptr.yaw += ((ptr.on ? (ptr.px - 0.5) * 0.95 : 0) - ptr.yaw) * turn;
+    ptr.pitch += ((ptr.on ? (0.5 - ptr.py) * -0.42 : 0) - ptr.pitch) * turn;
+    flow(dt, list);
     draw(m);
     if (!shown) { shown = true; opts.onLive?.(); }
     // a machine that cannot keep up gets a lighter picture, and one that still cannot, the still one
-    if (gap < 0.25) { frames++; spent += gap; }
-    if (frames >= 45) {
-      const ms = (spent / frames) * 1000; frames = 0; spent = 0;
+    // (the usual frame counts, not the worst one: a page that is still loading stutters now and then)
+    if (gap < 0.25) gaps.push(gap);
+    const early = t < 2.5;
+    if (!held && gaps.length >= (early ? 16 : 45)) {
+      const ms = gaps.sort((a, b) => a - b)[gaps.length >> 1] * 1000; gaps.length = 0;
       slow = ms > 24 ? slow + 1 : 0;
-      if (slow >= 2) { slow = 0; if (level < LEVELS.length - 1) { level++; sizeTo(); } else if (ms > 60 && !opts.force) { stop(); opts.onStill?.("slow"); } }
+      // no quicker for a lighter picture: the screen itself is held to 30 a second (a phone saving power), so it gets its detail back
+      if (before && ms < 36 && Math.abs(ms - before) < 3) { held = true; level--; sizeTo(); }
+      else if (slow >= (early ? 1 : 2)) { slow = 0; if (level < LEVELS.length - 1) { before = ms; level++; sizeTo(); } else if (ms > 60 && !opts.force) { stop(); opts.onStill?.("slow"); } }
+      else before = 0;
     }
   };
   const wake = () => { if (!raf && !dead && seen && awake && ready) { last = 0; raf = requestAnimationFrame(frame); } };

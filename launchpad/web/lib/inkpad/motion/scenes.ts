@@ -7,6 +7,8 @@ const ease = (x: number) => { const t = c01(x); return t * t * (3 - 2 * t); };
 const out = (x: number) => 1 - Math.pow(1 - c01(x), 3);
 const back = (x: number) => { const t = c01(x) - 1; return 1 + 2.4 * t * t * t + 1.4 * t * t; };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** A bar of the mark: straight sides, a flat top with soft corners. `half` is half its width, `y0`/`y1` its top and foot. */
+const bar = (x: number, y0: number, y1: number, half: number, tint: number, k: number): Shape => { const r = half * 0.42; return { x, y: (y0 + y1) / 2, r, hx: half - r, hy: Math.max(0, (y1 - y0) / 2 - r), tint, k }; };
 /** 0..1 inside [a, b], held outside */
 const span = (x: number, a: number, b: number) => c01((x - a) / (b - a));
 
@@ -72,23 +74,26 @@ export const candleScene = (): Scene => {
 };
 const MAXS = 40;
 
-/** Bundler: one wallet fills many, then all of them fire at once. */
-export const bundleScene = (n = 8): Scene => withPins(({ w, h, t }, pin) => {
-  const T = 4.6, p = t % T, hx = w * 0.13, hy = h * 0.5, px = w * 0.90, shapes: Shape[] = [], mid = w * 0.50;
-  const at = (i: number) => { const u = n > 1 ? i / (n - 1) - 0.5 : 0; return { x: mid + Math.cos(u * 2.5) * w * 0.10 - w * 0.06, y: hy + u * h * 0.80 + Math.sin(t * 1.4 + i) * 1.6 }; };
+/** Bundler: one wallet fills many, then all of them fire at once. The wallets stand in two staggered columns, far enough
+ *  apart to stay round drops at every size; a narrow space (a phone's page title) gets fewer of them. */
+export const bundleScene = (rows = 4): Scene => withPins(({ w, h, t }, pin) => {
+  const z = c01((w - 90) / 190), S = mix(0.5, 1, z), m = w < 200 ? Math.min(3, rows) : rows, n = m * 2;
+  const T = 4.6, p = t % T, hx = w * mix(0.25, 0.13, z), hy = h * 0.5, px = w * mix(0.87, 0.90, z), shapes: Shape[] = [];
+  const step = Math.min(h * 0.80 / (m - 0.25), 46), side = step * 0.46, big = step * 0.31, small = big * 0.56, mid = w * 0.51;
+  const at = (i: number) => { const c = i % 2, r = (i - c) / 2; return { x: mid + (c ? side : -side) + Math.sin(t * 1.1 + i * 1.9) * 1.2 * S, y: hy + (r - (m - 1) / 2) * step + (c ? 0.25 : -0.25) * step + Math.sin(t * 1.4 + i) * 1.4 * S }; };
   let hub = 0, got = 0;
   for (let i = 0; i < n; i++) {
-    const a = at(i), f = ease(span(p, 0.15 + i * 0.09, 0.95 + i * 0.09)), g = ease(span(p, 2.75, 3.45)), full = f * (1 - ease(span(p, 2.7, 3.0)));
-    if (f > 0 && f < 1) { shapes.push({ x: mix(hx, a.x, f), y: mix(hy, a.y, f) - Math.sin(f * 3.1416) * 8, r: 6, k: 18, tint: 1 }); hub = Math.max(hub, 1 - f); }
-    shapes.push({ x: a.x, y: a.y, r: 7.5 + 5.5 * full, k: 14, tint: full });
-    if (g > 0 && g < 1) shapes.push({ x: mix(a.x, px, g * g), y: mix(a.y, hy, ease(g)), r: 7, k: 22, tint: 1 });
+    const a = at(i), f = ease(span(p, 0.15 + i * 0.09, 0.95 + i * 0.09)), g = ease(span(p, 2.75 + (i % 2 ? 0 : 0.08), 3.45)), full = f * (1 - ease(span(p, 2.7, 3.0)));
+    if (f > 0 && f < 1) { shapes.push({ x: mix(hx, a.x, f), y: mix(hy, a.y, f) - Math.sin(f * 3.1416) * 8 * S, r: small * 0.7, k: 12 * S, tint: 1 }); hub = Math.max(hub, 1 - f); }
+    shapes.push({ x: a.x, y: a.y, r: mix(small, big, full), k: 3, tint: full });
+    if (g > 0 && g < 1) shapes.push({ x: mix(a.x, px, g * g), y: mix(a.y, hy, ease(g) * 0.8), r: small * 0.9, k: 8 * S, tint: 1 });
     got = Math.max(got, span(p, 3.2, 3.5) * (1 - ease(span(p, 3.5, 4.4))));
   }
   const R = Math.min(38, h * 0.18);
-  shapes.push({ x: hx, y: hy, r: R * 0.82 + hub * 3, k: 26 });
-  shapes.push({ x: px, y: hy, r: 20, hx: 5 + got * 3, hy: h * 0.18 + got * 9, k: 34, tint: got * 0.45 });
+  shapes.push({ x: hx, y: hy, r: (R * 0.82 + hub * 3) * mix(0.62, 1, z), k: 16 * S });
+  shapes.push({ x: px, y: hy, r: 20 * S, hx: (5 + got * 3) * S, hy: (h * 0.18 + got * 9) * mix(0.8, 1, z), k: 14 * S, tint: got * 0.45 });
   pin("hub", hx, hy); pin("pool", px, hy);
-  return { shapes, bevel: 15, glow: 0.28 };
+  return { shapes, bevel: mix(9, 14, z), glow: 0.28 };
 });
 
 /** Bridge: drops cross from one shore to the other. */
@@ -137,15 +142,22 @@ export const holdScene = (parts?: () => readonly number[]): Scene => {
   });
 };
 
-/** Multisender: one drop becomes many equal ones. */
-export const splitScene = (rows = 7): Scene => ({ w, h, t }) => {
-  const T = 3.8, p = t % T, x0 = w * 0.16, y0 = h * 0.5, shapes: Shape[] = [], go = span(p, 0.6, 2.0), fade = 1 - ease(span(p, 3.0, 3.6));
-  shapes.push({ x: x0, y: y0, r: Math.min(30, h * 0.2) * mix(1, 0.42, ease(go)) * (p > 3.2 ? mix(1, 2.38, ease(span(p, 3.2, 3.8))) : 1), k: 30 });
-  for (let i = 0; i < rows; i++) {
-    const g = ease(span(p, 0.5 + i * 0.05, 1.7 + i * 0.05)), y = h * 0.5 + ((i - (rows - 1) / 2) / rows) * h * 0.86;
-    if (g > 0) shapes.push({ x: mix(x0, w * 0.84, g), y: mix(y0, y, ease(g * 1.25)), r: 8 * fade + 0.1, k: 24, tint: g });
+/** Multisender: one drop feeds many wallets, the same measure to each. They stand apart in staggered columns, so they stay
+ *  round drops at every size; a narrow space gets fewer of them. */
+export const splitScene = (): Scene => ({ w, h, t }) => {
+  const z = c01((w - 90) / 190), S = mix(0.5, 1, z), cols = w < 200 ? 2 : 3, m = w < 200 ? 3 : 4, n = cols * m;
+  const T = 4.6, p = t % T, hx = w * mix(0.24, 0.15, z), hy = h * 0.5, cx = w * mix(0.74, 0.69, z), shapes: Shape[] = [];
+  const step = Math.min(h * 0.80 / (m - 0.25), 46), gap = step * 0.98, big = step * 0.31, small = big * 0.5;
+  let hub = 0;
+  for (let i = 0; i < n; i++) {
+    const s = (i * 5) % n, c = s % cols, r = (s - c) / cols, f = span(p, 0.15 + i * 0.1, 0.85 + i * 0.1), e = ease(f);
+    const x = cx + (c - (cols - 1) / 2) * gap + Math.sin(t * 1.1 + s * 1.9) * 1.2 * S, y = hy + (r - (m - 1) / 2) * step + (c % 2 ? 0.25 : -0.25) * step + Math.sin(t * 1.4 + s) * 1.4 * S;
+    const full = back(span(p, 0.8 + i * 0.1, 1.25 + i * 0.1)) * (1 - ease(span(p, 3.6, 4.1)));
+    if (f > 0 && f < 1) { shapes.push({ x: mix(hx, x, e), y: mix(hy, y, e) - Math.sin(e * 3.1416) * h * 0.13, r: small * 1.1, k: 12 * S, tint: 1 }); hub = Math.max(hub, 1 - f); }
+    shapes.push({ x, y, r: mix(small, big, full), k: 3, tint: c01(full) });
   }
-  return { shapes, bevel: 14, glow: 0.28 };
+  shapes.push({ x: hx, y: hy, r: (Math.min(38, h * 0.18) + hub * 3) * mix(0.62, 1, z), k: 16 * S });
+  return { shapes, bevel: mix(9, 14, z), glow: 0.28 };
 };
 
 /** The launch, told by scrolling: `at()` is how far the reader has scrolled through it, 0 to 1. */
@@ -174,7 +186,7 @@ export const storyScene = (at: () => number): Scene => {
     } else pin("coin", X, L, 0);
     pin("supply", X + u * 0.30, h * 0.30, ease(span(s, 0.44, 0.50)) * (1 - span(s, 0.54, 0.58)));
     // 3. the market: columns grow out of the pool
-    if (s > 0.51) bars.forEach((_, i) => { const q = top(i); if (q > 1) shapes.push({ x: bx(i), y: L - q / 2 + u * 0.05, r: u * 0.036, hx: 0.5, hy: Math.max(0, q / 2 + u * 0.05 - u * 0.036), k: 20, tint: i % 3 === 1 ? 1 : i === last ? 0.75 : 0 }); });
+    if (s > 0.51) bars.forEach((_, i) => { const q = top(i); if (q > 1) shapes.push(bar(bx(i), L - q, L + u * 0.10, u * 0.038, i % 3 === 1 ? 1 : i === last ? 0.75 : 0, 14)); });
     // 4. every trade sends a drop to its maker
     const pay = ease(span(s, 0.76, 0.84)), mx = w * 0.5 - u * 0.30, my = h * 0.17;
     if (pay > 0) {
@@ -196,7 +208,7 @@ export const feeScene = (parts: () => number[]): Scene => {
     for (let i = 0; i < n; i++) {
       at[i] ??= 0; v[i] ??= 0; v[i] += ((p[i] - at[i]) * 120 - v[i] * 11) * dt; at[i] += v[i] * dt;
       const x = gap * (i + 0.5), near = ptr.on ? Math.exp(-Math.pow((ptr.x - x) / (gap * 0.5), 2)) * 7 : 0, q = Math.max(0, at[i]) * (h * 0.66) + near + 2.5 * Math.sin(t * 1.7 + i * 1.4) * Math.min(1, at[i] * 8);
-      if (p[i] > 0 || at[i] > 0.004) shapes.push({ x, y: L - q / 2 + 12, r: W, hx: 1, hy: Math.max(0, q / 2 + 12 - W * 0.4), k: 30, tint: [0, 1, 0.45, 0.12, 0.8][i % 5] });
+      if (p[i] > 0 || at[i] > 0.004) shapes.push(bar(x, L - q - W * 0.4, L + 24, W + 1, [0, 1, 0.45, 0.12, 0.8][i % 5], 20));
       pin(`fee${i}`, x, L - q - W * 0.6 - 18);
     }
     return { shapes, level: L, wave: 2.4, bevel: 18, glow: 0.3 };
@@ -218,7 +230,7 @@ export const keysScene = (): Scene => {
       const e = Math.abs(i / (n - 1) - 0.5) * 2, idle = h * (0.10 + 0.20 * e * e) + h * 0.055 * (Math.sin(t * 1.1 + i * 0.62) + Math.sin(t * 0.7 - i * 0.35));
       const near = ptr.on ? Math.exp(-Math.pow((ptr.x - X(i)) / (gap * 2.1), 2)) * h * 0.24 : 0;
       y[i] ??= 0; v[i] ??= 0; v[i] += ((idle + near - y[i]) * 90 - v[i] * 9) * dt; y[i] += v[i] * dt;
-      const q = Math.max(4, y[i]); shapes.push({ x: X(i), y: h - q / 2 + 20, r: gap * 0.31, hx: 0.5, hy: Math.max(0, q / 2 + 20 - gap * 0.31), k: 16, tint: i % 4 === 1 ? 1 : i % 7 === 3 ? 0.5 : 0 });
+      const q = Math.max(4, y[i]); shapes.push(bar(X(i), h - q, h + 40, gap * 0.32, i % 4 === 1 ? 1 : i % 7 === 3 ? 0.5 : 0, 10));
     }
     for (const f of [...fly]) { f.vy += h * 2.1 * dt; f.y += f.vy * dt; f.x += f.vx * dt; if (f.y > h) { fly.splice(fly.indexOf(f), 1); continue; } shapes.push({ x: f.x, y: f.y, r: gap * 0.17, k: 26, tint: 1 }); }
     return { shapes: shapes.slice(-MAXS), bevel: gap * 0.30, glow: 0.3 };
@@ -257,4 +269,4 @@ export const burnScene = (): Scene => ({ w, h, t }) => {
  *  so it takes over from the still without a jump. */
 export const SCENES = { launch: launchScene, candles: candleScene, bundle: () => bundleScene(), bridge: bridgeScene, hold: () => holdScene(), split: () => splitScene(), keys: keysScene, gather: () => gatherScene(), burn: burnScene, docs: () => feeScene(() => [0.42, 0.86, 0.3, 0.62, 0.18]) } as const;
 export type SceneName = keyof typeof SCENES;
-export const STILL_AT: Record<SceneName, number> = { launch: 4.4, candles: 0.9, bundle: 1.05, bridge: 2.1, hold: 3, split: 1.75, keys: 1.6, gather: 2, burn: 1.35, docs: 3 };
+export const STILL_AT: Record<SceneName, number> = { launch: 4.4, candles: 0.9, bundle: 1.05, bridge: 2.1, hold: 3, split: 1.6, keys: 1.6, gather: 2, burn: 1.35, docs: 3 };

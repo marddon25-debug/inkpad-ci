@@ -71,7 +71,7 @@ export function InkSea({ quiet }: { quiet: string }) {
       const words = document.querySelector<HTMLElement>(quiet);
       stop = mountInkHero(cv, {
         force: forced(),
-        mark: () => { const w = cv.clientWidth, h = cv.clientHeight, wide = w >= 900, r = wide ? Math.min(w * 0.15, h * 0.285, 235) : Math.min(w * 0.335, h * 0.225); return { x: w / 2, y: h - r * (wide ? 0.8 : 0.86), r }; },
+        mark: () => { const w = cv.clientWidth, h = cv.clientHeight, wide = w >= 900, r = wide ? Math.min(w * 0.15, h * 0.285 + Math.max(0, h - 780) * 0.1, 270) : Math.min(w * 0.335, h * 0.225); return { x: w / 2, y: h - r * (wide ? 0.8 : 0.86), r }; },
         quiet: () => { if (!words) return null; const a = words.getBoundingClientRect(), b = cv.getBoundingClientRect(); return { x: a.left - b.left + a.width * 0.04, y: a.top - b.top, w: a.width * 0.92, h: a.height }; },
         onLive: () => { el.dataset.live = "on"; },
         onStill: () => { el.dataset.live = "still"; },
@@ -85,7 +85,7 @@ export function InkSea({ quiet }: { quiet: string }) {
         <defs><radialGradient id="inkSeaDisc" cx="35%" cy="28%" r="82%"><stop offset="0" stopColor="#8a52ff" /><stop offset="0.5" stopColor="#5a24d8" /><stop offset="1" stopColor="#24105c" /></radialGradient>
           <linearGradient id="inkSeaBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#ae86ff" /></linearGradient></defs>
         <circle cx="32" cy="32" r="31.6" fill="url(#inkSeaDisc)" fillOpacity="0.55" stroke="#ae86ff" strokeOpacity="0.7" strokeWidth="0.5" />
-        <path d="M14.5 58.79V36A5 5 0 0 1 24.5 36V63.11A32 32 0 0 1 14.5 58.79ZM27 63.61V17A5 5 0 0 1 37 17V63.61A32 32 0 0 1 27 63.61ZM39.5 63.11V27.5A5 5 0 0 1 49.5 27.5V58.79A32 32 0 0 1 39.5 63.11Z" fill="url(#inkSeaBar)" />
+        <path d="M14.5 58.79V33.1A2.1 2.1 0 0 1 16.6 31H22.4A2.1 2.1 0 0 1 24.5 33.1V63.11A32 32 0 0 1 14.5 58.79ZM27 63.61V14.1A2.1 2.1 0 0 1 29.1 12H34.9A2.1 2.1 0 0 1 37 14.1V63.61A32 32 0 0 1 27 63.61ZM39.5 63.11V24.6A2.1 2.1 0 0 1 41.6 22.5H47.4A2.1 2.1 0 0 1 49.5 24.6V58.79A32 32 0 0 1 39.5 63.11Z" fill="url(#inkSeaBar)" />
       </svg>
       <canvas />
     </div>

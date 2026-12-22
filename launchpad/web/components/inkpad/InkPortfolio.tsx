@@ -74,9 +74,9 @@ export function InkPortfolio() {
   return (
     <div className="space-y-4" data-ink-portfolio>
       {head}
-      <div className="card grid grid-cols-2 gap-x-4 gap-y-5 p-5 sm:grid-cols-3 sm:p-6">
+      <div className="card grid grid-cols-[1.2fr_1fr] gap-x-4 gap-y-5 p-5 sm:grid-cols-3 sm:p-6">
         <div className="col-span-2 sm:col-span-1"><div className="text-[12.5px] text-mut">Total value</div><div key={total} className="lq-num lq-roll mt-1 text-[40px] leading-none" data-ink-total>{total}</div><div className="num mt-2 text-[12.5px] text-mut">{shortAddr(address)}</div></div>
-        <div><div className="text-[12.5px] text-mut">ETH on {INKPAD.chainLabel}</div><div className="lq-num mt-1.5 text-[20px] leading-tight" data-ink-eth>{v.eth}</div><div className="num mt-0.5 text-[12px] text-mut">{usd(v.ethUsd)}</div></div>
+        <div><div className="text-[12.5px] text-mut">ETH on {INKPAD.chainLabel}</div><div className="lq-num mt-1.5 whitespace-nowrap text-[20px] leading-tight" data-ink-eth>{v.eth.split(" ")[0]}<span className="text-[13px] tracking-normal"> {v.eth.split(" ")[1] ?? ""}</span></div><div className="num mt-0.5 text-[12px] text-mut">{usd(v.ethUsd)}</div></div>
         <div><div className="text-[12.5px] text-mut">Tokens</div><div className="lq-num mt-1.5 text-[20px] leading-tight">{usd(v.tokensUsd)}</div><div className="num mt-0.5 text-[12px] text-mut">{v.unreadHoldings ? "-" : `${v.rows.length} held`}</div></div>
       </div>
       <section className="card p-4 sm:p-5" aria-labelledby="ink-holdings">

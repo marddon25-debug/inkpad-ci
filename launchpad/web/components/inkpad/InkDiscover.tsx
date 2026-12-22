@@ -31,7 +31,8 @@ function Flags({ t }: { t: TokenSummary }) {
     </>
   );
 }
-const Pair = ({ t }: { t: TokenSummary }) => <span className="truncate"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className="opacity-70"> / {inkCoinName(t.quoteSymbol)}</span> : null}</span>;
+// (on a phone's list line an ETH pair goes without saying: the ticker, the volume and the tax need the room; any other coin is named)
+const Pair = ({ t, line }: { t: TokenSummary; line?: boolean }) => <span className="truncate"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className={clsx("opacity-70", line && inkCoinName(t.quoteSymbol) === "ETH" && "max-sm:hidden")}> / {inkCoinName(t.quoteSymbol)}</span> : null}</span>;
 
 function Card({ t, i, now }: { t: TokenSummary; i: number; now: number }) {
   const cap = capOf(t);
@@ -69,7 +70,7 @@ function Row({ t, i, now }: { t: TokenSummary; i: number; now: number }) {
         <InkSpin address={t.address} symbol={t.symbol} logo={t.logo} size={44} i={i} spin={false} />
         <span className="min-w-0">
           <b className="block truncate text-[16px] font-bold leading-tight text-fg">{t.name || "-"}</b>
-          <span className="lq-soft mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px]"><Pair t={t} /><span className="num shrink-0 sm:hidden">Vol {volOf(t)}</span><Flags t={t} /></span>
+          <span className="lq-soft mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px]"><Pair t={t} line /><span className="num shrink-0 sm:hidden">Vol {volOf(t)}</span><Flags t={t} /></span>
         </span>
       </span>
       <InkLine pts={t.spark} i={i % 8} id={`r${i}`} className="lq-row-spark" />

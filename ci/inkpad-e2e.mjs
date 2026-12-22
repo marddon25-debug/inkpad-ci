@@ -932,7 +932,9 @@ async function main() {
       const items = await page.evaluate(() => [...document.querySelectorAll("[data-ink-more-menu] a")].map((a) => { const r = a.getBoundingClientRect(); return { label: (a.textContent || "").trim(), ok: r.left >= 0 && r.right <= window.innerWidth + 0.5 && r.top >= 0 && r.bottom <= window.innerHeight + 0.5 && r.height > 0 }; }));
       check(items.length >= 2 && items.every((t) => t.ok) && items.some((t) => t.label === "Docs"), `Header: More opens on a 390 px screen with every entry on screen (${items.map((t) => `${t.label}${t.ok ? "" : " HIDDEN"}`).join(", ") || "none"})`);
       await shot(page, "header-more-phone");
-      await page.locator("[data-ink-more-menu] a", { hasText: "Docs" }).click();
+      await page.setViewportSize({ width: 390, height: 844 }); // (the picture leaves a desktop-size window, where the phone's bar and its menu are not on screen)
+      if (!(await page.locator("[data-ink-more-menu]:visible").count())) await page.locator("[data-ink-more] > button:visible").click();
+      await page.locator("[data-ink-more-menu]:visible a", { hasText: "Docs" }).click();
       await page.waitForURL(/\/ink\/docs/, { timeout: 15000 }).catch(() => {});
       check(/\/ink\/docs/.test(page.url()) && (await page.locator("[data-ink-more-menu]").count()) === 0, `Header: a More entry opens its page and the menu closes (${page.url().replace(/^https?:\/\/[^/]+/, "")})`);
       await page.goto(`${BASE}/ink/tools`, { waitUntil: "networkidle" });

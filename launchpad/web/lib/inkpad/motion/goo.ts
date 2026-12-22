@@ -42,7 +42,9 @@ void main(){
     c += vec3(1.)*(smoothstep(.90,.97,dot(r,KEY))*.75+pow(max(dot(r,KEY),0.),14.)*.18)*mix(1.,.30,smoothstep(.3,.9,sea)); // the lamp
     a = clamp(.5-d,0.,1.); c *= a;
   }
-  float gl = uGlow*exp(-max(d,0.)/22.); vec3 l = mix(VIO,LIL,.35)*gl*(1.-a); c += l; a = max(a, max(c.r,max(c.g,c.b)));
+  // the light around a shape ends on its own, and before the picture does, so no picture shows as a box of haze
+  float ed = min(min(p.x,uRes.x-p.x),min(p.y,uRes.y-p.y));
+  float gl = uGlow*exp(-max(d,0.)/22.)*(1.-smoothstep(24.,84.,d))*smoothstep(0.,30.,ed); vec3 l = mix(VIO,LIL,.35)*gl*(1.-a); c += l; a = max(a, max(c.r,max(c.g,c.b)));
   o = vec4(min(c,1.), min(a,1.));
 }`;
 

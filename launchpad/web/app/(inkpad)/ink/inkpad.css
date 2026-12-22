@@ -115,7 +115,7 @@ html[data-inkpad] .trade-panel [aria-label="Trade side"] .bg-danger { background
 html[data-inkpad] .trade-panel [aria-label="Trade side"] .text-ink { color: #fff; }
 
 /* headings and figures: the wide face (not on table figures: it would cut long numbers) */
-html[data-inkpad] .ink-shell main :is(h1, h2, h3).font-display, html[data-inkpad] .ink-shell main h2.text-\[15px\].font-semibold { font-stretch: 118%; font-weight: 750; letter-spacing: -0.03em; }
+html[data-inkpad] .ink-shell main :is(h1, h2, h3).font-display, html[data-inkpad] .ink-shell main h2.text-\[15px\].font-semibold { font-stretch: 118%; font-weight: 750; letter-spacing: -0.014em; }
 html[data-inkpad] .ink-shell .num { font-variant-numeric: tabular-nums; letter-spacing: -0.015em; }
 
 /* the header floats: a drop of dark glass; content scrolls under it */
@@ -181,6 +181,9 @@ html[data-inkpad] .ink-tabbar {
   -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
 }
 /* the bead of ink behind the open tab: it runs to the next one when the page changes */
+/* icons: one clean line each, no gloss and no shadow */
+html[data-inkpad] .ico { filter: none; }
+html[data-inkpad] .ico > g[mask], html[data-inkpad] .ico > path[fill^="url("] { display: none; }
 html[data-inkpad] .ink-tabbar { font-stretch: 88%; } /* (the seven labels keep clear of each other on a 360 px phone) */
 html[data-inkpad] .ink-tabbar::before { content: ""; position: absolute; top: 9px; left: calc(100% / var(--n) * (var(--at) + 0.5)); width: 44px; height: 29px; margin-left: -22px; border-radius: 999px; background: var(--ink-wet); box-shadow: var(--ink-wet-edge), 0 10px 22px -8px rgb(113 50 245 / 0.95); transition: left 0.55s cubic-bezier(0.25, 1.4, 0.4, 1); }
 html[data-inkpad] .ink-tab { -webkit-tap-highlight-color: transparent; transition: color 0.2s; }
