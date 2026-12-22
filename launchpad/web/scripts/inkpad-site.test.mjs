@@ -349,6 +349,35 @@ test("the token header's price is the newest one known: the token's own read, or
   assert.equal(inkSpot(4, [at(20, 5)], 0), 4, "before the clock is known only a match counts");
 });
 
+test("after a trade every list says what the token's page says: its figures are lent for a minute, and only read ones", async () => {
+  const L = await import("../lib/inkpad/lent.ts");
+  const A = "0x00000000000000000000000000000000000000Aa", B1 = "0x00000000000000000000000000000000000000bb", T0 = 1e12;
+  const rows = [
+    { address: A, symbol: "A", priceBase: 2, priceUsd: 6000, mcapBase: 200, mcapUsd: 600_000, stats: { volume24hUsd: 5, holders: 9, createdAt: 7, changePct: 1 } },
+    { address: B1, symbol: "B", priceBase: 0, priceUsd: 0, mcapBase: 0, mcapUsd: 0, stats: null },
+  ];
+  assert.equal(L.withInkLent(rows, T0), rows, "nothing lent: the very same list");
+  let told = 0; const stop = L.onInkLent(() => { told++; });
+  const e0 = L.inkLentEdition();
+  L.inkLend(A.toLowerCase(), { price: 3, cap: 300, quoteUsd: 3100, changePct: 50, volume24hUsd: 0 }, T0);
+  assert.equal(told, 1); assert.notEqual(L.inkLentEdition(), e0);
+  const [a, b] = L.withInkLent(rows, T0 + 1000);
+  assert.deepEqual([a.priceBase, a.priceUsd, a.mcapBase, a.mcapUsd], [3, 9300, 300, 930_000]);
+  assert.deepEqual(a.stats, { volume24hUsd: 0, holders: 9, createdAt: 7, changePct: 50 }, "a read zero is a figure; what the page does not lend stays");
+  assert.equal(b, rows[1]); assert.equal(rows[0].priceBase, 2, "the feed's own list is left as it is");
+  // the same figures again: later, but nothing to draw
+  L.inkLend(A, { price: 3, cap: 300, quoteUsd: 3100, changePct: 50, volume24hUsd: 0 }, T0 + 30_000); assert.equal(told, 1);
+  assert.notEqual(L.withInkLent(rows, T0 + 80_000), rows); assert.equal(L.withInkLent(rows, T0 + 30_000 + L.INK_LENT_MS + 1), rows, "a minute later the list's own read is back");
+  // unread figures: never lent, and never in place of the list's
+  L.inkLend(A, { price: 4, cap: 400, quoteUsd: 0, changePct: null, volume24hUsd: null }, T0 + 200_000);
+  const [c] = L.withInkLent(rows, T0 + 200_001);
+  assert.deepEqual([c.priceUsd, c.mcapUsd, c.stats.volume24hUsd, c.stats.changePct], [12_000, 1_200_000, 5, 1]);
+  for (const bad of [0, NaN, -1, Infinity]) L.inkLend(B1, { price: bad, cap: 5, quoteUsd: 1 }, T0 + 200_000);
+  L.inkLend(B1, { price: 5, cap: 5, quoteUsd: 1 }, T0 + 200_000);
+  assert.equal(L.withInkLent(rows, T0 + 200_001)[1], rows[1], "a list without a price is not given one");
+  stop(); L.inkLend(A, { price: 9, cap: 900, quoteUsd: 1 }, T0 + 200_002); assert.equal(told, 3);
+});
+
 test("portfolio values: the token feed's prices, and no total while a value is unknown", async () => {
   const P = await import("../lib/inkpad/portfolio.ts");
   const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), Q = "the quote's USD price";

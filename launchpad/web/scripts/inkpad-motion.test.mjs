@@ -3,7 +3,7 @@
 // hit a column before the column had a speed once made it infinitely tall.)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { register } from "node:module";
 register(new URL("./ts-esm-hook.mjs", import.meta.url));
@@ -103,4 +103,22 @@ test("every solid icon has its still, large and small, and a program of its own"
     assert.ok(view.length === 4 && view.every(Number.isFinite) && view[3] > 0, `${n}: held at ${view}`);
   }
   assert.ok(Number.isFinite(I.SOLID_AT));
+});
+
+test("a slow screen gets fewer pixels, but never fewer than the page itself has", async () => {
+  const { lightest } = await import("../lib/inkpad/motion/goo.ts");
+  assert.equal(lightest(1, 1), 1); assert.equal(lightest(1, 1.5), 0.75);
+  for (const dpr of [2, 2.6, 3]) assert.equal(lightest(1, dpr), 0.5625);
+  for (const dpr of [0.8, 1, 1.25, 1.5, 2, 3]) { const low = lightest(1, dpr); assert.ok(low * Math.min(dpr, 2) >= Math.min(0.95, dpr), `${low} at ${dpr}`); assert.equal(lightest(low, dpr), low); }
+});
+
+test("every wallet the wallet window can name has its logo, and no logo is left over", async () => {
+  const C = await import("../lib/client/wallets/core.ts"), F = await import("../lib/client/wallets/connectFlow.ts");
+  const sheet = readFileSync(new URL("../components/inkpad/InkWalletSheet.tsx", import.meta.url), "utf8");
+  const list = (name) => [...new RegExp(`const ${name} = (?:new Set\\()?\\[([^\\]]*)\\]`).exec(sheet)[1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+  const logos = list("LOGOS"), asked = new Set([...list("GET"), ...F.handoffsFor("evm").map((w) => C.walletBrand(w.name)).filter((id) => C.evmCovers(id, 57073))]);
+  assert.ok(asked.size >= 6);
+  for (const id of asked) assert.ok(logos.includes(id), `no logo for ${id}`);
+  for (const id of logos) { assert.ok(C.CATALOG.some((c) => c.id === id), id); light(`ink-icons/wallets/${id}.webp`, 4_000); }
+  assert.deepEqual(readdirSync(new URL("../public/ink-icons/wallets/", import.meta.url)).filter((f) => f.endsWith(".webp")).sort(), logos.map((n) => `${n}.webp`).sort());
 });

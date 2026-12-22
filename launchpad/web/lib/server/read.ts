@@ -18,6 +18,7 @@ import { poolAbi } from "../generated/pool.abi";
 import { MULTICALL3, mapLimited } from "./cache";
 import { isRateLimitError, logGate, logSweepConcurrency, rateLimitBackoffMs } from "./logSweep";
 import { searchFirstBlock as searchDeployBlock } from "../inkpad/firstBlock"; // the same search, eight reads at a time
+import { inkTape } from "../inkpad/server/padReader";
 import { launchSwaps } from "./evmHolders";
 import { storedEvmTape } from "./tradeStore";
 import { isV4Hook, v4Price, v4VenueOf } from "./padV4Venue";
@@ -790,13 +791,17 @@ const isDirectV2Token = (c: ChainClients, token: Address) => directV2Tokens.has(
 async function getAllTokenAddresses(c: ChainClients): Promise<Address[]> {
   const seen = new Set<string>();
   const out: Address[] = [];
-  const v3Pads = [c.addr.launchpad, ...c.addr.legacyLaunchpads].filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a));
-  for (const pad of v3Pads) {
-    for (const t of await enumeratePad(c, pad)) {
+  // (the oldest pad first: what a replaced pad launched is older than all of the current one's, and the feed is turned
+  // round to show the newest first)
+  const v3Pads = [...[...c.addr.legacyLaunchpads].reverse(), c.addr.launchpad].filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a));
+  const named = await Promise.all(v3Pads.map((pad) => enumeratePad(c, pad)));
+  for (const [i, pad] of v3Pads.entries()) {
+    for (const t of named[i]) {
       const k = t.toLowerCase();
       if (!seen.has(k)) {
         seen.add(k);
         out.push(t);
+        ownerPadCache.set(`${c.cfg.key}:${k}`, pad); // the pad that lists it launched it
       }
     }
   }
@@ -951,7 +956,7 @@ interface Parts {
 async function finishQuoteSnipe(c: ChainClients, token: Address, t: TokenSummary): Promise<TokenSummary> {
   const q = t.antiSnipeQuote;
   if (!t.antiSnipePending && !(q && (!q.pad || q.exemptCount === null))) return t;
-  const pad = ((q?.pad || c.addr.launchpad) as Address);
+  const pad = ((q?.pad || ownerPadCache.get(`${c.cfg.key}:${token.toLowerCase()}`) || c.addr.launchpad) as Address);
   const [startedAt, exempt] = await Promise.all([q?.startedAt ? q.startedAt : learnStart(c, token), exemptState(c, pad, token).catch(() => null)]);
   if (!startedAt) return t; // still unread, and still says so
   const now = Math.floor(Date.now() / 1000), dur = t.launchTaxDurationSec;
@@ -1099,7 +1104,6 @@ const p0key = (c: ChainClients, pool: Address) => `${c.cfg.key}:${pool.toLowerCa
  *  from `pool` on. Resolved once per pad, then cached; current and legacy pads on the same
  *  chain are allowed to have different shapes. */
 const padAbiAt = (c: ChainClients, pad: Address) => padAbiForClient(c.publicClient, c.cfg.chainId, pad);
-const padAbi = (c: ChainClients) => padAbiAt(c, c.addr.launchpad);
 
 /**
  * Did the CHAIN answer this failed read, or did the read never happen?
@@ -1212,7 +1216,7 @@ async function summarize(c: ChainClients, token: Address): Promise<TokenSummary>
   let sqrtPriceX96: bigint | null = null;
   let isT0 = false;
   let v2Reserves: readonly [bigint, bigint] | null = null;
-  if (st.gradV2) {
+  if (st.gradV2 && !isV4Hook(await v4VenueOf(c), st.pool)) {
     // A v2 PAIR, not a v3 pool. `slot0()` does not exist on one, so the read below would
     // revert and take this token off every surface the moment it graduated.
     const pool = st.pool as Address;
@@ -1271,7 +1275,8 @@ async function summarize(c: ChainClients, token: Address): Promise<TokenSummary>
  * a custom curve published against the default 8-base target would show the wrong progress.
  */
 async function curveFor(c: ChainClients, pad: Address, token: Address, st: LaunchState): Promise<CurveParams> {
-  if (!needsCurveOf(c.cfg, pad, st)) return DEFAULT_CURVE;
+  // (Ink: the pads replaced by new contracts have adjustable curves as well)
+  if (!needsCurveOf(c.cfg, c.cfg.key === "ink-mainnet" ? c.addr.launchpad : pad, st)) return DEFAULT_CURVE;
   const hit = curveCache.get(tkey(c, token));
   if (hit) return hit.curve;
   try {
@@ -1488,7 +1493,10 @@ async function summarizeBatch(c: ChainClients, tokens: Address[], verified: Set<
   // Resolved BEFORE the batch is built rather than per sub-call: a multicall decodes every
   // returnData with the ABI it was handed, so the shape has to be known one round trip early.
   // It costs a round trip once per chain per process and nothing after that.
-  const [lpAbi, v4] = await Promise.all([padAbi(c), v4VenueOf(c)]);
+  // A token of a replaced pad is asked for there (getAllTokenAddresses and ownerPad know whose it is).
+  const padOf = (t: Address): Address => ownerPadCache.get(`${c.cfg.key}:${t.toLowerCase()}`) ?? c.addr.launchpad;
+  const [abis, v4] = await Promise.all([Promise.all([...new Set(tokens.map(padOf))].map(async (p) => [p, await padAbiAt(c, p)] as const)).then((x) => new Map(x)), v4VenueOf(c)]);
+  const atPad = (abi: unknown, fn: string, token: Address) => ({ ...lpCall(c, abi, fn, [token]), address: padOf(token) });
   // Custom curves: one more sub-call per not-yet-cached token, IN this wave - the launch's mode
   // is not known yet, and a second wave just for this would cost a round trip on a feed whose
   // wave B is often empty. A V3LP token answers (0, 0), which is cheap and ignored.
@@ -1498,8 +1506,8 @@ async function summarizeBatch(c: ChainClients, tokens: Address[], verified: Set<
   const plans: Plan[] = tokens.map((token) => {
     const imm = immutableCache.get(tkey(c, token));
     const pinned = poolCache.get(tkey(c, token))?.pool;
-    const p: Plan = { token, imm, pinned, launch: push(lpCall(c, lpAbi, "getLaunch", [token])), snipe: push(tkCall(token, "antiSnipe")) };
-    if (customPad && !curveCache.has(tkey(c, token))) p.curve = push(lpCall(c, curveOfAbi, "curveOf", [token]));
+    const p: Plan = { token, imm, pinned, launch: push(atPad(abis.get(padOf(token)), "getLaunch", token)), snipe: push(tkCall(token, "antiSnipe")) };
+    if (customPad && !curveCache.has(tkey(c, token))) p.curve = push(atPad(curveOfAbi, "curveOf", token));
     if (imm) p.bal = push(tkCall(token, "balanceOf", [imm.creator]));
     else {
       p.name = push(tkCall(token, "name"));
@@ -1768,6 +1776,14 @@ async function sparkAll(c: ChainClients, list: TokenSummary[]): Promise<void> {
     } else stale.push(s);
   }
   if (stale.length === 0) return;
+  if (c.cfg.key === "ink-mainnet") {
+    // Ink: every token's trades are in the pad's one history (lib/inkpad/server/padReader.ts); nothing else is swept
+    for (const s of stale) {
+      const own = await inkTape(s.address, 60_000).catch(() => null);
+      if (own) s.spark = finishSpark(`${c.cfg.key}:${s.address.toLowerCase()}`, s, own.map((t) => t.priceBase).filter((p) => p > 0));
+    }
+    return;
+  }
 
   const padStale = stale.filter((s) => s.mode !== "V2PAIR");
   for (const s of stale.filter((x) => x.mode === "V2PAIR")) {
@@ -2346,6 +2362,12 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
   const key = `${c.cfg.key}:${address.toLowerCase()}`;
   const cached = tradesCache.get(key);
   const age = cached ? Date.now() - cached.at : Infinity;
+  if (cached && live?.fresh && c.cfg.key === "ink-mainnet") {
+    // Ink: the list held here can come from a reading that began before the viewer's own trade landed, however new it
+    // looks. The pad's history begins one now, and one serves everyone who asks in that moment.
+    const own = await inkTape(address, 0).catch(() => null);
+    if (own) { wholeTapes.add(own); tradesCache.set(key, { at: Date.now(), data: own }); return own; }
+  }
   if (cached && age < (live?.fresh ? 1000 : TRADES_FRESH)) return cached.data;
   // a read asked for right after the viewer's own trade must look at the chain's head as it is now: the head kept for
   // 2 s (and the client's own short memory of it) made that read answer without the trade for up to 4 s
@@ -2353,7 +2375,7 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
   const run = () => {
     let p = tradesInflight.get(key);
     if (!p) {
-      p = scanTrades(c, chainKey, address)
+      p = scanTrades(c, chainKey, address, !!live?.fresh)
         .then((data) => {
           // Trade logs are append-only, so a scan that comes back EMPTY for a token we
           // have already seen trade is a failed read, never real history. getEventsChunked
@@ -2368,7 +2390,8 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
           }
           // Union with the last good tape so a trade never drops once seen.
           tradesUnreadKeys.delete(key);
-          const merged = prev && prev.data.length ? dedupSortTrades([...prev.data, ...data]) : data;
+          // (one reading of the pad's history is the whole list, in the chain's own order: nothing to add to it)
+          const merged = prev && prev.data.length && !wholeTapes.has(data) ? dedupSortTrades([...prev.data, ...data]) : data;
           tradesCache.set(key, { at: Date.now(), data: merged });
           capMap(tradesCache);
           writeTradesSnapshot(key, merged); // share so cold instances serve it instantly
@@ -2429,7 +2452,14 @@ async function tapeSweepStart(c: ChainClients, key: string): Promise<{ since: bi
 }
 const tapeFromBlock = (deployed: bigint, since: bigint | null) => (since !== null && since > deployed ? since : deployed);
 
-async function scanTrades(c: ChainClients, chainKey: string, address: string): Promise<Trade[]> {
+const wholeTapes = new WeakSet<Trade[]>();
+async function scanTrades(c: ChainClients, chainKey: string, address: string, fresh = false): Promise<Trade[]> {
+  if (c.cfg.key === "ink-mainnet") {
+    // Ink: one reading of the chain covers every token of the pad (lib/inkpad/server/padReader.ts). Null: not one of the
+    // pad's tokens, or the log node did not answer; then the token's own scan below, which has other sources to ask.
+    const own = await inkTape(address, fresh ? 0 : 1_000).catch(() => null);
+    if (own) { wholeTapes.add(own); return own; }
+  }
   const token = getAddress(address) as Address;
   const summary = await getToken(chainKey, token);
   if (!summary) return [];
@@ -2454,7 +2484,7 @@ async function scanTrades(c: ChainClients, chainKey: string, address: string): P
   };
 
   if (isCurve) {
-    const curveLogs = await ev(c, { address: c.addr.launchpad, abi: launchpadAbi, eventName: "CurveTrade", args: { token }, fromBlock: tapeFromBlock(await deployBlock(c, token), sweep.since) });
+    const curveLogs = await ev(c, { address: await ownerPad(c, token), abi: launchpadAbi, eventName: "CurveTrade", args: { token }, fromBlock: tapeFromBlock(await deployBlock(c, token), sweep.since) });
     // The pad names its CALLER as the trader, and a trade sent through the fee router (every site trade on Ink) or the
     // bundler is called by that contract: such a row is shown under the wallet that signed the transaction.
     const ours = padContractSet(c.cfg);

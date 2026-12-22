@@ -29,10 +29,10 @@ import { LIVE_ORDERS_ENABLED } from "@/lib/live/flag";
 import { useAccount, useWalletClient } from "wagmi";
 import { withBase } from "@/lib/basePath";
 import { InkUnwrap } from "@/components/inkpad/InkUnwrap";
-import { type Address } from "viem";
 import { inkCoinName } from "@/lib/inkpad/coins";
 import { INKPAD } from "@/lib/inkpad/site";
 import { inkProgressPct, inkSpot, inkTapeVolume24h, inkWindows } from "@/lib/inkpad/board";
+import { inkLend } from "@/lib/inkpad/lent";
 import { inkAddressUrl, inkApi, inkChain, inkTxUrl } from "./inkChain";
 import { setInkpadTitle } from "./InkpadTheme";
 import { InkChange, InkChip, InkProgress } from "./inkBits";
@@ -60,7 +60,7 @@ function Figure({ k, v, title }: { k: string; v: React.ReactNode; title?: string
 }
 
 // (36 px to look at and 44 px to touch, so a token with links still keeps its buttons in one row on a phone)
-const ICON_BTN = "relative inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 text-[12px] font-semibold text-mut ring-1 ring-inset ring-white/[0.08] transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-acc2/40 hover:text-fg sm:px-3 sm:text-[12.5px]";
+const ICON_BTN = "relative inline-flex h-10 min-w-9 items-center justify-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 max-[389px]:gap-1 max-[389px]:px-2 text-[12px] font-semibold text-mut ring-1 ring-inset ring-white/[0.08] transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-acc2/40 hover:text-fg sm:h-9 sm:px-3 sm:text-[12.5px]";
 
 /** The price in big figures. A change drops into place, green when it rose and red when it fell, then turns white. */
 function Price({ text, title, value }: { text: string; title?: string; value: number }) {
@@ -80,7 +80,7 @@ function Fact({ k, children }: { k: string; children: React.ReactNode }) {
 }
 
 function Back() {
-  return <Link href={INKPAD.home} prefetch={false} className="tap inline-flex items-center gap-1.5 text-[13px] font-semibold text-mut hover:text-fg"><ArrowLeft size={14} /> All tokens</Link>;
+  return <Link href={INKPAD.home} prefetch={false} className="tap inline-flex items-center gap-1.5 text-[13px] font-semibold text-mut hover:text-fg max-sm:-mb-2 max-sm:-mt-3"><ArrowLeft size={14} /> All tokens</Link>;
 }
 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
@@ -152,8 +152,9 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   const refreshAll = useCallback(() => { refreshToken(); refreshTrades(); refreshMarket(); }, [refreshToken, refreshTrades, refreshMarket]);
   // the viewer's own trade landed (the trade box calls this after its receipt): read again now and shortly after
   // The polled list comes through the CDN, which may hand back its copy from before the trade for a while. So the
-  // tape is also read straight from the chain, once a second, until it shows a trade the page does not have yet
-  // (at most 20 s), and that row is listed at once.
+  // tape is also read straight from the chain until it shows a trade the page does not have yet (at most 20 s), and that
+  // row is listed at once. The first tries follow each other quickly: the node that serves the trades is often only a
+  // fraction of a second behind the one that gave the receipt.
   const burst = useRef(0);
   const [tradeTick, setTradeTick] = useState(0);
   const onTraded = useCallback(() => {
@@ -166,7 +167,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
     const since = (tradesRef.current[tradesRef.current.length - 1]?.time ?? Math.floor(Date.now() / 1000)) - 5;
     const t0 = Date.now();
     const step = async (n: number) => {
-      if (burst.current !== run || n >= 20) return;
+      if (burst.current !== run || n >= 22) return;
       try {
         const r = await fetch(inkApi.tradesSince(address, since), { cache: "no-store" });
         const j = (await r.json()) as { trades?: Trade[]; pending?: boolean };
@@ -180,7 +181,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
           return;
         }
       } catch { /* the next try, and the regular poll, still run */ }
-      setTimeout(() => void step(n + 1), 1_000);
+      setTimeout(() => void step(n + 1), [250, 350, 500, 750][n] ?? 1_000);
     };
     void step(0);
   }, [refreshAll, address]);
@@ -201,6 +202,18 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   const windows = useMemo(() => (now > 0 && trq.data ? inkWindows(tradesAsc, now) : null), [tradesAsc, now, trq.data]);
   // the price shown: the token's own read, or the newest landed trade's when that is the later news (lib/inkpad/board.ts)
   const spot = useMemo(() => inkSpot(token?.priceBase, tradesAsc, now), [token?.priceBase, tradesAsc, now]);
+
+  // what this page has read goes to the lists around it too, so they never show an older figure beside it
+  const change24 = windows?.find((w) => w.k === "24H")?.changePct ?? null;
+  const tapeVol = inkTapeVolume24h(tradesAsc, now);
+  // the trades read lists every trade of the last 24 h (up to 2,000): once it is in, a day without one is a read $0
+  const tapeRead = !!trq.data && !syncing && now > 0 && tradesAsc.length < 2_000;
+  const vol24 = market && qUsdRead && (tapeVol > 0 || tapeRead || !isUnread(market, UNREAD_TRADES)) ? Math.max(market.volume24hUsd, tapeVol * market.quoteUsd) : null;
+  const read = !tq.stale && !trq.stale && !!trq.data && !!token;
+  const capBase = token && token.priceBase > 0 ? token.mcapBase * (spot / token.priceBase) : (token?.mcapBase ?? 0);
+  useEffect(() => {
+    if (read && on) inkLend(address, { price: spot, cap: capBase, quoteUsd: qUsdRead ? qUsd : 0, changePct: change24, volume24hUsd: vol24 });
+  }, [read, on, address, spot, capBase, qUsdRead, qUsd, change24, vol24, tq.updatedAt, trq.updatedAt]);
 
   // the list under the chart: every landed trade, this wallet's own, or the largest holders
   const [tab, setTab] = useState<"trades" | "yours" | "holders">("trades");
@@ -235,15 +248,11 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   const venue = token.mode === "CURVE" || facts.v4Venue === true ? curveVenue : "Uniswap v3";
   const pct = inkProgressPct(token);
   const usdArgs = { data: usdRef, quoteSymbol: inkCoinName(token.quoteSymbol), rate: qUsd, pendingText: "-" };
-  const capBase = token.priceBase > 0 ? token.mcapBase * (spot / token.priceBase) : token.mcapBase;
   const price = readUsd({ ...usdArgs, usd: spot * qUsd, base: spot, kind: "price" });
   const cap = readUsd({ ...usdArgs, usd: capBase * qUsd, base: capBase });
   const liq = market ? readUsd({ data: market, usd: market.liquidityUsd, base: market.liquidityBase, quoteSymbol: inkCoinName(token.quoteSymbol), rate: market.quoteUsd, source: UNREAD_LIQUIDITY, pendingText: "-" }) : null;
   // (the larger of the market read and the landed trades on this page: the market read is cached and can lag a trade)
-  const tapeVol = inkTapeVolume24h(tradesAsc, now);
   const volBase = market ? Math.max(market.volume24hBase, tapeVol) : 0;
-  // the trades read lists every trade of the last 24 h (up to 2,000): once it is in, a day without one is a read $0
-  const tapeRead = !!trq.data && !syncing && now > 0 && tradesAsc.length < 2_000;
   // (the page's own landed trades are a read too: when they hold a 24 h volume, it is shown even while the market read
   // of the history is marked unread; with neither, "-")
   const vol = market ? readUsd({ data: market, usd: volBase > market.volume24hBase ? volBase * market.quoteUsd : market.volume24hUsd, base: volBase, quoteSymbol: inkCoinName(token.quoteSymbol), rate: market.quoteUsd, source: tapeVol > 0 || tapeRead ? undefined : UNREAD_TRADES, pendingText: "-" }) : null;
@@ -254,7 +263,6 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   const links = (["website", "twitter", "telegram"] as const).map((k) => ({ k, url: token.socials?.[k] })).filter((l): l is { k: "website" | "twitter" | "telegram"; url: string } => typeof l.url === "string" && /^https?:\/\//i.test(l.url));
   const linkName = { website: "Website", twitter: "X", telegram: "Telegram" } as const;
   // 24 h price move: from the landed trades, the same source as the windows below; nothing when none landed in 24 h
-  const change24 = windows?.find((w) => w.k === "24H")?.changePct ?? null;
   const tabs: [typeof tab, string, string][] = [["trades", "Trades", trq.data ? fmtCompact(total) : "-"], ...(me ? [["yours", "Yours", trq.data ? fmtCompact(mine.length) : "-"] as [typeof tab, string, string]] : []), ["holders", "Holders", holders]];
 
   return (
@@ -267,9 +275,10 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
           <div className="min-w-0 [grid-area:name]">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
               <h1 className="lq-h3 line-clamp-2 max-w-full pb-0.5 !text-[19px] [overflow-wrap:anywhere] max-[374px]:!text-[17px] sm:!text-[28px]">{token.name || "-"}</h1>
-              <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-mut">
-                <bdi dir="ltr" className="num">${token.symbol || "-"}</bdi>
-                {token.quoteSymbol ? <span className="inline-flex items-center gap-1">/ <InkCoin address={token.quote} symbol={token.quoteSymbol} size={14} /> {inkCoinName(token.quoteSymbol)}</span> : null}
+              {/* (what has no room beside a long ticker goes under it: the pair, then the chips) */}
+              <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-mut max-[374px]:text-[12px]" data-ink-pairline>
+                <bdi dir="ltr" className="num min-w-0 truncate">${token.symbol || "-"}</bdi>
+                {token.quoteSymbol ? <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">/ <InkCoin address={token.quote} symbol={token.quoteSymbol} size={14} /> {inkCoinName(token.quoteSymbol)}</span> : null}
                 {onCurve && <InkChip tone="acc">Curve</InkChip>}
                 {token.currentTaxBps > 0 && <InkChip tone={token.currentTaxBps > token.taxBps ? "warn" : "mut"} title="The token's own tax on a trade right now, read from the token">Tax {fmtBps(token.currentTaxBps)}</InkChip>}
               </span>
@@ -281,7 +290,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
           </div>
           <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-x-1.5 [grid-area:acts]" data-ink-actions>
             <button type="button" onClick={copy} className={ICON_BTN} aria-label="Copy the token address">
-              {copied ? <Check size={14} /> : <Copy size={14} />}<span className="num">{copied ? "Copied" : shortAddr(token.address)}</span>
+              {copied ? <Check size={14} /> : <Copy size={14} />}<span className="num">{copied ? "Copied" : <><span className="min-[390px]:hidden">{`${token.address.slice(0, 4)}…${token.address.slice(-4)}`}</span><span className="max-[389px]:hidden">{shortAddr(token.address)}</span></>}</span>
             </button>
             {explorer && <a href={explorer} target="_blank" rel="noopener noreferrer" className={ICON_BTN} aria-label="View on the explorer" title="Explorer"><ExternalLink size={14} /></a>}
             {me && wallet ? (
