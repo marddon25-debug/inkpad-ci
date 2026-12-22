@@ -8,9 +8,9 @@ name: inkpad
 #   e2e    - its own fork (deploy only), a build pointed at it, the browser test
 # Inside a job, a step that does not need the one before it still runs after a failure. No artifacts: logs print.
 on:
-  push: { branches: [main] }
+  push: { branches: [history] }
   workflow_dispatch:
-concurrency: { group: inkpad, cancel-in-progress: true }
+concurrency: { group: inkpad-side, cancel-in-progress: true }
 permissions: { contents: read }
 env:
   FOUNDRY_DISABLE_NIGHTLY_WARNING: "1"
@@ -21,50 +21,6 @@ defaults:
     shell: bash
 
 jobs:
-  forge:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: foundry-rs/foundry-toolchain@v1
-        with: { version: stable }
-      - uses: actions/setup-node@v4
-        with: { node-version-file: launchpad/web/.nvmrc }
-      - name: contracts deps
-        working-directory: launchpad/contracts
-        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
-      - name: forge unit tests (pad, curve, graduation, bundler, fees, platform supply/lock, receiver powers, swap layer, buyback and burn)
-        working-directory: launchpad/contracts
-        run: |
-          forge build --skip test --skip script >/dev/null
-          forge test --match-path 'test/{InkPadBurner,InkPadAirdrop,InkPadDevSupply,Launchpad,LaunchpadSplit,CustomCurve,CurveGraduationV2,CurvePayoutAsset,LaunchBundlerChunks,LaunchBundlerCurve,LaunchBundlerFixes,LaunchBundlerV3LP,FeesAndCaps,PadV32OnchainFee,PadV32PlatformSupply,PlatformLocker,PlatformReceiverPowers,OpeningCapUnits,CappedRouter,SwapRouterSettableFee,AuditFixes,AuditPreInitV3LP,DeployMainnetGuards,TransferTaxVenue,ReviewFindings,RewardsVaultSolvency,Presale,PadFeeRouterPaths,PadFeeRouterV3Path,BlocklistedFeeRecipients}.t.sol' 2>&1 \
-            | grep -av 'warning\[\|│\|╭\|╰\|help:' | grep -av '^\s*$' | tail -120
-
-  fork:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: free disk
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-      - uses: foundry-rs/foundry-toolchain@v1
-        with: { version: stable }
-      - uses: actions/setup-node@v4
-        with: { node-version-file: launchpad/web/.nvmrc }
-      - name: tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh rsync lsof >/dev/null
-      - name: web deps (the kit's scripts use viem and the generated ABI)
-        working-directory: launchpad/web
-        run: npm ci --no-audit --no-fund --loglevel=error
-      - name: contracts deps
-        working-directory: launchpad/contracts
-        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
-      - name: rehearsal on an Ink mainnet fork (deploy + pairing assets + bundler + swap layer + every smoke)
-        run: timeout 45m zsh ci/rehearse-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
-      - name: INK Launcher policy on the fork (supply cut, trade fee, zero-fee pool, 90-day lock, marketing and holder rewards)
-        if: ${{ !cancelled() }}
-        run: zsh ci/policy-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
-
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -105,150 +61,6 @@ jobs:
             exit 1
           fi
           echo "PASS built site: $(find .next/static .next/server public -type f | wc -l) files scanned, the old name is in none"
-
-  wallet:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: free disk
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-      - uses: foundry-rs/foundry-toolchain@v1
-        with: { version: stable }
-      - uses: actions/setup-node@v4
-        with: { node-version-file: launchpad/web/.nvmrc }
-      - name: tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh rsync lsof >/dev/null
-      - name: web deps
-        working-directory: launchpad/web
-        run: npm ci --no-audit --no-fund --loglevel=error
-      - name: contracts deps
-        working-directory: launchpad/contracts
-        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
-      - name: deploy through the wallet bridge, as the owner signs live (no key; deploy only)
-        env: { NO_SMOKES: "1", INK_SIGNER: bridge }
-        run: timeout 40m zsh ci/rehearse-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
-      - name: the deploy itself set INK Launcher's supply cut and supply-cut wallet (as live)
-        run: |
-          source ci/inkpad.env
-          PAD=$(grep '^PAD_INK_MAINNET_launchpad=' $RUNNER_TEMP/ink-manifest.env | tail -1 | cut -d= -f2)
-          PS=$(cast call $PAD 'platformSupply()(address)' --rpc-url $INK_FORK_RPC)
-          BPS=$(cast call $PS 'platformSupplyBps()(uint16)' --rpc-url $INK_FORK_RPC)
-          TO=$(cast call $PS 'supplyRecipient()(address)' --rpc-url $INK_FORK_RPC)
-          echo "platformSupplyBps $BPS supplyRecipient $TO"
-          [[ "$BPS" == "$INKPAD_PLATFORM_SUPPLY_BPS" ]] || { echo "FAIL supply cut is $BPS, not $INKPAD_PLATFORM_SUPPLY_BPS"; exit 1; }
-          [[ "${TO,,}" == "${INKPAD_SUPPLY_RECIPIENT,,}" ]] || { echo "FAIL supply-cut wallet is $TO, not the owner's $INKPAD_SUPPLY_RECIPIENT"; exit 1; }
-          FEEW=$(cast call $PAD 'feeRecipient()(address)' --rpc-url $INK_FORK_RPC)
-          [[ "${FEEW,,}" == "${INKPAD_FEE_WALLET,,}" ]] || { echo "FAIL fee wallet is $FEEW, not $INKPAD_FEE_WALLET"; exit 1; }
-          echo "PASS supply-cut wallet $TO and fee wallet $FEEW are the owner's"
-          # the contract's setter refuses the fee wallet: why the owner must name a wallet other than 0xa627...4444
-          FEE=$(cast call $PAD 'feeRecipient()(address)' --rpc-url $INK_FORK_RPC); ADMIN=$(cast call $PAD 'admin()(address)' --rpc-url $INK_FORK_RPC)
-          cast call $PS 'setSupplyRecipient(address)' $FEE --from $ADMIN --rpc-url $INK_FORK_RPC >/dev/null 2>&1 && { echo "FAIL the setter accepted the fee wallet"; exit 1; } || echo "PASS the setter refuses the fee wallet $FEE"
-          echo "PASS deploy set the supply cut ($BPS bps) and the supply-cut wallet"
-      - name: bridge and wallet logs
-        if: ${{ always() }}
-        run: tail -n 25 $RUNNER_TEMP/padv32/run-rehearse-bridge/bridge-ink-mainnet.log $RUNNER_TEMP/padv32/run-rehearse-bridge/fakewallet-ink-mainnet.log 2>/dev/null || true
-
-  # The contracts, compiled HERE with the forge version the owner's Mac has (1.7.1), so the Mac never compiles: the live
-  # wrapper downloads this archive, checks it by hash and by source, and only simulates and relays to the wallet.
-  # This job is also a full wallet-path rehearsal with that forge version.
-  prebuilt:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: free disk
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-      - uses: foundry-rs/foundry-toolchain@v1
-        with: { version: v1.7.1 }
-      - uses: actions/setup-node@v4
-        with: { node-version-file: launchpad/web/.nvmrc }
-      - name: tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh rsync lsof >/dev/null
-      - name: web deps
-        working-directory: launchpad/web
-        run: npm ci --no-audit --no-fund --loglevel=error
-      - name: contracts deps
-        working-directory: launchpad/contracts
-        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
-      - name: compile and deploy through the wallet bridge with forge 1.7.1 (deploy only)
-        env: { NO_SMOKES: "1", INK_SIGNER: bridge }
-        run: forge --version | head -1; timeout 40m zsh ci/rehearse-ink.sh 2>&1 | grep -av 'warning\[\|│\|╭\|╰\|help:'
-      - name: the deploy set the supply cut, the owner's supply-cut wallet and fee wallet
-        shell: zsh {0}
-        run: |
-          source ci/inkpad.env
-          PAD=$(grep '^PAD_INK_MAINNET_launchpad=' $RUNNER_TEMP/ink-manifest.env | tail -1 | cut -d= -f2)
-          PS=$(cast call $PAD 'platformSupply()(address)' --rpc-url $INK_FORK_RPC)
-          BPS=$(cast call $PS 'platformSupplyBps()(uint16)' --rpc-url $INK_FORK_RPC)
-          TO=$(cast call $PS 'supplyRecipient()(address)' --rpc-url $INK_FORK_RPC)
-          FEEW=$(cast call $PAD 'feeRecipient()(address)' --rpc-url $INK_FORK_RPC)
-          echo "platformSupplyBps $BPS supplyRecipient $TO feeRecipient $FEEW"
-          [[ "$BPS" == "$INKPAD_PLATFORM_SUPPLY_BPS" && "${TO:l}" == "${INKPAD_SUPPLY_RECIPIENT:l}" && "${FEEW:l}" == "${INKPAD_FEE_WALLET:l}" ]] || { echo "FAIL supply cut / supply-cut wallet / fee wallet"; exit 1; }
-          echo "PASS deploy set the supply cut ($BPS bps), the owner's supply-cut wallet and fee wallet"
-      - name: pack the compiled contracts (out, out-execnew, cache) with the hashes of their sources
-        run: |
-          cd $RUNNER_TEMP/padv32/rehearse-tree/launchpad-contracts
-          forge --version | head -1 > FORGE_VERSION
-          # exactly the files forge compiled for the four deploy scripts (its own cache lists them), plus the build settings
-          { jq -r '.files | keys[]' cache/solidity-files-cache.json; echo foundry.toml; [ -f remappings.txt ] && echo remappings.txt; true; } | LC_ALL=C sort -u > $RUNNER_TEMP/src.list
-          xargs -d '\n' shasum -a 256 < $RUNNER_TEMP/src.list > SOURCES.sha256
-          echo "compiled set: $(grep -c . $RUNNER_TEMP/src.list) files; scripts: $(grep '^script/' $RUNNER_TEMP/src.list | tr '\n' ' ')"
-          tar -czf $RUNNER_TEMP/ink-contracts.tgz FORGE_VERSION SOURCES.sha256 out out-execnew cache/solidity-files-cache.json
-          echo "PREBUILT sha256 $(shasum -a 256 $RUNNER_TEMP/ink-contracts.tgz | cut -d' ' -f1)"
-          echo "PREBUILT size $(du -m $RUNNER_TEMP/ink-contracts.tgz | cut -f1) MB, $(wc -l < SOURCES.sha256) source files, $(cat FORGE_VERSION), commit $GITHUB_SHA"
-      - uses: actions/upload-artifact@v4
-        with: { name: ink-contracts, path: "${{ runner.temp }}/ink-contracts.tgz", retention-days: 1 }
-
-  # The live path, on the same kind of machine: macOS on Apple silicon, forge 1.7.1, the archive from "prebuilt",
-  # NO compiling. Measures what does run there (forge's simulation of each deploy script) in time and memory.
-  wallet-mac:
-    needs: prebuilt
-    runs-on: macos-15-intel   # GitHub had no Apple-silicon macOS runner free on 2026-12-18 (two 15-minute cancels); ink-mac.yml runs any label by hand
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: foundry-rs/foundry-toolchain@v1
-        with: { version: v1.7.1 }
-      - uses: actions/setup-node@v4
-        with: { node-version-file: launchpad/web/.nvmrc }
-      - name: web deps
-        working-directory: launchpad/web
-        run: npm ci --no-audit --no-fund --loglevel=error
-      - name: contracts deps
-        working-directory: launchpad/contracts
-        run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error
-      - uses: actions/download-artifact@v4
-        with: { name: ink-contracts, path: "${{ runner.temp }}/prebuilt" }
-      - name: deploy through the wallet bridge from the CI-compiled contracts (no compiling on this machine)
-        shell: zsh {0}
-        env: { NO_SMOKES: "1", INK_SIGNER: bridge }
-        run: |
-          uname -sm; forge --version | head -1; sysctl -n hw.memsize | awk '{printf "machine memory %.0f GB\n", $1/1073741824}'
-          export INK_PREBUILT=$RUNNER_TEMP/prebuilt/ink-contracts.tgz
-          echo "PREBUILT sha256 here: $(shasum -a 256 $INK_PREBUILT | cut -d' ' -f1)"
-          T0=$(date +%s)
-          /usr/bin/time -l nice -n 19 zsh ci/rehearse-ink.sh > $RUNNER_TEMP/mac-run.log 2> $RUNNER_TEMP/mac-time.log || true
-          grep -av 'warning\[\|│\|╭\|╰\|help:' $RUNNER_TEMP/mac-run.log | tail -60
-          tail -25 $RUNNER_TEMP/mac-time.log
-          echo "MAC whole run: $(( $(date +%s) - T0 )) s; largest single process: $(grep 'maximum resident set size' $RUNNER_TEMP/mac-time.log | awk '{printf "%.0f MB", $1/1048576}')"
-          D=$RUNNER_TEMP/padv32/run-rehearse-bridge
-          grep -a "prebuilt contracts from CI\|sources match\|default:\|execnew:" $RUNNER_TEMP/mac-run.log
-          if grep -la "Compiling [0-9]* files" $D/*.log 2>/dev/null; then echo "FAIL forge compiled on this machine (logs above)"; grep -a -m3 "Compiling" $D/*.log; exit 1; else echo "PASS nothing was compiled on this machine (no forge log says Compiling)"; fi
-          grep -q "^CHAIN DONE ink-mainnet" $RUNNER_TEMP/mac-run.log && echo "PASS the deploy finished through the wallet bridge" || { echo "FAIL the deploy did not finish"; exit 1; }
-          echo "wallet prompts: $(grep -ac ' -> 0x' $D/bridge-ink-mainnet.log)"
-      - name: the deploy set the supply cut, the owner's supply-cut wallet and fee wallet
-        shell: zsh {0}
-        run: |
-          source ci/inkpad.env
-          PAD=$(grep '^PAD_INK_MAINNET_launchpad=' $RUNNER_TEMP/ink-manifest.env | tail -1 | cut -d= -f2)
-          PS=$(cast call $PAD 'platformSupply()(address)' --rpc-url $INK_FORK_RPC)
-          BPS=$(cast call $PS 'platformSupplyBps()(uint16)' --rpc-url $INK_FORK_RPC)
-          TO=$(cast call $PS 'supplyRecipient()(address)' --rpc-url $INK_FORK_RPC)
-          FEEW=$(cast call $PAD 'feeRecipient()(address)' --rpc-url $INK_FORK_RPC)
-          echo "platformSupplyBps $BPS supplyRecipient $TO feeRecipient $FEEW"
-          [[ "$BPS" == "$INKPAD_PLATFORM_SUPPLY_BPS" && "${TO:l}" == "${INKPAD_SUPPLY_RECIPIENT:l}" && "${FEEW:l}" == "${INKPAD_FEE_WALLET:l}" ]] || { echo "FAIL supply cut / supply-cut wallet / fee wallet"; exit 1; }
-          echo "PASS deploy set the supply cut ($BPS bps), the owner's supply-cut wallet and fee wallet"
 
   e2e:
     # fresh: the kit deploys the pad on a fork, then the browser drives it (proves the deploy kit and the code).
