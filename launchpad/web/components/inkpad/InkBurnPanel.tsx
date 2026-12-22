@@ -165,7 +165,7 @@ export function InkBurnPanel({ token, vault, symbol, quoteSymbol, quoteDecimals,
             Let the platform run it once a day
           </label>
           <span className={HINT}>These settings are yours and can be changed at any time, including for funds already waiting. Automatic runs need the platform&apos;s keeper to be switched on.</span>
-          {problem ? <p className="text-[12.5px] text-[#e7954a]" role="alert">{problem}</p> : null}
+          {problem ? <p className="text-[12.5px] text-warn" role="alert">{problem}</p> : null}
           <div className="flex flex-wrap gap-2.5">
             {s.burner ? (
               <>

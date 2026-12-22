@@ -1,5 +1,5 @@
-// Liquid shapes: drops and rounded columns that melt into each other, lit like wet ink. Every small moving picture on
-// the site (the tool tiles, the launch steps, the fee columns, the closing band) is a list of these shapes per frame.
+// Liquid shapes: drops and rounded columns that melt into each other, lit like wet ink. The launch steps, the fee columns
+// and the closing band are lists of these shapes per frame. The solid icons (solid.ts) are drawn by the same loop.
 // One graphics context draws them all and copies each result to its own canvas, so a page can hold as many as it likes.
 import { finish, programs, screen, softwareGl, type Gl, type Prog } from "./gl";
 
@@ -46,10 +46,10 @@ void main(){
     vec2 g = lean(p); float z = sqrt(max(0.,1.-dot(g,g)));
     vec3 n = normalize(vec3(g*1.12, z+.06)), r = reflect(vec3(0.,0.,-1.), n);
     float wrap = clamp(.46+.62*dot(n,KEY),0.,1.), rim = pow(1.-n.z,2.2);
-    vec3 ink = mix(vec3(.10,.02,.36), VIO*1.06, smoothstep(.10,.80,wrap)); ink += (LIL-ink)*smoothstep(.80,1.,wrap)*.55;
-    vec3 milk = mix(vec3(.56,.38,1.), vec3(1.), smoothstep(.12,.70,wrap));
+    vec3 ink = mix(vec3(.15,.03,.50), vec3(.56,.34,1.), smoothstep(.10,.74,wrap)); ink += (vec3(.80,.68,1.)-ink)*smoothstep(.70,1.,wrap)*.62;
+    vec3 milk = mix(vec3(.62,.45,1.), vec3(1.), smoothstep(.10,.62,wrap));
     c = mix(ink, milk, tn);
-    c *= mix(1., mix(.30,1.,exp(-max(-d-uBev*.6,0.)/(uBev*2.2))), 1.-tn);              // deep ink is dark ink
+    c *= mix(1., mix(.52,1.,exp(-max(-d-uBev*.6,0.)/(uBev*2.6))), 1.-tn);              // deep ink is darker ink
     c += LIL*rim*mix(.55,.15,tn);
     c += LIL*.45*smoothstep(.35,.75,n.y)*(1.-smoothstep(.75,.95,n.y))*(1.-tn);        // light coming up through the ink
     c += vec3(1.)*(smoothstep(.90,.97,dot(r,KEY))*.75+pow(max(dot(r,KEY),0.),14.)*.18)*mix(1.,.30,smoothstep(.3,.9,sea))*(1.-.96*max(smoothstep(.3,.85,join), smoothstep(.12,.45,4.*sea*(1.-sea)))); // the lamp
@@ -57,14 +57,17 @@ void main(){
   }
   // the light around a shape ends on its own, and before the picture does, so no picture shows as a box of haze
   float ed = min(min(p.x,uRes.x-p.x),min(p.y,uRes.y-p.y));
-  float gl = uGlow*exp(-max(d,0.)/22.)*(1.-smoothstep(24.,84.,d))*smoothstep(0.,30.,ed); vec3 l = mix(VIO,LIL,.35)*gl*(1.-a); c += l; a = max(a, max(c.r,max(c.g,c.b)));
+  float gl = uGlow*exp(-max(d,0.)/22.)*(1.-smoothstep(24.,84.,d))*smoothstep(0.,30.,ed); vec3 l = mix(VIO,LIL,.7)*gl*(1.-a); c += l; a = max(a, max(c.r,max(c.g,c.b)));
   o = vec4(min(c,1.), min(a,1.));
 }`;
 
-interface Item { cv: HTMLCanvasElement; cx: CanvasRenderingContext2D; scene: Scene; st: Stage; seen: boolean; dpr: number; last: number; onLive?: () => void; onStill?: () => void; live: boolean }
+/** A solid icon as the loop keeps it: its program (null while it compiles), how it is held, and what the pointer adds. */
+interface Body { name: string; src: string; prog: Prog | null; view: readonly [number, number, number, number]; sway: number; yaw: number; tip: number; near: number; from: number }
+interface Item { cv: HTMLCanvasElement; cx: CanvasRenderingContext2D; scene: Scene | null; body: Body | null; turn: number; st: Stage; seen: boolean; dpr: number; last: number; onLive?: () => void; onStill?: () => void; live: boolean }
 
 let gl: Gl | null = null, glCv: HTMLCanvasElement | null = null, prog: Prog | null = null, tri: (() => void) | null = null;
-let raf = 0, starting = false, broken = false, reuse = 1;
+let raf = 0, starting = false, broken = false, reuse = 1, tick = 0, turns = 0;
+const made = new Map<string, Prog | null>(); // the solid icons' programs, one each however many times an icon is on the page
 const items = new Set<Item>();
 const A = new Float32Array(MAX * 4), B = new Float32Array(MAX * 4);
 let slow = 0, seenFrames = 0, spent = 0, wall = 0, prev = 0, calm = 0, probe = false, forced = false;
@@ -74,30 +77,54 @@ function boot(force: boolean): boolean {
   glCv = document.createElement("canvas"); glCv.width = 16; glCv.height = 16;
   gl = glCv.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false }) as Gl | null;
   if (!gl || (softwareGl(gl) && !force)) { gl?.getExtension("WEBGL_lose_context")?.loseContext(); gl = null; broken = true; return false; }
-  starting = true; forced = force;
+  forced = force;
+  if (softwareGl(gl)) reuse = 0.5; // (drawn on the processor, only when a test asks for it)
   tri = screen(gl);
-  programs(gl, [FS], ([p]) => { prog = p; starting = false; wake(); }, () => { broken = true; starting = false; });
   glCv.addEventListener("webglcontextlost", () => { gl = null; prog = null; broken = true; });
   return true;
 }
 
+/** The liquid shapes' own program: made with the first liquid picture, so a page of icons alone does without it. */
+function pour() {
+  if (!gl || prog || starting) return;
+  starting = true;
+  programs(gl, [FS], ([p]) => { prog = p; starting = false; wake(); }, () => { starting = false; for (const i of [...items]) if (i.scene) { items.delete(i); i.onStill?.(); } });
+}
+
 function frame(now: number) {
   raf = 0;
-  if (!gl || !prog || !glCv || !tri || document.hidden) return;
+  if (!gl || !glCv || !tri || document.hidden) return;
   if (prev && now - prev < 11) { raf = requestAnimationFrame(frame); return; } // 60 a second is enough on a 120 Hz screen
   let any = false;
+  tick++;
   const from = probe ? finish(gl) : 0;
   for (const it of items) {
     if (!it.seen) continue;
     any = true;
-    const { cv, st } = it, w = cv.clientWidth, h = cv.clientHeight;
-    if (w < 2 || h < 2) continue;
+    const { cv, st, body } = it, w = cv.clientWidth, h = cv.clientHeight;
+    if (w < 2 || h < 2 || !(body ? body.prog : prog)) continue;
+    // icons at rest sway slowly: they take turns, half of them each round. One under the pointer is drawn every time
+    if (body && it.live && !probe && body.near < 0.02 && !st.ptr.on && (tick + it.turn) % 2) continue;
     it.dpr = Math.min(window.devicePixelRatio || 1, 2) * reuse;
     const pw = Math.round(w * it.dpr), ph = Math.round(h * it.dpr);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     if (glCv.width < pw) glCv.width = pw;
     if (glCv.height < ph) glCv.height = ph;
     st.dt = it.last ? Math.min(0.05, (now - it.last) / 1000) : 1 / 60; it.last = now; st.t += st.dt; st.w = w; st.h = h;
+    if (body && body.prog) {
+      const e = Math.min(1, st.dt * 6), on = st.ptr.on, s = st.t - body.from, { u, p } = body.prog, [yaw, tip, roll, zoom] = body.view;
+      body.yaw += ((on ? st.ptr.x * 0.62 : 0) - body.yaw) * e; body.tip += ((on ? st.ptr.y * 0.42 : 0) - body.tip) * e; body.near += ((on ? 1 : 0) - body.near) * e;
+      gl.useProgram(p);
+      gl.viewport(0, glCv.height - ph, pw, ph); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, glCv.height - ph, pw, ph);
+      gl.uniform2f(u.uRes, pw, ph); gl.uniform1f(u.uT, st.t % 1000);
+      gl.uniform4f(u.uView, yaw + body.sway * 0.5 * Math.sin(s * 0.8) - body.yaw, tip + 0.05 * Math.sin(s * 0.63) + body.tip, roll, zoom * (1 + 0.07 * body.near));
+      tri();
+      it.cx.clearRect(0, 0, pw, ph);
+      it.cx.drawImage(glCv, 0, 0, pw, ph, 0, 0, pw, ph);
+      if (!it.live) { it.live = true; it.onLive?.(); }
+      continue;
+    }
+    if (!it.scene || !prog) continue;
     const shot = it.scene(st), n = Math.min(MAX, shot.shapes.length), k = it.dpr;
     for (let i = 0; i < n; i++) {
       const s = shot.shapes[i], j = i * 4;
@@ -135,24 +162,42 @@ function giveUp() {
   broken = true;
   for (const it of items) { it.live = false; it.onStill?.(); }
   items.clear();
-  gl?.getExtension("WEBGL_lose_context")?.loseContext(); gl = null; prog = null;
+  gl?.getExtension("WEBGL_lose_context")?.loseContext(); gl = null; prog = null; made.clear();
 }
-function wake() { if (!raf && prog && !document.hidden && [...items].some((i) => i.seen)) { prev = 0; for (const i of items) i.last = 0; raf = requestAnimationFrame(frame); } }
+/** The program of a solid icon: made the first time one is about to be seen, shared by every copy of it after that. */
+function make(b: Body) {
+  if (b.prog || !gl || broken) return;
+  const has = made.get(b.name);
+  if (has) { b.prog = has; return; }
+  if (has === null) return; // (being made)
+  made.set(b.name, null);
+  programs(gl, [b.src], ([p]) => { made.set(b.name, p); for (const i of items) if (i.body?.name === b.name) i.body.prog = p; wake(); }, () => { for (const i of [...items]) if (i.body?.name === b.name) { items.delete(i); i.onStill?.(); } });
+}
+function wake() { if (!raf && gl && !document.hidden && [...items].some((i) => i.seen)) { prev = 0; for (const i of items) i.last = 0; raf = requestAnimationFrame(frame); } }
 
+interface Play { force?: boolean; at?: number; onLive?: () => void; onStill?: () => void }
 /** Plays `scene` on `cv` whenever it is on screen. Returns the stop function; false-y machines keep the still picture. */
-export function mountGoo(cv: HTMLCanvasElement, scene: Scene, o: { force?: boolean; at?: number; onLive?: () => void; onStill?: () => void } = {}): () => void {
+export const mountGoo = (cv: HTMLCanvasElement, scene: Scene, o: Play = {}): (() => void) => mount(cv, scene, null, cv.parentElement ?? cv, o);
+/** Plays a solid icon (solid.ts) on `cv`. It leans to the pointer while that is over `host`, the card the icon is on. */
+export const mountSolid = (cv: HTMLCanvasElement, name: string, src: string, d: { view: readonly [number, number, number, number]; sway?: number }, host: HTMLElement, o: Play = {}): (() => void) =>
+  mount(cv, null, { name, src, prog: null, view: d.view, sway: d.sway ?? 0.5, yaw: 0, tip: 0, near: 0, from: o.at ?? 0 }, host, o);
+
+function mount(cv: HTMLCanvasElement, scene: Scene | null, body: Body | null, host: HTMLElement, o: Play): () => void {
   const cx = cv.getContext("2d");
   if (!cx || !boot(!!o.force)) { o.onStill?.(); return () => {}; }
-  const host = cv.parentElement ?? cv;
-  const it: Item = { cv, cx, scene, seen: false, dpr: 1, last: 0, onLive: o.onLive, onStill: o.onStill, live: false, st: { w: 1, h: 1, t: o.at ?? 0, dt: 0, ptr: { x: 0, y: 0, on: false }, host } };
+  const it: Item = { cv, cx, scene, body, turn: turns++, seen: false, dpr: 1, last: 0, onLive: o.onLive, onStill: o.onStill, live: false, st: { w: 1, h: 1, t: o.at ?? 0, dt: 0, ptr: { x: 0, y: 0, on: false }, host } };
   items.add(it);
-  const io = new IntersectionObserver((x) => { it.seen = x[x.length - 1].isIntersecting; wake(); }, { rootMargin: "60px" });
+  const io = new IntersectionObserver((x) => { it.seen = x[x.length - 1].isIntersecting; if (it.seen) { if (body) make(body); else pour(); } wake(); }, { rootMargin: "60px" });
   io.observe(cv);
-  const move = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); it.st.ptr = { x: e.clientX - r.left, y: e.clientY - r.top, on: true }; };
+  // (a liquid picture is told where the pointer is in its own pixels; an icon, how far from the middle of its card, -1 to 1)
+  const move = (e: PointerEvent) => {
+    if (body && e.pointerType === "touch") return;
+    const r = (body ? host : cv).getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    it.st.ptr = body ? { x: (x / Math.max(1, r.width)) * 2 - 1, y: (y / Math.max(1, r.height)) * 2 - 1, on: true } : { x, y, on: true };
+  };
   const off = () => { it.st.ptr.on = false; };
   host.addEventListener("pointermove", move, { passive: true });
   host.addEventListener("pointerleave", off);
   document.addEventListener("visibilitychange", wake);
-  if (!starting) wake();
   return () => { items.delete(it); io.disconnect(); host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", off); document.removeEventListener("visibilitychange", wake); };
 }

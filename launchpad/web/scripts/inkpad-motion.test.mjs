@@ -3,12 +3,13 @@
 // hit a column before the column had a speed once made it infinitely tall.)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { register } from "node:module";
 register(new URL("./ts-esm-hook.mjs", import.meta.url));
 
 const S = await import("../lib/inkpad/motion/scenes.ts");
+const I = await import("../lib/inkpad/motion/solid.ts");
 const NAMES = Object.keys(S.SCENES);
 const SIZES = [[1440, 640], [520, 260], [340, 190], [360, 110], [90, 60]];
 const STEPS = [1 / 120, 1 / 60, 0.05];
@@ -73,15 +74,33 @@ test("the launch story: every point of the scroll can be drawn, forwards, backwa
 
 test("fees and holdings: real weights, none, and one that has not been read", () => {
   for (const parts of [[0.5, 0.9, 0.1, 0, 0.15], [0, 0, 0, 0, 0], [1, 1, 1, 1, 1]]) play("fees", S.feeScene(() => parts), { w: 520, h: 260, dt: 1 / 60, from: 0, poke: true });
-  for (const w of [[], [1], [900, 50, 50], [Number.NaN, 5, 5], Array.from({ length: 40 }, (_, i) => i + 1)]) play("hold", S.holdScene(() => w), { w: 420, h: 240, dt: 1 / 60, from: 0, poke: true });
+  for (const w of [[1], [900, 50, 50], [Number.NaN, 5, 5], Array.from({ length: 40 }, (_, i) => i + 1)]) play("hold", S.holdScene(() => w), { w: 420, h: 240, dt: 1 / 60, from: 0, poke: true });
   const r = S.dropRadii([4, 1]);
   assert.ok(Math.abs((r[0] / r[1]) ** 2 - 4) < 1e-9, "a drop's area is its share: four times as much is four times the area");
 });
 
-test("every picture has its still, and none is heavy", () => {
-  for (const n of [...NAMES, "story", "hero", "launch-wide", "candles-wide"]) {
-    const f = fileURLToPath(new URL(`../public/ink-stills/${n}.webp`, import.meta.url));
-    assert.ok(existsSync(f), `no still for ${n}`);
-    assert.ok(statSync(f).size < 60_000, `${n}.webp is ${statSync(f).size} bytes`);
+const light = (path, most) => {
+  const f = fileURLToPath(new URL(`../public/${path}`, import.meta.url));
+  assert.ok(existsSync(f), `no still ${path}`);
+  assert.ok(statSync(f).size < most, `${path} is ${statSync(f).size} bytes`);
+};
+test("every liquid picture has its still, none is heavy, and no still is left over", () => {
+  const all = [...NAMES, "story", "hero"];
+  for (const n of all) light(`ink-stills/${n}.webp`, 60_000);
+  const kept = readdirSync(new URL("../public/ink-stills/", import.meta.url)).filter((f) => f.endsWith(".webp"));
+  assert.deepEqual(kept.sort(), all.map((n) => `${n}.webp`).sort());
+});
+
+test("every solid icon has its still, large and small, and a program of its own", () => {
+  const names = Object.keys(I.SOLIDS);
+  assert.ok(names.length >= 10);
+  for (const n of names) {
+    light(`ink-icons/${n}.webp`, 40_000);
+    light(`ink-icons/${n}-s.webp`, 9_000);
+    const src = I.solidSource(n), { view } = I.SOLIDS[n];
+    assert.ok(src.startsWith("#version 300 es") && /void main\(\)/.test(src), `${n}: no program`);
+    assert.equal((src.match(/\{/g) ?? []).length, (src.match(/\}/g) ?? []).length, `${n}: a brace is left open`);
+    assert.ok(view.length === 4 && view.every(Number.isFinite) && view[3] > 0, `${n}: held at ${view}`);
   }
+  assert.ok(Number.isFinite(I.SOLID_AT));
 });

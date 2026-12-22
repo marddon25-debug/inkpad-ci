@@ -1,6 +1,7 @@
 "use client";
 import { formatWei } from "@/lib/curveCustom";
 import { fmtBps } from "@/lib/format";
+import { inkTaxCapText } from "@/lib/inkpad/launch";
 import { inkPoolFeeText } from "@/lib/inkpad/venue";
 import { useInkPadFacts } from "./useInkPad";
 
@@ -13,7 +14,7 @@ export function InkPadFactsTable() {
     ["Launch fee", f.creationFee === null ? "-" : f.creationFee === 0n ? "None" : ethOf(f.creationFee)],
     ["Platform fee on a trade", fmtBps(f.tokenFeeBps)],
     ["Pool fee", f.v4Venue === true ? inkPoolFeeText(f.poolFeePpm) : "-"],
-    ["Creator tax, at most", fmtBps(f.taxCapBps)],
+    ["Creator tax, up to", inkTaxCapText(f.taxCapBps, fmtBps)],
     ["Platform share of each new token's supply", fmtBps(f.platformSupplyBps)],
     ["Platform share of creator tax", f.creatorTaxPlatformBps === null ? "-" : `${fmtBps(f.creatorTaxPlatformBps)} now, at most 50%`],
   ];

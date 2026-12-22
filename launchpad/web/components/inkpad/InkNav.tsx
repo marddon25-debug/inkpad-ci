@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { WalletButton } from "@/components/wallet/WalletButton";
 import { INKPAD, INKPAD_LINKS, inkActiveTab } from "@/lib/inkpad/site";
+import type { SolidName } from "@/lib/inkpad/motion/solid";
 import { InkMark, InkName } from "./InkBrand";
+import { InkIcon } from "./InkStage";
 
 /** INK Launcher's own header: its mark and name, its tabs, the wallet. Nothing of any other site's navigation: these
  *  pages live outside the shared site layout. Phones: the name and the wallet on one row at the top, and every tab in a
@@ -14,19 +16,22 @@ const PRIMARY = ["/ink", "/ink/terminal", "/ink/launch", "/ink/bridge", "/ink/po
 
 type Item = { href: string; label: string };
 
-/** The bottom bar's marks: one 22 px line drawing per tab, all from the same pen. */
+/** The bottom bar's own set of marks, two tones each: what the page is about in full, the rest of it lighter. */
+const soft = { opacity: 0.42 } as const;
+const line = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 const ICON: Record<string, React.ReactNode> = {
-  "/ink": <><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></>,
-  "/ink/terminal": <><path d="M7 4v3M7 15v5M17 4v5M17 17v3" /><rect x="4.75" y="7" width="4.5" height="8" rx="1.4" /><rect x="14.75" y="9" width="4.5" height="8" rx="1.4" /></>,
-  "/ink/launch": <><path d="M12 5v14M5 12h14" /></>,
-  "/ink/bundle": <><path d="m12 3.5 8.5 4.5L12 12.5 3.5 8 12 3.5Z" /><path d="m3.5 12.2 8.5 4.5 8.5-4.5M3.5 16.2l8.5 4.3 8.5-4.3" /></>,
-  "/ink/bridge": <><path d="M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5M20 15.5H5M8.5 12 5 15.5 8.5 19" /></>,
-  "/ink/portfolio": <><path d="M4 8a2.5 2.5 0 0 1 2.5-2.5H18V9" /><rect x="4" y="8.5" width="16.5" height="11" rx="2.5" /><path d="M16.4 14h.2" strokeWidth="2.6" /></>,
-  more: <><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth="2.8" /></>,
+  "/ink": <><circle cx="12" cy="12" r="9.6" style={soft} /><path d="M17 7 13.9 13.9 7 17l3.1-6.9L17 7Z" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" /></>,
+  "/ink/terminal": <><g style={soft}><rect x="4.2" y="6.4" width="1.6" height="14" rx=".8" /><rect x="2.6" y="9.4" width="4.8" height="7.6" rx="1.7" /><rect x="18.2" y="5" width="1.6" height="13.4" rx=".8" /><rect x="16.6" y="7.6" width="4.8" height="6.6" rx="1.7" /></g><rect x="11.2" y="2.4" width="1.6" height="18" rx=".8" /><rect x="9.6" y="5.6" width="4.8" height="10.4" rx="1.7" /></>,
+  "/ink/launch": <g transform="rotate(40 12 12)"><path style={soft} d="M6.9 11.6 3.9 14.8a1.4 1.4 0 0 0-.4 1v3.4l4.2-2.1ZM17.1 11.6l3 3.2c.3.3.4.6.4 1v3.4l-4.2-2.1ZM9.7 18.8h4.6L12 23.2Z" /><path fillRule="evenodd" d="M12 .9c3.7 2.5 5.4 5.8 5.4 9.9 0 2.3-.5 4.5-1.4 6.6H8c-.9-2.1-1.4-4.3-1.4-6.6C6.6 6.7 8.3 3.4 12 .9Zm0 7a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z" /></g>,
+  "/ink/bundle": <><path {...line} style={soft} strokeWidth="2.3" d="m3.4 12.3 8.6 4.4 8.6-4.4M3.4 16.9l8.6 4.4 8.6-4.4" /><path d="M12 2.7 20.6 7.2 12 11.7 3.4 7.2 12 2.7Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></>,
+  "/ink/bridge": <><path {...line} style={soft} strokeWidth="1.8" d="M2 13.3C4.6 12.4 6.3 9.6 7 5.8c.9 3.9 2.7 5.9 5 5.9s4.1-2 5-5.9c.7 3.8 2.4 6.6 5 7.5M12 12v4M9.6 11.4V16M14.4 11.4V16" /><path {...line} strokeWidth="2.2" d="M2 16.5h20M7 5v15.5M17 5v15.5" /></>,
+  "/ink/portfolio": <><rect x="2.6" y="6.8" width="18.8" height="14" rx="3.8" style={soft} /><path d="M5.2 6.8 15.7 3a2 2 0 0 1 2.7 1.9v1.9Z" /><rect x="14" y="11.3" width="8" height="5" rx="2.5" /></>,
+  more: <><rect x="3.4" y="3.4" width="7.4" height="7.4" rx="2.5" /><rect x="13.2" y="3.4" width="7.4" height="7.4" rx="2.5" style={soft} /><rect x="3.4" y="13.2" width="7.4" height="7.4" rx="2.5" style={soft} /><rect x="13.2" y="13.2" width="7.4" height="7.4" rx="2.5" /></>,
 };
-const TabIcon = ({ k }: { k: string }) => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{ICON[k]}</svg>
-);
+const TabIcon = ({ k, size = 23 }: { k: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden>{ICON[k]}</svg>;
+
+/** The solid icon beside each entry of the More menu. */
+const MORE_ICON: Record<string, SolidName> = { "/ink/tools": "blocks", "/ink/airdrop": "plane", "/ink/referrals": "links", "/ink/docs": "page" };
 
 /** "More" and its menu: closes on a tap outside, on Escape and when the page changes. */
 function useMenu(path: string | null) {
@@ -71,11 +76,11 @@ function useBead(active: string) {
 
 function MoreMenu({ items, active, close, className }: { items: Item[]; active: string; close: () => void; className: string }) {
   return (
-    <div role="menu" className={clsx("ink-menu absolute z-50 min-w-[190px] rounded-[22px] p-2", className)} data-ink-more-menu>
+    <div role="menu" className={clsx("ink-menu absolute z-50 min-w-[226px] rounded-[26px] p-2", className)} data-ink-more-menu>
       {items.map((l) => (
         <Link key={l.href} role="menuitem" href={l.href} prefetch={false} onClick={close}
-          className={clsx("flex min-h-[44px] items-center rounded-full px-4 text-[14px] font-semibold", active === l.href ? "bg-white/[0.09] text-fg" : "text-mut hover:bg-acc2/40 hover:text-fg")}>
-          {l.label}
+          className={clsx("flex min-h-[56px] items-center gap-3 rounded-[20px] py-1 pl-2 pr-5 text-[15px] font-bold text-fg transition-colors", active === l.href ? "bg-white/[0.18]" : "hover:bg-white/[0.12]")}>
+          <InkIcon name={MORE_ICON[l.href] ?? "blocks"} size={44} />{l.label}
         </Link>
       ))}
     </div>
@@ -103,7 +108,11 @@ export function InkNav() {
   const bead = useBead(moreActive ? "more" : active);
   const tabCls = (on: boolean) => clsx("ink-toptab relative inline-flex min-h-[40px] shrink-0 items-center rounded-full transition-colors [@media(pointer:coarse)]:min-h-[44px]", on ? "text-fg" : "text-mut hover:text-fg");
   const barCls = (on: boolean) => clsx("ink-tab relative flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[10px] font-semibold leading-none", on ? "ink-tab-on" : "text-mut");
-  const barAt = moreActive ? main.length : Math.max(0, main.findIndex((l) => l.href === active));
+  // phones: Launch in the very middle, three pages either side
+  const bar = [...main.filter((l) => l.href !== "/ink/launch")];
+  const go = main.find((l) => l.href === "/ink/launch");
+  if (go) bar.splice(Math.ceil((main.length + (more.length ? 1 : 0)) / 2) - 1, 0, go);
+  const barAt = moreActive ? bar.length : Math.max(0, bar.findIndex((l) => l.href === active));
   return (
     <div className="contents" data-ink-nav>
       <header className="ink-header">
@@ -131,10 +140,10 @@ export function InkNav() {
         </div>
       </header>
       {/* phones: every tab, always on screen, in thumb reach (outside the header: its blur would pin the bar to it) */}
-      <nav aria-label="Tabs" className="ink-tabbar fixed inset-x-0 bottom-0 z-40 flex items-stretch md:hidden" style={{ "--n": main.length + (more.length ? 1 : 0), "--at": barAt } as React.CSSProperties} data-ink-tabbar>
-        {main.map((l) => (
-          <Link key={l.href} href={l.href} prefetch={false} aria-current={active === l.href && !moreActive ? "page" : undefined} className={barCls(active === l.href && !moreActive)}>
-            <span className="grid h-7 w-10 place-items-center"><TabIcon k={l.href} /></span>{l.label}
+      <nav aria-label="Tabs" className="ink-tabbar fixed z-40 flex items-stretch md:hidden" style={{ "--n": bar.length + (more.length ? 1 : 0), "--at": barAt } as React.CSSProperties} data-mid={bar[barAt]?.href === "/ink/launch" ? "on" : undefined} data-ink-tabbar>
+        {bar.map((l) => (
+          <Link key={l.href} href={l.href} prefetch={false} aria-current={active === l.href && !moreActive ? "page" : undefined} className={clsx(barCls(active === l.href && !moreActive), l.href === "/ink/launch" && "ink-tab-go")}>
+            <span className="grid h-7 w-10 place-items-center"><TabIcon k={l.href} size={l.href === "/ink/launch" ? 27 : 23} /></span>{l.label}
           </Link>
         ))}
         {more.length > 0 && (
@@ -142,7 +151,7 @@ export function InkNav() {
             <button type="button" aria-haspopup="menu" aria-expanded={bottom.open} onClick={() => bottom.setOpen((v) => !v)} className={barCls(moreActive || bottom.open)}>
               <span className="grid h-7 w-10 place-items-center"><TabIcon k="more" /></span>More
             </button>
-            {bottom.open && <MoreMenu items={more} active={active} close={() => bottom.setOpen(false)} className="bottom-[calc(100%+8px)] right-1" />}
+            {bottom.open && <MoreMenu items={more} active={active} close={() => bottom.setOpen(false)} className="bottom-[calc(100%+12px)] right-0" />}
           </div>
         )}
       </nav>

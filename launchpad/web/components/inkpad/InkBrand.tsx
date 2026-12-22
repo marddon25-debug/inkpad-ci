@@ -13,7 +13,7 @@ export function InkMark({ size = 28, className }: { size?: number; className?: s
   );
 }
 
-/** "INK Launcher": the name in the UI type, "Pad" in the accent. */
+/** "INK Launcher": the name in the heading type, its second word in the accent. */
 export function InkName({ className }: { className?: string }) {
   return (
     <span className={clsx("flex min-w-0 items-baseline gap-2", className)}>

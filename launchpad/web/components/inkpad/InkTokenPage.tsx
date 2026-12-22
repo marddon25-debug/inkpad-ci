@@ -270,7 +270,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
           <div className="[grid-area:coin]"><InkSpin address={token.address} symbol={token.symbol} logo={token.logo} size={84} className="lq-tk-coin" /></div>
           <div className="min-w-0 [grid-area:name]">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-              <h1 className="lq-h3 max-w-full truncate pb-0.5 !text-[19px] sm:!text-[28px]">{token.name || "-"}</h1>
+              <h1 className="lq-h3 line-clamp-2 max-w-full pb-0.5 !text-[19px] [overflow-wrap:anywhere] max-[374px]:!text-[17px] sm:!text-[28px]">{token.name || "-"}</h1>
               <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-mut">
                 <bdi dir="ltr" className="num">${token.symbol || "-"}</bdi>
                 {token.quoteSymbol ? <span className="inline-flex items-center gap-1">/ <InkCoin address={token.quote} symbol={token.quoteSymbol} size={14} /> {inkCoinName(token.quoteSymbol)}</span> : null}
@@ -351,7 +351,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
               <div className="lq-pick lq-pick-tabs" role="group" aria-label="Show" style={{ "--n": tabs.length, "--at": Math.max(0, tabs.findIndex(([k]) => k === tab)) } as React.CSSProperties}>
                 {tabs.map(([k, label, n]) => (
                   <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} data-ink-tape-tab={k}>
-                    {label} <span className="num ml-1 text-[12px] font-medium opacity-60">{n}</span>
+                    {label} <span className="num ml-1 text-[12px] font-medium opacity-[0.82]">{n}</span>
                   </button>
                 ))}
               </div>
@@ -398,8 +398,8 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
                           <td className={clsx("py-1.5 font-semibold sm:py-2", t.side === "buy" ? "text-up" : "text-down")}>{t.side === "buy" ? "Buy" : "Sell"}<span className="num block text-[11px] font-normal leading-4 text-mut sm:hidden">{timeAgo(t.time) || "-"}</span></td>
                           <td className="num text-fg/90">{fmtAmount(t.tokenAmount)}</td>
                           <td className="num text-fg/90">{tradeValue(t.baseAmount)}</td>
-                          <td className="num">{who ? <a href={who} target="_blank" rel="noopener noreferrer" className="text-mut hover:text-acc">{shortAddr(t.trader)}</a> : <span className="text-mut">{shortAddr(t.trader) || "-"}</span>}</td>
-                          <td className="text-right">{tx ? <a href={tx} target="_blank" rel="noopener noreferrer" aria-label="View the transaction" className="inline-flex text-mut hover:text-acc"><ExternalLink size={13} /></a> : "-"}</td>
+                          <td className="num">{who ? <a href={who} target="_blank" rel="noopener noreferrer" className="tap text-mut hover:text-acc">{shortAddr(t.trader)}</a> : <span className="text-mut">{shortAddr(t.trader) || "-"}</span>}</td>
+                          <td className="text-right">{tx ? <a href={tx} target="_blank" rel="noopener noreferrer" aria-label="View the transaction" className="tap inline-flex text-mut hover:text-acc"><ExternalLink size={13} /></a> : "-"}</td>
                         </tr>
                       );
                     })}
@@ -447,7 +447,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
             <section className="card !order-5 space-y-3 p-5" aria-label="About">
               <h2 className="text-[15px] font-semibold text-fg">About</h2>
               {token.description ? <p className="whitespace-pre-line break-words text-[13px] leading-relaxed text-mut">{token.description}</p> : null}
-              <p className="text-[11.5px] leading-relaxed text-mut/80">Written by the token&apos;s creator, like the links above. {INKPAD.name} does not check it.</p>
+              <p className="text-[11.5px] leading-relaxed text-mut">Written by the token&apos;s creator, like the links above. {INKPAD.name} does not check it.</p>
             </section>
           )}
         </aside>

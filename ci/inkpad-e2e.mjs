@@ -660,6 +660,16 @@ async function main() {
           const sum = parts.reduce((x, y) => x + y, 0), tot = n(/Total fee\s*([\d.]+) ETH/);
           check(parts.every((x) => Number.isFinite(x)) && parts[4] > 0 && Math.abs(sum - tot) < 2e-5, `Home: the fee lines, the site's own included, add up to the total (${parts.join(" + ")} = ${tot})`);
         }
+        // both caps are named wherever the creator tax's cap is (utility tokens may charge more than meme tokens)
+        check(/Creator tax, set at launch \(up to 2%, utility tokens 6%\)/.test(fees), `Home: the fee example names both creator tax caps (${(/Creator tax, set at launch \([^)]*\)/.exec(fees) || ["not shown"])[0]})`);
+        await page.locator("[data-ink-fees]").getByRole("button", { name: "6%", exact: true }).click();
+        const six = (await page.locator("[data-ink-fees]").innerText()).replace(/\s+/g, " ");
+        check(/to the creator\s*0\.054 ETH/.test(six) && /platform share\s*0\.006 ETH/.test(six), `Home: a 6% creator tax on 1 ETH shows 0.054 ETH to the creator and 0.006 ETH to the platform (${(/Creator tax, to the creator.*?share\s*[\d.]+ ETH/.exec(six) || ["not shown"])[0]})`);
+        // owner 2026-12-22: purple, not black. The ground is read from the page, at the top, middle and end of its colour.
+        {
+          const ground = await page.evaluate(() => { const c = getComputedStyle(document.documentElement); return ["--page-top", "--page-mid", "--page-bottom"].map((k) => { const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c.getPropertyValue(k).trim()); return m ? m.slice(1).map((x) => parseInt(x, 16)) : null; }); });
+          check(ground.every((g) => g && g[2] >= 150 && g[2] > g[0] * 1.5 && g[0] > g[1]), `Home: the ground is violet from top to bottom (${ground.map((g) => (g ? g.join(" ") : "-")).join(", ")})`);
+        }
         // the hero's figures are readable in full (a label was cut to "PLATFORM FEE ON...")
         for (const [w, h] of [[390, 844], [1440, 900]]) {
           await page.setViewportSize({ width: w, height: h });
@@ -926,7 +936,7 @@ async function main() {
       await page.evaluate(() => window.scrollTo(0, 400));
       await page.waitForTimeout(200);
       const b = await page.evaluate(() => { const r = document.querySelector("[data-ink-tabbar]")?.getBoundingClientRect(); return r ? Math.round(window.innerHeight - r.bottom) : -1; });
-      check(b === 0, `Tabs: the bar stays at the bottom edge while the page scrolls (${b} px away)`);
+      check(b >= 0 && b <= 12, `Tabs: the bar floats at the bottom edge while the page scrolls (${b} px away)`); // (a floating bar, 8 px up, since 2026-12-22)
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await page.waitForTimeout(200);
       const foot = await page.evaluate(() => { const p = [...document.querySelectorAll("[data-ink-footer] p")].pop()?.getBoundingClientRect(); const bar = document.querySelector("[data-ink-tabbar]")?.getBoundingClientRect(); return p && bar ? Math.round(bar.top - p.bottom) : -999; });

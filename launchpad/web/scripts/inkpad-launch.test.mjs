@@ -236,11 +236,16 @@ test("hand-over: a retry sends the fixed plan and never after tokens have left t
   const sh = P.inkPoolShares(7_000n, 40n, legs);
   assert.deepEqual(sh.rows.map((r) => r.amount), [2_000n, 1_000n]);
   assert.equal(sh.kept, 4_000n);
-  const plan = { received: 7_000n, rows: sh.rows, total: sh.total };
+  const plan = { received: 7_000n, held: 7_000n, rows: sh.rows, total: sh.total };
   assert.equal(P.inkSendGuard(7_000n, plan), "", "balance as at launch: send");
   assert.equal(P.inkSendGuard(9_000n, plan), "", "the creator bought more since: still safe to send the fixed amounts");
   assert.match(P.inkSendGuard(4_000n, plan), /may already have landed/, "tokens left the wallet: refuse, so nobody is paid twice");
-  assert.match(P.inkSendGuard(7_000n, { received: 7_000n, rows: [], total: 0n }), /nothing to send/);
+  assert.match(P.inkSendGuard(7_000n, { received: 7_000n, held: 7_000n, rows: [], total: 0n }), /nothing to send/);
+  // the dev's own launch: 300,000 kept beside the 7,000 bought. A send that landed leaves far more than was bought, so
+  // the guard must compare with everything the wallet held, not with the bought tokens
+  const dev = { ...plan, held: 307_000n };
+  assert.equal(P.inkSendGuard(307_000n, dev), "");
+  assert.match(P.inkSendGuard(304_000n, dev), /may already have landed/, "the 3,000 already went out: not again");
 });
 
 test("opening buy and share of supply: the two estimates agree with the pool formula and with each other", async () => {
@@ -285,4 +290,38 @@ test("wrapped ETH is shown as ETH; other coins keep their names", async () => {
   assert.equal(C.inkCoinName("USDC"), "USDC");
   assert.equal(C.inkCoinName("ETH"), "ETH");
   assert.equal(C.inkCoinName(null), "");
+});
+
+test("the dev's own launches: 30% on a pad that has the rule, only for the dev's wallet, and never taken for bought tokens", async () => {
+  const D = await import("../lib/inkpad/devShare.ts");
+  const { encodeAbiParameters, encodeEventTopics, parseAbi } = await import("viem");
+  const LIVE = "0xD920a16306B13b6C745B0bb61bDd24f3956305F2", NEW = "0x" + "c".repeat(40), DEV = D.INK_DEV_WALLET, OTHER = "0x" + "d".repeat(40), TOKEN = "0x" + "e".repeat(40);
+  assert.equal(D.inkDevShareBps(LIVE, DEV), 0, "the pad that is live now has no such rule");
+  assert.equal(D.inkDevShareBps(LIVE.toLowerCase(), DEV), 0);
+  assert.equal(D.inkDevShareBps(NEW, DEV), 3000);
+  assert.equal(D.inkDevShareBps(NEW, DEV.toLowerCase()), 3000);
+  assert.equal(D.inkDevShareBps(NEW, OTHER), 0, "nobody else");
+  for (const pad of ["", undefined, null, "0x" + "0".repeat(40), "0x12"]) assert.equal(D.inkDevShareBps(pad, DEV), 0);
+  assert.equal(D.inkDevShareBps(NEW, undefined), 0);
+  // what a launch kept is read from the pad's own event
+  const abi = parseAbi(["event DevSupplyTaken(address indexed token, address indexed to, uint256 amount)"]);
+  const log = (address, token, to, amount) => ({ address, topics: encodeEventTopics({ abi, eventName: "DevSupplyTaken", args: { token, to } }), data: encodeAbiParameters([{ type: "uint256" }], [amount]), blockNumber: 1n, logIndex: 0, transactionHash: "0x", transactionIndex: 0, blockHash: "0x", removed: false });
+  const kept = 300_000_000n * 10n ** 18n;
+  assert.equal(D.inkDevTaken([log(NEW, TOKEN, DEV, kept)], NEW, TOKEN, DEV), kept);
+  assert.equal(D.inkDevTaken([log(OTHER, TOKEN, DEV, kept)], NEW, TOKEN, DEV), 0n, "another contract's event does not count");
+  assert.equal(D.inkDevTaken([log(NEW, OTHER, DEV, kept)], NEW, TOKEN, DEV), 0n, "another token's neither");
+  assert.equal(D.inkDevTaken([], NEW, TOKEN, DEV), 0n);
+  // the estimates with 30% + 0.3% outside the pool: 0.2 into a 2.0 opening gets 8.67% (9.01% for anybody else), as the
+  // rehearsal on the Ink fork buys it (contracts/script/InkPadDevShare.s.sol)
+  const P = await import("../lib/inkpad/pool.ts"), E = 10n ** 18n;
+  assert.ok(Math.abs(P.inkShareOfBuy(2n * E, E / 5n, 100, 3030) - 8.669) < 0.002);
+  assert.ok(Math.abs(P.inkShareOfBuy(2n * E, E / 5n, 100, 30) - 9.006) < 0.002);
+});
+
+test("a page that names the creator tax names both caps", () => {
+  const say = (b) => (b === null ? "-" : `${b / 100}%`);
+  assert.equal(L.inkTaxCapText(200, say), "2%, utility tokens 6%");
+  assert.equal(L.inkTaxCapText(null, say), "-, utility tokens 6%");
+  assert.equal(L.inkTaxCapText(600, say), "6%");
+  assert.equal(L.inkTaxCap({ utility: true }), 600); assert.equal(L.inkTaxCap({}), 200);
 });

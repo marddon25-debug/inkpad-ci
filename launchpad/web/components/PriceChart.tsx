@@ -40,17 +40,17 @@ export interface Candle {
   volume: number;
 }
 
-const UP = "#3da667"; // Ink's own success green (inkonchain.com --ink-status-success)
-const DOWN = "#ec6d6d"; // Ink's own error red (--ink-status-error)
+const UP = "#62e09e"; // Ink's own success green (inkonchain.com --ink-status-success), lighter: this chart stands on violet
+const DOWN = "#ff9090"; // Ink's own error red (--ink-status-error), lighter for the same reason
 // Trade markers: the dev's own buys in amber, the dev's sells in a hotter red than anyone else's.
 const DEV_BUY = "#f5b941";
 const DEV_SELL = "#ff2d55";
 // The viewer's own wallets (a page passes them, e.g. the bundle desk's): a quiet slate marker, never over a DEV / linked one.
-const MINE = "#8fa3c8";
+const MINE = "#cdbcff";
 const MARKS_KEY = "chart:marks";
 const TF_KEY = "chart:tf";
-const MUT = "#828b9e";
-const LINE = "#1c2130";
+const MUT = "#cabafa";
+const LINE = "#6a3be0";
 
 // The API returns ONE bar per trade (see getCandles), so every timeframe below is
 // aggregated here on the client. A timeframe is only offered once the trade history
@@ -426,13 +426,13 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const chart = createChart(boxRef.current, {
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: MUT, fontFamily: MONO, fontSize: 11 },
-      grid: { vertLines: { color: "rgba(255,255,255,0.035)" }, horzLines: { color: "rgba(255,255,255,0.045)" } },
+      grid: { vertLines: { color: "rgba(255,255,255,0.05)" }, horzLines: { color: "rgba(255,255,255,0.07)" } },
       rightPriceScale: { borderColor: LINE, scaleMargins: { top: 0.08, bottom: 0.26 } },
       timeScale: { borderColor: LINE, timeVisible: true, secondsVisible: false, rightOffset: 3, minBarSpacing: 1.5, shiftVisibleRangeOnNewBar: false },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: "rgba(255,255,255,0.22)", width: 1, style: LineStyle.Dashed, labelBackgroundColor: LINE },
-        horzLine: { color: "rgba(255,255,255,0.22)", width: 1, style: LineStyle.Dashed, labelBackgroundColor: LINE },
+        vertLine: { color: "rgba(255,255,255,0.45)", width: 1, style: LineStyle.Dashed, labelBackgroundColor: LINE },
+        horzLine: { color: "rgba(255,255,255,0.45)", width: 1, style: LineStyle.Dashed, labelBackgroundColor: LINE },
       },
       // vertTouchDrag off = a vertical finger drag scrolls the PAGE, not the chart; on a phone or tablet the wheel is the
       // page's too (review 2026-12-08 row 14: the chart swallowed every scroll over it and trapped the visitor).

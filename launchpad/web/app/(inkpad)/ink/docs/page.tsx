@@ -4,6 +4,7 @@ import { InkGate } from "@/components/inkpad/InkGate";
 import { InkPageHead } from "@/components/inkpad/InkPageHead";
 import { InkPadFactsTable } from "@/components/inkpad/InkPadFacts";
 import { inkChain } from "@/components/inkpad/inkChain";
+import { inkPadKeepsDevShare } from "@/lib/inkpad/devShare";
 import { INKPAD } from "@/lib/inkpad/site";
 
 export const metadata: Metadata = {
@@ -30,15 +31,16 @@ export default function InkDocsPage() {
 
   return (
     <article className="mx-auto max-w-3xl space-y-9">
-      <InkPageHead scene="docs" title={`How ${INKPAD.name}`} accent="works." />
+      <InkPageHead icon="page" title={`How ${INKPAD.name}`} accent="works." />
 
       <section className="space-y-3">
         <h2 className={H2}>Launching</h2>
         <ol className={`list-decimal space-y-2 pl-5 ${P}`}>
           <li>You name the token, give it a logo and a link, and pick the coin it trades against (ETH, USDC or another listed coin) and its opening market cap. One transaction creates it with a fixed supply of 1,000,000,000 and opens its market. No more can ever be minted.</li>
-          <li>The whole supply goes into the token&apos;s own Uniswap v4 pool on {INKPAD.chainLabel}. You add no liquidity, and it trades from the first block.</li>
+          <li>The supply goes into the token&apos;s own Uniswap v4 pool on {INKPAD.chainLabel}. You add no liquidity, and it trades from the first block.</li>
           <li>You can buy some yourself in the same transaction as the launch, so nobody can buy before you. That same buy can cover up to 20 other wallets: right after the launch lands, your wallet sends each one its share.</li>
           <li>A small share of every new token&apos;s supply goes to the platform at launch. The exact share is in the table below, read from the contract.</li>
+          {inkPadKeepsDevShare(c.launchpad) && <li>A token launched by {INKPAD.name}&apos;s own wallet keeps 30% of its supply in that wallet, sent in the launch transaction. The rest goes into the pool. No other launch keeps a share back.</li>}
         </ol>
         <p><Link href="/ink/launch" prefetch={false} className="btn-primary min-h-[44px] px-5 text-[14px]">Launch a token</Link></p>
       </section>
@@ -84,7 +86,7 @@ export default function InkDocsPage() {
               <div key={name} className="py-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <span className="text-[14px] font-semibold text-fg">{name}</span>
-                  <a href={`${explorer}/address/${address}`} target="_blank" rel="noopener noreferrer" className="num break-all text-[12.5px] text-acc hover:underline">{address}</a>
+                  <a href={`${explorer}/address/${address}`} target="_blank" rel="noopener noreferrer" className="tap num break-all text-[12.5px] text-acc hover:underline">{address}</a>
                 </div>
                 <p className="mt-0.5 text-[12.5px] text-mut">{what}</p>
               </div>

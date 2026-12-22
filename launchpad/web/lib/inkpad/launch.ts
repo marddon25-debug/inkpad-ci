@@ -28,6 +28,13 @@ export const INK_LIMITS: InkLaunchLimits = Object.freeze({
   launchTaxCapBps: 9990,
   launchTaxMaxSec: 600,
 });
+/** Both creator-tax caps in words, "2%, utility tokens 6%": the meme cap as read from the pad ("-" until then), the
+ *  utility cap from the contract's own constant. A page never states the lower one alone. */
+export function inkTaxCapText(memeCapBps: number | null, say: (bps: number | null) => string, limits: InkLaunchLimits = INK_LIMITS): string {
+  const utility = Math.max(memeCapBps ?? 0, limits.utilityTaxCapBps ?? 600);
+  return memeCapBps === utility ? say(memeCapBps) : `${say(memeCapBps)}, utility tokens ${say(utility)}`;
+}
+
 /** The creator-tax cap this draft falls under: the pad's meme cap, or its utility cap for a utility token. */
 export function inkTaxCap(d: Pick<InkLaunchDraft, "utility">, limits: InkLaunchLimits = INK_LIMITS): number {
   return d.utility ? Math.max(limits.taxCapBps, limits.utilityTaxCapBps ?? 600) : limits.taxCapBps;

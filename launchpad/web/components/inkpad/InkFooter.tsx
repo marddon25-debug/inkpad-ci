@@ -1,25 +1,35 @@
 import Link from "next/link";
 import { INKPAD, INKPAD_LINKS } from "@/lib/inkpad/site";
-import { InkMark, InkName } from "./InkBrand";
+import { InkBars, InkMark, InkName } from "./InkBrand";
 
-// the same pages as the header, in its order (the Bundler has a tab of its own there)
-const LINKS = INKPAD_LINKS.flatMap((l) => (l.href === "/ink/launch" ? [l, { href: "/ink/bundle", label: "Bundler" }] : [l]));
+// the same pages as the header, by what they are for (a page whose feature is off in this build is in neither)
+const ON = [...INKPAD_LINKS, { href: "/ink/bundle", label: "Bundler" }];
+const GROUPS = [
+  { name: "Trade", hrefs: ["/ink", "/ink/terminal", "/ink/bundle", "/ink/portfolio"] },
+  { name: "Create", hrefs: ["/ink/launch", "/ink/bridge", "/ink/tools"] },
+  { name: "More", hrefs: ["/ink/docs", "/ink/referrals"] },
+].map((g) => ({ name: g.name, links: g.hrefs.flatMap((h) => ON.filter((l) => l.href === h)) }));
 
-/** INK Launcher's own footer: the name, its pages, and the one honest line about risk. */
+/** INK Launcher's own footer: the name, its pages, its X account, and the one honest line about risk. */
 export function InkFooter() {
   return (
-    <footer className="mt-10 border-t border-white/[0.07]" data-ink-footer>
-      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-3 py-8 sm:flex-row sm:items-start sm:justify-between sm:px-4">
-        <div className="max-w-md space-y-2.5">
-          <div className="flex items-center gap-2.5"><InkMark size={26} /><InkName /></div>
+    <footer className="mx-auto mt-14 max-w-[1312px] px-2 pb-2 sm:mt-20 sm:px-4 sm:pb-4" data-ink-footer>
+      <div className="lq-foot">
+        <InkBars className="lq-foot-mark" size={300} />
+        <div className="lq-foot-in">
+          <Link href="/ink" prefetch={false} className="lq-foot-name"><InkMark size={44} /><InkName /></Link>
+          <nav aria-label="Footer" className="lq-foot-nav">
+            {GROUPS.map((g) => (
+              <div key={g.name}>
+                <h2>{g.name}</h2>
+                {g.links.map((l) => <Link key={l.href} href={l.href} prefetch={false}>{l.label}</Link>)}
+                {g.name === "More" ? <a href={INKPAD.x} target="_blank" rel="noopener noreferrer">X</a> : null}
+              </div>
+            ))}
+          </nav>
         </div>
-        <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] font-semibold">
-          {LINKS.map((l) => <Link key={l.href} href={l.href} prefetch={false} className="tap text-mut hover:text-fg">{l.label}</Link>)}
-        </nav>
+        <p>Tokens launched here are created by their own creators, not by {INKPAD.name}. Trading them can lose all of what you put in. Nothing on this site is financial advice.</p>
       </div>
-      <p className="mx-auto max-w-7xl px-3 pb-8 text-[11.5px] leading-relaxed text-mut/80 sm:px-4">
-        Tokens launched here are created by their own creators, not by {INKPAD.name}. Trading them can lose all of what you put in. Nothing on this site is financial advice.
-      </p>
     </footer>
   );
 }

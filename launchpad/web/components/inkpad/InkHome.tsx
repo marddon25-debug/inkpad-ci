@@ -14,16 +14,18 @@ import { v2DexName } from "@/lib/chains";
 import { useAppFeeBps } from "@/lib/client/appFeeLive";
 import { formatWei } from "@/lib/curveCustom";
 import { inkSort } from "@/lib/inkpad/board";
+import { inkTaxCap, inkTaxCapText } from "@/lib/inkpad/launch";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import { inkPoolFeeText, inkPoolVenue } from "@/lib/inkpad/venue";
 import { InkChange } from "./inkBits";
 import { InkBars } from "./InkBrand";
 import { inkChain } from "./inkChain";
 import { InkDiscover } from "./InkDiscover";
-import { InkScene, InkSea, InkWords } from "./InkStage";
+import type { SolidName } from "@/lib/inkpad/motion/solid";
+import { InkScene, InkSea, InkSolid, InkWords } from "./InkStage";
 import { InkTile } from "./InkTile";
 import { InkLine, InkSpin, capOf, changeOf, holdersOf, useInkTokens, volOf } from "./InkToken";
-import { useInkPadFacts, type InkPadFacts } from "./useInkPad";
+import { inkLimitsFrom, useInkPadFacts, type InkPadFacts } from "./useInkPad";
 
 /** The Bundler's fee on Ink (owner 2026-12-21: "bundler charges 1%"), the same figure its desk charges. */
 const BUNDLE_FEE_TEXT = "1%";
@@ -32,6 +34,28 @@ const OPEN_CAP_TEXT = "$5K";
 const AIRDROP_ON = /^0x[0-9a-fA-F]{40}$/.test(String(process.env.NEXT_PUBLIC_INK_AIRDROP ?? "").trim());
 const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const vars = (v: Record<`--${string}`, string | number>) => v as React.CSSProperties;
+
+/** Icons adrift either side of the mark on a wide screen, each the way into its page. They follow the pointer a little,
+ *  the nearer ones more. (A phone has the same pages in its bar and in the tiles below.) */
+const ADRIFT: readonly { icon: SolidName; href: string; label: string }[] = [
+  { icon: "rocket", href: "/ink/launch", label: "Launch" }, { icon: "chart", href: "/ink/terminal", label: "Terminal" },
+  { icon: "bridge", href: "/ink/bridge", label: "Bridge" }, { icon: "wallet", href: "/ink/portfolio", label: "Portfolio" },
+];
+function Adrift() {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current, on = el?.parentElement;
+    if (!el || !on || calm()) return;
+    const move = (e: PointerEvent) => { const r = on.getBoundingClientRect(); el.style.setProperty("--px", (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3)); el.style.setProperty("--py", (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3)); };
+    on.addEventListener("pointermove", move, { passive: true });
+    return () => on.removeEventListener("pointermove", move);
+  }, []);
+  return (
+    <div ref={box} className="lq-adrift">
+      {ADRIFT.map((a, i) => <Link key={a.href} href={a.href} prefetch={false} style={vars({ "--i": i })} data-wet="0"><span><InkSolid name={a.icon} eager /><b>{a.label}</b></span></Link>)}
+    </div>
+  );
+}
 
 function Hero({ facts }: { facts: InkPadFacts }) {
   const cfg = inkChain();
@@ -45,6 +69,7 @@ function Hero({ facts }: { facts: InkPadFacts }) {
     <div className="lq-top">
       <section className="lq-hero" aria-labelledby="ink-h1">
         <InkSea quiet="#ink-h1" />
+        <Adrift />
         <div className="lq-hero-in">
           <p className="lq-tag">Token launchpad on {INKPAD.chainLabel}</p>
           <InkWords id="ink-h1" lines={["Drop a token", `on ~${INKPAD.chainLabel}.~`]} />
@@ -116,13 +141,13 @@ function Tools({ facts }: { facts: InkPadFacts }) {
     <section className="lq-sec" aria-labelledby="ink-tools-h">
       <div className="lq-head"><h2 id="ink-tools-h" className="lq-h2 lq-rise">Every tool in<br /><span className="lq-wet">one inkwell.</span></h2></div>
       <div className="lq-well">
-        <InkTile data-ink-bento="Launch a token" href="/ink/launch" name="Launch a token" scene="launch" className="w7 tall full" chips={[venue, "ETH pair", `Opens at ${OPEN_CAP_TEXT}, yours to change`, "1B fixed supply"]} />
-        <InkTile data-ink-bento="Terminal" href="/ink/terminal" name="Terminal" scene="candles" className="w5 tall" chips={["Chart", "Buy and sell", "Live trades", "Holders"]} />
-        <InkTile data-ink-bento="Bundler" href="/ink/bundle" name="Bundler" scene="bundle" chips={["Up to 300 wallets", `${BUNDLE_FEE_TEXT} on buys and sells`]} />
-        <InkTile data-ink-bento="Bridge" href="/ink/bridge" name="Bridge" scene="bridge" chips={[`ETH to ${INKPAD.chainLabel}`, "Fast routes only"]} />
-        <InkTile data-ink-bento="Portfolio" href="/ink/portfolio" name="Portfolio" scene="hold" chips={["Your tokens", "Their value"]} />
-        {AIRDROP_ON ? <InkTile data-ink-bento="Multisender" href="/ink/airdrop" name="Multisender" scene="split" className="w6" chips={["Tokens or ETH", "Many wallets at once"]} /> : null}
-        <InkTile data-ink-bento="Tools" href="/ink/tools" name="All tools" scene="keys" className={AIRDROP_ON ? "w6" : "w12"} chips={["Bundler", "Bridge", ...(AIRDROP_ON ? ["Multisender"] : []), "Portfolio", "Docs"]} />
+        <InkTile data-ink-bento="Launch a token" href="/ink/launch" name="Launch a token" icon="rocket" face="lit" trail className="w7 tall" chips={[venue, "ETH pair", `Opens at ${OPEN_CAP_TEXT}, adjustable`, "1B fixed supply"]} />
+        <InkTile data-ink-bento="Terminal" href="/ink/terminal" name="Terminal" icon="chart" face="milk" className="w5 tall" chips={["Chart", "Buy and sell", "Live trades", "Holders"]} />
+        <InkTile data-ink-bento="Bundler" href="/ink/bundle" name="Bundler" icon="stack" chips={["Up to 300 wallets", `${BUNDLE_FEE_TEXT} on buys and sells`]} />
+        <InkTile data-ink-bento="Bridge" href="/ink/bridge" name="Bridge" icon="bridge" face="pale" chips={[`ETH to ${INKPAD.chainLabel}`, "Fast routes only"]} />
+        <InkTile data-ink-bento="Portfolio" href="/ink/portfolio" name="Portfolio" icon="wallet" face="lit" chips={["Your tokens", "Their value"]} />
+        {AIRDROP_ON ? <InkTile data-ink-bento="Multisender" href="/ink/airdrop" name="Multisender" icon="plane" face="pale" trail className="w6 side" chips={["Up to 500 wallets", "Network fee only"]} /> : null}
+        <InkTile data-ink-bento="Tools" href="/ink/tools" name="All tools" icon="blocks" className={AIRDROP_ON ? "w6 side" : "w12 side"} chips={["Bundler", "Bridge", ...(AIRDROP_ON ? ["Multisender"] : []), "Portfolio", "Docs"]} />
       </div>
     </section>
   );
@@ -135,7 +160,7 @@ function Story({ facts }: { facts: InkPadFacts }) {
     { t: "Name it", c: ["Name", "Ticker", "Logo", "A link"] },
     { t: "Sign it", c: ["1,000,000,000 supply", "Opens its own pool", "Your keys stay in your wallet"] },
     { t: "It trades", c: ["From the first block", "Your first buy goes first"] },
-    { t: "It pays you", c: ["Creator tax on every trade", `At most ${fmtBps(facts.taxCapBps)}`] },
+    { t: "It pays you", c: ["Creator tax on every trade", `Up to ${inkTaxCapText(facts.taxCapBps, fmtBps)}`] },
   ];
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -191,13 +216,14 @@ function Story({ facts }: { facts: InkPadFacts }) {
 
 const SIZES = [0.1, 1, 10] as const;
 /** The five lines a trade made here pays, each with the colour of its column (scenes.ts feeScene). */
-const FEE_LINES = [["Platform fee", "#7132f5"], ["Creator tax, to the creator", "#ffffff"], ["Creator tax, platform share", "#a57bff"], ["Pool fee", "#8450fa"], ["Site fee, on trades made here", "#e0d2ff"]] as const;
+const FEE_LINES = [["Platform fee", "#8f5bff"], ["Creator tax, to the creator", "#ffffff"], ["Creator tax, platform share", "#c4a6ff"], ["Pool fee", "#7a45f5"], ["Site fee, on trades made here", "#e6daff"]] as const;
 
 function Fees({ facts }: { facts: InkPadFacts }) {
   const [size, setSize] = useState<number>(1);
   const [tax, setTax] = useState(200);
   const capBps = facts.taxCapBps ?? 500;
-  const taxes = [0, 100, 200, 300, 500].filter((b) => b <= capBps);
+  // (a utility token may charge up to its own, higher cap: the last choice)
+  const taxes = [...new Set([...[0, 100, 200, 300, 500].filter((b) => b <= capBps), inkTaxCap({ utility: true }, inkLimitsFrom(facts))])];
   const taxBps = taxes.includes(tax) ? tax : taxes[taxes.length - 1] ?? 0;
   const pf = facts.tokenFeeBps, share = facts.creatorTaxPlatformBps, pool = facts.v4Venue === true ? facts.poolFeePpm : null;
   // the fee a trade made on this site also pays, through its fee router (the trade box shows the same figure)
@@ -207,7 +233,7 @@ function Fees({ facts }: { facts: InkPadFacts }) {
   const eth = (b: number | null) => (b === null ? "-" : `${(size * b / 10_000).toLocaleString("en-US", { maximumFractionDigits: 5 })} ETH`);
   // each column's height: its share of the largest a single line can be
   const parts = useRef<number[]>([]);
-  parts.current = bps.map((b) => (b ?? 0) / Math.max(capBps, pf ?? 0, 1));
+  parts.current = bps.map((b) => (b ?? 0) / Math.max(capBps, taxBps, pf ?? 0, 1));
   return (
     <section className="lq-sec" aria-labelledby="ink-fees-h">
       <div className="lq-head"><h2 id="ink-fees-h" className="lq-h2 lq-rise">Every fee,<br /><span className="lq-wet">in writing.</span></h2></div>
@@ -220,7 +246,7 @@ function Fees({ facts }: { facts: InkPadFacts }) {
             </div>
           </div>
           <div>
-            <p className="lq-cap">Creator tax, set at launch (at most {fmtBps(facts.taxCapBps)})</p>
+            <p className="lq-cap">Creator tax, set at launch (up to {inkTaxCapText(facts.taxCapBps, fmtBps)})</p>
             <div className="lq-pick" style={vars({ "--n": Math.max(1, taxes.length), "--at": taxes.indexOf(taxBps) })} role="group" aria-label="Creator tax">
               {taxes.map((b) => <button key={b} type="button" aria-pressed={taxBps === b} onClick={() => setTax(b)}>{fmtBps(b)}</button>)}
             </div>

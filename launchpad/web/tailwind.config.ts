@@ -26,10 +26,10 @@ const config: Config = {
         acc2: "rgb(var(--acc2-rgb) / <alpha-value>)", // active chain secondary
         cyan: "#22d3ee",
         pink: "#ff5db1",
-        up: "#3da667",
-        down: "#ec6d6d",
-        warn: "#e7954a",
-        danger: "#ff5f6d",
+        up: "#62e09e",
+        down: "#ff9090",
+        warn: "#ffc27a",
+        danger: "#ff9090",
       },
       fontFamily: {
         display: ["var(--font-display)", "ui-sans-serif", "system-ui", "sans-serif"],

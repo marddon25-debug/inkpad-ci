@@ -162,13 +162,20 @@ export function inkPoolLaunchArgs(d: InkLaunchDraft, pool: InkPoolDraft, pair: I
 
 /** What the hand-over will send, fixed once from the balance read right after the launch. A retry sends exactly
  *  this, never a fresh split of whatever the wallet holds by then. */
-export interface InkSharePlan { received: bigint; rows: { wallet: string; amount: bigint }[]; total: bigint }
+export interface InkSharePlan {
+  /** the tokens the opening buy received: what is shared out */
+  received: bigint;
+  /** everything the wallet held right after the launch: the bought tokens, plus what the dev's own launch keeps for him */
+  held: bigint;
+  rows: { wallet: string; amount: bigint }[];
+  total: bigint;
+}
 
-/** Why a hand-over must not be sent now, or "". The creator's balance falling below what the launch bought means
- *  tokens already left the wallet: the send may have landed, so sending again could pay the wallets twice. */
+/** Why a hand-over must not be sent now, or "". The creator's balance falling below what the launch left in it
+ *  means tokens already left the wallet: the send may have landed, so sending again could pay the wallets twice. */
 export function inkSendGuard(balance: bigint, plan: InkSharePlan): string {
   if (!plan.rows.length || plan.total <= 0n) return "There is nothing to send.";
-  if (balance < plan.received) return "Your wallet holds fewer of these tokens than the launch bought, so the send may already have landed. Check the wallets on the explorer; nothing was sent again.";
+  if (balance < plan.held) return "Your wallet holds fewer of these tokens than right after the launch, so the send may already have landed. Check the wallets on the explorer; nothing was sent again.";
   return "";
 }
 

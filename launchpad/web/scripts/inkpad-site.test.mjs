@@ -343,3 +343,16 @@ test("portfolio values: the token feed's prices, and no total while a value is u
   assert.equal(P.inkPortfolioRows({ ...w, unread: ["holdings"] }, p).tokensUsd, null);
   assert.equal(P.inkPortfolioRows({ ...w, holdings: [] }, p).tokensUsd, 0, "no tokens is a read zero");
 });
+
+test("a page never promises more wallets than the code takes, nor fewer", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  const num = (f, name) => Number((new RegExp(`${name}\\s*=\\s*(\\d+)`).exec(read(f)) ?? [])[1]);
+  const bundle = num("lib/arcWalletBundle.ts", "BUNDLE_MAX_WALLETS"), send = num("lib/inkpad/airdrop.ts", "INK_AIRDROP_MAX");
+  assert.ok(bundle > 0 && send > 0, `limits read as ${bundle} and ${send}`);
+  const home = read("components/inkpad/InkHome.tsx");
+  assert.ok(home.includes(`"Up to ${bundle} wallets"`), "the Bundler's tile");
+  assert.ok(read("components/inkpad/InkBundle.tsx").includes(`"Up to ${bundle} wallets"`), "the Bundler's page");
+  const said = [...`${home}\n${read("app/(inkpad)/ink/airdrop/page.tsx")}`.matchAll(/Up to (\d+) wallets/g)].map((x) => Number(x[1]));
+  for (const n of said) assert.ok(n === bundle || n === send, `"Up to ${n} wallets" matches no limit`);
+});

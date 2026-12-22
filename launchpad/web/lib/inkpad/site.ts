@@ -14,11 +14,13 @@ export const INKPAD = {
   title: "INK Launcher - launch and trade on Ink",
   tagline: "Launch on Ink. Trade from the first block.",
   description: "INK Launcher, the token launchpad on Ink: one-transaction launches straight into the token's own Uniswap v4 pool, every number read from the chain.",
-  /** Ink's own colours, read from inkonchain.com's stylesheet 2026-12-18: its purple (--color-inkPurple), its lilac
-   *  accent on dark (--accent) and its dark page (--color-background). */
+  /** Ink's own colours, read from inkonchain.com's stylesheet 2026-12-18: its purple (--color-inkPurple), and
+   *  its lilac accent (--accent). */
   accent: "#7132F5",
   accent2: "#AE86FF",
-  themeColor: "#0F0E12",
+  /** What a phone paints round the page: the top of INK's own violet ground (app/(inkpad)/ink/inkpad.css). */
+  themeColor: "#672BE9",
+  x: "https://x.com/INKLauncher_ink",
   explorer: "https://explorer.inkonchain.com",
 } as const;
 

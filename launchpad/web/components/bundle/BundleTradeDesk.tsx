@@ -533,7 +533,7 @@ export function BundleTradeDesk(p: {
           <span className={`font-mono text-2xl font-bold tabular-nums ${isSell ? "text-down" : "text-up"}`}>{pct}%</span>
         </div>
         <input type="range" min={1} max={100} value={pct} onChange={(e) => setPct(+e.target.value)} disabled={!!run} aria-label="portion"
-          className={`w-full ${isSell ? "accent-[#ec6d6d]" : "accent-[#3da667]"}`} />
+          className={`w-full ${isSell ? "accent-[#ff9090]" : "accent-[#62e09e]"}`} />
         <div className="flex gap-1.5">
           {[10, 25, 50, 75, 100].map((v) => <Chip key={v} on={pct === v} onClick={() => setPct(v)} disabled={!!run} grow>{v}%</Chip>)}
         </div>

@@ -19,7 +19,7 @@ export function LogoImg({ chain, src, size, className = "rounded-full" }: { chai
 }
 
 /** A coin's logo; with `chain` (or `chainLogo`), a badge of that chain sits on its corner. */
-export function CoinLogo({ src, symbol, address, chain, chainLogo, size = 28, ring = "#0d0d48", square = false }: {
+export function CoinLogo({ src, symbol, address, chain, chainLogo, size = 28, ring = "#4319ba", square = false }: {
   src?: string | null; symbol?: string; address?: string; chain?: string; chainLogo?: string; size?: number; ring?: string; square?: boolean;
 }) {
   const coin = <TokenAvatar src={src} symbol={symbol} address={address} chain={chain} size={size} square={square} />;

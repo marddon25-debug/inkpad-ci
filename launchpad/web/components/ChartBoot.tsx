@@ -57,8 +57,8 @@ export function ChartBootPlaceholder() {
           <div className="absolute inset-0 flex flex-col">
             <div className="relative flex min-h-0 flex-1">
               <svg className="h-full min-w-0 flex-1" viewBox="0 0 1000 1000" preserveAspectRatio="none">
-                {tk.map((t) => <line key={t} x1="0" x2="1000" y1={10 * yPct(t)} y2={10 * yPct(t)} stroke="rgba(255,255,255,0.045)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
-                {[1, 2, 3, 4].map((i) => <line key={`v${i}`} x1={200 * i} x2={200 * i} y1="0" y2="1000" stroke="rgba(255,255,255,0.035)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
+                {tk.map((t) => <line key={t} x1="0" x2="1000" y1={10 * yPct(t)} y2={10 * yPct(t)} stroke="rgba(255,255,255,0.07)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
+                {[1, 2, 3, 4].map((i) => <line key={`v${i}`} x1={200 * i} x2={200 * i} y1="0" y2="1000" stroke="rgba(255,255,255,0.05)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
                 {f.bars.map((b, i) => {
                   const w = 1000 / f.slots;
                   const x = w * i + w / 2;
@@ -77,7 +77,7 @@ export function ChartBootPlaceholder() {
                   );
                 })}
               </svg>
-              <div className="relative shrink-0 border-l border-line font-mono text-[#828b9e]" style={{ width: BOOT.priceAxis, fontSize: 11 }}>
+              <div className="relative shrink-0 border-l border-line font-mono text-[#cabafa]" style={{ width: BOOT.priceAxis, fontSize: 11 }}>
                 {tk.filter((t) => yPct(t) > 2 && yPct(t) < 98).map((t) => (
                   <span key={t} className="absolute left-2 -translate-y-1/2 whitespace-nowrap" style={{ top: `${yPct(t)}%` }}>{bootLabel(t, !!v?.usd)}</span>
                 ))}

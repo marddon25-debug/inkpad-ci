@@ -34,19 +34,19 @@ export const changeOf = (t: TokenSummary) => { const c = (t.stats as { changePct
 export const volOf = (t: TokenSummary) => (t.stats && typeof t.stats.volume24hUsd === "number" ? fmtUsdCompact(t.stats.volume24hUsd) : "-");
 export const holdersOf = (t: TokenSummary) => (t.stats && typeof t.stats.holders === "number" ? fmtCompact(t.stats.holders) : "-");
 
-// a token with no picture wears Ink's own violets, picked by its address so it always looks the same
-const INKS = [["#8a52ff", "#3b148f"], ["#ae86ff", "#5a1fd6"], ["#d9c8ff", "#7132f5"], ["#6426e6", "#1c0a4a"]] as const;
+// a token with no picture wears Ink's own violets (top, bottom, letters), picked by its address so it always looks the same
+const INKS = [["#8352f7", "#4a18c4", "#fff"], ["#cbb2ff", "#9d72ff", "#2a0a80"], ["#f1e9ff", "#b795ff", "#3a0fae"], ["#7a45f5", "#3a12a8", "#fff"]] as const;
 
 /** The token's picture as one face of a coin. */
 export function InkFace({ address, symbol, logo, size, alt }: { address: string; symbol: string; logo?: string | null; size: number; alt?: string }) {
-  const [a, b] = INKS[(parseInt(address.slice(2, 8), 16) || 0) % INKS.length];
+  const [a, b, ink] = INKS[(parseInt(address.slice(2, 8), 16) || 0) % INKS.length];
   const glyph = (
-    <span className="grid shrink-0 place-items-center rounded-full font-extrabold text-white" style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.34)), background: `linear-gradient(140deg, ${a}, ${b})` }}>
+    <span className="grid shrink-0 place-items-center rounded-full font-extrabold" style={{ color: ink, width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.34)), background: `linear-gradient(140deg, ${a}, ${b})` }}>
       {(symbol || "?").slice(0, size < 26 ? 1 : 2).toUpperCase()}
     </span>
   );
   if (!logo) return glyph;
-  return <RemoteImg src={logo} alt={alt ?? (symbol ? `${symbol} logo` : "token logo")} size={size} sized fallback={glyph} className="shrink-0 rounded-full bg-[#1b1430] object-cover" />;
+  return <RemoteImg src={logo} alt={alt ?? (symbol ? `${symbol} logo` : "token logo")} size={size} sized fallback={glyph} className="shrink-0 rounded-full bg-[#2a0c80] object-cover" />;
 }
 
 /** The token as a coin with an edge. It turns on its own (`spin`) or when the card it is on is pointed at. */
@@ -64,15 +64,15 @@ export function InkSpin({ address, symbol, logo, size = 66, i = 0, spin = true, 
 /** The card's price line, drawn in ink. With fewer than two recorded prices it is a flat rule, never an invented line. */
 export function InkLine({ pts, i = 0, id, className }: { pts: readonly number[] | null | undefined; i?: number; id: string; className?: string }) {
   const W = 300, H = 92, p = (pts ?? []).filter((v) => Number.isFinite(v) && v > 0);
-  if (p.length < 2) return <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden className={clsx("block w-full", className)} data-ink-spark="flat"><line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="rgb(255 255 255 / 0.14)" strokeWidth="1.4" strokeDasharray="3 6" vectorEffect="non-scaling-stroke" /></svg>;
+  if (p.length < 2) return <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden className={clsx("block w-full", className)} data-ink-spark="flat"><line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="rgb(255 255 255 / 0.28)" strokeWidth="1.4" strokeDasharray="3 6" vectorEffect="non-scaling-stroke" /></svg>;
   const lo = Math.min(...p), hi = Math.max(...p), y = (v: number) => (hi > lo ? H - 14 - ((v - lo) / (hi - lo)) * (H - 30) : H / 2), x = (k: number) => (k / (p.length - 1)) * (W - 12);
   const d = p.map((v, k) => `${k ? "L" : "M"}${x(k).toFixed(1)} ${y(v).toFixed(1)}`).join(" "), ex = x(p.length - 1), ey = y(p[p.length - 1]);
   return (
     <span className={clsx("relative block", className)} data-ink-spark="line" aria-hidden>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
-        <defs><linearGradient id={`il-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7132f5" stopOpacity="0.55" /><stop offset="1" stopColor="#7132f5" stopOpacity="0" /></linearGradient></defs>
+        <defs><linearGradient id={`il-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#b48cff" stopOpacity="0.55" /><stop offset="1" stopColor="#8f5bff" stopOpacity="0" /></linearGradient></defs>
         <path d={`${d} L${W} ${ey.toFixed(1)} L${W} ${H} L0 ${H}Z`} fill={`url(#il-${id})`} />
-        <path className="lq-line" style={{ "--i": i } as React.CSSProperties} pathLength={1} d={d} fill="none" stroke="#ae86ff" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        <path className="lq-line" style={{ "--i": i } as React.CSSProperties} pathLength={1} d={d} fill="none" stroke="#e0d2ff" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       </svg>
       <span className="lq-dot" style={{ left: `${(ex / W) * 100}%`, top: `${(ey / H) * 100}%` }} />
     </span>

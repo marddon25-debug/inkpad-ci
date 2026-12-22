@@ -1,118 +1,147 @@
-/* INK Launcher (/ink): the shared dark material in Ink's own colours.
-   Read from inkonchain.com's stylesheet on 2026-12-18: purple #7132F5 (--color-inkPurple), lilac #AE86FF (--accent on
-   dark), page #0F0E12 (--color-background), raised #121118 / #2D2D34 (--ink-background-dark / -light), text #F6F4FF.
-   So the page is a near-black with a trace of violet (not an indigo wash); the purple is kept for what can be pressed.
+/* INK Launcher (/ink): the shared material in Ink's own purple (owner 2026-12-22: "make them purple based, not black").
+   The ground is Ink's brand purple #7132F5 (--color-inkPurple, inkonchain.com), brightest at the top of the screen. What
+   holds data is a deep violet panel, what is picked or pressed first is white with violet letters, the way Ink writes its
+   own mark. Nothing here is grey or black. Small text is white or pale lilac: at least 4.5:1 on every surface below.
    The pages carry BOTH attributes on <html>: data-snpad (the shared surfaces, radii, buttons: app/globals.css) and
-   data-inkpad (this file: the colours only). Set before first paint by the layout's script (lib/inkpad/site.ts
-   INKPAD_PREPAINT) and kept by components/inkpad/InkpadTheme.tsx; removed when the visitor leaves /ink.
-   One attribute more than the shared material's own rules, so these win over them (both are !important).
-   Small text uses the lilac, not the purple: #7132F5 on #0F0E12 is about 3.4:1, #AE86FF is about 7:1. */
+   data-inkpad (this file). Set before first paint by the layout's script (lib/inkpad/site.ts INKPAD_PREPAINT) and kept by
+   components/inkpad/InkpadTheme.tsx; removed when the visitor leaves /ink. One attribute more than the shared material's
+   own rules, so these win over them (both are !important). */
 html[data-snpad][data-inkpad],
 html[data-look="modern"][data-snpad][data-inkpad] {
-  --acc-rgb: 174 134 255 !important;
-  --acc2-rgb: 113 50 245 !important;
-  --ui-rgb: 174 134 255 !important;
-  --ui2-rgb: 113 50 245 !important;
-  --page-top: #15131c !important;
-  --page-mid: #0f0e12 !important;
-  --page-bottom: #0c0b0f !important;
-  --surface-rgb: 24 23 31 !important;
-  --surface-strong-rgb: 33 31 42 !important;
-  --s3-rgb: 45 45 52;
-  --mut-rgb: 170 166 188;
-  --fg-rgb: 246 244 255;
-  --line-rgb: 45 43 58;
+  --acc-rgb: 206 184 255 !important;
+  --acc2-rgb: 139 92 255 !important;
+  --ui-rgb: 206 184 255 !important;
+  --ui2-rgb: 139 92 255 !important;
+  --page-top: #672be9 !important;
+  --page-mid: #5520d6 !important;
+  --page-bottom: #4a1ac4 !important;
+  --surface-rgb: 50 17 148 !important;
+  --surface-strong-rgb: 64 25 176 !important;
+  --s3-rgb: 84 40 206;
+  --mut-rgb: 222 211 255;
+  --fg-rgb: 255 255 255;
+  --line-rgb: 112 72 226;
+  --line: rgb(255 255 255 / 0.10);
+  --line-strong: rgb(255 255 255 / 0.18);
   /* the shared bridge / picker tokens */
-  --panel: #18171f;
-  --cta-a: #7132f5;
-  --cta-b: #8f5cff;
-  --cta-ink: #ffffff;
+  --panel: #35129c;
+  --cta-a: #ffffff;
+  --cta-b: #e2d5ff;
+  --cta-ink: #4a14c8;
+  --aurora-up: 98 224 158 !important;
+  --aurora-vio: 139 92 255 !important;
+}
+html[data-snpad][data-inkpad] {
+  /* INK's own set, used by this file and ink-motion.css */
+  --ink-deep: 43 12 130;          /* panels */
+  --ink-night: 28 6 92;           /* wells, shadows: the darkest thing on the page, and still violet */
+  --ink-letter: #4a14c8;          /* letters on white */
+  --ink-glass: linear-gradient(180deg, rgb(76 31 200 / 0.88), rgb(50 17 148 / 0.93));
+  --ink-lit: linear-gradient(165deg, #8f5bff 0%, #7132f5 46%, #5a22db 100%);
+  --ink-milk: linear-gradient(180deg, #ffffff 0%, #f1eaff 52%, #dccdff 100%);
+  --ink-ring: inset 0 0 0 1px rgb(255 255 255 / 0.10), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  --ink-fall: 0 26px 50px -30px rgb(20 3 74 / 0.85);
+  --ink-wet: var(--ink-milk);
+  --ink-wet-edge: inset 0 -5px 10px rgb(139 92 255 / 0.32), inset 0 1px 0 #fff;
+  --ink-well: rgb(26 5 88 / 0.46);
+  --ink-line: rgb(255 255 255 / 0.10);
+  --ink-line-strong: rgb(255 255 255 / 0.18);
+  --ink-buy: linear-gradient(180deg, #a6f5c9 0%, #62e09e 48%, #43c784 100%);
+  --ink-sell: linear-gradient(180deg, #ffc4c4 0%, #ff9090 48%, #f27474 100%);
 }
 html[data-snpad][data-inkpad] body,
-html[data-look="modern"][data-snpad][data-inkpad] body { background-color: #0f0e12; }
-/* the page backdrop: the shared material lights the bottom of the page in green; here both lights are Ink's purple,
-   faint, and still (one fixed layer, no drift: nothing to repaint while scrolling). */
+html[data-look="modern"][data-snpad][data-inkpad] body { background-color: #5520d6; }
+/* the ground: Ink's purple with a pale light top left and a brighter one top right, on one fixed layer. It drifts, slowly,
+   on machines with a pointer (a moved layer costs nothing to repaint); it is still on phones and where less motion is asked */
 html[data-snpad][data-inkpad] body::before,
 html[data-look="modern"][data-snpad][data-inkpad] body::before {
-  inset: 0 !important;
+  inset: -10% -14% !important;
   animation: none !important;
   transform: none !important;
   background-image:
-    radial-gradient(46% 30% at 18% 0%, rgb(174 134 255 / 0.13), transparent 70%),
-    radial-gradient(40% 28% at 88% 6%, rgb(113 50 245 / 0.16), transparent 70%),
-    radial-gradient(50% 30% at 50% 104%, rgb(113 50 245 / 0.07), transparent 70%),
-    linear-gradient(180deg, var(--page-top) 0%, var(--page-mid) 40%, var(--page-bottom) 100%) !important;
+    radial-gradient(38% 34% at 16% 10%, rgb(196 160 255 / 0.26), transparent 70%),
+    radial-gradient(34% 30% at 88% 16%, rgb(168 122 255 / 0.40), transparent 70%),
+    radial-gradient(60% 34% at 50% 100%, rgb(143 91 255 / 0.30), transparent 70%),
+    linear-gradient(180deg, var(--page-top) 0%, var(--page-mid) 46%, var(--page-bottom) 100%) !important;
 }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html[data-look="modern"][data-snpad][data-inkpad] body::before { animation: ink-drift 26s ease-in-out infinite alternate !important; }
+}
+@keyframes ink-drift { from { transform: translate3d(-2.5%, -1.5%, 0) rotate(-1.5deg); } to { transform: translate3d(3%, 2.5%, 0) rotate(2.5deg); } }
 
-html[data-snpad][data-inkpad] ::selection { background: rgb(113 50 245 / 0.55); color: #fff; }
-/* focus ring in the site's own accent */
-html[data-snpad][data-inkpad] :focus-visible { outline-color: rgb(174 134 255 / 0.95); }
-/* the floor: lilac light top left, purple top right, a violet rise from the bottom; one fixed layer, still */
-html[data-look="modern"][data-snpad][data-inkpad] body::before {
-  background-image:
-    radial-gradient(58% 36% at 10% -6%, rgb(174 134 255 / 0.14), transparent 64%),
-    radial-gradient(46% 32% at 94% 2%, rgb(113 50 245 / 0.17), transparent 66%),
-    radial-gradient(80% 42% at 50% 110%, rgb(96 60 230 / 0.10), transparent 62%),
-    linear-gradient(180deg, var(--page-top) 0%, var(--page-mid) 40%, var(--page-bottom) 100%) !important;
-}
+html[data-snpad][data-inkpad] ::selection { background: #fff; color: #4a14c8; }
+/* a row that opens more of a card: its name, what is behind it, and an arrow that turns */
+html[data-inkpad] .ink-fold { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 10px 12px 10px 18px; border-radius: 20px; text-align: left; cursor: pointer; list-style: none; background: rgb(255 255 255 / 0.09); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13), inset 0 1px 0 rgb(255 255 255 / 0.14); transition: background 0.2s; }
+html[data-inkpad] .ink-fold::-webkit-details-marker { display: none; }
+html[data-inkpad] .ink-fold:hover { background: rgb(255 255 255 / 0.15); }
+html[data-inkpad] .ink-fold-dot { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; color: var(--ink-letter); background: var(--ink-milk); box-shadow: var(--ink-wet-edge); transition: rotate 0.35s cubic-bezier(0.2, 1.5, 0.35, 1); }
+html[data-inkpad] :is([aria-expanded="true"], details[open] > summary) > .ink-fold-dot { rotate: 180deg; }
+html[data-snpad][data-inkpad] :focus-visible { outline-color: rgb(255 255 255 / 0.95); }
 
-/* ───────────────────────── 2026-12-22 the moving look, on the shared parts ─────────────────────────────────────────
-   ink-motion.css draws the pages; this section dresses the site's own shared parts (trade box, launch form, tables,
-   wallet button, menus) in the same material: dark glass with a lit edge, wet beads of ink for what can be pressed,
-   round wells for what can be typed in. Colours: lilac #AE86FF light, purple #7132F5 for the ink itself. */
-html[data-snpad][data-inkpad] {
-  --ink-glass: linear-gradient(180deg, rgb(33 29 48 / 0.80), rgb(20 18 28 / 0.88));
-  --ink-ring: inset 0 0 0 1px rgb(255 255 255 / 0.07);
-  --ink-wet: radial-gradient(130% 150% at 26% -10%, #b592ff 0%, #7d42ff 34%, #6426e6 62%, #4312b8 100%);
-  --ink-wet-edge: inset 0 -10px 16px rgb(36 6 116 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.45);
-  --ink-line: rgb(255 255 255 / 0.065);
-  --ink-line-strong: rgb(255 255 255 / 0.12);
-}
+/* ───────────────────────── the shared parts (trade box, launch form, tables, menus) in the same material ───────────── */
 /* surfaces */
 html[data-snpad][data-inkpad] .ink-shell :is(.card, .glass, .ink-panel, .ink-card) {
   border: 0 !important; border-radius: 26px;
   background: var(--ink-glass) !important;
-  box-shadow: var(--ink-ring), 0 30px 60px -44px rgb(0 0 0 / 0.9) !important;
+  box-shadow: var(--ink-ring), var(--ink-fall) !important;
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
 }
-html[data-snpad][data-inkpad] .ink-shell .ink-card { border-radius: 20px; box-shadow: var(--ink-ring) !important; transition: transform 0.45s cubic-bezier(0.2, 1.5, 0.35, 1), box-shadow 0.25s ease; }
-@media (hover: hover) { html[data-snpad][data-inkpad] .ink-shell a.ink-card:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgb(174 134 255 / 0.5), 0 24px 44px -26px rgb(113 50 245 / 0.9) !important; } }
+html[data-snpad][data-inkpad] .ink-shell .ink-card { border-radius: 22px; box-shadow: var(--ink-ring) !important; transition: transform 0.45s cubic-bezier(0.2, 1.5, 0.35, 1), box-shadow 0.25s ease, background-color 0.2s; }
+@media (hover: hover) { html[data-snpad][data-inkpad] .ink-shell a.ink-card:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.55), 0 22px 40px -24px rgb(20 3 74 / 0.95) !important; } }
+html[data-look="modern"][data-snpad][data-inkpad] .popover-panel { border-color: transparent; background: rgb(52 18 152 / 0.96); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 30px 60px -20px rgb(16 2 62 / 0.9); }
+/* the shared parts' own black glass, tinted (there is no black on Ink's pages) */
+html[data-inkpad] .bg-black\/10 { background-color: rgb(28 6 92 / 0.16); }
+html[data-inkpad] :is(.bg-black\/20, .bg-black\/25) { background-color: rgb(28 6 92 / 0.34); }
+html[data-inkpad] .bg-black\/30 { background-color: rgb(28 6 92 / 0.42); }
+html[data-inkpad] .bg-black\/40 { background-color: rgb(28 6 92 / 0.52); }
+html[data-inkpad] :is(.bg-black\/60, .bg-black\/70) { background-color: rgb(24 4 82 / 0.74); }
+html[data-inkpad] :is(.bg-black\/75, .bg-black\/80, .bg-black\/85) { background-color: rgb(30 7 98 / 0.94); }
+html[data-inkpad] .text-ink { color: #2a0a7c; }
+html[data-inkpad] .bg-ink { background-color: #35129c; }
+html[data-snpad][data-inkpad] .skeleton { background: rgb(255 255 255 / 0.09); }
 
-/* what can be pressed: a bead of wet ink, squashed when pressed (the same bead inside the shell and in the sheets) */
+/* what can be pressed. The first thing to do on a page is white with violet letters; the rest is clear glass. Both give
+   under the finger like a drop. */
 html[data-snpad][data-inkpad] :is(.btn, .btn-primary, .btn-ghost, .btn-danger, .btn-violet) { border-radius: 999px; transition: transform 0.45s cubic-bezier(0.2, 1.6, 0.35, 1), box-shadow 0.25s ease, filter 0.2s ease, background-color 0.2s ease; }
 html[data-snpad][data-inkpad] :is(.btn, .btn-primary, .btn-ghost, .btn-danger):active:not(:disabled) { transform: scale(1.02, 0.92); transition-duration: 0.09s; }
 html[data-snpad][data-inkpad] .btn-primary {
-  position: relative; border: 0 !important; color: #fff !important;
-  background: var(--ink-wet) !important; box-shadow: var(--ink-wet-edge), 0 16px 34px -14px rgb(113 50 245 / 0.95) !important;
+  position: relative; border: 0 !important; color: var(--ink-letter) !important; font-weight: 750;
+  background: var(--ink-milk) !important; box-shadow: var(--ink-wet-edge), 0 16px 30px -14px rgb(20 3 74 / 0.75) !important;
 }
-html[data-snpad][data-inkpad] .btn-primary:disabled { box-shadow: var(--ink-wet-edge) !important; filter: saturate(0.55) brightness(0.72); opacity: 0.75; }
-html[data-snpad][data-inkpad] .btn-danger { border: 0 !important; color: #240a0a !important; background: radial-gradient(130% 150% at 26% -10%, #ffc9c9 0%, #ec6d6d 40%, #c94646 100%) !important; box-shadow: inset 0 -10px 16px rgb(110 20 20 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.5), 0 16px 34px -14px rgb(236 109 109 / 0.8) !important; }
-html[data-snpad][data-inkpad] .btn-ghost { border: 0 !important; background: rgb(255 255 255 / 0.055) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1) !important; }
+html[data-snpad][data-inkpad] .btn-primary:disabled { background: rgb(255 255 255 / 0.16) !important; color: rgb(255 255 255 / 0.72) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12) !important; filter: none; opacity: 1; }
+html[data-snpad][data-inkpad] .btn-danger { border: 0 !important; color: #3d0610 !important; background: var(--ink-sell) !important; box-shadow: inset 0 -5px 10px rgb(170 30 44 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.75), 0 16px 30px -14px rgb(20 3 74 / 0.75) !important; }
+html[data-snpad][data-inkpad] .btn-danger:disabled { filter: saturate(0.5); opacity: 0.6; }
+html[data-snpad][data-inkpad] .btn-ghost { border: 0 !important; color: #fff; background: rgb(255 255 255 / 0.13) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16) !important; }
 @media (hover: hover) {
-  html[data-snpad][data-inkpad] .btn-primary:hover:not(:disabled) { transform: translateY(-2px) scale(1.012); filter: brightness(1.08); }
-  html[data-snpad][data-inkpad] .btn-ghost:hover:not(:disabled) { background: rgb(113 50 245 / 0.5) !important; box-shadow: inset 0 0 0 1px rgb(174 134 255 / 0.5) !important; }
+  html[data-snpad][data-inkpad] .btn-primary:hover:not(:disabled) { transform: translateY(-2px) scale(1.012); box-shadow: var(--ink-wet-edge), 0 22px 38px -14px rgb(20 3 74 / 0.85) !important; }
+  html[data-snpad][data-inkpad] .btn-ghost:hover:not(:disabled) { background: rgb(255 255 255 / 0.24) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.32) !important; }
 }
 
 /* what can be typed in: a round well */
-html[data-snpad][data-inkpad] :is(.input, .amount-box) { border: 0 !important; border-radius: 18px; background: rgb(0 0 0 / 0.34) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.075), inset 0 2px 8px rgb(0 0 0 / 0.28) !important; }
-html[data-snpad][data-inkpad] :is(.input:focus, .amount-box:focus-within) { box-shadow: inset 0 0 0 1.5px rgb(174 134 255 / 0.85), 0 0 0 5px rgb(113 50 245 / 0.22) !important; }
+html[data-snpad][data-inkpad] :is(.input, .amount-box) { border: 0 !important; border-radius: 18px; background: var(--ink-well) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13), inset 0 2px 8px rgb(20 3 74 / 0.35) !important; }
+/* the shared bridge and trade box thin some labels out; on violet they need all of their colour */
+html[data-snpad][data-inkpad] .ink-shell [class*="text-mut/"]:not([class*="hover:text-mut/"]) { color: rgb(var(--mut-rgb)); }
+/* a list to pick from: the same arrow, not the system's */
+html[data-snpad][data-inkpad] select.input { appearance: none; padding-right: 42px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 9.2 5.5 5.5 5.5-5.5'/%3E%3C/svg%3E") no-repeat right 14px center, var(--ink-well) !important; }
+html[data-snpad][data-inkpad] .input::placeholder { color: rgb(211 198 252 / 0.72); }
+html[data-snpad][data-inkpad] :is(.input:focus, .amount-box:focus-within) { box-shadow: inset 0 0 0 1.5px #fff, 0 0 0 5px rgb(206 184 255 / 0.28) !important; }
 html[data-snpad][data-inkpad] .ink-search { border-radius: 999px; }
 
-/* one of a few: the picked one is a bead */
-html[data-snpad][data-inkpad] .seg { border: 0 !important; border-radius: 999px; background: rgb(0 0 0 / 0.34) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); }
-html[data-snpad][data-inkpad] .seg-btn { border-radius: 999px; }
-html[data-snpad][data-inkpad] .seg-btn:is([aria-pressed="true"], [aria-selected="true"]) { color: #fff; background: var(--ink-wet); box-shadow: var(--ink-wet-edge); }
-html[data-inkpad] .ink-shell main [role="radio"][aria-checked="true"] { border-color: rgb(174 134 255 / 0.8) !important; background: rgb(113 50 245 / 0.2) !important; }
-html[data-snpad][data-inkpad] .tile { border: 0; border-radius: 16px; background: rgb(255 255 255 / 0.04); box-shadow: none; }
-html[data-inkpad] .ink-chip { display: inline-flex; align-items: center; border-radius: 999px; background: rgb(255 255 255 / 0.06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); color: rgb(233 222 255 / 0.86); }
+/* one of a few: the picked one is the white one */
+html[data-snpad][data-inkpad] .seg { border: 0 !important; border-radius: 999px; background: var(--ink-well) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.10); }
+html[data-snpad][data-inkpad] .seg-btn { border-radius: 999px; color: rgb(236 228 255 / 0.86); }
+html[data-snpad][data-inkpad] .seg-btn:is([aria-pressed="true"], [aria-selected="true"]) { color: var(--ink-letter); background: var(--ink-milk); box-shadow: var(--ink-wet-edge); }
+html[data-inkpad] .ink-shell main [role="radio"][aria-checked="true"] { border-color: rgb(255 255 255 / 0.9) !important; background: rgb(255 255 255 / 0.20) !important; }
+html[data-snpad][data-inkpad] .tile { border: 0; border-radius: 16px; background: rgb(255 255 255 / 0.075); box-shadow: none; }
+html[data-inkpad] .ink-chip { display: inline-flex; align-items: center; border-radius: 999px; background: rgb(255 255 255 / 0.12); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); color: #f1eaff; }
 /* numbered steps on the launch form */
-html[data-inkpad] .ink-step { color: #fff; background: var(--ink-wet); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), inset 0 -5px 8px rgb(36 6 116 / 0.5); }
-/* the trade box: its Buy/Sell switch and its amount are the same beads and wells */
-html[data-inkpad] .trade-panel [aria-label="Trade side"] { border: 0; border-radius: 999px; padding: 5px; background: rgb(0 0 0 / 0.34); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); }
+html[data-inkpad] .ink-step { color: var(--ink-letter); background: var(--ink-milk); box-shadow: var(--ink-wet-edge); }
+/* the trade box: its Buy/Sell switch says which side in its own colour */
+html[data-inkpad] .trade-panel [aria-label="Trade side"] { border: 0; border-radius: 999px; padding: 5px; background: var(--ink-well); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.10); }
 html[data-inkpad] .trade-panel [aria-label="Trade side"] :is(button, button > span:first-child) { border-radius: 999px; }
-html[data-inkpad] .trade-panel [aria-label="Trade side"] .bg-acc { background: var(--ink-wet); box-shadow: var(--ink-wet-edge), 0 8px 20px -8px rgb(113 50 245 / 0.9); }
-html[data-inkpad] .trade-panel [aria-label="Trade side"] .bg-danger { background: radial-gradient(130% 150% at 26% -10%, #ffb3b3 0%, #ec6d6d 42%, #c94646 100%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5); }
-html[data-inkpad] .trade-panel [aria-label="Trade side"] .text-ink { color: #fff; }
+html[data-inkpad] .trade-panel [aria-label="Trade side"] .bg-acc { background: var(--ink-buy); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), 0 8px 18px -8px rgb(20 3 74 / 0.8); }
+html[data-inkpad] .trade-panel [aria-label="Trade side"] .bg-danger { background: var(--ink-sell); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), 0 8px 18px -8px rgb(20 3 74 / 0.8); }
+html[data-inkpad] .trade-panel [aria-label="Trade side"] .text-ink { color: #0a2a1a; }
 
 /* headings and figures: the wide face (not on table figures: it would cut long numbers) */
 html[data-inkpad] .ink-shell main :is(h1, h2, h3).font-display, html[data-inkpad] .ink-shell main h2.text-\[15px\].font-semibold { font-stretch: 118%; font-weight: 750; letter-spacing: -0.014em; }
@@ -120,23 +149,28 @@ html[data-inkpad] .ink-shell .num { letter-spacing: -0.008em; }
 /* the Bridge's amount sits in a box that shows the focus itself: no second box inside it */
 html[data-snpad][data-inkpad] [data-ink-bridge] input.bg-transparent:focus-visible { border-color: transparent !important; box-shadow: none !important; }
 
-/* the header floats: a drop of dark glass; content scrolls under it */
+/* ── the header floats: content scrolls under it ── */
 .ink-header {
   position: sticky; top: 10px; z-index: 40; width: calc(100% - 20px); max-width: 80rem; margin: 10px auto 0; border-radius: 999px;
-  background: rgb(20 16 34 / 0.68); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09), 0 18px 40px -28px rgb(0 0 0 / 0.95);
-  -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
+  background: rgb(54 18 158 / 0.72); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15), inset 0 1px 0 rgb(255 255 255 / 0.16), 0 20px 40px -26px rgb(20 3 74 / 0.95);
+  -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
 }
 /* phones: one row (name and wallet) that scrolls away with the page; the tabs stay at the bottom of the screen */
 @media (max-width: 767px) { .ink-header { position: static; } }
-.ink-toptabs::before { content: ""; position: absolute; left: 0; top: 50%; height: 40px; width: var(--bw, 0); margin-top: -20px; border-radius: 999px; transform: translateX(var(--bx, 0)); background: var(--ink-wet, #7132f5); box-shadow: var(--ink-wet-edge); transition: transform 0.5s cubic-bezier(0.25, 1.4, 0.4, 1), width 0.5s cubic-bezier(0.25, 1.4, 0.4, 1); }
-.ink-toptabs:not([data-bead="on"]) .ink-toptab[data-tab="on"] { background: #7132f5; }
-.ink-toptab { z-index: 1; padding-inline: clamp(8px, calc((100vw - 656px) / 14), 15px); } /* narrower on a small tablet, so seven tabs and the wallet share one row */
+.ink-toptabs::before { content: ""; position: absolute; left: 0; top: 50%; height: 40px; width: var(--bw, 0); margin-top: -20px; border-radius: 999px; transform: translateX(var(--bx, 0)); background: var(--ink-milk, #fff); box-shadow: var(--ink-wet-edge); transition: transform 0.5s cubic-bezier(0.25, 1.4, 0.4, 1), width 0.5s cubic-bezier(0.25, 1.4, 0.4, 1); }
+.ink-toptabs:not([data-bead="on"]) .ink-toptab[data-tab="on"] { background: #fff; }
+.ink-toptab { z-index: 1; padding-inline: clamp(8px, calc((100vw - 656px) / 14), 15px); color: #ece4ff; transition: color 0.18s; } /* narrower on a small tablet, so seven tabs and the wallet share one row */
+/* the letters turn violet under the white bead: on the open page's tab, or on the one the pointer is on */
+.ink-toptabs:not(:has(.ink-toptab:hover)) .ink-toptab[data-tab="on"], .ink-toptab:hover { color: var(--ink-letter); }
 .ink-home-link svg { transition: transform 0.7s cubic-bezier(0.25, 1.5, 0.4, 1); }
 @media (hover: hover) { .ink-home-link:hover svg { transform: rotate(-14deg) scale(1.1); } }
-html[data-inkpad] .ink-header .nav-control { border: 0; border-radius: 999px; background: rgb(255 255 255 / 0.07); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); }
-html[data-inkpad] .ink-header [data-ink-wallet] .btn-primary { padding-inline: 18px; font-size: 14px; font-weight: 700; }
-html[data-inkpad] .ink-menu { background: rgb(24 20 38 / 0.94); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 30px 60px -20px rgb(0 0 0 / 0.95); -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%); animation: ink-menu 0.32s cubic-bezier(0.2, 1.3, 0.35, 1); }
-@keyframes ink-menu { from { opacity: 0; transform: scale(0.9) translateY(-8px); } }
+html[data-inkpad] .ink-header .nav-control { border: 0; border-radius: 999px; background: rgb(255 255 255 / 0.14); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18); }
+html[data-inkpad] .ink-header [data-ink-wallet] .btn-primary { padding-inline: 18px; font-size: 14px; font-weight: 750; }
+/* the word on the button, and the wallet's own address, on phones too (the shared button shows only an icon there) */
+html[data-inkpad] .ink-header [data-ink-wallet] .btn-primary > span { display: inline; }
+@media (min-width: 375px) { html[data-inkpad] .ink-header [data-ink-wallet] .nav-control > .num { display: inline; } }
+html[data-inkpad] .ink-menu { background: rgb(52 18 152 / 0.95); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.16), 0 34px 70px -20px rgb(16 2 62 / 0.95); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); animation: ink-menu 0.32s cubic-bezier(0.2, 1.3, 0.35, 1); }
+@keyframes ink-menu { from { opacity: 0; transform: scale(0.92) translateY(-8px); } }
 
 /* the price line */
 html[data-inkpad] .ink-ticker { margin-top: 8px; }
@@ -147,7 +181,7 @@ html[data-inkpad] .ink-ticker-band:hover .ink-ticker-run { animation-play-state:
 
 /* reduced transparency: opaque faces, no blur */
 @media (prefers-reduced-transparency: reduce) {
-  html[data-snpad][data-inkpad] .ink-shell :is(.card, .glass, .ink-panel, .ink-card), html[data-inkpad] :is(.ink-header, .ink-menu) { background: #1a1824 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html[data-snpad][data-inkpad] .ink-shell :is(.card, .glass, .ink-panel, .ink-card), html[data-inkpad] :is(.ink-header, .ink-menu) { background: #35129c !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-inkpad] :is(.ink-ticker-run, .ink-menu) { animation: none; }
@@ -155,67 +189,73 @@ html[data-inkpad] .ink-ticker-band:hover .ink-ticker-run { animation-play-state:
   html[data-inkpad] .ink-toptabs::before, html[data-inkpad] .ink-tabbar::before, html[data-inkpad] .ink-shell a.ink-card:hover { transition: none; }
 }
 
-/* ── 2026-12-22 Ink's own status colours (owner: "colors needs to be matching ink colors") ──
-   Read from inkonchain.com's dark theme: success #3DA667, error #EC6D6D, alert #E7954A, secondary text #8A61FF.
-   The INK build's charts, sparklines and the up/down/warn utilities take these through patches/web-zz-ink-colours.patch;
-   the shared material's own green glows are re-tinted here. */
-html[data-snpad][data-inkpad] { --aurora-up: 61 166 103 !important; --aurora-vio: 113 50 245 !important; }
-html[data-inkpad] .chip-live::before { box-shadow: 0 0 0 0 rgb(61 166 103 / .6); animation-name: inkLiveRing; }
-@keyframes inkLiveRing { 0% { box-shadow: 0 0 0 0 rgb(61 166 103 / .55); } 70%, 100% { box-shadow: 0 0 0 5px rgb(61 166 103 / 0); } }
-@keyframes inkTickUp { 0% { color: #3da667; text-shadow: 0 0 18px rgb(61 166 103 / .45); } 100% { color: inherit; text-shadow: none; } }
-@keyframes inkTickDown { 0% { color: #ec6d6d; text-shadow: 0 0 18px rgb(236 109 109 / .45); } 100% { color: inherit; text-shadow: none; } }
+/* ── what went up and what went down ── Ink's own green and red (#3DA667, #EC6D6D), lighter, so they read on violet.
+   The charts, the sparklines and the up/down/warn letters take the same two from patches/web-zzzz-ink-purple.patch. */
+html[data-inkpad] .chip-live::before { box-shadow: 0 0 0 0 rgb(98 224 158 / .6); animation-name: inkLiveRing; }
+@keyframes inkLiveRing { 0% { box-shadow: 0 0 0 0 rgb(98 224 158 / .55); } 70%, 100% { box-shadow: 0 0 0 5px rgb(98 224 158 / 0); } }
+@keyframes inkTickUp { 0% { color: #8df5bd; text-shadow: 0 0 18px rgb(98 224 158 / .55); } 100% { color: inherit; text-shadow: none; } }
+@keyframes inkTickDown { 0% { color: #ffb0b0; text-shadow: 0 0 18px rgb(255 144 144 / .55); } 100% { color: inherit; text-shadow: none; } }
 html[data-inkpad] .tick-up { animation-name: inkTickUp; }
 html[data-inkpad] .tick-down { animation-name: inkTickDown; }
-html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-buy > td { background-color: rgb(61 166 103 / 0.05); }
-html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-buy:hover > td { background-color: rgb(61 166 103 / 0.1); }
-html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-buy.tp-big > td { background-color: rgb(61 166 103 / 0.12); }
-html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] [data-tape-size][class*="bg-up"] { background: rgb(61 166 103 / 0.5); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-buy > td { background-color: rgb(98 224 158 / 0.07); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-buy:hover > td { background-color: rgb(98 224 158 / 0.14); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-buy.tp-big > td { background-color: rgb(98 224 158 / 0.16); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-sell > td { background-color: rgb(255 144 144 / 0.07); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-sell:hover > td { background-color: rgb(255 144 144 / 0.14); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-sell.tp-big > td { background-color: rgb(255 144 144 / 0.16); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] [data-tape-size][class*="bg-up"] { background: rgb(98 224 158 / 0.6); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] [data-tape-size][class*="bg-down"] { background: rgb(255 144 144 / 0.6); }
 
-/* ── 2026-12-22: phones trade with the thumb ─────────────────────────────────────────────────────────────────────
-   Every tab in a bar at the bottom of the screen, and above it, while the trade box is off screen, the token's price
-   with Buy and Sell. The page keeps that much room at its end, and the site's own notices sit above both. */
+/* ── phones trade with the thumb ─────────────────────────────────────────────────────────────────────────────────
+   Every tab in a bar that floats at the bottom of the screen, Launch raised in its middle, and above it, while the trade
+   box is off screen, the token's price with Buy and Sell. The page keeps that much room at its end, and the site's own
+   notices sit above both. --ink-bar: the room the bar takes, its margin included. */
 html[data-inkpad] { --ink-bar: 0px; }
-@media (max-width: 767px) { html[data-inkpad] { --ink-bar: calc(58px + env(safe-area-inset-bottom)); } }
+@media (max-width: 767px) { html[data-inkpad] { --ink-bar: calc(76px + env(safe-area-inset-bottom)); } }
 html[data-inkpad] .ink-shell { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); padding-bottom: var(--ink-bar); }
 html[data-inkpad] .ink-tabbar {
-  height: var(--ink-bar); padding-bottom: env(safe-area-inset-bottom);
-  background: rgb(18 15 28 / 0.9); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
-  -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
+  left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); height: 62px; border-radius: 24px; font-stretch: 88%; /* (the seven labels keep clear of each other on a 360 px phone) */
+  background: rgb(50 16 148 / 0.86); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.17), inset 0 1px 0 rgb(255 255 255 / 0.18), 0 20px 40px -14px rgb(16 2 62 / 0.95);
+  -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
 }
-/* the bead of ink behind the open tab: it runs to the next one when the page changes */
 /* icons: one clean line each, no gloss and no shadow */
 html[data-inkpad] .ico { filter: none; }
 html[data-inkpad] .ico > g[mask], html[data-inkpad] .ico > path[fill^="url("] { display: none; }
-html[data-inkpad] .ink-tabbar { font-stretch: 88%; } /* (the seven labels keep clear of each other on a 360 px phone) */
-html[data-inkpad] .ink-tabbar::before { content: ""; position: absolute; top: 9px; left: calc(100% / var(--n) * (var(--at) + 0.5)); width: 44px; height: 29px; margin-left: -22px; border-radius: 999px; background: var(--ink-wet); box-shadow: var(--ink-wet-edge), 0 10px 22px -8px rgb(113 50 245 / 0.95); transition: left 0.55s cubic-bezier(0.25, 1.4, 0.4, 1); }
-html[data-inkpad] .ink-tab { -webkit-tap-highlight-color: transparent; transition: color 0.2s; }
+/* the light under the open tab: it runs to the next one when the page changes (not under Launch, which is a bead itself) */
+html[data-inkpad] .ink-tabbar::before { content: ""; position: absolute; top: 6px; bottom: 6px; left: calc(100% / var(--n) * var(--at) + 3px); width: calc(100% / var(--n) - 6px); border-radius: 18px; background: rgb(255 255 255 / 0.17); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); transition: left 0.5s cubic-bezier(0.25, 1.3, 0.4, 1); }
+html[data-inkpad] .ink-tabbar[data-mid="on"]::before { opacity: 0; }
+html[data-inkpad] .ink-tab { -webkit-tap-highlight-color: transparent; color: #d9ccff; transition: color 0.2s; }
 html[data-inkpad] .ink-tab > span:first-child { transition: transform 0.45s cubic-bezier(0.2, 1.7, 0.35, 1); }
 html[data-inkpad] .ink-tab:active > span:first-child { transform: scale(1.12, 0.8); }
-html[data-inkpad] .ink-tab[href$="/launch"] { color: #c4a6ff; }
 html[data-inkpad] .ink-tab.ink-tab-on { color: #fff; }
+html[data-inkpad] .ink-tab:focus-visible { outline-offset: -5px; border-radius: 20px; }
+html[data-inkpad] .ink-tab-go { color: #fff; }
+html[data-inkpad] .ink-tab-go > span:first-child { width: 54px; height: 54px; margin-top: -29px; border-radius: 50%; color: var(--ink-letter); background: var(--ink-milk); box-shadow: var(--ink-wet-edge), 0 0 0 5px rgb(75 28 196 / 0.92), 0 14px 26px -8px rgb(16 2 62 / 0.95); }
 html[data-inkpad] .ink-dock {
-  bottom: var(--ink-bar); background: rgb(24 20 38 / 0.95); box-shadow: inset 0 1px 0 rgb(174 134 255 / 0.3);
-  -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
+  left: 8px; right: 8px; bottom: calc(var(--ink-bar) + 6px); border-radius: 20px; background: rgb(50 16 148 / 0.92); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.17), 0 20px 40px -14px rgb(16 2 62 / 0.95);
+  -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
 }
 html[data-inkpad] .ink-dock button { border-radius: 999px; transition: transform 0.4s cubic-bezier(0.2, 1.6, 0.35, 1); }
 html[data-inkpad] .ink-dock button:active { transform: scale(1.04, 0.88); }
-html[data-inkpad] .ink-dock-buy { background: radial-gradient(130% 150% at 26% -10%, #a8ecc2 0%, #3da667 44%, #2b8450 100%); color: #06150c; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5); }
-html[data-inkpad] .ink-dock-sell { background: radial-gradient(130% 150% at 26% -10%, #ffc9c9 0%, #ec6d6d 42%, #cf4c4c 100%); color: #1c0808; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5); }
+html[data-inkpad] .ink-dock-buy { background: var(--ink-buy); color: #0a2a1a; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75); }
+html[data-inkpad] .ink-dock-sell { background: var(--ink-sell); color: #3d0610; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75); }
 @media (max-width: 767px) {
   html[data-inkpad] [role="status"].fixed.z-50 { bottom: calc(var(--ink-bar) + 12px) !important; }
   html[data-inkpad] [role="status"].fixed.bottom-3 { bottom: calc(var(--ink-bar) + 10px) !important; }
 }
+@media (min-width: 768px) { html[data-inkpad] .ink-dock { bottom: 10px; left: 50%; right: auto; width: min(560px, calc(100% - 24px)); transform: translateX(-50%); } }
 @media (max-width: 1279px) {
-  html[data-inkpad] .ink-shell:has(.ink-dock) { padding-bottom: calc(var(--ink-bar) + 62px); }
+  html[data-inkpad] .ink-shell:has(.ink-dock) .ink-tab-go > span:first-child { width: 48px; height: 48px; margin-top: -19px; } /* (lower, so that it keeps clear of the price above it) */
+  html[data-inkpad] .ink-shell:has(.ink-dock) { padding-bottom: calc(var(--ink-bar) + 74px); }
   html[data-inkpad]:has(.ink-dock) [role="status"].fixed.z-50,
-  html[data-inkpad]:has(.ink-dock) [role="status"].fixed.bottom-3 { bottom: calc(var(--ink-bar) + 72px) !important; }
+  html[data-inkpad]:has(.ink-dock) [role="status"].fixed.bottom-3 { bottom: calc(var(--ink-bar) + 80px) !important; }
 }
 /* the terminal uses the whole of a wide screen (its list, chart and trade box were squeezed into the page column) */
 @media (min-width: 1280px) {
   html[data-inkpad]:has([data-ink-terminal]) :is(.ink-header, .ink-ticker, #main-content, [data-ink-footer] > *) { max-width: 1800px; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  html[data-inkpad] :is(.ink-tabbar, .ink-dock) { background: #1a1824; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html[data-inkpad] :is(.ink-tabbar, .ink-dock) { background: #35129c; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 /* phones: the bundler's trades fit the screen on one line each (the last column was cut off, wallets broke in two) */
 @media (max-width: 639px) {

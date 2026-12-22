@@ -32,7 +32,7 @@ function Flags({ t }: { t: TokenSummary }) {
   );
 }
 // (on a phone's list line an ETH pair goes without saying: the ticker, the volume and the tax need the room; any other coin is named)
-const Pair = ({ t, line }: { t: TokenSummary; line?: boolean }) => <span className="truncate"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className={clsx("opacity-70", line && inkCoinName(t.quoteSymbol) === "ETH" && "max-sm:hidden")}> / {inkCoinName(t.quoteSymbol)}</span> : null}</span>;
+const Pair = ({ t, line }: { t: TokenSummary; line?: boolean }) => <span className="truncate"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className={clsx("opacity-90", line && inkCoinName(t.quoteSymbol) === "ETH" && "max-sm:hidden")}> / {inkCoinName(t.quoteSymbol)}</span> : null}</span>;
 
 function Card({ t, i, now }: { t: TokenSummary; i: number; now: number }) {
   const cap = capOf(t);

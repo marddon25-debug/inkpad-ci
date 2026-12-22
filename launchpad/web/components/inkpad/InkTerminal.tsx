@@ -8,7 +8,7 @@ import clsx from "clsx";
 import { usePoll } from "@/lib/client/poll";
 import { withBase } from "@/lib/basePath";
 import { Skeleton } from "@/components/ui";
-import { Search } from "@/components/icons";
+import { CaretDown, Search } from "@/components/icons";
 import type { TokenSummary } from "@/components/TokenCard";
 import { fmtUsdCompact } from "@/lib/format";
 import { readUsd } from "@/lib/usd";
@@ -55,9 +55,10 @@ export function InkTerminal() {
   return (
     <div className="grid gap-4 lg:grid-cols-[272px_minmax(0,1fr)]" data-ink-terminal={open || "none"}>
       <aside className="ink-panel min-w-0 self-start p-3 lg:sticky lg:top-[84px]" aria-label="Tokens">
-        <button type="button" className="tap flex w-full items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-left lg:hidden" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)} data-ink-term-toggle>
-          <span className="min-w-0 truncate text-[14px] font-semibold text-fg">{openTok ? `$${openTok.symbol}` : "Tokens"}</span>
+        <button type="button" className="flex min-h-[44px] w-full items-center gap-3 rounded-xl pl-2 text-left lg:hidden" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)} data-ink-term-toggle>
+          <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-fg">{openTok ? `$${openTok.symbol}` : "Tokens"}</span>
           <span className="shrink-0 text-[12.5px] font-semibold text-acc">{listOpen ? "Hide list" : "All tokens"}</span>
+          <span className="ink-fold-dot" aria-hidden><CaretDown size={17} /></span>
         </button>
         <div className={clsx("space-y-3 lg:block", listOpen ? "mt-3 block" : "hidden")}>
           <label className="relative block">

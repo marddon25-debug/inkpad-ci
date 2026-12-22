@@ -9,6 +9,7 @@ import clsx from "clsx";
 import { withBase } from "@/lib/basePath";
 import type { Scene } from "@/lib/inkpad/motion/goo";
 import type { SceneName } from "@/lib/inkpad/motion/scenes";
+import type { SolidName } from "@/lib/inkpad/motion/solid";
 import { mountSwell, mountWet } from "@/lib/inkpad/motion/ui";
 
 const loadEngine = () => Promise.all([import("@/lib/inkpad/motion/goo"), import("@/lib/inkpad/motion/scenes")]).then(([goo, scenes]) => ({ ...goo, ...scenes }));
@@ -16,6 +17,10 @@ export type InkEngine = Awaited<ReturnType<typeof loadEngine>>;
 let engine: Promise<InkEngine> | null = null;
 // (a load that failed, say a new release replaced the file, is asked again by the next picture)
 const getEngine = () => (engine ??= loadEngine().catch((e) => { engine = null; throw e; }));
+
+const loadSolids = () => Promise.all([import("@/lib/inkpad/motion/goo"), import("@/lib/inkpad/motion/solid")]).then(([goo, solid]) => ({ ...goo, ...solid }));
+let solids: Promise<Awaited<ReturnType<typeof loadSolids>>> | null = null;
+const getSolids = () => (solids ??= loadSolids().catch((e) => { solids = null; throw e; }));
 
 const forced = () => /[?&]motion=force\b/.test(window.location.search);
 const may = () => forced() || !(window.matchMedia("(prefers-reduced-motion: reduce)").matches || !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData);
@@ -25,12 +30,10 @@ const settled = (run: () => void): (() => void) => {
   const id = window.setTimeout(run, 200); return () => window.clearTimeout(id);
 };
 
-const WIDE = new Set<SceneName>(["launch", "candles"]); // (public/ink-stills/<name>-wide.webp)
-
 /** A picture by name (lib/inkpad/motion/scenes.ts). `make` plays the same engine with the page's own numbers; it is read
  *  once, so it should look its figures up through a ref. Children marked data-pin="…" ride on the picture's shapes. */
-export function InkScene({ name, still, wide = false, make, className, eager = false, children }: {
-  name?: SceneName; still?: string; /** the box is wide and low: its still is drawn that way too */ wide?: boolean; make?: (e: InkEngine) => Scene; className?: string; eager?: boolean; children?: React.ReactNode;
+export function InkScene({ name, still, make, className, eager = false, children }: {
+  name?: SceneName; still?: string; make?: (e: InkEngine) => Scene; className?: string; eager?: boolean; children?: React.ReactNode;
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const making = useRef(make);
@@ -49,7 +52,7 @@ export function InkScene({ name, still, wide = false, make, className, eager = f
     io.observe(el);
     return () => { dead = true; io.disconnect(); idle?.(); stop?.(); };
   }, [name]);
-  const pic = still ?? (wide && name && WIDE.has(name) ? `${name}-wide` : name);
+  const pic = still ?? name;
   return (
     <span ref={host} aria-hidden className={clsx("lq-pic", className)} data-ink-scene={name ?? still ?? "own"}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -58,6 +61,38 @@ export function InkScene({ name, still, wide = false, make, className, eager = f
       {children}
     </span>
   );
+}
+
+/** One of INK Launcher's own solid icons (lib/inkpad/motion/solid.ts): its still from the first paint, then the living
+ *  one, which sways and leans to the pointer while that is over the card the icon is on (the nearest data-wet), or over
+ *  the icon itself. */
+export function InkSolid({ name, className, eager = false }: { name: SolidName; className?: string; eager?: boolean }) {
+  const host = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = host.current, cv = el?.querySelector("canvas");
+    if (!el || !cv) return;
+    if (!may()) { el.dataset.live = "still"; return; }
+    let stop: (() => void) | null = null, idle: (() => void) | null = null, dead = false;
+    const start = () => void getSolids().then((e) => {
+      if (dead) return;
+      stop = e.mountSolid(cv, name, e.solidSource(name), e.SOLIDS[name], el.closest<HTMLElement>("[data-wet]") ?? el, { force: forced(), at: e.SOLID_AT, onLive: () => { el.dataset.live = "on"; }, onStill: () => { el.dataset.live = "still"; } });
+    }).catch(() => { /* the still stays */ });
+    const io = new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) { io.disconnect(); idle = settled(start); } }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => { dead = true; io.disconnect(); idle?.(); stop?.(); };
+  }, [name]);
+  return (
+    <span ref={host} aria-hidden className={clsx("lq-solid", className)} data-ink-scene={name}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="lq-still" src={withBase(`/ink-icons/${name}.webp`)} alt="" width={448} height={448} decoding="async" loading={eager ? "eager" : "lazy"} draggable={false} />
+      <canvas />
+    </span>
+  );
+}
+/** The same icon small and still, for a row or a menu. */
+export function InkIcon({ name, size = 40, className }: { name: SolidName; size?: number; className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={withBase(`/ink-icons/${name}-s.webp`)} alt="" aria-hidden width={size} height={size} decoding="async" draggable={false} className={clsx("shrink-0 select-none", className)} />;
 }
 
 /** The home's first picture: the mark standing in its pool, with ink rising from it. `quiet` names the element the ink

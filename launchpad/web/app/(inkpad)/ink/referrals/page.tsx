@@ -13,7 +13,7 @@ export default function InkReferralsPage() {
   if (!inkReferralsOn()) notFound(); // switched off until an Ink trade can credit a referrer and the shared store is on
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <InkPageHead scene="gather" title="Share and" accent="earn." />
+      <InkPageHead icon="links" title="Share and" accent="earn." />
       <InkReferrals />
     </div>
   );

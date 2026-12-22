@@ -26,14 +26,15 @@ import { capUnitFor, formatCap } from "@/lib/capUnits";
 import { inkCreatorTaxNote, inkPoolVenue } from "@/lib/inkpad/venue";
 import { liveUsd, useNativeUsd } from "@/components/dev/devUi";
 import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
-import { ImagePlus } from "@/components/icons";
+import { CaretDown, ImagePlus } from "@/components/icons";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import {
   INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkWei,
   type InkBundleLeg, type InkLaunchDraft, inkTaxCap,
 } from "@/lib/inkpad/launch";
 import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, inkBuyForShare, inkShareOfBuy, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
-import { inkSendShares, inkSharePlan } from "./inkDistribute";
+import { INK_DEV_SHARE_BPS, inkDevShareBps } from "@/lib/inkpad/devShare";
+import { inkKeptAtLaunch, inkSendShares, inkSharePlan } from "./inkDistribute";
 import type { InkSharePlan } from "@/lib/inkpad/pool";
 import { inkChain, inkTxUrl } from "./inkChain";
 import { useInkPadFacts, inkLimitsFrom } from "./useInkPad";
@@ -45,6 +46,14 @@ const HINT = "mt-1 text-[11.5px] leading-relaxed text-mut";
 
 const eth = (w: bigint) => Number(formatWei(w));
 const ethText = (w: bigint) => `${eth(w).toLocaleString("en-US", { maximumFractionDigits: 6 })} ETH`;
+
+/** What a row that opens more of a card shows: its name, what is behind it, and an arrow that turns when it is open. */
+function Fold({ title, note }: { title: string; note: string }) {
+  return (<>
+    <span className="min-w-0 flex-1"><b className="block text-[14px] font-bold leading-snug text-fg">{title}</b><span className="block text-[12px] font-normal leading-snug text-mut">{note}</span></span>
+    <span className="ink-fold-dot" aria-hidden><CaretDown size={17} /></span>
+  </>);
+}
 
 function Head({ n, title, note }: { n: number; title: string; note?: string }) {
   return (
@@ -65,7 +74,7 @@ function Row({ k, v, title }: { k: string; v: React.ReactNode; title?: string })
   );
 }
 
-type Done = { token: Address; txHash: `0x${string}`; logoStripped: boolean; symbol: string; sentTo?: number; sendTx?: `0x${string}`; sendProblem?: string; plan?: InkSharePlan; owner?: Address; sending?: boolean };
+type Done = { token: Address; txHash: `0x${string}`; logoStripped: boolean; symbol: string; sentTo?: number; sendTx?: `0x${string}`; sendProblem?: string; plan?: InkSharePlan; owner?: Address; sending?: boolean; kept?: bigint };
 
 export function InkLaunchForm() {
   const cfg = inkChain();
@@ -133,7 +142,10 @@ export function InkLaunchForm() {
   // How much of the supply the opening buy gets, and the buy a chosen share needs: estimates from the pool's own
   // formula (lib/inkpad/pool.ts), shown only once the pad's fee and the platform's share of supply were read.
   const feeForShare = facts.tokenFeeBps;
-  const cutForShare = facts.platformSupplyBps;
+  // what the dev's own launches keep in his wallet (0 for everybody else, and on a pad without that rule): those tokens
+  // are not in the pool, so the estimates count them out like the platform's share
+  const keptBps = isPool ? inkDevShareBps(cfg?.contracts.launchpad, address) : 0;
+  const cutForShare = facts.platformSupplyBps === null ? null : facts.platformSupplyBps + keptBps;
   const shareKnown = feeForShare !== null && cutForShare !== null;
   const sharePct = poolTerms && shareKnown ? inkShareOfBuy(poolTerms.capRaw, poolTerms.buyRaw, feeForShare as number, cutForShare as number) : null;
   // The typed share stays while the estimate beside it still says about the same. Once the buy, the cap or another
@@ -195,12 +207,19 @@ export function InkLaunchForm() {
         // reached only after the receipt: the launch landed and the pad's Launched event named the token
         const done0: Done = { token: r.token, txHash: r.txHash, logoStripped: r.logoStripped, symbol: poolBuilt.args.symbol };
         const legs = poolBuilt.terms.legs;
-        if (!legs.length) { setDone(done0); return; }
-        // the launch has landed and bought for everyone; now hand each wallet its share (shown only after its receipt)
         const owner = getAddress(address);
+        const readKept = async () => (inkDevShareBps(cfg.contracts.launchpad, owner) > 0 ? inkKeptAtLaunch(cfg.chainId, getAddress(cfg.contracts.launchpad), r.token, owner, r.txHash) : 0n);
+        if (!legs.length) {
+          const kept = await readKept().catch(() => 0n);
+          setDone(kept > 0n ? { ...done0, kept } : done0);
+          return;
+        }
+        // the launch has landed and bought for everyone; now hand each wallet its share (shown only after its receipt)
         let plan: InkSharePlan | undefined;
         try {
-          plan = await inkSharePlan(cfg.chainId, owner, r.token, poolBuilt.terms.ownRaw, legs);
+          const kept = await readKept(); // never shared out: only the bought tokens are
+          if (kept > 0n) done0.kept = kept;
+          plan = await inkSharePlan(cfg.chainId, owner, r.token, poolBuilt.terms.ownRaw, legs, kept);
           const s = await inkSendShares(cfg.chainId, owner, r.token, plan);
           setDone({ ...done0, sentTo: s.wallets, sendTx: s.txHash });
         } catch (e) {
@@ -248,8 +267,9 @@ export function InkLaunchForm() {
         <div className="lq-won" aria-hidden><InkSpin address={done.token} symbol={done.symbol} logo={done.logoStripped ? null : d.logo} size={104} /></div>
         <h2 className="lq-h3 !text-[30px]">${done.symbol} is live on {INKPAD.chainLabel}</h2>
         <p className="num break-all text-[13px] text-mut">{done.token}</p>
+        {done.kept ? <p className="num text-[13px] text-fg/90" data-ink-kept>{Number(done.kept / 10n ** 18n).toLocaleString("en-US")} ${done.symbol} ({fmtBps(INK_DEV_SHARE_BPS)} of the supply) stayed in your wallet.</p> : null}
         {done.sentTo ? <p className="text-[13px] text-fg/90" data-ink-sent>Sent to {done.sentTo} other {done.sentTo === 1 ? "wallet" : "wallets"}.</p> : null}
-        {done.sendProblem ? <p className="text-[12.5px] text-[#e7954a]" role="alert" data-ink-send-problem>{done.sendProblem}</p> : null}
+        {done.sendProblem ? <p className="text-[12.5px] text-warn" role="alert" data-ink-send-problem>{done.sendProblem}</p> : null}
         {done.sendProblem && done.plan && done.owner ? (
           <div className="space-y-2">
             <button type="button" disabled={done.sending} onClick={() => void resend()} className="btn-primary min-h-[44px] px-5 text-[14px]" data-ink-send-retry>
@@ -258,7 +278,7 @@ export function InkLaunchForm() {
             <p className="text-[11.5px] leading-relaxed text-mut">Sends each wallet the share fixed at launch. It will not send twice: if tokens have already left your wallet it stops and says so. You can also send them from the Multisender page.</p>
           </div>
         ) : done.sendProblem ? <p className="text-[11.5px] leading-relaxed text-mut">Send them from the Multisender page.</p> : null}
-        {done.logoStripped && <p className="text-[12.5px] text-[#e7954a]">The logo was too large for the launch transaction and was left out. A token&apos;s details cannot be changed after launch.</p>}
+        {done.logoStripped && <p className="text-[12.5px] text-warn">The logo was too large for the launch transaction and was left out. A token&apos;s details cannot be changed after launch.</p>}
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           {href && <Link href={href} prefetch={false} className="btn-primary min-h-[44px] px-5 text-[14px]">Open its page</Link>}
           <Link href={`${INKPAD.home}/bundle?token=${done.token}`} prefetch={false} className="btn-ghost min-h-[44px] px-5 text-[14px]" data-ink-launched-bundle>Bundle it</Link>
@@ -303,18 +323,18 @@ export function InkLaunchForm() {
               </label>
             </div>
           </div>
-          {logoErr && <p className="text-[12px] text-[#e7954a]" role="alert">{logoErr}</p>}
+          {logoErr && <p className="text-[12px] text-warn" role="alert">{logoErr}</p>}
           <label className="block"><span className={LABEL}>Description <span className="font-normal text-mut">(optional)</span></span>
             <textarea className="input mt-1 h-20 w-full text-sm" maxLength={INK_DESCRIPTION_MAX} value={d.description} onChange={(e) => set("description", e.target.value)} />
           </label>
-          <details className="group" open>
-            <summary className="tap inline-flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-semibold text-acc [&::-webkit-details-marker]:hidden">Links <span className="font-normal text-mut">(at least one)</span></summary>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div role="group" aria-label="Links, at least one">
+            <p className={LABEL}>Links <span className="font-normal text-mut">(at least one)</span></p>
+            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="block min-w-0"><span className={LABEL}>Website</span><input className="input mt-1 w-full" inputMode="url" autoComplete="off" spellCheck={false} maxLength={200} value={d.website} onChange={(e) => set("website", e.target.value)} placeholder="example.com" /></label>
               <label className="block min-w-0"><span className={LABEL}>X</span><input className="input mt-1 w-full" autoComplete="off" spellCheck={false} maxLength={200} value={d.twitter} onChange={(e) => set("twitter", e.target.value)} placeholder="@handle" /></label>
               <label className="block min-w-0"><span className={LABEL}>Telegram</span><input className="input mt-1 w-full" autoComplete="off" spellCheck={false} maxLength={200} value={d.telegram} onChange={(e) => set("telegram", e.target.value)} placeholder="@group" /></label>
             </div>
-          </details>
+          </div>
         </section>
 
         {isPool && (
@@ -323,7 +343,7 @@ export function InkLaunchForm() {
               <label className="block"><span className={LABEL}>Your first buy{pair ? ` (${inkCoinName(pair.symbol)})` : ""}</span>
                 <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.buyText} onChange={(e) => setPool((s) => ({ ...s, buyText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-pool-buy />
               </label>
-            <button type="button" className="tap inline-flex min-h-[40px] items-center gap-1.5 text-[13px] font-semibold text-acc [@media(pointer:coarse)]:min-h-[44px]" aria-expanded={adv} onClick={() => setAdv((v) => !v)} data-ink-adv-toggle>{adv ? "Hide advanced" : "Advanced"}</button>
+            <button type="button" className="ink-fold" aria-expanded={adv} onClick={() => setAdv((v) => !v)} data-ink-adv-toggle><Fold title="Advanced" note="Pair, opening market cap, other wallets, taxes" /></button>
             {adv && (<>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="block"><span className={LABEL}>Pair with</span>
@@ -355,10 +375,8 @@ export function InkLaunchForm() {
                 {sharePct !== null ? <p className="num flex min-h-[44px] min-w-0 items-center text-[13px] text-fg/90">About {sharePct.toFixed(sharePct < 10 ? 2 : 1)}% of the supply</p> : null}
               </div>
             ) : null}
-            <details className="group rounded-xl border border-white/[0.07] px-4 py-3" open={d.bundle.length > 0} data-ink-bundle>
-              <summary className="tap cursor-pointer list-none text-[13.5px] font-semibold text-fg [&::-webkit-details-marker]:hidden">
-                Buy for other wallets <span className="ml-1 font-normal text-mut">up to {INK_POOL_WALLETS_MAX}, bought in the launch transaction</span>
-              </summary>
+            <details open={d.bundle.length > 0} data-ink-bundle>
+              <summary className="ink-fold"><Fold title="Buy for other wallets" note={`Up to ${INK_POOL_WALLETS_MAX}, bought in the launch transaction`} /></summary>
               <div className="mt-3 space-y-2.5">
                 {d.bundle.map((l, i) => (
                   <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_110px_auto]">
@@ -420,10 +438,8 @@ export function InkLaunchForm() {
             Bought for you in the same transaction as the launch, so nobody can buy before you.
             {mine ? ` You get about ${fmtPct(mine.totalPctOfSupply, { dp: 2 })} of the supply.` : ""}
           </p>
-          <details className="group rounded-xl border border-white/[0.07] px-4 py-3" open={d.bundle.length > 0} data-ink-bundle>
-            <summary className="tap cursor-pointer list-none text-[13.5px] font-semibold text-fg [&::-webkit-details-marker]:hidden">
-              Bundle <span className="ml-1 font-normal text-mut">buy for up to {INK_BUNDLE_MAX} other wallets in the same transaction</span>
-            </summary>
+          <details open={d.bundle.length > 0} data-ink-bundle>
+            <summary className="ink-fold"><Fold title="Bundle" note={`Buy for up to ${INK_BUNDLE_MAX} other wallets in the same transaction`} /></summary>
             <div className="mt-3 space-y-2.5">
               {d.bundle.map((l, i) => (
                 <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_110px_auto]">
@@ -451,7 +467,7 @@ export function InkLaunchForm() {
         {(adv || !isPool) && <section className={SECTION} aria-label="Taxes and rewards" data-ink-advanced>
           <div className="flex flex-wrap items-center gap-2.5">
             <span className={STEP} aria-hidden>%</span>
-            <h2 className="text-[15px] font-semibold text-fg">Taxes and rewards</h2>
+            <h2 className="lq-h3 !text-[21px]">Taxes and rewards</h2>
             <span className="text-[12px] text-mut">optional</span>
           </div>
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Token type" data-ink-type>
@@ -524,6 +540,7 @@ export function InkLaunchForm() {
             {split && split.holdersBps + split.marketingBps > 0 && (
               <Row k="Creator tax shared" v={`${fmtBps(split.holdersBps)} holders, ${fmtBps(split.marketingBps)} marketing`} title="Shares of the creator tax, not of the trade" />
             )}
+            {keptBps > 0 && <Row k="Kept in your wallet" v={`${fmtBps(keptBps)} of supply`} title="Your own launches keep this share. It arrives in the launch transaction, and the pool opens at the same price on the rest" />}
             <Row k="Platform share of supply" v={fmtBps(facts.platformSupplyBps)} title="Handed to the platform at launch. Read from the pad contract" />
             <Row k="Launch fee" v={facts.creationFee === null ? "-" : facts.creationFee === 0n ? "None" : ethText(facts.creationFee)} title="Read from the pad contract" />
             {!isPool && <Row k="Trade fee on the curve" v={fmtBps(feeBps)} title="Read from the pad contract" />}
@@ -534,7 +551,7 @@ export function InkLaunchForm() {
           <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 text-[12px] leading-relaxed text-mut" data-ink-lp-line>
             You also pay the network fee for the transaction.
           </p>
-          {problem && (d.name || d.symbol) ? <p className="rounded-xl border border-[#e7954a]/30 px-3 py-2.5 text-[12.5px] text-[#e7954a]" role="alert">{problem}</p> : null}
+          {problem && (d.name || d.symbol) ? <p className="rounded-xl border border-warn/40 px-3 py-2.5 text-[12.5px] text-warn" role="alert">{problem}</p> : null}
           {error && <p className="rounded-xl border border-down/40 px-3 py-2.5 text-[12.5px] text-down" role="alert">{error}</p>}
           {isConnected && address ? (
             <button type="button" className="btn-primary btn-lg w-full" disabled={!!problem || busy} onClick={launch}>

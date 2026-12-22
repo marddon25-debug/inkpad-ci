@@ -39,13 +39,13 @@ vec4 inkAt(vec2 q){
   vec2 d = texture(uD, q).rg;
   float l = texture(uD, q-vec2(uPx.x,0.)).r, r = texture(uD, q+vec2(uPx.x,0.)).r, b = texture(uD, q-vec2(0.,uPx.y)).r, t = texture(uD, q+vec2(0.,uPx.y)).r;
   vec3 n = normalize(vec3(l-r, b-t, .10+.16*d.r));
-  float thin = d.r*d.r/(d.r+.22), a = 1.-exp(-2.6*thin);
-  vec3 c = mix(vec3(.16,.04,.50), VIO, smoothstep(.02,.70,d.r));
-  c = mix(c, LIL, smoothstep(.06,.80,d.g));
-  c += vec3(1.,.94,1.)*smoothstep(.55,1.7,d.g)*.55;
-  c *= .50+.80*clamp(.35+.75*dot(n, KEY),0.,1.);
-  c += LIL*pow(max(dot(n, normalize(KEY+vec3(0.,0.,1.))),0.), 18.)*a*.34;
-  return vec4(c*a, a);
+  float thin = d.r*d.r/(d.r+.16), a = 1.-exp(-3.6*thin);
+  vec3 c = mix(vec3(.24,.06,.76), vec3(.105,.012,.40), smoothstep(.04,.50,d.r));
+  c *= .62+.66*clamp(.35+.75*dot(n, KEY),0.,1.);
+  c = mix(c, vec3(.74,.57,1.), smoothstep(.08,.80,d.g)*.90);
+  c += vec3(1.,.96,1.)*smoothstep(.50,1.6,d.g)*.62;
+  c += vec3(.78,.64,1.)*pow(max(dot(n, normalize(KEY+vec3(0.,0.,1.))),0.), 16.)*a*.46;
+  return vec4(min(c,1.)*a, a);
 }
 vec2 toUv(vec2 s){ return (s*uM.z+uM.xy)/uRes; }
 /** The ink behind the scene that a bent or mirrored ray meets. */
@@ -77,7 +77,7 @@ vec3 env(vec3 r){
   float key = smoothstep(.80,.93,dot(r,KEY)), low = fall(-.85,.15,r.y);
   float strip = fall(.03,.13,abs(r.x-.70))*smoothstep(-.4,.05,r.y)*fall(.55,.98,r.y)*step(0.,r.z);
   float strip2 = fall(.02,.09,abs(r.x+.86))*smoothstep(-.5,.1,r.y)*step(-.2,r.z);
-  return vec3(1.)*key*1.7+LIL*strip*1.5+vec3(.85,.78,1.)*strip2*.9+vec3(.8,.7,1.)*smoothstep(.45,1.,r.y)*.30+VIO*low*.7;
+  return vec3(1.)*key*1.7+vec3(.80,.68,1.)*strip*1.5+vec3(.88,.82,1.)*strip2*.95+vec3(.84,.76,1.)*smoothstep(.45,1.,r.y)*.42+vec3(.52,.28,1.)*low*.7;
 }
 vec3 shade(vec3 p, vec3 rd, bool full){
   vec3 n = nrm(p), q = loc(p), r = reflect(rd,n); float dc = bars(q), dd = disc(q), nv = max(dot(n,-rd),0.), F = pow(1.-nv,5.);
@@ -90,13 +90,13 @@ vec3 shade(vec3 p, vec3 rd, bool full){
     c += LIL*lit*.30+env(r)*(.07+.9*F)+vec3(1.)*pow(max(dot(r,KEY),0.),70.)*.9;
     return c+LIL*pow(1.-nv,2.5)*.25;
   }
-  vec3 body = mix(vec3(.09,.02,.27), VIO*1.05, clamp(.46+.62*dot(n,normalize(vec3(-.62,.62,.42))),0.,1.));
+  vec3 body = mix(vec3(.12,.02,.44), vec3(.50,.25,1.), clamp(.46+.62*dot(n,normalize(vec3(-.62,.62,.42))),0.,1.));
   body *= .75+.45*smoothstep(-1.,.9,q.y);
   vec3 c = body*.62;
   if(full){ vec4 k = behind(p, refract(rd,n,1./1.32)); c = mix(c, body*.34+k.rgb*1.45, .30+.62*k.a); }
   c += LIL*exp(-7.5*max(dc,0.))*(.34+.30*(uLit.x+uLit.y+uLit.z));
   c += env(r)*(.075+1.1*F);
-  c += mix(VIO,LIL,.6)*pow(1.-nv,2.6)*.75;
+  c += vec3(.76,.62,1.)*pow(1.-nv,2.4)*.95;
   return c;
 }
 float march(vec3 ro, vec3 rd, float t, float end, int n, out float near){
@@ -114,7 +114,7 @@ void main(){
   vec4 c = inkAt(uv);
   vec2 qd = max(abs(f-uQ.xy)-uQ.zw,0.)/(uRes.y*.10); float hush = 1.-smoothstep(0.,1.,length(qd)); c *= 1.-.60*hush;
   float ds = length(s-vec2(0.,uBob));
-  c.rgb += VIO*(.30*exp(-1.55*max(ds-.85,0.)));
+  { float gl = .34*exp(-1.7*max(ds-.86,0.)); c += vec4(vec3(.70,.53,1.)*gl, gl*.8)*(1.-c.a); }   // light around the glass
   float tp = rd.y < -.002 ? (PL-RO.y)/rd.y : 99.;
   bool close = ds < 1.16; for(int i=0;i<4;i++) if(uDrop[i].w>.001 && length(s-uDrop[i].xy) < uDrop[i].w*uDrop[i].z*1.5+.12) close = true;
   float tm = -1., near = 9.;
@@ -124,20 +124,20 @@ void main(){
     if(tp < 8.5){
       vec3 p = RO+rd*tp; float e = .018, h = wave(p.xz); vec2 g = vec2(wave(p.xz+vec2(e,0.))-h, wave(p.xz+vec2(0.,e))-h)/e;
       vec3 n = normalize(vec3(-g.x,1.,-g.y)), r = reflect(rd,n); if(r.y<.02) r = normalize(vec3(r.x,.02,r.z));
-      float F = .10+.90*pow(1.-max(dot(n,-rd),0.),3.2), nn; vec3 m = vec3(.030,.014,.080);
-      vec4 k = behind(p, r); vec3 sky = k.rgb*1.15+VIO*.10;
+      float F = .10+.90*pow(1.-max(dot(n,-rd),0.),3.2), nn; vec3 m = vec3(.115,.020,.400);
+      vec4 k = behind(p, r); vec3 sky = k.rgb*1.1+vec3(.46,.22,.98)*(1.-k.a)*.85;
       vec3 b = p-vec3(0.,.05,0.); float bb = dot(b,r), dsc = bb*bb-dot(b,b)+1.35;
       if(dsc > 0. && -bb+sqrt(dsc) > 0.){ float th = march(p, r, .03, 4.2, 26, nn); if(th > 0.) sky = shade(p+r*th, r, false)*.92; else sky += LIL*.10*exp(-9.*nn); }
       m += sky*F;
       m += vec3(1.)*pow(max(dot(r,KEY),0.),90.)*.55;
-      float dm = map(p); m += mix(VIO,LIL,.55)*(.55*exp(-8.*max(dm,0.)))+vec3(.9,.8,1.)*fall(.0,.030,abs(dm-.012))*.34;
+      float dm = map(p); m += vec3(.62,.42,1.)*(.55*exp(-8.*max(dm,0.)))+vec3(.95,.88,1.)*fall(.0,.030,abs(dm-.012))*.42;
       float a = exp(-max(-p.z-.2,0.)*.95)*fall(5.5,8.5,tp); a *= fall(1.8,5.2,abs(p.x)); a *= smoothstep(0.,uPool,uv.y);
       c = vec4(m*a+c.rgb*(1.-a), a+c.a*(1.-a));
     }
-    if(near < .02){ float a = 1.-smoothstep(0.,2.2/uM.z*1.6,near); c = mix(c, vec4(mix(VIO,LIL,.7),1.), a*.85); }
+    if(near < .02){ float a = 1.-smoothstep(0.,2.2/uM.z*1.6,near); c = mix(c, vec4(vec3(.72,.56,1.),1.), a*.85); }
   }
   for(int i=0;i<12;i++){ vec3 k = uSpray[i]; if(k.z <= 0.) continue; vec2 v = (s-k.xy)/k.z; float d = length(v), a = fall(.86,1.,d); if(a <= 0.) continue;
-    vec3 n = vec3(v, sqrt(max(0.,1.-d*d))); vec3 q = mix(vec3(.30,.10,.86), vec3(.78,.66,1.), clamp(.45+.75*dot(n,KEY),0.,1.))+vec3(1.)*pow(max(dot(reflect(vec3(0.,0.,-1.),n),KEY),0.),30.); c = mix(c, vec4(min(q,1.),1.), a); }
+    vec3 n = vec3(v, sqrt(max(0.,1.-d*d))); vec3 q = mix(vec3(.24,.06,.78), vec3(.86,.77,1.), clamp(.45+.75*dot(n,KEY),0.,1.))+vec3(1.)*pow(max(dot(reflect(vec3(0.,0.,-1.),n),KEY),0.),30.); c = mix(c, vec4(min(q,1.),1.), a); }
   c *= 1.-smoothstep(.84,1.,uv.y);   // ink that climbs to the top thins out before the picture's edge
   c.rgb += (hash(f+fract(uT))-.5)/200.;
   c = clamp(c,0.,1.); c.a = max(c.a, max(c.r, max(c.g, c.b))); o = c;   // light needs its own cover: a page clips colour brighter than its alpha

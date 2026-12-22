@@ -4,6 +4,7 @@
 // "-", never 0 (WalletInfo.unread).
 import { useMemo, useRef } from "react";
 import Link from "next/link";
+import clsx from "clsx";
 import { useAccount } from "wagmi";
 import { usePoll } from "@/lib/client/poll";
 import { withBase } from "@/lib/basePath";
@@ -17,19 +18,20 @@ import { UNREAD_QUOTE_USD } from "@/lib/unread";
 import { InkEth } from "./InkBrand";
 import { inkApi, inkChain } from "./inkChain";
 import { InkPageHead } from "./InkPageHead";
+import { InkPick } from "./InkPick";
 import { InkScene } from "./InkStage";
 import { InkFace } from "./InkToken";
 
-/** The wallet as drops of ink: ETH and each token it holds, each as large as its share of the total, with its own logo.
- *  Before a wallet is read it is a plain handful (decoration). */
+/** The wallet as drops of ink: ETH and each token it holds, each as large as its share of the total, with its own logo. */
 function Held({ parts }: { parts: { key: string; usd: number; face: React.ReactNode }[] }) {
   const w = useRef<number[]>([]);
   w.current = parts.map((p) => p.usd);
-  const real = parts.length > 0;
   return (
-    <InkScene key={real ? "held" : "plain"} still="hold" eager make={(e) => (real ? e.holdScene(() => w.current) : e.holdScene())}>
-      {parts.map((p, i) => <span key={i} data-pin={`h${i}`} className="grid h-10 w-10 place-items-center text-white">{p.face}</span>)}
-    </InkScene>
+    <div className="lq-held" data-ink-held>
+      <InkScene eager make={(e) => e.holdScene(() => w.current)}>
+        {parts.map((p, i) => <span key={i} data-pin={`h${i}`} className="grid h-10 w-10 place-items-center text-white">{p.face}</span>)}
+      </InkScene>
+    </div>
   );
 }
 
@@ -46,27 +48,28 @@ export function InkPortfolio() {
     ...(v?.ethUsd ? [{ key: "eth", usd: v.ethUsd, face: <InkEth size={26} /> }] : []),
     ...(v?.rows ?? []).filter((h) => (h.valueUsd ?? 0) > 0).map((h) => ({ key: h.address, usd: h.valueUsd ?? 0, face: <InkFace address={h.address} symbol={h.symbol} logo={h.logo} size={36} /> })),
   ].sort((a, b) => b.usd - a.usd).slice(0, 10);
-  const head = <InkPageHead title="Your" accent="portfolio." picture={<Held parts={parts} />} />;
+  const head = <InkPageHead title="Your" accent="portfolio." icon="wallet" chips={["Your tokens", "Their value"]} />;
 
   if (!isConnected || !address) {
     return (
-      <>
+      <div className="space-y-4">
         {head}
-        <div className="card mx-auto max-w-xl space-y-4 p-6 text-center" data-ink-portfolio-connect>
+        <div className="card space-y-4 p-6 text-center sm:flex sm:items-center sm:justify-between sm:gap-6 sm:space-y-0 sm:text-left" data-ink-portfolio-connect>
           <p className="text-[14px] text-mut">Connect a wallet to see your ETH and tokens on {INKPAD.chainLabel}.</p>
-          <ConnectNetworkButton network="evm" label="Connect a wallet" fullWidth />
+          <div className="shrink-0 sm:w-[240px]"><ConnectNetworkButton network="evm" label="Connect a wallet" fullWidth /></div>
         </div>
-      </>
+        <InkPick title={`Trading on ${INKPAD.chainLabel}`} href={inkTokenHref} max={6} />
+      </div>
     );
   }
   if (!v) {
     return (
-      <>
+      <div className="space-y-4">
         {head}
         {error
           ? <p role="alert" className="py-10 text-center text-sm text-mut">Could not read your wallet on {INKPAD.chainLabel}. Retrying.</p>
           : <div className="space-y-2">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-[68px] !rounded-[22px]" />)}</div>}
-      </>
+      </div>
     );
   }
   const usd = (n: number | null) => (n === null ? "-" : fmtUsdCompact(n));
@@ -74,10 +77,13 @@ export function InkPortfolio() {
   return (
     <div className="space-y-4" data-ink-portfolio>
       {head}
-      <div className="card grid grid-cols-[1.2fr_1fr] gap-x-4 gap-y-5 p-5 sm:grid-cols-3 sm:p-6">
+      <div className={clsx("card lq-sum overflow-hidden p-5 sm:p-6", parts.length > 1 && "lq-sum-held")}>
+        <div className="grid grid-cols-[1.2fr_1fr] gap-x-4 gap-y-5 sm:grid-cols-3">
         <div className="col-span-2 sm:col-span-1"><div className="text-[12.5px] text-mut">Total value</div><div key={total} className="lq-num lq-roll mt-1 text-[40px] leading-none" data-ink-total>{total}</div><div className="num mt-2 text-[12.5px] text-mut">{shortAddr(address)}</div></div>
         <div><div className="text-[12.5px] text-mut">ETH on {INKPAD.chainLabel}</div><div className="lq-num mt-1.5 whitespace-nowrap text-[20px] leading-tight" data-ink-eth>{v.eth.split(" ")[0]}<span className="text-[13px] tracking-normal"> {v.eth.split(" ")[1] ?? ""}</span></div><div className="num mt-0.5 text-[12px] text-mut">{usd(v.ethUsd)}</div></div>
         <div><div className="text-[12.5px] text-mut">Tokens</div><div className="lq-num mt-1.5 text-[20px] leading-tight">{usd(v.tokensUsd)}</div><div className="num mt-0.5 text-[12px] text-mut">{v.unreadHoldings ? "-" : `${v.rows.length} held`}</div></div>
+        </div>
+        {parts.length > 1 ? <Held parts={parts} /> : null}
       </div>
       <section className="card p-4 sm:p-5" aria-labelledby="ink-holdings">
         <h2 id="ink-holdings" className="lq-h3 px-1 !text-[21px]">Tokens</h2>

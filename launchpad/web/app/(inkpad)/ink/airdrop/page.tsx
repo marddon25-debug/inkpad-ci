@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { InkAirdrop } from "@/components/inkpad/InkAirdrop";
 import { InkGate } from "@/components/inkpad/InkGate";
 import { INKPAD } from "@/lib/inkpad/site";
-import { inkAirdropAddress } from "@/lib/inkpad/airdrop";
+import { INK_AIRDROP_MAX, inkAirdropAddress } from "@/lib/inkpad/airdrop";
 
 export const metadata: Metadata = {
   title: "Airdrop",
@@ -15,7 +15,7 @@ export default function InkAirdropPage() {
   if (!inkAirdropAddress()) notFound(); // switched off until the airdrop contract is deployed and named in the build
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <InkPageHead scene="split" title="Send to many" accent="wallets." />
+      <InkPageHead icon="plane" title="Send to many" accent="wallets." chips={[`Up to ${INK_AIRDROP_MAX} wallets`, "Network fee only"]} />
       <InkGate><InkAirdrop /></InkGate>
     </div>
   );

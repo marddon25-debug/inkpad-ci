@@ -96,7 +96,7 @@ export function SpSelect<V extends string | number>({ label, value, options, onC
           className={clsx("flex cursor-pointer select-none items-center gap-2.5 rounded-xl px-3 font-semibold",
             sheet ? "min-h-12 text-[15px]" : "min-h-10 text-[13px]",
             i === active ? "bg-white/[0.08] text-fg" : "text-fg/85",
-            o.v === value && "text-[#EC796B]")}>
+            o.v === value && "text-acc")}>
           {o.icon ? <span className="grid w-5 shrink-0 place-items-center" aria-hidden>{o.icon}</span> : null}
           <span className="min-w-0 flex-1 truncate">{o.label}</span>
           {o.hint ? <span className="num shrink-0 text-[11px] text-mut">{o.hint}</span> : null}
@@ -113,7 +113,7 @@ export function SpSelect<V extends string | number>({ label, value, options, onC
         onClick={() => (open ? close(false) : show(cur))} onKeyDown={onBtnKey} data-sp-select
         className={clsx("inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] font-semibold text-fg transition hover:border-white/20 hover:bg-white/[0.06]",
           compact ? "h-7 px-2 text-[11.5px]" : "min-h-[36px] px-3 text-xs [@media(pointer:coarse)]:min-h-[44px]",
-          open && "border-[#EC796B]/50", className)}>
+          open && "border-acc/50", className)}>
         {sel?.icon ? <span className="grid shrink-0 place-items-center" aria-hidden>{sel.icon}</span> : null}
         <span className="min-w-0 truncate">{prefix ? <span className="text-mut">{prefix} </span> : null}{sel?.label ?? "-"}</span>
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden className={clsx("shrink-0 text-mut transition-transform", open && "rotate-180")}><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -121,14 +121,14 @@ export function SpSelect<V extends string | number>({ label, value, options, onC
       {open && typeof document !== "undefined" && createPortal(
         sheet ? (
           <div className="fixed inset-0 z-[60] bg-black/60" data-sp-sheet>
-            <div className="absolute inset-x-0 bottom-0 rounded-t-3xl border-t border-white/10 bg-[#0d0d48] pt-2 shadow-2xl">
+            <div className="absolute inset-x-0 bottom-0 rounded-t-3xl border-t border-white/10 bg-[#3a12a8] pt-2 shadow-2xl">
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" aria-hidden />
               <div className="px-5 pb-2 text-[13px] font-bold text-mut">{label}</div>
               {items}
             </div>
           </div>
         ) : pos ? (
-          <div className="fixed z-[60] min-w-[200px] rounded-2xl border border-white/10 bg-[#0d0d48]/98 shadow-[0_12px_40px_rgba(0,0,0,0.55)] backdrop-blur"
+          <div className="fixed z-[60] min-w-[200px] rounded-2xl border border-white/10 bg-[#3a12a8] shadow-[0_12px_40px_rgba(0,0,0,0.55)] backdrop-blur"
             style={{ left: pos.left, top: pos.top, bottom: pos.bottom, minWidth: Math.max(200, pos.minWidth) }} data-sp-popover>
             {items}
           </div>

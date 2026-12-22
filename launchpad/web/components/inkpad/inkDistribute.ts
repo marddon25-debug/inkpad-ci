@@ -8,23 +8,33 @@ import { erc20Abi, type Address } from "viem";
 import { wagmiConfig } from "@/lib/wagmi";
 import { settledAllowance } from "@/lib/client/settledAllowance";
 import { INK_AIRDROP_ABI, inkAirdropAddress } from "@/lib/inkpad/airdrop";
+import { inkDevTaken } from "@/lib/inkpad/devShare";
 import { inkPoolShares, inkSendGuard, type InkSharePlan } from "@/lib/inkpad/pool";
 
 export interface InkDistributed { txHash: `0x${string}`; wallets: number; total: bigint }
 
 const balanceOf = (chainId: number, token: Address, owner: Address) => readContract(wagmiConfig, { chainId, address: token, abi: erc20Abi, functionName: "balanceOf", args: [owner] });
 
-/** Read what the launch's opening buy received and fix each wallet's share of it. Throws when it cannot be read. */
-export async function inkSharePlan(chainId: number, owner: Address, token: Address, ownRaw: bigint, legs: readonly { wallet: string; raw: bigint }[]): Promise<InkSharePlan> {
+/** What the dev's own launch kept in his wallet besides the tokens it bought, from the launch's receipt (it has landed:
+ *  this only reads it again). Throws when it cannot be read, so those tokens are never taken for bought ones. */
+export async function inkKeptAtLaunch(chainId: number, pad: Address, token: Address, owner: Address, launchTx: `0x${string}`): Promise<bigint> {
+  const receipt = await waitForTransactionReceipt(wagmiConfig, { hash: launchTx, chainId });
+  return inkDevTaken(receipt.logs, pad, token, owner);
+}
+
+/** Read what the launch's opening buy received and fix each wallet's share of it. Throws when it cannot be read.
+ *  `kept` is what the launch put in the wallet that was not bought (the dev's own launches): it is never shared out. */
+export async function inkSharePlan(chainId: number, owner: Address, token: Address, ownRaw: bigint, legs: readonly { wallet: string; raw: bigint }[], kept = 0n): Promise<InkSharePlan> {
   // a public node can answer from before the launch's block: read until the bought tokens show
-  let received = 0n;
-  for (let i = 0; i < 12 && received === 0n; i++) {
+  let held = 0n;
+  for (let i = 0; i < 12 && held <= kept; i++) {
     if (i > 0) await new Promise((r) => setTimeout(r, 500));
-    try { received = await balanceOf(chainId, token, owner); } catch { /* read again */ }
+    try { held = await balanceOf(chainId, token, owner); } catch { /* read again */ }
   }
+  const received = held > kept ? held - kept : 0n;
   const shares = inkPoolShares(received, ownRaw, legs);
   if (!shares.rows.length) throw new Error("Could not read the tokens your launch bought, so nothing was sent on. They are in your wallet; send them from the Multisender page.");
-  return { received, rows: shares.rows, total: shares.total };
+  return { received, held, rows: shares.rows, total: shares.total };
 }
 
 /** Send a fixed plan: approve the multisender if it is not approved yet, then one send. Safe to call again after a

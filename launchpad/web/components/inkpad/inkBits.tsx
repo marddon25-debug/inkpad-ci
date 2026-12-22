@@ -36,7 +36,7 @@ export function InkSpark({ pts, className }: { pts: readonly number[] | null | u
       {path ? (
         <>
           <path d={path.area} fill={path.up ? "rgb(61 166 103 / 0.10)" : "rgb(236 109 109 / 0.10)"} />
-          <path d={path.line} fill="none" stroke={path.up ? "#3da667" : "#ec6d6d"} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          <path d={path.line} fill="none" stroke={path.up ? "#62e09e" : "#ff9090"} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         </>
       ) : (
         <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="rgb(255 255 255 / 0.12)" strokeWidth="1" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />
@@ -49,7 +49,7 @@ export function InkSpark({ pts, className }: { pts: readonly number[] | null | u
 export function InkChip({ children, tone = "mut", title }: { children: React.ReactNode; tone?: "mut" | "acc" | "up" | "warn"; title?: string }) {
   return (
     <span title={title} className={clsx("inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold leading-4",
-      tone === "acc" ? "bg-acc/15 text-acc" : tone === "up" ? "bg-up/10 text-up" : tone === "warn" ? "bg-[#e7954a]/[0.12] text-[#e7954a]" : "bg-white/[0.06] text-mut")}>
+      tone === "acc" ? "bg-acc/15 text-acc" : tone === "up" ? "bg-up/10 text-up" : tone === "warn" ? "bg-warn/[0.14] text-warn" : "bg-white/[0.06] text-mut")}>
       {children}
     </span>
   );
