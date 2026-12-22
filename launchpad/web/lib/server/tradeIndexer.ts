@@ -3,6 +3,7 @@ import { isV4Hook, v4Price, v4VenueOf } from "./padV4Venue";
 import { createPublicClient, decodeEventLog, encodeAbiParameters, getAddress, http, pad, parseAbiItem, toEventSelector, type Address, type PublicClient } from "viem";
 import { CHAINS } from "../chains";
 import { buyRecipients, padContractSet, shownBuyer, shownTrader } from "./padActors";
+import { pagedLogs } from "../inkpad/logPages";
 import { clientsFor, type ChainClients } from "./client";
 import { mapLimited } from "./cache";
 import { isRateLimitError, logGate, rateLimitBackoffMs, sharedLimiter } from "./logSweep";
@@ -1307,16 +1308,18 @@ function wantOf(legs: Leg[]): Want {
   return { addrs: [...addrs], v4: [...v4].map(([pm, ids]) => ({ pm, ids: [...ids] })) };
 }
 
+/** (pagedLogs: Ink's explorer stops at 1,000 logs per call. The exact rows of the transaction it cut there replaced the
+ *  whole seeded one, and the trades after the cut were gone from the list: 20 of 5,040, 2026-12-22.) */
 async function getLogsRaw(cl: PublicClient, want: Want, from: bigint, to: bigint): Promise<RawLog[]> {
   const hex = (n: bigint) => `0x${n.toString(16)}`;
   const out: RawLog[] = [];
   for (let i = 0; i < want.addrs.length; i += 200) {
     const address = want.addrs.slice(i, i + 200);
-    out.push(...((await cl.request({ method: "eth_getLogs", params: [{ address, topics: [POOL_TOPICS], fromBlock: hex(from), toBlock: hex(to) }] } as never)) as RawLog[]));
+    out.push(...(await pagedLogs((lo) => cl.request({ method: "eth_getLogs", params: [{ address, topics: [POOL_TOPICS], fromBlock: hex(lo), toBlock: hex(to) }] } as never) as Promise<RawLog[]>, from, to)));
   }
   for (const v of want.v4) {
     for (let i = 0; i < v.ids.length; i += 50) {
-      out.push(...((await cl.request({ method: "eth_getLogs", params: [{ address: v.pm, topics: [V4_TOPICS, v.ids.slice(i, i + 50)], fromBlock: hex(from), toBlock: hex(to) }] } as never)) as RawLog[]));
+      out.push(...(await pagedLogs((lo) => cl.request({ method: "eth_getLogs", params: [{ address: v.pm, topics: [V4_TOPICS, v.ids.slice(i, i + 50)], fromBlock: hex(lo), toBlock: hex(to) }] } as never) as Promise<RawLog[]>, from, to)));
     }
   }
   return out;

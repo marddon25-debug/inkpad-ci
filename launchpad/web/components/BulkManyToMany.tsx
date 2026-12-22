@@ -1,4 +1,5 @@
 "use client";
+import { INKPAD_SITE } from "@/lib/inkpad/site";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccount, useChainId } from "wagmi";
 import { parseUnits, isAddress, getAddress } from "viem";
@@ -9,6 +10,9 @@ import { useToast } from "@/components/Toast";
 import { shortAddr } from "@/lib/format";
 import { ChainIcon } from "./PickerKit";
 import { recipientBlockReason } from "@/lib/recipientSafety";
+
+/** what a downloaded file is called after */
+const FILE = INKPAD_SITE ? "ink" : "0xvault";
 
 const MAX_ROWS = 100;
 
@@ -227,8 +231,8 @@ export function BulkManyToMany({ defSymbol, defFrom, defTo }: { defSymbol: strin
               Upload CSV
               <input aria-label="Upload transfer matrix" type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.currentTarget.value = ""; }} />
             </label>
-            <button onClick={() => download("0xvault-bulk-template.csv", templateCsv)} className="text-mut transition hover:text-acc">template</button>
-            {rows.length > 0 && <button onClick={() => download("0xvault-bulk-results.csv", resultsCsv())} className="text-mut transition hover:text-acc">export</button>}
+            <button onClick={() => download(`${FILE}-bulk-template.csv`, templateCsv)} className="text-mut transition hover:text-acc">template</button>
+            {rows.length > 0 && <button onClick={() => download(`${FILE}-bulk-results.csv`, resultsCsv())} className="text-mut transition hover:text-acc">export</button>}
             {rows.length > 0 && <button onClick={() => setText("")} className="tap text-mut transition hover:text-danger">clear</button>}
           </div>
         </div>

@@ -180,6 +180,34 @@ test("every wallet prompt on INK Launcher names INK Launcher (patches/web-shared
   assert.match(src("lib/wagmi.ts"), /name: "INK Launcher", description: "Launch and trade on Ink"/);
 });
 
+test("the Bundler's signature: INK Launcher's own text, never to change, its wallets listed apart from the earlier ones", async () => {
+  const { INK_BUNDLE_TEXT, inkSetKey } = await import("../lib/inkpad/bundleText.ts");
+  const { createHash } = await import("node:crypto");
+  // (the signature of this text IS every visitor's wallets: one changed letter would open an empty set for all of them)
+  assert.equal(createHash("sha256").update(INK_BUNDLE_TEXT).digest("hex"), "048942f4b211d91d6e8982117f9eaf8723dedf61b4999c5c1912e3896e368756");
+  assert.match(INK_BUNDLE_TEXT, /^INK Launcher bundle wallets\n/);
+  const { BUNDLE_DERIVE_MESSAGE } = await import("../lib/bundleDerive.ts");
+  assert.notEqual(INK_BUNDLE_TEXT, BUNDLE_DERIVE_MESSAGE);
+  const { setKey } = await import("../lib/bundleWalletSet.ts");
+  const key = setKey("ink-mainnet", "0x" + "11".repeat(20), "0x" + "22".repeat(20));
+  assert.notEqual(inkSetKey(key), key);
+  // the desk: INK's text for its own set, the shared text only behind "Earlier wallets" (or ?old=1)
+  const desk = src("components/bundle/MultiChainBundle.tsx");
+  assert.match(desk, /own \? cachedBundleSeed\(INK_BUNDLE_TEXT\) \?\? \(await getBundleSeed\(INK_BUNDLE_TEXT\)\)/);
+  assert.match(desk, /const own = only && !old;/);
+  assert.match(desk, /\(hasOld \|\| old\) && <button[^>]*data-bundle-old/);
+  // a cached signature is never handed out for another text
+  const seed = src("lib/client/bundleDerive.ts");
+  assert.equal((seed.match(/cache\.message === message/g) ?? []).length, 2);
+});
+
+test("INK's own wallet window, and no row that speaks for another product (patches/web-zzzz-ink-wallet.patch)", () => {
+  assert.match(src("components/wallet/WalletHost.tsx"), /siteNameHere\(\) === "INK Launcher"\s*\n?\s*\? import\("@\/components\/inkpad\/InkWalletSheet"\)/);
+  assert.match(src("components/bridge/FeeWalletFree.tsx"), /site === "INK Launcher"/);
+  assert.match(src("components/UnifiedBridge.tsx"), /INKPAD_SITE \? PICKER_CHAINS\.filter\(\(c\) => c\.chainId !== ELYSIUM_ID\) : PICKER_CHAINS/);
+  assert.match(src("components/BulkBridge.tsx"), /filter\(\(\[m\]\) => !\(INKPAD_SITE && m === "arc"\)\)/);
+});
+
 test("the pool venue and its fee are worded from chain readings only", async () => {
   const V = await import("../lib/inkpad/venue.ts");
   assert.equal(V.inkPoolVenue(true, "Uniswap"), "Uniswap v4");
@@ -245,17 +273,6 @@ test("orders: an Ink order opens on INK Launcher's token page, other chains keep
   assert.match(layout, /<OrderAlerts \/>/);
 });
 
-test("launch time: the creating transaction's time from the explorer, null when it does not say", async () => {
-  const { inkLaunchTime } = await import("../lib/inkpad/launchTime.ts");
-  const H = "0x" + "4a".repeat(32);
-  const ok = async (p) => (p.includes("/addresses/") ? { creation_transaction_hash: H } : { timestamp: "2026-12-18T23:42:11.000000Z" });
-  assert.equal(await inkLaunchTime("0x" + "1".repeat(40), ok), Date.UTC(2026, 11, 18, 23, 42, 11) / 1000);
-  assert.equal(await inkLaunchTime("0x" + "1".repeat(40), async (p) => (p.includes("/addresses/") ? { creation_tx_hash: H } : { timestamp: "2026-12-18T23:42:11Z" })), Date.UTC(2026, 11, 18, 23, 42, 11) / 1000, "the older field name");
-  assert.equal(await inkLaunchTime("0x" + "1".repeat(40), async () => ({})), null);
-  assert.equal(await inkLaunchTime("0x" + "1".repeat(40), async (p) => (p.includes("/addresses/") ? { creation_transaction_hash: "nope" } : {})), null);
-  assert.equal(await inkLaunchTime("0x" + "1".repeat(40), async (p) => (p.includes("/addresses/") ? { creation_transaction_hash: H } : { timestamp: "soon" })), null);
-});
-
 test("unwrap: all of the wrapped ETH, nothing for dust", async () => {
   const { inkUnwrapAmount, INK_UNWRAP_DUST } = await import("../lib/inkpad/unwrap.ts");
   assert.equal(inkUnwrapAmount(11_610_348_000_000_000n), 11_610_348_000_000_000n);
@@ -270,7 +287,7 @@ test("board figures: what read is shown, what did not read is null, never zero",
   assert.deepEqual(inkBoardStat(m, 1797637331), { volume24hUsd: 68.2, changePct: -0.98, holders: 2, createdAt: 1797637331 });
   assert.deepEqual(inkBoardStat({ ...m, tradesUnread: true }, null), { volume24hUsd: null, changePct: null, holders: 2, createdAt: null });
   assert.equal(inkBoardStat({ ...m, holdersUnread: true }, 0).holders, null);
-  assert.equal(inkBoardStat({ ...m, holders: 0 }, 0).holders, null, "no holder count read is not zero holders");
+  assert.equal(inkBoardStat({ ...m, holders: 0 }, 0).holders, 0, "a token nobody has bought yet has no holders: counted, not unread");
   assert.deepEqual(inkBoardStat(null, null), { volume24hUsd: null, changePct: null, holders: null, createdAt: null });
   assert.equal(inkBoardStat({ ...m, volume24hUsd: 0 }, null).volume24hUsd, 0, "a read volume of zero is zero");
 });

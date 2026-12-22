@@ -8,26 +8,27 @@ import { signMessage, getAccount } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
 import { BUNDLE_DERIVE_MESSAGE, bundleSeedFromSignature } from "@/lib/bundleDerive";
 
-// Cached per (owner address) so switching wallets re-signs for the right seed.
-let cache: { owner: string; seed: Hex } | null = null;
+// Cached per (owner address, text signed) so switching wallets re-signs for the right seed.
+let cache: { owner: string; seed: Hex; message: string } | null = null;
 
 /** Sign (once per session, cached) to get this wallet's bundle seed. Re-signing the same message
- *  with the same wallet always yields the same seed, so the same wallets come back. */
-export async function getBundleSeed(): Promise<Hex> {
+ *  with the same wallet always yields the same seed, so the same wallets come back. `message`: a site with a text of its
+ *  own (INK Launcher, lib/inkpad/bundleText.ts); a different text is a different set of wallets. */
+export async function getBundleSeed(message: string = BUNDLE_DERIVE_MESSAGE): Promise<Hex> {
   const owner = (getAccount(wagmiConfig).address ?? "").toLowerCase();
   if (!owner) throw new Error("Connect your wallet first.");
-  if (cache && cache.owner === owner) return cache.seed;
-  const sig = (await signMessage(wagmiConfig, { message: BUNDLE_DERIVE_MESSAGE })) as Hex;
+  if (cache && cache.owner === owner && cache.message === message) return cache.seed;
+  const sig = (await signMessage(wagmiConfig, { message })) as Hex;
   const seed = bundleSeedFromSignature(sig);
-  cache = { owner, seed };
+  cache = { owner, seed, message };
   return seed;
 }
 
 /** The seed already unlocked this session for the CONNECTED wallet, or null — lets a page opened by
  *  in-app navigation (token page → bundle dashboard) skip the unlock signature. Never persisted. */
-export function cachedBundleSeed(): Hex | null {
+export function cachedBundleSeed(message: string = BUNDLE_DERIVE_MESSAGE): Hex | null {
   const owner = (getAccount(wagmiConfig).address ?? "").toLowerCase();
-  return cache && owner && cache.owner === owner ? cache.seed : null;
+  return cache && owner && cache.owner === owner && cache.message === message ? cache.seed : null;
 }
 
 /** Forget the cached seed (e.g. on disconnect) so the next use re-signs. */

@@ -12,11 +12,15 @@ import { doneRestoring, forget, getHub, report, setValues, type NetValue } from 
 import { brandFromEthFlags, catalogEntry, walletBrand, NETWORKS, type DetectedWallet, type Network } from "@/lib/client/wallets/core";
 import { useHub } from "@/lib/client/wallets/useWallets";
 import { withBase } from "@/lib/basePath";
+import { siteNameHere } from "@/lib/site";
 import dynamic from "next/dynamic";
 
 // The sheet (with its PnL summary) is code every page carried but only an opened sheet renders: it loads in its own
 // chunk, fetched while the browser is idle after first paint so the first open is still instant.
-const loadSheet = () => import("./WalletSheet").then((m) => m.WalletSheet);
+// (INK Launcher draws its own window: components/inkpad/InkWalletSheet.tsx, on the same hub.)
+const loadSheet = (): Promise<ComponentType> => (siteNameHere() === "INK Launcher"
+  ? import("@/components/inkpad/InkWalletSheet").then((m) => m.InkWalletSheet)
+  : import("./WalletSheet").then((m) => m.WalletSheet));
 const WalletSheet = dynamic(loadSheet, { ssr: false });
 
 export function WalletHost() {

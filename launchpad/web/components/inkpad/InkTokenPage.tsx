@@ -107,7 +107,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   const { facts } = useInkPadFacts();
   const ok = ADDR.test(address);
   const on = !!cfg && ok;
-  // the pad keeps no launch time: the explorer's time for the transaction that created the token (never changes)
+  // the pad keeps no launch time: the time of the first block the token exists in (never changes)
   const launchedQ = usePoll<{ launchedAt: number | null }>(on ? withBase(`/api/ink-token/${address}/launched`) : null, { every: 600_000, persist: true });
   const tq = usePoll<{ token: TokenSummary }>(on ? inkApi.token(address) : null, { every: 10_000, persist: true });
   const token = tq.data?.token ?? null;
@@ -251,7 +251,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   // (the page's own landed trades are a read too: when they hold a 24 h volume, it is shown even while the market read
   // of the history is marked unread; with neither, "-")
   const vol = market ? readUsd({ data: market, usd: volBase > market.volume24hBase ? volBase * market.quoteUsd : market.volume24hUsd, base: volBase, quoteSymbol: inkCoinName(token.quoteSymbol), rate: market.quoteUsd, source: tapeVol > 0 || tapeRead ? undefined : UNREAD_TRADES, pendingText: "-" }) : null;
-  const holders = market && !isUnread(market, UNREAD_HOLDERS) && market.holders > 0 ? fmtCompact(market.holders) : "-";
+  const holders = market && !isUnread(market, UNREAD_HOLDERS) ? fmtCompact(market.holders) : "-";
   const tradeValue = (base: number) => readUsd({ ...usdArgs, usd: base * qUsd, base }).text;
   const explorer = inkAddressUrl(cfg, token.address);
   const creatorUrl = inkAddressUrl(cfg, token.creator);

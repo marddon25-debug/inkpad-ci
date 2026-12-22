@@ -11,7 +11,7 @@ export function inkBoardStat(
   return {
     volume24hUsd: m && !m.tradesUnread ? num(m.volume24hUsd) : null,
     changePct: m && !m.tradesUnread ? num(m.priceChange24hPct) : null,
-    holders: m && !m.holdersUnread && m.holders > 0 ? m.holders : null,
+    holders: m && !m.holdersUnread ? num(m.holders) : null,
     createdAt: createdAt && createdAt > 0 ? createdAt : null,
   };
 }

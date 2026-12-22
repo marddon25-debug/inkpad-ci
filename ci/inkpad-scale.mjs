@@ -20,8 +20,11 @@ const volume = (list || []).reduce((s, t) => s + Number(t.baseAmount || 0), 0);
 const distinct = new Set((list || []).map((t) => `${t.txHash}|${t.side}|${t.tokenAmount}`)).size;
 const ok = (list || []).length === made && distinct === made;
 console.log(`${ok ? "PASS" : "FAIL"} [${label}] lists every trade once (${(list || []).length} listed, ${distinct} distinct, ${made} made), volume ${volume.toPrecision(10)} base`);
-// what the FIRST request alone gave: on a serverless host that is what a visitor gets
-console.log(`${first.n === made ? "PASS" : "FAIL"} [${label}] the first request already had the full list (${first.n} of ${made})`);
+// what the FIRST request alone gave: on a serverless host that is what a visitor gets. An always-on host starts reading a
+// token when it is first asked for, so there the list may still be short, but then it must say so (the page shows "Syncing").
+const said = !WAIT || first.n === made || first.d?.syncing === true;
+if (WAIT) console.log(`${said ? "PASS" : "FAIL"} [${label}] the first request had ${first.n} of ${made}${first.n === made ? "" : first.d?.syncing === true ? " and said it was still reading" : " and did not say it was still reading"}`);
+else console.log(`${first.n === made ? "PASS" : "FAIL"} [${label}] the first request already had the full list (${first.n} of ${made})`);
 const keys = (list || []).map((t) => `${t.txHash}|${t.baseAmount}|${t.tokenAmount}`);
 fs.writeFileSync(`${process.env.RUNNER_TEMP || "/tmp"}/ink-scale-${label}.json`, JSON.stringify({ n: (list || []).length, volume, firstMs: first.ms, firstN: first.n, keys }));
 // always-on mode: name the trades the store-off list has and this one does not (which transaction, where in it)
@@ -35,4 +38,4 @@ if (label.startsWith("on-")) {
     if (Object.keys(per).length) console.log(`SAMPLE [${label}] ${sample.join(" ; ")}`);
   } catch (e) { console.log(`NOTE [${label}] no store-off list to compare with (${e.message})`); }
 }
-process.exit(ok && (WAIT || first.n === made) ? 0 : 1);
+process.exit(ok && said && (WAIT || first.n === made) ? 0 : 1);

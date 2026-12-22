@@ -13,6 +13,7 @@ import { Logo, Picker, ChainTrigger, chainTile, tokenRow, useChainList } from "@
 import { useToast } from "@/components/Toast";
 import { shortAddr } from "@/lib/format";
 import { parseRecipients } from "@/lib/bulkRecipients";
+import { INKPAD, INKPAD_SITE } from "@/lib/inkpad/site";
 
 const MAX_ROWS = 100;
 
@@ -41,9 +42,10 @@ export function BulkBridge() {
   const { switchChain } = useSwitchChain();
   const toast = useToast();
 
-  const [fromId, setFromId] = useState(1);
-  const [toId, setToId] = useState(42161);
-  const [symbol, setSymbol] = useState("USDC");
+  // (INK Launcher's own build opens on ETH from Base to Ink, and has no Arc tab)
+  const [fromId, setFromId] = useState(INKPAD_SITE ? 8453 : 1);
+  const [toId, setToId] = useState<number>(INKPAD_SITE ? INKPAD.chainId : 42161);
+  const [symbol, setSymbol] = useState(INKPAD_SITE ? "ETH" : "USDC");
   const [sourceList, setSourceList] = useState<AssetToken[] | null>(null);
   const [destList, setDestList] = useState<AssetToken[] | null>(null);
   // picker state (shared futuristic chain grid + searchable asset list)
@@ -175,7 +177,7 @@ export function BulkBridge() {
     <div className="glass space-y-3 p-4">
       {/* one wallet -> many, or a full many -> many plan */}
       <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-1 sm:grid-cols-4">
-        {([["multi", "Multi-wallet · any chain"], ["one2many", "One -> many (LI.FI)"], ["many2many", "Many -> many (LI.FI)"], ["arc", "To / from Arc (CCTP)"]] as const).map(([m, label]) => (
+        {([["multi", "Multi-wallet · any chain"], ["one2many", "One -> many (LI.FI)"], ["many2many", "Many -> many (LI.FI)"], ["arc", "To / from Arc (CCTP)"]] as const).filter(([m]) => !(INKPAD_SITE && m === "arc")).map(([m, label]) => (
           <button key={m} onClick={() => setSub(m)} aria-pressed={sub === m}
             className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${sub === m ? "bg-acc/15 text-acc" : "text-mut hover:text-fg"}`}>
             {label}
@@ -252,7 +254,7 @@ export function BulkBridge() {
               onClick={() => {
                 const body = ["address,amount", "0x1111111111111111111111111111111111111111,100", "0x2222222222222222222222222222222222222222,50.5"].join("\n");
                 const url = URL.createObjectURL(new Blob([body], { type: "text/csv;charset=utf-8" }));
-                const a = document.createElement("a"); a.href = url; a.download = "0xvault-recipients-template.csv"; a.click();
+                const a = document.createElement("a"); a.href = url; a.download = INKPAD_SITE ? "ink-recipients-template.csv" : "0xvault-recipients-template.csv"; a.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
               }}
               className="text-mut transition hover:text-acc">template</button>
@@ -319,7 +321,7 @@ export function BulkBridge() {
       </>)}
 
       <p className="text-center text-[10px] leading-relaxed text-mut">
-        Each sending wallet signs its own transfers. We never ask for private keys.
+        Each sending wallet signs its own transfers.{INKPAD_SITE && sub === "multi" ? "" : " We never ask for private keys."}
       </p>
     </div>
   );

@@ -15,6 +15,7 @@ import { ArrowUpDown, Check, Info } from "@/components/icons";
 import { ArcBridge } from "@/components/ArcBridge";
 import { RelayBridge } from "@/components/RelayBridge";
 import { AssetBridge } from "@/components/AssetBridge";
+import { INKPAD_SITE } from "@/lib/inkpad/site";
 import { ElysiumBridge } from "@/components/bridge/ElysiumBridge";
 import { ElysiumUsdcOnward } from "@/components/bridge/ElysiumUsdcOnward";
 import { elysiumOnwardOn, onwardEligible } from "@/lib/bridge/elysiumOnward";
@@ -48,7 +49,8 @@ const asAssetToken = (bt: BridgeToken): AssetToken => {
 };
 
 
-const PICK_CHAINS: BridgeChain[] = PICKER_CHAINS;
+// (INK Launcher's own build leaves Elysium out: its panel runs on another product's reserve.)
+const PICK_CHAINS: BridgeChain[] = INKPAD_SITE ? PICKER_CHAINS.filter((c) => c.chainId !== ELYSIUM_ID) : PICKER_CHAINS;
 const chainById = (id: number): BridgeChain => PICK_CHAINS.find((c) => c.chainId === id) ?? PICK_CHAINS[0];
 const tokMatches = (symbol: string, name: string | undefined, currency: string, q: string) =>
   !q || `${symbol} ${name ?? ""} ${currency}`.toLowerCase().includes(q.toLowerCase());

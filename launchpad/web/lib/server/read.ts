@@ -16,7 +16,8 @@ import { padAbiForClient } from "../padShape";
 import { curveOfAbi, curveProgressBps, needsCurveOf, resolveCurveOf, DEFAULT_CURVE, type CurveParams } from "../curveCustom";
 import { poolAbi } from "../generated/pool.abi";
 import { MULTICALL3, mapLimited } from "./cache";
-import { isRateLimitError, logGate, logSweepConcurrency, rateLimitBackoffMs, searchDeployBlock } from "./logSweep";
+import { isRateLimitError, logGate, logSweepConcurrency, rateLimitBackoffMs } from "./logSweep";
+import { searchFirstBlock as searchDeployBlock } from "../inkpad/firstBlock"; // the same search, eight reads at a time
 import { launchSwaps } from "./evmHolders";
 import { storedEvmTape } from "./tradeStore";
 import { isV4Hook, v4Price, v4VenueOf } from "./padV4Venue";

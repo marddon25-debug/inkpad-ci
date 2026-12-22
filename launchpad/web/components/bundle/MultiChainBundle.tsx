@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useAccount } from "wagmi";
 import { parseUnits, formatUnits } from "viem";
 import { getBundleSeed, cachedBundleSeed } from "@/lib/client/bundleDerive";
+import { INK_BUNDLE_TEXT, inkSetKey } from "@/lib/inkpad/bundleText";
 import { bundleFeeBps } from "@/lib/arcWalletBundle";
 import { ELYSIUM_BUNDLE_FEE_BPS } from "@/lib/bundle/specs/elysium";
 import { detectChains, type BundleAdapter, type BundleWallet, type LegResult, type WalletBalances } from "@/lib/bundle/adapter";
@@ -204,7 +205,16 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
 
   // the wallet list is kept per (chain, the wallet whose seed made it, token): a Starknet-only owner's seed is its own
   const seedOwner = evmOwner ?? (ad?.family === "starknet" ? snOwner : undefined);
-  const skey = ad && token && seedOwner ? setKey(chain, seedOwner, token.token) : "";
+  const key0 = ad && token && seedOwner ? setKey(chain, seedOwner, token.token) : "";
+  // (`only`, INK Launcher's desk) its wallets come from INK's own text and are listed under a key of their own. `old` =
+  // the wallets made there before that text (up to 2026-12-22): `?old=1`, or the button a browser that has such a list shows.
+  const [old, setOld] = useState(false);
+  const [hasOld, setHasOld] = useState(false);
+  useEffect(() => { if (only && new URLSearchParams(window.location.search).get("old") === "1") setOld(true); }, [only]);
+  useEffect(() => { try { setHasOld(only && !!key0 && parseSet(localStorage.getItem(key0)).active.length > 0); } catch { setHasOld(false); } }, [only, key0]);
+  const own = only && !old;
+  const skey = own && key0 ? inkSetKey(key0) : key0;
+  const swapSet = () => { setWallets([]); setBal([]); setSel(new Set()); setLegs([]); setOld((o) => !o); };
   useEffect(() => { try { setWset(skey ? parseSet(localStorage.getItem(skey)) : emptySet()); } catch { setWset(emptySet()); } setKeys(new Map()); setArchBal([]); }, [skey]);
   const saveSet = (s: WalletSet) => { setWset(s); if (skey) { try { localStorage.setItem(skey, serializeSet(s)); } catch { /* private window */ } } };
   /** The wallets for these ids (this launch's derived #i on this chain), in order, derived once per page. */
@@ -214,6 +224,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     const snOnly = ad.family === "starknet" && !evmOwner && !!snConn && !!snOwner;
     const seed = (snOnly
       ? cachedStarknetBundleSeed(snOwner!) ?? (await getStarknetBundleSeed(snConn!, snOwner!))
+      : own ? cachedBundleSeed(INK_BUNDLE_TEXT) ?? (await getBundleSeed(INK_BUNDLE_TEXT))
       : cachedBundleSeed() ?? (await getBundleSeed())) as Hex;
     const map = new Map(known);
     for (const id of ids) {
@@ -471,6 +482,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-display text-sm font-bold">${token.symbol} on {ad.label}</span>
             <span className="font-mono text-mut">{short(token.token)}</span>
+            {(hasOld || old) && <button type="button" onClick={swapSet} aria-pressed={old} disabled={busy} data-bundle-old className="btn-ghost btn-sm">Earlier wallets</button>}
             {wallets.length > 0 && <span className="ml-auto font-mono text-mut">{wallets.length} wallets · {fmt(tot.q, qd)} {ad.limits.quoteSymbol} · {fmt(tot.t, token.decimals)} ${token.symbol}</span>}
           </div>
           {!wallets.length ? (

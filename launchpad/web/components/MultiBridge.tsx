@@ -3,6 +3,7 @@
 // the EVM majors, Solana). Senders are the connected wallet, pasted wallet keys (this tab's memory only), or the bundle
 // wallets. Every pair is a checked Relay route; key wallets all sign and broadcast at the same moment
 // (lib/client/multiBridge.ts).
+import { INKPAD, INKPAD_SITE } from "@/lib/inkpad/site";
 import { bridgeFeeLabel } from "@/lib/bridge/fee";
 import { useEffect, useMemo, useState } from "react";
 import { getAddress, isAddress, type Address } from "viem";
@@ -28,13 +29,19 @@ const MODES: [Mode, string, string][] = [
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const label = (o: RelayOrigin) => `${o.symbol} · ${o.chain}`;
 
+/** INK Launcher's own build opens on ETH from Base to Ink and leaves out the Arc lanes. */
+const FIRST = INKPAD_SITE
+  ? { from: { chainId: 8453, symbol: "ETH" }, to: { chainId: INKPAD.chainId as number, symbol: "ETH" } }
+  : null;
+const originOf = (p: { chainId: number; symbol: string }) => RELAY_ORIGINS.find((o) => o.chainId === p.chainId && o.symbol === p.symbol);
+
 export function MultiBridge() {
   const toast = useToast();
   const [mode, setMode] = useState<Mode>("one2many");
   const [sui, setSui] = useState(false);
   const [aptos, setAptos] = useState(false);
-  const [fromKey, setFromKey] = useState(originKey(RELAY_ORIGINS.find((o) => o.chain === "Solana" && o.symbol === "USDC")!));
-  const [toKey, setToKey] = useState(originKey(RELAY_ORIGINS.find((o) => o.chainId === 5042)!));
+  const [fromKey, setFromKey] = useState(originKey((FIRST && originOf(FIRST.from)) || RELAY_ORIGINS.find((o) => o.chain === "Solana" && o.symbol === "USDC")!));
+  const [toKey, setToKey] = useState(originKey((FIRST && originOf(FIRST.to)) || RELAY_ORIGINS.find((o) => o.chainId === 5042)!));
   const origin = RELAY_ORIGINS.find((o) => originKey(o) === fromKey)!;
   const dest = RELAY_ORIGINS.find((o) => originKey(o) === toKey)!;
   const [senders, setSenders] = useState<"connected" | "keys" | "bundle">("connected");
@@ -118,7 +125,7 @@ export function MultiBridge() {
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">{suiToggle}{aptosToggle}</div>
+      {FIRST ? null : <div className="flex gap-2">{suiToggle}{aptosToggle}</div>}
       <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-1">
         {MODES.map(([m, l, hint]) => (
           <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={mode === m} title={hint}

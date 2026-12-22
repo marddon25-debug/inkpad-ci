@@ -48,6 +48,10 @@ zsh $ROOT/ci/patch-supply-cut.sh deploy-ci.sh
 zsh $ROOT/ci/patch-prebuilt.sh deploy-ci.sh
 # the optional airdrop (multisend) contract step, rehearsed on every deploy-only fork (INK_AIRDROP=1 below)
 zsh $ROOT/ci/patch-airdrop.sh deploy-ci.sh
+# the next pad goes beside the live one and shares its fee router: every fork deploy binds the router that is live now
+zsh $ROOT/ci/patch-fee-router.sh deploy-ci.sh
+export INK_FEE_ROUTER=$(grep '^INKPAD_FEE_ROUTER=' $ROOT/ci/inkpad.env | cut -d= -f2)
+[[ $INK_FEE_ROUTER == 0x???????????????????????????????????????? ]]
 if [[ -n $NO_SMOKES ]]; then
   source $ROOT/ci/inkpad.env
   export INK_SUPPLY_BPS=$INKPAD_PLATFORM_SUPPLY_BPS SUPPLY_RECIPIENT=$INKPAD_SUPPLY_RECIPIENT

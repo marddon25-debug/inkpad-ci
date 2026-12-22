@@ -323,14 +323,13 @@ jobs:
           python3 $R $RUNNER_TEMP/ink-manifest.env --only ink-mainnet --web launchpad/web | tail -30
       - name: explorer stand-in for the fork (CI copy only)
         run: |
-          # The site reads event logs from Ink's explorer (<explorer>/api/eth-rpc), which cannot see fork-only
-          # transactions. In this CI copy the explorer address for Ink is a local stand-in that serves that path from the
-          # fork (ci/explorer-proxy.mjs), so the log path has the production shape. Live keeps the real explorer.
+          # The site reads history from Ink's log RPC (rpc-qnd), which cannot see fork-only transactions. In this CI copy
+          # its address is a local stand-in that serves the fork (ci/explorer-proxy.mjs).
+          # It must not name the explorer's API at all: that has answered servers with a browser check since 2026-12-22.
           F=launchpad/web/lib/chains.ts
-          [[ $(grep -c 'blockscout: "https://explorer.inkonchain.com"' $F) == 1 ]]
-          sed -i 's#blockscout: "https://explorer.inkonchain.com"#blockscout: "http://127.0.0.1:8642"#' $F
-          # the same for Ink's log RPC (where log windows are read when the explorer does not answer): the stand-in's
-          # /log-rpc path serves it from the fork, counts the reads and refuses a window over 10,000 blocks as the real one does
+          [[ $(grep -c 'blockscout: "https://explorer.inkonchain.com"' $F) == 0 ]] || { echo "FAIL Ink still reads history through its explorer"; exit 1; }
+          # The stand-in's /log-rpc path serves it from the fork, counts the reads and refuses a window over 10,000 blocks as
+          # the real one does
           [[ $(grep -c 'logRpcUrl: "https://rpc-qnd.inkonchain.com"' $F) == 1 ]]
           sed -i 's#logRpcUrl: "https://rpc-qnd.inkonchain.com"#logRpcUrl: "http://127.0.0.1:8642/log-rpc"#' $F
           # CI copy only, diagnosis: the store-less trade scan turns any error into an empty list without a word.

@@ -692,7 +692,8 @@ const META: Record<string, Meta> = {
     accent2: "#b49cfb",
     nativeSymbol: "ETH",
     explorer: "https://explorer.inkonchain.com",
-    blockscout: "https://explorer.inkonchain.com",
+    // (no `blockscout`: since 2026-12-22 the explorer's API answers a server with a browser check, HTTP 403. History is read
+    //  from the log RPC below, holders and launch times too: lib/inkpad/server/heldBy.ts)
     // rpc-gel caps getLogs at 1,000 blocks; rpc-qnd (QuickNode) serves 10k at 20 req/s (measured 2026-10-12)
     logRpcUrl: "https://rpc-qnd.inkonchain.com",
     logStep: 9000,

@@ -40,10 +40,10 @@ vec4 inkAt(vec2 q){
   float l = texture(uD, q-vec2(uPx.x,0.)).r, r = texture(uD, q+vec2(uPx.x,0.)).r, b = texture(uD, q-vec2(0.,uPx.y)).r, t = texture(uD, q+vec2(0.,uPx.y)).r;
   vec3 n = normalize(vec3(l-r, b-t, .10+.16*d.r));
   float thin = d.r*d.r/(d.r+.16), a = 1.-exp(-3.6*thin);
-  vec3 c = mix(vec3(.24,.06,.76), vec3(.105,.012,.40), smoothstep(.04,.50,d.r));
-  c *= .62+.66*clamp(.35+.75*dot(n, KEY),0.,1.);
-  c = mix(c, vec3(.74,.57,1.), smoothstep(.08,.80,d.g)*.90);
-  c += vec3(1.,.96,1.)*smoothstep(.50,1.6,d.g)*.62;
+  vec3 c = mix(vec3(.56,.34,1.), vec3(.25,.07,.86), smoothstep(.03,.60,d.r));
+  c *= .74+.62*clamp(.35+.75*dot(n, KEY),0.,1.);
+  c = mix(c, vec3(.80,.66,1.), smoothstep(.05,.62,d.g)*.94);
+  c += vec3(1.,.96,1.)*smoothstep(.36,1.3,d.g)*.70;
   c += vec3(.78,.64,1.)*pow(max(dot(n, normalize(KEY+vec3(0.,0.,1.))),0.), 16.)*a*.46;
   return vec4(min(c,1.)*a, a);
 }
@@ -90,10 +90,10 @@ vec3 shade(vec3 p, vec3 rd, bool full){
     c += LIL*lit*.30+env(r)*(.07+.9*F)+vec3(1.)*pow(max(dot(r,KEY),0.),70.)*.9;
     return c+LIL*pow(1.-nv,2.5)*.25;
   }
-  vec3 body = mix(vec3(.12,.02,.44), vec3(.50,.25,1.), clamp(.46+.62*dot(n,normalize(vec3(-.62,.62,.42))),0.,1.));
+  vec3 body = mix(vec3(.19,.05,.64), vec3(.58,.35,1.), clamp(.46+.62*dot(n,normalize(vec3(-.62,.62,.42))),0.,1.));
   body *= .75+.45*smoothstep(-1.,.9,q.y);
-  vec3 c = body*.62;
-  if(full){ vec4 k = behind(p, refract(rd,n,1./1.32)); c = mix(c, body*.34+k.rgb*1.45, .30+.62*k.a); }
+  vec3 c = body*.74;
+  if(full){ vec4 k = behind(p, refract(rd,n,1./1.32)); vec3 seen = k.rgb*1.30+vec3(.38,.17,.93)*(1.-k.a)*.92; c = mix(c, body*.26+seen*.82, .46+.48*k.a); }
   c += LIL*exp(-7.5*max(dc,0.))*(.34+.30*(uLit.x+uLit.y+uLit.z));
   c += env(r)*(.075+1.1*F);
   c += vec3(.76,.62,1.)*pow(1.-nv,2.4)*.95;
