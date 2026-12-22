@@ -9,7 +9,7 @@ export const INK_CARD_SIZE = { width: 1200, height: 630 };
 const FG = "#FFFFFF";
 const MUT = "#DDD2FF";
 const LIT = "#CDB8FF";
-/** Letters on the pale coin, and the ground of the mark: both stand out on the violet. */
+/** Letters on the pale coin. */
 const DEEP = "#3B0FA8";
 /** The coin in the background picture: its middle and radius. */
 const COIN = { x: 956, y: 224, r: 144 };
@@ -21,11 +21,16 @@ function Art({ src }: { src: string }) {
   return <img src={src} width={INK_CARD_SIZE.width} height={INK_CARD_SIZE.height} style={{ position: "absolute", left: 0, top: 0, width: INK_CARD_SIZE.width, height: INK_CARD_SIZE.height }} alt="" />;
 }
 
-/** The mark: three columns standing in a disc, on a deeper violet than the card's own so that it stands out. */
+/** Every card ends in black ink, as the site's own ground does: the name and the address stand on it. */
+function Night() {
+  return <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 300, display: "flex", backgroundImage: "linear-gradient(180deg, rgba(13,6,32,0), rgba(13,6,32,0.62) 46%, rgba(13,6,32,0.94))" }} />;
+}
+
+/** The mark: three columns standing in a disc of Ink's purple. */
 function Mark({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64">
-      <circle cx="32" cy="32" r="32" fill={DEEP} />
+      <circle cx="32" cy="32" r="32" fill={INKPAD.accent} />
       <path d="M14.5 58.79V36A5 5 0 0 1 24.5 36V63.11A32 32 0 0 1 14.5 58.79ZM27 63.61V17A5 5 0 0 1 37 17V63.61A32 32 0 0 1 27 63.61ZM39.5 63.11V27.5A5 5 0 0 1 49.5 27.5V58.79A32 32 0 0 1 39.5 63.11Z" fill="#FFFFFF" />
     </svg>
   );
@@ -53,7 +58,7 @@ export function inkSiteCard(host: string): ImageResponse {
     (
       <div style={frame}>
         <Art src={INK_SITE_ART} />
-        <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 170, display: "flex", backgroundImage: "linear-gradient(180deg, rgba(58,16,168,0), rgba(58,16,168,0.86) 62%)" }} />
+        <Night />
         <div style={{ position: "absolute", left: 64, top: 118, display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 112, lineHeight: 1.06, letterSpacing: -3, ...bold(4) }}>Drop a token</div>
           <div style={{ fontSize: 112, lineHeight: 1.06, letterSpacing: -3, ...bold(4, LIT) }}>{`on ${INKPAD.chainLabel}.`}</div>
@@ -72,6 +77,7 @@ export function inkTokenCard(t: { symbol: string; name: string; logo: string; st
     (
       <div style={frame}>
         <Art src={INK_COIN_ART} />
+        <Night />
         {t.logo ? (
           <InCoin size={232}><img src={t.logo} width={232} height={232} style={{ width: 232, height: 232, borderRadius: 116, objectFit: "cover" }} alt="" /></InCoin>
         ) : (

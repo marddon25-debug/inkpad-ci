@@ -119,8 +119,11 @@ export function InkSea({ quiet }: { quiet: string }) {
   return (
     <div ref={host} aria-hidden className="lq-hero-pic" data-ink-sea>
       {/* a frame of the moving picture itself: it shows from the first paint, and the drawing takes over at this very moment */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="lq-hero-still" src={withBase("/ink-stills/hero.webp")} alt="" width={1187} height={775} decoding="async" fetchPriority="high" draggable={false} />
+      <picture>
+        <source type="image/avif" srcSet={withBase("/ink-stills/hero.avif")} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="lq-hero-still" src={withBase("/ink-stills/hero.webp")} alt="" width={1187} height={775} decoding="async" fetchPriority="high" draggable={false} />
+      </picture>
       <canvas />
     </div>
   );

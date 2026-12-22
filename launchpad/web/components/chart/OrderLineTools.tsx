@@ -261,7 +261,7 @@ export const OrderLineTools = forwardRef<OrderLineToolsApi, {
         className="num pointer-events-none absolute left-[72px] top-0 z-[8] max-w-[calc(100%-140px)] truncate rounded-md border bg-black/85 px-2 py-1 text-[11px] font-semibold text-white opacity-0 shadow-lg will-change-transform data-[bad='1']:text-[#fca5a5]" />
       {pend && (
         <div role="dialog" aria-label={`${pend.title}: ${pend.mode === "remove" ? "remove" : "save"}?`} data-line-chip={pend.id} data-line-chip-mode={pend.mode}
-          className="absolute left-1/2 top-0 z-[9] w-[min(320px,calc(100%-16px))] rounded-xl border border-white/15 bg-[#3a12a8]/95 p-2.5 text-[12px] shadow-[0_14px_40px_-10px_rgba(0,0,0,.85)] backdrop-blur"
+          className="absolute left-1/2 top-0 z-[9] w-[min(320px,calc(100%-16px))] rounded-xl border border-white/15 bg-[#170a36]/95 p-2.5 text-[12px] shadow-[0_14px_40px_-10px_rgba(0,0,0,.85)] backdrop-blur"
           style={{ transform: `translate(-50%, ${chipY}px)` }}>
           {pend.mode === "remove" ? (
             <p className="mb-2 font-semibold text-fg">Remove {short(pend.title)}?</p>

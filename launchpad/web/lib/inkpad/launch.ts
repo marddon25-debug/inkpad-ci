@@ -210,24 +210,44 @@ function legProblem(l: InkBundleLeg, i: number, seen: Set<string>, creator: stri
   return "";
 }
 
+/** What is said while one of the four things every token launches with is still missing. */
+const MISSING = {
+  name: "Give the token a name.",
+  symbol: "Give the token a ticker.",
+  logo: "Add a logo. Every token launches with one.",
+  link: "Add at least one link: a website, X or Telegram.",
+} as const;
+export type InkNeed = { k: keyof typeof MISSING; label: string; ask: string; why: string; done: boolean };
+
+/** Those four things, in the order the form asks for them, and which of them the draft already has. `ask` is what the
+ *  launch button says while that one is the next to do; `why` is the sentence `inkBasicsProblem` gives for it. */
+export function inkNeeds(d: Pick<InkLaunchDraft, "name" | "symbol" | "logo" | "website" | "twitter" | "telegram">): InkNeed[] {
+  return [
+    { k: "name", label: "Name", ask: "Name your token", why: MISSING.name, done: !!d.name.trim() },
+    { k: "symbol", label: "Ticker", ask: "Pick a ticker", why: MISSING.symbol, done: !!d.symbol.trim() },
+    { k: "logo", label: "Logo", ask: "Add a logo", why: MISSING.logo, done: !!d.logo },
+    { k: "link", label: "Link", ask: "Add a link", why: MISSING.link, done: (["website", "twitter", "telegram"] as const).some((k) => !!inkLink(k, d[k])) },
+  ];
+}
+
 /** The first thing wrong with the token's own details (name, ticker, description, logo, links), "" when they are fine.
  *  Shared by the curve launch and the pool launch (lib/inkpad/pool.ts). */
 export function inkBasicsProblem(d: Pick<InkLaunchDraft, "name" | "symbol" | "description" | "logo" | "website" | "twitter" | "telegram">): string {
   const name = d.name.trim();
   const symbol = d.symbol.trim();
-  if (!name) return "Give the token a name.";
+  if (!name) return MISSING.name;
   if (name.length > INK_NAME_MAX) return `Keep the name to ${INK_NAME_MAX} characters.`;
-  if (!symbol) return "Give the token a ticker.";
+  if (!symbol) return MISSING.symbol;
   if (!/^[A-Za-z0-9]+$/.test(symbol)) return "The ticker can only use letters and numbers.";
   if (symbol.length > INK_TICKER_MAX) return `Keep the ticker to ${INK_TICKER_MAX} characters.`;
   if (d.description.trim().length > INK_DESCRIPTION_MAX) return `Keep the description to ${INK_DESCRIPTION_MAX} characters.`;
   // owner 2026-12-18: every token launches with a logo and its links, so other sites can show them from the first minute
-  if (!d.logo) return "Add a logo. Every token launches with one.";
+  if (!d.logo) return MISSING.logo;
   if (d.logo && !(d.logo.length <= INK_LOGO_CAP + 400 && LOGO_OK.test(d.logo))) return "That logo cannot be used. Pick a PNG, JPG, WebP or GIF.";
   for (const [k, label] of [["website", "website"], ["twitter", "X"], ["telegram", "Telegram"]] as const) {
     if (inkLink(k, d[k]) === null) return `The ${label} link is not valid.`;
   }
-  if (!(["website", "twitter", "telegram"] as const).some((k) => !!inkLink(k, d[k]))) return "Add at least one link: a website, X or Telegram.";
+  if (!(["website", "twitter", "telegram"] as const).some((k) => !!inkLink(k, d[k]))) return MISSING.link;
   return "";
 }
 

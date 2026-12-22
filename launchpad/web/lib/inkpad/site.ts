@@ -18,8 +18,8 @@ export const INKPAD = {
    *  its lilac accent (--accent). */
   accent: "#7132F5",
   accent2: "#AE86FF",
-  /** What a phone paints round the page: the top of INK's own violet ground (app/(inkpad)/ink/inkpad.css). */
-  themeColor: "#672BE9",
+  /** What a phone paints round the page: the top of INK's own violet ground (--page-top, app/(inkpad)/ink/inkpad.css). */
+  themeColor: "#6229E6",
   x: "https://x.com/INKLauncher_ink",
   explorer: "https://explorer.inkonchain.com",
 } as const;

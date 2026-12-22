@@ -49,8 +49,9 @@ function useMenu(path: string | null) {
   return { open, setOpen, ref };
 }
 
-/** The bead of ink behind the tabs: it rests under the open page's tab and runs to the one the pointer is on. Where it
- *  has not been measured yet the open tab keeps its own background (inkpad.css). */
+/** The bead of ink behind the tabs: it rests under the open page's tab and runs to the one the pointer is on. Until it has
+ *  been measured the open tab keeps its own background (inkpad.css), and the bead is laid straight into its first place:
+ *  it slides only from there on, so the open tab's violet letters never stand on the dark bar. */
 function useBead(active: string) {
   const bar = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -61,7 +62,8 @@ function useBead(active: string) {
       el.style.setProperty("--bx", `${r ? r.left - b.left : 0}px`);
       el.style.setProperty("--bw", `${r ? r.width : 0}px`);
     };
-    const rest = () => { to(el.querySelector('[data-tab="on"]')); el.dataset.bead = "on"; };
+    let frame = 0;
+    const rest = () => { to(el.querySelector('[data-tab="on"]')); if (!el.dataset.bead && !frame) frame = requestAnimationFrame(() => { el.dataset.bead = "on"; }); };
     const over = (e: Event) => { const a = (e.target as Element).closest("[data-tab]"); if (a) to(a); };
     rest();
     const ro = new ResizeObserver(rest); // (also when the face arrives and the words change width)
@@ -69,7 +71,7 @@ function useBead(active: string) {
     for (const a of el.querySelectorAll("[data-tab]")) ro.observe(a);
     el.addEventListener("pointerover", over);
     el.addEventListener("pointerleave", rest);
-    return () => { ro.disconnect(); el.removeEventListener("pointerover", over); el.removeEventListener("pointerleave", rest); };
+    return () => { cancelAnimationFrame(frame); ro.disconnect(); el.removeEventListener("pointerover", over); el.removeEventListener("pointerleave", rest); };
   }, [active]);
   return bar;
 }

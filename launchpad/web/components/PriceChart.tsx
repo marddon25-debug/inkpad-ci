@@ -40,7 +40,7 @@ export interface Candle {
   volume: number;
 }
 
-const UP = "#62e09e"; // Ink's own success green (inkonchain.com --ink-status-success), lighter: this chart stands on violet
+const UP = "#62e09e"; // Ink's own success green (inkonchain.com --ink-status-success), lighter: it stands on black ink
 const DOWN = "#ff9090"; // Ink's own error red (--ink-status-error), lighter for the same reason
 // Trade markers: the dev's own buys in amber, the dev's sells in a hotter red than anyone else's.
 const DEV_BUY = "#f5b941";
@@ -50,7 +50,7 @@ const MINE = "#cdbcff";
 const MARKS_KEY = "chart:marks";
 const TF_KEY = "chart:tf";
 const MUT = "#cabafa";
-const LINE = "#6a3be0";
+const LINE = "#4e3296";
 
 // The API returns ONE bar per trade (see getCandles), so every timeframe below is
 // aggregated here on the client. A timeframe is only offered once the trade history

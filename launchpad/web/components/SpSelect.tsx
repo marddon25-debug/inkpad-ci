@@ -121,14 +121,14 @@ export function SpSelect<V extends string | number>({ label, value, options, onC
       {open && typeof document !== "undefined" && createPortal(
         sheet ? (
           <div className="fixed inset-0 z-[60] bg-black/60" data-sp-sheet>
-            <div className="absolute inset-x-0 bottom-0 rounded-t-3xl border-t border-white/10 bg-[#3a12a8] pt-2 shadow-2xl">
+            <div className="absolute inset-x-0 bottom-0 rounded-t-3xl border-t border-white/10 bg-[#170a36] pt-2 shadow-2xl">
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" aria-hidden />
               <div className="px-5 pb-2 text-[13px] font-bold text-mut">{label}</div>
               {items}
             </div>
           </div>
         ) : pos ? (
-          <div className="fixed z-[60] min-w-[200px] rounded-2xl border border-white/10 bg-[#3a12a8] shadow-[0_12px_40px_rgba(0,0,0,0.55)] backdrop-blur"
+          <div className="fixed z-[60] min-w-[200px] rounded-2xl border border-white/10 bg-[#170a36] shadow-[0_12px_40px_rgba(0,0,0,0.55)] backdrop-blur"
             style={{ left: pos.left, top: pos.top, bottom: pos.bottom, minWidth: Math.max(200, pos.minWidth) }} data-sp-popover>
             {items}
           </div>

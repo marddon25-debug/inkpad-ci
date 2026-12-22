@@ -369,6 +369,14 @@ async function main() {
   const token = connected ? await section("Launch", async () => {
     await page.goto(`${BASE}/ink/launch`, { waitUntil: "networkidle" });
     await brandCheck(page, "Launch");
+    // an empty form asks for its first field by name, and takes you to it; it cannot be launched yet
+    {
+      const step = page.locator("[data-ink-next]");
+      const says = await step.innerText().catch(() => "nothing");
+      await step.click();
+      const at = await waitFor(async () => (await page.evaluate(() => document.activeElement?.getAttribute("data-ink-f"))) || null, 5_000, "the field is reached").catch(() => null);
+      check(says === "Name your token" && at === "name" && (await page.getByRole("button", { name: /^Launch on Ink$/ }).count()) === 0, `Launch: an empty form asks for the name and goes to that field (button "${says}", field "${at}")`);
+    }
     await page.getByPlaceholder("Token name").fill("Ink Test Drop");
     await page.getByPlaceholder("TICKER").fill("DROP");
     // every launch carries a logo and a link: without them the form names what is missing and does not launch
@@ -380,6 +388,17 @@ async function main() {
     check((await page.locator("[data-ink-market]").count()) === 0 && !/bonding curve|graduat/i.test(await page.locator("main").innerText()), "Launch: pool is the only mode, with no curve wording");
     // the simple form: token details and a first buy only; the pair, the cap, taxes and other wallets are not shown
     check((await page.locator("[data-ink-pool-buy]").count()) === 1 && (await page.locator("[data-ink-pair], [data-ink-cap], [data-ink-bundle], [data-ink-advanced]").count()) === 0, "Launch: the form opens simple (token and first buy), the rest behind Advanced");
+    // one tap fills in the first buy for a share of the supply, and one tap empties it
+    {
+      const pick = (t) => page.getByRole("button", { name: `Share of the supply: ${t}`, exact: true });
+      await pick("1%").click();
+      const est = await waitFor(async () => { const m = /about ([\d.]+)%/i.exec((await page.locator("[data-ink-share]").innerText()).replace(/\s+/g, " ")); return m ? Number(m[1]) : null; }, 15_000, "share picked").catch(() => null);
+      const buy = await page.locator("[data-ink-pool-buy]").inputValue(), lit = await pick("1%").getAttribute("aria-pressed");
+      check(est !== null && Math.abs(est - 1) < 0.02 && Number(buy) > 0 && lit === "true", `Launch: one tap on 1% fills in the first buy (${buy} ETH, about ${est}%)`);
+      await pick("None").click();
+      check((await page.locator("[data-ink-pool-buy]").inputValue()) === "", "Launch: one tap on None empties the first buy");
+      check((await page.locator("[data-ink-todo] [data-done]").count()) === 4 && (await page.locator("[data-ink-next]").count()) === 0 && (await page.getByRole("button", { name: /^Launch on Ink$/ }).count()) === 1, "Launch: with all four things given the button launches");
+    }
     await openAdvanced(page);
     const pairOpt = await page.locator("[data-ink-pair] option").allInnerTexts();
     const ethPair = pairOpt.find((x) => /^W?ETH$/i.test(x.trim()));
@@ -387,6 +406,12 @@ async function main() {
     await page.locator("[data-ink-pair]").selectOption({ label: ethPair });
     // the opening market cap is typed in dollars when the ETH price was read, else in the pair coin
     const capUnit = await fillCap(page);
+    if (capUnit === "usd") {
+      await page.getByRole("button", { name: "Opening market cap: $10K", exact: true }).click();
+      const cap = await page.locator("[data-ink-cap]").inputValue();
+      check(Number(cap) === 10_000, `Launch: one tap sets the opening market cap ($${cap})`);
+      await fillCap(page);
+    }
     check(true, `Launch: the opening market cap is typed in ${capUnit === "usd" ? "dollars" : "the pair coin (no dollar price was read in this run)"}`);
     // the share-of-supply helper: asking for 2% fills in a buy, and the form's own estimate reads back about 2%
     if (await page.locator("[data-ink-share-pct]").count()) {
@@ -764,10 +789,33 @@ async function main() {
           const maker = n(/to the creator\s*([\d.]+) ETH/), plat = n(/platform share\s*([\d.]+) ETH/);
           check(Math.abs(plat - (0.06 * bps) / 1e4) < 1e-6 && Math.abs(maker + plat - 0.06) < 1e-6, `Home: a 6% creator tax on 1 ETH is split as the chain says, ${bps / 100}% of it to the platform (${maker} ETH to the creator, ${plat} ETH to the platform)`);
         }
-        // owner 2026-12-22: purple, not black. The ground is read from the page, at the top, middle and end of its colour.
+        // owner 2026-12-22: Ink's purple, with "black and dark but not too much". The ground, read from the page, starts in the
+        // brand's purple and goes dark down the screen, and is a violet all the way (never a grey).
         {
           const ground = await page.evaluate(() => { const c = getComputedStyle(document.documentElement); return ["--page-top", "--page-mid", "--page-bottom"].map((k) => { const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c.getPropertyValue(k).trim()); return m ? m.slice(1).map((x) => parseInt(x, 16)) : null; }); });
-          check(ground.every((g) => g && g[2] >= 150 && g[2] > g[0] * 1.5 && g[0] > g[1]), `Home: the ground is violet from top to bottom (${ground.map((g) => (g ? g.join(" ") : "-")).join(", ")})`);
+          check(ground.every((g) => g && g[2] > g[0] * 1.5 && g[0] > g[1]) && ground[0][2] >= 200 && ground[1][2] >= 110 && ground[2][2] <= 90, `Home: the ground runs from Ink's purple to a dark violet (${ground.map((g) => (g ? g.join(" ") : "-")).join(", ")})`);
+        }
+        // the open page's tab stands on its white bead from the first frame: its violet letters are never seen on the dark bar
+        {
+          const q = await page.context().newPage();
+          await q.setViewportSize({ width: 1440, height: 900 });
+          await q.addInitScript(() => {
+            const seen = (window.__bead = []);
+            const look = () => {
+              const n = document.querySelector(".ink-toptabs"), t = n?.querySelector('[data-tab="on"]');
+              if (t && seen.length < 60) {
+                const b = getComputedStyle(n, "::before"), r = t.getBoundingClientRect(), x = r.left - n.getBoundingClientRect().left;
+                const own = getComputedStyle(t).backgroundImage !== "none"; // (before it is measured the tab has the white itself)
+                seen.push(own ? 0 : Math.round(Math.max(Math.abs(new DOMMatrix(b.transform).m41 - x), Math.abs(parseFloat(b.width) - r.width))));
+              }
+              requestAnimationFrame(look);
+            };
+            requestAnimationFrame(look);
+          });
+          await q.goto(`${BASE}/ink/launch`, { waitUntil: "domcontentloaded" });
+          const off = await waitFor(async () => { const v = await q.evaluate(() => window.__bead); return v.length >= 30 ? v : null; }, 20_000, "the header's bead").catch(() => []);
+          check(off.length >= 30 && Math.max(...off) <= 12, `Header: the open tab is on its white bead from the first frame (${off.length} frames, at most ${off.length ? Math.max(...off) : "-"} px off)`);
+          await q.close();
         }
         // the hero's figures are readable in full (a label was cut to "PLATFORM FEE ON...")
         for (const [w, h] of [[390, 844], [1440, 900]]) {

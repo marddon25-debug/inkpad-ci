@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useAccount } from "wagmi";
-import { formatUnits, getAddress, type Address } from "viem";
+import { getAddress, type Address } from "viem";
 import clsx from "clsx";
 import { InkCoin } from "./InkCoin";
 import { InkSpin } from "./InkToken";
@@ -29,10 +29,10 @@ import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
 import { CaretDown, Check, Copy, ImagePlus } from "@/components/icons";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import {
-  INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkWei,
+  INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkNeeds, inkWei,
   type InkBundleLeg, type InkLaunchDraft, inkTaxCap,
 } from "@/lib/inkpad/launch";
-import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, inkBuyForShare, inkShareOfBuy, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
+import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, inkBuyForShare, inkShareOfBuy, inkTidyAmount, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
 import { INK_DEV_SHARE_BPS, inkDevShareBps } from "@/lib/inkpad/devShare";
 import { inkKeptAtLaunch, inkSendShares, inkSharePlan } from "./inkDistribute";
 import type { InkSharePlan } from "@/lib/inkpad/pool";
@@ -54,6 +54,17 @@ function Fold({ title, note }: { title: string; note: string }) {
     <span className="ink-fold-dot" aria-hidden><CaretDown size={17} /></span>
   </>);
 }
+
+/** One-tap values for the field they belong to. The one that is in the field is lit. */
+function Picks({ label, items, on, off, pick }: { label: string; items: readonly (readonly [value: string, text: string])[]; on: string; off?: boolean; pick: (v: string) => void }) {
+  return (<>
+    {items.map(([v, text]) => (
+      <button key={text} type="button" className="ink-pick" aria-label={`${label}: ${text}`} aria-pressed={on === v} disabled={off} onClick={() => pick(v)}>{text}</button>
+    ))}
+  </>);
+}
+const SHARE_PICKS = [["", "None"], ["1", "1%"], ["2", "2%"], ["5", "5%"]] as const;
+const CAP_PICKS = [["5000", "$5K"], ["10000", "$10K"], ["25000", "$25K"], ["50000", "$50K"]] as const;
 
 function Head({ n, title, note }: { n: number; title: string; note?: string }) {
   return (
@@ -152,19 +163,27 @@ export function InkLaunchForm() {
   // The typed share stays while the estimate beside it still says about the same. Once the buy, the cap or another
   // wallet's amount makes it something else, the field empties instead of contradicting the estimate. (Not "any change":
   // a cap typed in dollars moves a little with every ETH price read.)
-  const [share, setShare] = useState({ text: "", buy: "", filled: false });
+  const [share, setShare] = useState({ text: "", buy: "", filled: false, typed: false });
   const typedShare = Number(share.text);
   const shareHolds = share.filled ? sharePct !== null && Math.abs(sharePct - typedShare) <= Math.max(0.05, typedShare * 0.05) : share.buy === pool.buyText;
   const shareText = shareHolds ? share.text : "";
-  const pickShare = (txt: string) => {
+  const pickShare = (txt: string, typed: boolean) => {
     const t = txt.replace(/[^\d.]/g, "").slice(0, 6);
+    if (!typed && !t) { // "None"
+      setShare({ text: "", buy: "", filled: false, typed: false });
+      setPool((s) => ({ ...s, buyText: "" }));
+      return;
+    }
     if (!poolTerms || !pair || !shareKnown) return;
     // the share is of the whole opening buy, so what the other wallets already spend comes off your own part
     const raw = inkBuyForShare(poolTerms.capRaw, Number(t) * 100, feeForShare as number, cutForShare as number) - (poolTerms.buyRaw - poolTerms.ownRaw);
-    const buy = raw > 0n ? formatUnits(raw, pair.decimals) : pool.buyText;
-    setShare({ text: t, buy, filled: raw > 0n });
+    const buy = raw > 0n ? inkTidyAmount(raw, pair.decimals) : pool.buyText;
+    setShare({ text: t, buy, filled: raw > 0n, typed });
     if (raw > 0n) setPool((s) => ({ ...s, buyText: buy }));
   };
+  const canShare = !!poolTerms && shareKnown;
+  // the typed buy in dollars, beside it: only at a price that was read
+  const buyUsd = pairUsd > 0 && Number(pool.buyText) > 0 ? fmtUsdCompact(Number(pool.buyText) * pairUsd) : "";
   // the tax and its split, from whichever market is picked
   const split = isPool ? poolTerms : terms;
   const vbTyped = inkWei(d.startText);
@@ -182,6 +201,18 @@ export function InkLaunchForm() {
   const mine = minePct === null ? null : { totalPctOfSupply: minePct };
   const usdOf = (w: bigint) => (px > 0 ? fmtUsdCompact(eth(w) * px) : null);
   const withUsd = (w: bigint) => { const u = usdOf(w); return u ? `${ethText(w)} (${u})` : ethText(w); };
+
+  // what every launch needs, and the way to the one that is still missing
+  const root = useRef<HTMLDivElement>(null);
+  const needs = inkNeeds(d);
+  const next = needs.find((n) => !n.done);
+  const go = (k: string) => {
+    if (k === "logo") return void fileRef.current?.click();
+    const el = root.current?.querySelector<HTMLInputElement>(`[data-ink-f="${k}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    el.focus({ preventScroll: true });
+  };
 
   async function pickLogo(file: File | undefined) {
     setLogoErr("");
@@ -306,7 +337,7 @@ export function InkLaunchForm() {
   ];
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]" data-ink-launch>
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]" data-ink-launch ref={root}>
       <div className="space-y-5">
         <section className={SECTION} aria-label="Your token">
           <Head n={1} title="Your token" />
@@ -319,13 +350,14 @@ export function InkLaunchForm() {
               </button>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ""; }} />
               {d.logo && <button type="button" onClick={() => set("logo", "")} className="tap mt-1.5 block w-full text-center text-[11.5px] text-mut hover:text-fg">Remove</button>}
+              {!d.logo && <span className="mt-1.5 block text-center text-[12.5px] font-medium text-fg/90" aria-hidden>Logo</span>}
             </div>
             <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
               <label className="block min-w-0"><span className={LABEL}>Name</span>
-                <input className="input mt-1 w-full" maxLength={INK_NAME_MAX} autoComplete="off" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder="Token name" />
+                <input className="input mt-1 w-full" maxLength={INK_NAME_MAX} autoComplete="off" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder="Token name" data-ink-f="name" />
               </label>
               <label className="block min-w-0"><span className={LABEL}>Ticker</span>
-                <input className="input mt-1 w-full uppercase" maxLength={INK_TICKER_MAX} autoComplete="off" spellCheck={false} value={d.symbol} onChange={(e) => set("symbol", e.target.value.replace(/[^A-Za-z0-9]/g, ""))} placeholder="TICKER" />
+                <input className="input mt-1 w-full uppercase" maxLength={INK_TICKER_MAX} autoComplete="off" spellCheck={false} value={d.symbol} onChange={(e) => set("symbol", e.target.value.replace(/[^A-Za-z0-9]/g, ""))} placeholder="TICKER" data-ink-f="symbol" />
               </label>
             </div>
           </div>
@@ -336,7 +368,7 @@ export function InkLaunchForm() {
           <div role="group" aria-label="Links, at least one">
             <p className={LABEL}>Links <span className="font-normal text-mut">(at least one)</span></p>
             <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="block min-w-0"><span className={LABEL}>Website</span><input className="input mt-1 w-full" inputMode="url" autoComplete="off" spellCheck={false} maxLength={200} value={d.website} onChange={(e) => set("website", e.target.value)} placeholder="example.com" /></label>
+              <label className="block min-w-0"><span className={LABEL}>Website</span><input className="input mt-1 w-full" inputMode="url" autoComplete="off" spellCheck={false} maxLength={200} value={d.website} onChange={(e) => set("website", e.target.value)} placeholder="example.com" data-ink-f="link" /></label>
               <label className="block min-w-0"><span className={LABEL}>X</span><input className="input mt-1 w-full" autoComplete="off" spellCheck={false} maxLength={200} value={d.twitter} onChange={(e) => set("twitter", e.target.value)} placeholder="@handle" /></label>
               <label className="block min-w-0"><span className={LABEL}>Telegram</span><input className="input mt-1 w-full" autoComplete="off" spellCheck={false} maxLength={200} value={d.telegram} onChange={(e) => set("telegram", e.target.value)} placeholder="@group" /></label>
             </div>
@@ -346,9 +378,25 @@ export function InkLaunchForm() {
         {isPool && (
           <section className={SECTION} aria-label="Pool" data-ink-pool>
             <Head n={2} title="First buy" />
-              <label className="block"><span className={LABEL}>Your first buy{pair ? ` (${inkCoinName(pair.symbol)})` : ""}</span>
-                <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.buyText} onChange={(e) => setPool((s) => ({ ...s, buyText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-pool-buy />
-              </label>
+            <label className="block"><span className={LABEL}>Your first buy{pair ? ` (${inkCoinName(pair.symbol)})` : ""}</span>
+              <span className="relative mt-1 block">
+                {pair ? <InkCoin address={pair.address} symbol={pair.symbol} size={20} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" /> : null}
+                <input className={clsx("input w-full", pair && "!pl-10", buyUsd && "!pr-24")} inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.buyText} onChange={(e) => setPool((s) => ({ ...s, buyText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-pool-buy />
+                {buyUsd ? <span className="num pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[13px] text-mut" data-ink-buy-usd>{buyUsd}</span> : null}
+              </span>
+            </label>
+            {pair ? (
+              <div data-ink-share>
+                <p className="flex items-baseline justify-between gap-3"><span className={LABEL}>Share of the supply</span>{sharePct !== null ? <span className="num text-[12.5px] font-semibold text-fg">About {sharePct.toFixed(sharePct < 10 ? 2 : 1)}%</span> : null}</p>
+                <div className="ink-picks mt-1" role="group" aria-label="Share of the supply">
+                  <Picks label="Share of the supply" items={SHARE_PICKS} on={!pool.buyText ? "" : share.filled && shareText ? shareText : "-"} off={!canShare} pick={(v) => pickShare(v, false)} />
+                  <label className="relative block"><span className="sr-only">Another share of the supply (%)</span>
+                    <input className="input w-full" inputMode="decimal" autoComplete="off" disabled={!canShare} value={share.typed ? shareText : ""} onChange={(e) => pickShare(e.target.value, true)} placeholder="Other" data-ink-share-pct />
+                    <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-mut">%</span>
+                  </label>
+                </div>
+              </div>
+            ) : null}
             <button type="button" className="ink-fold" aria-expanded={adv} onClick={() => setAdv((v) => !v)} data-ink-adv-toggle><Fold title="Advanced" note="Pair, opening market cap, other wallets, taxes" /></button>
             {adv && (<>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -372,15 +420,8 @@ export function InkLaunchForm() {
                 )}
                 {poolTerms ? <span className={clsx(HINT, "block")} data-ink-cap-note>Opens at {formatCap(poolTerms.capRaw, poolTerms.pair)}</span> : null}
               </label>
+              {capInUsd ? <div className="ink-picks -mt-1 sm:col-start-2" role="group" aria-label="Opening market cap"><Picks label="Opening market cap" items={CAP_PICKS} on={capUsd} pick={setCapUsd} /></div> : null}
             </div>
-            {pair && poolTerms && shareKnown ? (
-              <div className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3" data-ink-share>
-                <label className="block"><span className={LABEL}>Or buy a share of the supply (%)</span>
-                  <input className="input mt-1 w-28" inputMode="decimal" autoComplete="off" value={shareText} onChange={(e) => pickShare(e.target.value)} placeholder="0" data-ink-share-pct />
-                </label>
-                {sharePct !== null ? <p className="num flex min-h-[44px] min-w-0 items-center text-[13px] text-fg/90">About {sharePct.toFixed(sharePct < 10 ? 2 : 1)}% of the supply</p> : null}
-              </div>
-            ) : null}
             <details open={d.bundle.length > 0} data-ink-bundle>
               <summary className="ink-fold"><Fold title="Buy for other wallets" note={`Up to ${INK_POOL_WALLETS_MAX}, bought in the launch transaction`} /></summary>
               <div className="mt-3 space-y-2.5">
@@ -485,11 +526,14 @@ export function InkLaunchForm() {
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-3">
             <label className="block"><span className={LABEL}>Creator tax (%)</span>
-              <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.taxPct} onChange={(e) => set("taxPct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
-              <span className={clsx(HINT, "block")}>Up to {inkTaxCap(d, limits) / 100}%. {inkCreatorTaxNote(facts.creatorTaxPlatformBps)}</span>
+              <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.taxPct} onChange={(e) => set("taxPct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" data-ink-tax />
             </label>
+            <div className="ink-picks self-end sm:col-span-2" role="group" aria-label="Creator tax">
+              <Picks label="Creator tax" items={[0, 1, 2].map((k) => { const v = String((inkTaxCap(d, limits) * k) / 200); return [v, `${v}%`] as const; })} on={d.taxPct || "0"} pick={(v) => set("taxPct", v)} />
+            </div>
+            <p className={clsx(HINT, "!mt-0 sm:col-span-3")}>Up to {inkTaxCap(d, limits) / 100}%. {inkCreatorTaxNote(facts.creatorTaxPlatformBps)}</p>
             {!isPool && (<>
             <label className="block"><span className={LABEL}>Anti-snipe tax (%)</span>
               <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" value={d.antiSnipePct} onChange={(e) => set("antiSnipePct", e.target.value.replace(/[^\d.]/g, ""))} placeholder="0" />
@@ -557,9 +601,17 @@ export function InkLaunchForm() {
           <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 text-[12px] leading-relaxed text-mut" data-ink-lp-line>
             You also pay the network fee for the transaction.
           </p>
-          {problem && (d.name || d.symbol) ? <p className="rounded-xl border border-warn/40 px-3 py-2.5 text-[12.5px] text-warn" role="alert">{problem}</p> : null}
+          <ul className="ink-todo" aria-label="Needed for a launch" data-ink-todo>
+            {needs.map((n) => (
+              <li key={n.k}><button type="button" data-done={n.done ? "" : undefined} aria-label={`${n.label}: ${n.done ? "done" : "missing"}`} onClick={() => go(n.k)}><i aria-hidden><Check size={13} /></i>{n.label}</button></li>
+            ))}
+          </ul>
+          {logoErr ? <p className="text-[12.5px] text-warn lg:hidden">{logoErr}</p> : null}
+          {problem && !needs.some((n) => n.why === problem) && (d.name || d.symbol) ? <p className="rounded-xl border border-warn/40 px-3 py-2.5 text-[12.5px] text-warn" role="alert">{problem}</p> : null}
           {error && <p className="rounded-xl border border-down/40 px-3 py-2.5 text-[12.5px] text-down" role="alert">{error}</p>}
-          {isConnected && address ? (
+          {isConnected && address && next ? (
+            <button type="button" className="btn-primary btn-lg w-full" onClick={() => go(next.k)} data-ink-next={next.k}>{next.ask}</button>
+          ) : isConnected && address ? (
             <button type="button" className="btn-primary btn-lg w-full" disabled={!!problem || busy} onClick={launch}>
               {busy ? "Confirm in your wallet" : `Launch on ${INKPAD.chainLabel}`}
             </button>

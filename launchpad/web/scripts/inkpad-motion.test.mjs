@@ -87,8 +87,9 @@ const light = (path, most) => {
 test("every liquid picture has its still, none is heavy, and no still is left over", () => {
   const all = [...NAMES, "story", "hero"];
   for (const n of all) light(`ink-stills/${n}.webp`, 60_000);
-  const kept = readdirSync(new URL("../public/ink-stills/", import.meta.url)).filter((f) => f.endsWith(".webp"));
-  assert.deepEqual(kept.sort(), all.map((n) => `${n}.webp`).sort());
+  light("ink-stills/hero.avif", 30_000); // the page's first picture: today's browsers get this one, older ones the webp
+  const kept = readdirSync(new URL("../public/ink-stills/", import.meta.url)).filter((f) => !f.startsWith("."));
+  assert.deepEqual(kept.sort(), ["hero.avif", ...all.map((n) => `${n}.webp`)].sort());
 });
 
 test("every solid icon has its still, large and small, and a program of its own", () => {

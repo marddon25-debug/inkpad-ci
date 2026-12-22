@@ -207,6 +207,37 @@ test("every launch carries a logo and at least one link (owner 2026-12-18)", () 
   assert.equal(meta.logo, LOGO); assert.equal(meta.socials.twitter, "https://x.com/drop");
 });
 
+test("the launch button names the next thing that is missing, in the form's own order, until all four are there", () => {
+  const bare = { ...ok, name: "", symbol: "", logo: "", website: "", twitter: "", telegram: "" };
+  const next = (d) => L.inkNeeds(d).find((n) => !n.done);
+  assert.deepEqual(L.inkNeeds(bare).map((n) => [n.k, n.done]), [["name", false], ["symbol", false], ["logo", false], ["link", false]]);
+  let d = bare;
+  for (const [k, ask, more] of [["name", "Name your token", { name: "Drop" }], ["symbol", "Pick a ticker", { symbol: "DROP" }], ["logo", "Add a logo", { logo: LOGO }], ["link", "Add a link", { telegram: "dropchat" }]]) {
+    assert.deepEqual([next(d).k, next(d).ask], [k, ask]);
+    assert.equal(L.inkBasicsProblem(d), next(d).why, `${k}: the form and the button give the same reason`);
+    d = { ...d, ...more };
+  }
+  assert.equal(next(d), undefined);
+  assert.equal(L.inkBasicsProblem(d), "");
+  // blanks are not a name, and a link that cannot be used is not a link
+  assert.equal(next({ ...d, name: "  " }).k, "name");
+  assert.equal(next({ ...d, telegram: "", website: "javascript:alert(1)" }).k, "link");
+});
+
+test("an amount the form fills in is short, and never less than what was asked for", () => {
+  const T = P.inkTidyAmount;
+  assert.equal(T(105036340890998005n, 18), "0.1051");
+  assert.equal(T(4_285_714_286n, 6), "4286");
+  assert.equal(T(34_690_000_000_000_000n, 18), "0.03469", "four figures already: left as they are");
+  assert.equal(T(99_999_000n, 6), "100");
+  assert.equal(T(7n, 18), "0.000000000000000007");
+  assert.equal(T(0n, 18), "0");
+  for (const raw of [1n, 12_345n, 999_999n, 123_456_789_012_345_678n, 10n ** 21n + 1n]) {
+    const back = L.inkWei(T(raw, 18));
+    assert.ok(back >= raw && back - raw <= raw / 1000n + 1n, `${raw} became ${back}`);
+  }
+});
+
 test("pool launch for other wallets: one opening buy for everyone, then each wallet's share of what was received", () => {
   const W1 = "0x" + "1".repeat(40), W2 = "0x" + "2".repeat(40);
   const d = { ...ok, bundle: [{ wallet: W1, amountText: "30" }, { wallet: W2, amountText: "10" }] };

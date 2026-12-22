@@ -197,6 +197,17 @@ export function inkBuyForShare(capRaw: bigint, shareBps: number, feeBps: number,
   return (net * BPS) / (BPS - BigInt(Math.round(feeBps))) + 1n;
 }
 
+/** An amount as it is put into a field: `digits` figures and no more, rounded up, so a share that was asked for is
+ *  never missed for the sake of a shorter number (0.105036340890998005 becomes 0.1051). */
+export function inkTidyAmount(raw: bigint, decimals: number, digits = 4): string {
+  if (raw <= 0n) return "0";
+  const len = raw.toString().length;
+  const step = len > digits ? 10n ** BigInt(len - digits) : 1n;
+  const up = ((raw + step - 1n) / step) * step, whole = 10n ** BigInt(decimals);
+  const part = (up % whole).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return `${up / whole}${part ? `.${part}` : ""}`;
+}
+
 /** The share of the TOTAL supply (percent) an opening buy of `buyRaw` gets. Null when not computable. */
 export function inkShareOfBuy(capRaw: bigint, buyRaw: bigint, feeBps: number, supplyCutBps: number): number | null {
   if (capRaw <= 0n || buyRaw <= 0n || feeBps < 0 || feeBps >= 10_000 || supplyCutBps < 0 || supplyCutBps >= 10_000) return null;

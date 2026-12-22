@@ -172,7 +172,7 @@ const LIGHTEST = 2, SHARE = [0.34, 0.58, 1, 1] as const;
 /** One step of time in the picture; a slow screen takes several per frame, so the mark always rises at the same speed. */
 const STEP = 1 / 30;
 /** The ink runs unseen for this long (seconds, in even steps, two a frame), so that it is already in the air when the
- *  picture shows itself, at the very moment its still was taken (public/ink-stills/hero.webp). */
+ *  picture shows itself, at the very moment its still was taken (public/ink-stills/hero.avif). */
 const OPEN = 1.8;
 
 /** Starts the picture on `canvas` and returns a function that stops it and gives everything back. */
