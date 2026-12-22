@@ -110,6 +110,9 @@ test("board: change and trade windows come from recorded prices and landed trade
   const quiet = B.inkWindows([t(90_000, "buy", 1, 100)], now);
   assert.ok(quiet.every((x) => x.buys === 0 && x.sells === 0 && x.changePct === null), "no trade in a window: no figure");
   assert.ok(B.inkWindows([], now).every((x) => x.changePct === null));
+  // a trade's own price is the pool's right after it, not the average it was filled at: the board counts it so too
+  const big = [{ ...t(300, "buy", 1, 100), priceBase: 0.012 }, { ...t(60, "sell", 4, 200), priceBase: 0.015 }];
+  assert.equal(Math.round(B.inkWindows(big, now).find((x) => x.k === "24H").changePct), 25, "0.012 to 0.015, where the fills read 0.01 to 0.02");
 });
 
 test("portfolio: what did not read is '-', never 0; tokens largest value first", () => {
@@ -331,18 +334,19 @@ test("the board's 24 h figures from the trades themselves: a day with no trade i
   assert.equal(inkTape24h([{ time: now - 60, priceBase: 4, baseAmount: 1 }, { time: now - 10, priceBase: 3, baseAmount: 1 }], now).changePct, -25, "with none before it, from the first in it");
 });
 
-test("the token header's price follows whichever read moved last: the token's own or the newest landed trade", async () => {
-  const { INK_PRICE_LEAD, inkPriceLead } = await import("../lib/inkpad/board.ts");
-  let p = inkPriceLead(INK_PRICE_LEAD, null, "t1");
-  p = inkPriceLead(p, 5, "t1");
-  assert.equal(p.use, "token", "opens on the token read, whichever arrives first");
-  assert.equal(inkPriceLead(p, 5, "t1"), p, "nothing moved: the same object, no re-render");
-  p = inkPriceLead(p, 5, "t2");
-  assert.equal(p.use, "trade", "a trade landed and the token read is still the old one");
-  assert.equal(inkPriceLead(p, 5, "t2").use, "trade", "the old token read coming back again changes nothing");
-  p = inkPriceLead(p, 7, "t2");
-  assert.equal(p.use, "token", "the token read caught up");
-  assert.equal(inkPriceLead(p, null, null), p);
+test("the token header's price is the newest one known: the token's own read, or the newest landed trade when that read is behind it", async () => {
+  const { inkSpot, INK_READ_AGE_S } = await import("../lib/inkpad/board.ts");
+  const now = 1_000_000;
+  const at = (ago, priceBase) => ({ time: now - ago, priceBase });
+  assert.equal(inkSpot(null, [], now), 0, "nothing known");
+  assert.equal(inkSpot(5, [], now), 5, "no trade yet: the token's own read");
+  assert.equal(inkSpot(null, [at(9_000, 4)], now), 4, "the token could not be read: the newest trade");
+  assert.equal(inkSpot(0, [at(9_000, 4), at(8_000, 0)], now), 4, "a trade without a price is passed over");
+  assert.equal(inkSpot(5, [at(9_000, 5), at(8_000, 6)], now), 6, "the read is the price an earlier trade left: it is behind, however old both are");
+  assert.equal(inkSpot(6, [at(9_000, 5), at(8_000, 6)], now), 6);
+  assert.equal(inkSpot(7, [at(9_000, 5), at(INK_READ_AGE_S + 1, 6)], now), 7, "the read is later than the list: it saw a trade the list does not have");
+  assert.equal(inkSpot(4, [at(20, 5)], now), 5, "the only trade is seconds old: the read is still the opening price");
+  assert.equal(inkSpot(4, [at(20, 5)], 0), 4, "before the clock is known only a match counts");
 });
 
 test("portfolio values: the token feed's prices, and no total while a value is unknown", async () => {

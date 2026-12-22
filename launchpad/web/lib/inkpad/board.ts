@@ -116,8 +116,10 @@ export function inkChangePct(pts: readonly number[] | null | undefined): number 
  *  The move compares the last price at or before the window's start (else the window's first trade) with the
  *  newest price; null when the window holds no trade. */
 export interface InkWindow { k: string; buys: number; sells: number; changePct: number | null }
-export function inkWindows(trades: readonly { time: number; side: string; baseAmount: number; tokenAmount: number }[], now: number): InkWindow[] {
-  const px = (t: { baseAmount: number; tokenAmount: number }) => (t.tokenAmount > 0 && t.baseAmount > 0 ? t.baseAmount / t.tokenAmount : 0);
+export function inkWindows(trades: readonly { time: number; side: string; priceBase?: number; baseAmount: number; tokenAmount: number }[], now: number): InkWindow[] {
+  // the pool's price right after the trade, as the board and the chart count it. The average a trade was filled at
+  // stands well off that on a large one (a sale of half the supply read +31% here while the board said +17%).
+  const px = (t: { priceBase?: number; baseAmount: number; tokenAmount: number }) => (t.priceBase && t.priceBase > 0 ? t.priceBase : t.tokenAmount > 0 && t.baseAmount > 0 ? t.baseAmount / t.tokenAmount : 0);
   const last = [...trades].reverse().find((t) => px(t) > 0);
   return ([["5M", 300], ["1H", 3600], ["6H", 21600], ["24H", 86400]] as const).map(([k, sec]) => {
     const from = now - sec;
@@ -137,15 +139,21 @@ export function inkTapeVolume24h(trades: readonly { time: number; baseAmount: nu
   return trades.reduce((a, t) => (t.time >= now - 86_400 && t.time <= now + 60 && t.baseAmount > 0 ? a + t.baseAmount : a), 0);
 }
 
-/** Which read moved last, the token's own price or its newest landed trade: the page's header follows that one. The
- *  token read comes through a cache that can be up to a minute old, so right after a trade the chart (drawn from the
- *  trades) moved and the header did not. Opens on the token read; `prev` null = nothing read yet. */
-export interface InkPriceLead { token: number | null; trade: string | null; use: "token" | "trade" }
-export const INK_PRICE_LEAD: InkPriceLead = { token: null, trade: null, use: "token" };
-export function inkPriceLead(prev: InkPriceLead, token: number | null, trade: string | null): InkPriceLead {
-  const tokenMoved = token !== null && token !== prev.token;
-  const tradeMoved = trade !== null && trade !== prev.trade;
-  if (!tokenMoved && !tradeMoved) return prev;
-  const use = tradeMoved && prev.trade !== null ? "trade" : tokenMoved && prev.token !== null ? "token" : prev.use;
-  return { token: token ?? prev.token, trade: trade ?? prev.trade, use };
+/** The price a token page shows. A pool's price only moves by trades, and each listed trade carries the pool's own
+ *  price right after it, so the newest one is the live price unless the token's own read is later. That read comes
+ *  through caches (up to about a minute old) and does not say when it was made, so the trades tell its age: a read
+ *  equal to what an EARLIER trade left is behind the list, and so may be any read while the newest trade is younger
+ *  than the caches. Otherwise the token's own read counts, which also sees a trade the list does not have yet.
+ *  `trades` is oldest first; 0 = nothing known. */
+export const INK_READ_AGE_S = 90;
+export function inkSpot(token: number | null | undefined, trades: readonly { time: number; priceBase: number }[], now: number): number {
+  const own = typeof token === "number" && Number.isFinite(token) && token > 0 ? token : 0;
+  const left = trades.filter((t) => t.priceBase > 0);
+  const newest = left[left.length - 1];
+  if (!newest) return own;
+  if (!own) return newest.priceBase;
+  const same = (p: number) => Math.abs(p - own) <= own * 1e-9;
+  if (same(newest.priceBase)) return newest.priceBase;
+  const behind = left.some((t) => same(t.priceBase)) || (now > 0 && now - newest.time <= INK_READ_AGE_S);
+  return behind ? newest.priceBase : own;
 }

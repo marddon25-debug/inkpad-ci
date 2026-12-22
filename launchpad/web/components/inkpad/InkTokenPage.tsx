@@ -32,7 +32,7 @@ import { InkUnwrap } from "@/components/inkpad/InkUnwrap";
 import { type Address } from "viem";
 import { inkCoinName } from "@/lib/inkpad/coins";
 import { INKPAD } from "@/lib/inkpad/site";
-import { INK_PRICE_LEAD, inkPriceLead, inkProgressPct, inkTapeVolume24h, inkWindows, type InkPriceLead } from "@/lib/inkpad/board";
+import { inkProgressPct, inkSpot, inkTapeVolume24h, inkWindows } from "@/lib/inkpad/board";
 import { inkAddressUrl, inkApi, inkChain, inkTxUrl } from "./inkChain";
 import { setInkpadTitle } from "./InkpadTheme";
 import { InkChange, InkChip, InkProgress } from "./inkBits";
@@ -137,11 +137,6 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   tradesRef.current = tradesAsc;
   const newest = useMemo(() => [...tradesAsc].sort((a, b) => b.time - a.time || a.txHash.localeCompare(b.txHash)).slice(0, TAPE), [tradesAsc]);
   const total = Math.max(trq.data?.total ?? 0, tradesAsc.length);
-  // the price shown: the token's own read, or the newest landed trade's when that is the later news (lib/inkpad/board.ts)
-  const lastTrade = tradesAsc.length ? tradesAsc[tradesAsc.length - 1] : null;
-  const lastKey = lastTrade && lastTrade.priceBase > 0 ? tradeKey(lastTrade) : null;
-  const [lead, setLead] = useState<InkPriceLead>(INK_PRICE_LEAD);
-  useEffect(() => { setLead((p) => inkPriceLead(p, token && token.priceBase > 0 ? token.priceBase : null, lastKey)); }, [token, lastKey]);
 
   // USD: the quote asset's USD price as the payload that carries it read it; unread = figures stay in the quote asset
   const qUsd = market?.quoteUsd ?? (token && token.priceBase > 0 ? token.priceUsd / token.priceBase : 0);
@@ -204,6 +199,8 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
     return () => clearInterval(id);
   }, []);
   const windows = useMemo(() => (now > 0 && trq.data ? inkWindows(tradesAsc, now) : null), [tradesAsc, now, trq.data]);
+  // the price shown: the token's own read, or the newest landed trade's when that is the later news (lib/inkpad/board.ts)
+  const spot = useMemo(() => inkSpot(token?.priceBase, tradesAsc, now), [token?.priceBase, tradesAsc, now]);
 
   // the list under the chart: every landed trade, this wallet's own, or the largest holders
   const [tab, setTab] = useState<"trades" | "yours" | "holders">("trades");
@@ -238,7 +235,6 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   const venue = token.mode === "CURVE" || facts.v4Venue === true ? curveVenue : "Uniswap v3";
   const pct = inkProgressPct(token);
   const usdArgs = { data: usdRef, quoteSymbol: inkCoinName(token.quoteSymbol), rate: qUsd, pendingText: "-" };
-  const spot = lead.use === "trade" && lastTrade && lastTrade.priceBase > 0 ? lastTrade.priceBase : token.priceBase;
   const capBase = token.priceBase > 0 ? token.mcapBase * (spot / token.priceBase) : token.mcapBase;
   const price = readUsd({ ...usdArgs, usd: spot * qUsd, base: spot, kind: "price" });
   const cap = readUsd({ ...usdArgs, usd: capBase * qUsd, base: capBase });
@@ -295,7 +291,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
                 wallet.watchAsset({ type: "ERC20", options: { address: token.address, symbol: token.symbol.slice(0, 11), decimals: 18, image } })
                   .then((ok) => setWatch(ok ? "added" : "failed"), () => setWatch("failed"));
               }}>
-                <span>{watch === "added" ? "Added to your wallet" : watch === "asked" ? "Confirm in your wallet" : watch === "failed" ? "Not added. Try again" : <><span className="sm:hidden" aria-hidden>+ Wallet</span><span className="max-sm:sr-only">Add to wallet</span></>}</span>
+                <span>{watch === "added" ? "Added to your wallet" : watch === "asked" ? "Confirm in your wallet" : watch === "failed" ? "Not added. Try again" : <><span className="lq-w-short sm:hidden" aria-hidden>+ Wallet</span><span className="lq-w-long max-sm:sr-only">Add to wallet</span></>}</span>
               </button>
             ) : null}
             {links.map((l) => (
@@ -411,7 +407,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
         </div>
 
         <aside className={clsx("[&>*]:order-3", embedded ? "contents xl:block xl:min-w-0 xl:space-y-4" : "contents lg:block lg:min-w-0 lg:space-y-4")}>
-          <div id="ink-trade" className="trade-panel !order-2"><TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={token.priceBase} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote} /></div>
+          <div id="ink-trade" className="trade-panel !order-2"><TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={spot} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote} /></div>
           <Link href={`${INKPAD.home}/bundle?token=${token.address}`} prefetch={false} className="ink-card !order-2 flex min-h-[48px] items-center justify-between gap-3 rounded-[16px] px-4 py-2.5 text-[13px]" data-ink-bundle-link>
             <span><span className="font-semibold text-fg">Bundle ${token.symbol}</span><span className="block text-[11.5px] text-mut">Buy and sell from many of your wallets at once</span></span>
             <span aria-hidden className="text-mut">&rarr;</span>
@@ -429,7 +425,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
             <div data-ink-rewards><RewardsPanel vault={token.vault} quoteSymbol={token.quoteSymbol} quoteDecimals={quotesFor(cfg).find((q) => q.address.toLowerCase() === (token.quote ?? "").toLowerCase())?.decimals ?? 18} onDone={refreshAll} /></div>
           )}
           {/^0x[0-9a-fA-F]{40}$/.test(token.vault ?? "") && !/^0x0{40}$/.test(token.vault) && (
-            <InkBurnPanel token={token.address} vault={token.vault} symbol={token.symbol} quoteSymbol={token.quoteSymbol} quoteDecimals={quotesFor(cfg).find((q) => q.address.toLowerCase() === (token.quote ?? "").toLowerCase())?.decimals ?? 18} priceBase={token.priceBase} onDone={refreshAll} />
+            <InkBurnPanel token={token.address} vault={token.vault} symbol={token.symbol} quoteSymbol={token.quoteSymbol} quoteDecimals={quotesFor(cfg).find((q) => q.address.toLowerCase() === (token.quote ?? "").toLowerCase())?.decimals ?? 18} priceBase={spot} onDone={refreshAll} />
           )}
 
           <section className="card !order-5 space-y-3.5 p-5" aria-label="Market">

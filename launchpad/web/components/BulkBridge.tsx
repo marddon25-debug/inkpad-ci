@@ -180,7 +180,7 @@ export function BulkBridge() {
         {([["multi", "Multi-wallet · any chain"], ["one2many", "One -> many (LI.FI)"], ["many2many", "Many -> many (LI.FI)"], ["arc", "To / from Arc (CCTP)"]] as const).filter(([m]) => !(INKPAD_SITE && m === "arc")).map(([m, label]) => (
           <button key={m} onClick={() => setSub(m)} aria-pressed={sub === m}
             className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${sub === m ? "bg-acc/15 text-acc" : "text-mut hover:text-fg"}`}>
-            {label}
+            {INKPAD_SITE ? label.replace("->", "→") : label}
           </button>
         ))}
       </div>

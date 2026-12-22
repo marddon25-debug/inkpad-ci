@@ -45,6 +45,10 @@ export function InkWalletSheet() {
   const hub = useHub();
   const conn = hub.conns[NET];
   const account = hub.sheet.view === "account" && !!conn;
+  // What an earlier connect left behind (its tick, its error) is not this window's: after one, Switch wallet and Disconnect
+  // showed "Connected" and no wallet to pick.
+  const [old] = useState(() => (/connecting|pending/.test(hub.progress?.steps[NET]?.state ?? "") ? null : hub.progress));
+  const flow = hub.progress === old ? null : hub.progress, landed = flow?.steps[NET]?.state === "done";
   const panel = useRef<HTMLDivElement>(null);
   // where it opened, it stays: the header's own button opens it under itself, any other button in the middle
   const [at] = useState(account ? "right" : "mid");
@@ -76,7 +80,7 @@ export function InkWalletSheet() {
     onTouchMove: (e: React.TouchEvent) => { const p = pull.current, el = panel.current; if (!p || !el) return; p.d = Math.max(0, e.touches[0].clientY - p.y); el.style.transition = "none"; el.style.translate = `0 ${p.d}px`; },
     onTouchEnd: () => { const p = pull.current, el = panel.current; pull.current = null; if (!p || !el) return; el.style.transition = ""; if (p.d > 90) closeWalletSheet(); else el.style.translate = ""; },
   };
-  const title = account ? "Your wallet" : conn ? "Switch wallet" : "Connect a wallet";
+  const title = account ? "Your wallet" : landed ? "Connected" : conn ? "Switch wallet" : "Connect a wallet";
   return (
     <div className="lq lq-wal" data-wallet-sheet data-ink-wallet-sheet={account ? "account" : "connect"}>
       <div className="lq-wal-veil" onClick={closeWalletSheet} aria-hidden />
@@ -88,25 +92,25 @@ export function InkWalletSheet() {
           {account ? <Sum conn={conn} /> : (
             <>
               <h2 className="lq-h3">{title}</h2>
-              {conn ? <button type="button" onClick={() => setSheet({ view: "account", filter: null })} className="lq-wal-back">Back to {shortAddress(conn.address)}</button> : <span className="lq-wal-for">{INKPAD.name}</span>}
+              {conn && !landed ? <button type="button" onClick={() => setSheet({ view: "account", filter: null })} className="lq-wal-back">Back to {shortAddress(conn.address)}</button> : <span className="lq-wal-for">{INKPAD.name}</span>}
             </>
           )}
         </div>
-        <div className="lq-wal-body">{account ? <Account conn={conn} hub={hub} /> : <Pick hub={hub} conn={conn} />}</div>
+        <div className="lq-wal-body">{account ? <Account conn={conn} hub={hub} /> : <Pick hub={hub} flow={flow} conn={conn} />}</div>
       </div>
     </div>
   );
 }
 
 // ── picking a wallet ──
-function Pick({ hub, conn }: { hub: HubState; conn?: Conn }) {
+function Pick({ hub, flow, conn }: { hub: HubState; flow: HubState["progress"]; conn?: Conn }) {
   const groups = useWalletGroups() as readonly WalletGroup[];
   const last = !conn && !hub.restoring.includes(NET) ? hub.remembered[NET] : undefined;
   // an installed wallet that offers nothing yet is locked: it is listed, so its owner knows it was seen
   const list = groups.filter((g) => (g.networks.length ? choicesFor(g, NET, NET).length > 0 : !g.web));
   const rank = (g: WalletGroup) => (last?.brand === g.id ? 0 : onInk(g.id) ? 1 : 2);
   const here = list.filter((g) => !g.web).sort((a, b) => rank(a) - rank(b)), web = list.filter((g) => g.web);
-  const step = hub.progress?.steps[NET], asked = hub.progress ? groups.find((g) => g.id === hub.progress!.brand) : undefined;
+  const step = flow?.steps[NET], asked = flow ? groups.find((g) => g.id === flow.brand) : undefined;
   const waiting = !!asked && (step?.state === "connecting" || step?.state === "pending" || step?.state === "done");
 
   // From a Connect button, with exactly one wallet here that works on Ink: it is asked at once, no list. One that arrives
@@ -132,7 +136,7 @@ function Pick({ hub, conn }: { hub: HubState; conn?: Conn }) {
     return (
       <div className="lq-wal-wait" role="status" data-done={done ? "" : undefined}>
         <span className="lq-wal-rings"><Face src={asked.icon} name={asked.name} size={76} />{done ? <span className="lq-wal-ok"><Check size={20} /></span> : null}</span>
-        <b>{done ? "Connected" : asked.web ? "Scan the code with your phone" : `Approve in ${asked.name}`}</b>
+        <b>{done ? (conn ? shortAddress(conn.address) : "Connected") : asked.web ? "Scan the code with your phone" : `Approve in ${asked.name}`}</b>
         {quiet && !done ? <p>No answer yet. Open {asked.name}: it may be locked, or behind this window.</p> : null}
         {done ? null : <button type="button" onClick={cancelConnect} className="btn-ghost min-h-[46px] px-6 text-[14.5px] font-bold">Start over</button>}
       </div>
@@ -146,7 +150,7 @@ function Pick({ hub, conn }: { hub: HubState; conn?: Conn }) {
   const Again = ({ text }: { text: string }) => <button type="button" onClick={rescan} className="lq-wal-line"><Refresh size={16} />{text}</button>;
   return (
     <>
-      {here.length ? <ul aria-label="Wallets in this browser">{here.map((g) => <Row key={g.id} g={g} hub={hub} last={last?.brand === g.id ? last.address : ""} />)}</ul> : null}
+      {here.length ? <ul aria-label="Wallets in this browser">{here.map((g) => <Row key={g.id} g={g} hub={hub} flow={flow} last={last?.brand === g.id ? last.address : ""} />)}</ul> : null}
       {!here.length && phone ? (
         <ul aria-label="Open in a wallet app">
           {handoffsFor(NET).filter((w) => onInk(walletBrand(w.name))).map((w) => (
@@ -155,7 +159,7 @@ function Pick({ hub, conn }: { hub: HubState; conn?: Conn }) {
         </ul>
       ) : null}
       {!here.length && !phone ? <><p className="lq-wal-none">No wallet in this browser. Get one, unlock it, then look again.</p><Get /></> : null}
-      {web.length ? <ul>{web.map((g) => <Row key={g.id} g={g} hub={hub} last={last?.brand === g.id ? last.address : ""} />)}</ul> : null}
+      {web.length ? <ul>{web.map((g) => <Row key={g.id} g={g} hub={hub} flow={flow} last={last?.brand === g.id ? last.address : ""} />)}</ul> : null}
       {!here.length ? (phone ? <CopyLink /> : <Again text="Look again" />) : null}
       {conn ? <p className="lq-wal-small">Another account in {conn.name}? Pick it in {conn.name} itself.</p> : null}
       {here.length && !phone && get.length ? (
@@ -166,9 +170,9 @@ function Pick({ hub, conn }: { hub: HubState; conn?: Conn }) {
   );
 }
 
-function Row({ g, hub, last }: { g: WalletGroup; hub: HubState; last: string }) {
+function Row({ g, hub, flow, last }: { g: WalletGroup; hub: HubState; flow: HubState["progress"]; last: string }) {
   const locked = !choicesFor(g, NET, NET).length, mine = hub.conns[NET]?.brand === g.id;
-  const step = hub.progress?.brand === g.id ? hub.progress.steps[NET] : undefined;
+  const step = flow?.brand === g.id ? flow.steps[NET] : undefined;
   const sub = mine ? "Connected" : locked ? "Locked. Unlock it, then try again" : !onInk(g.id) ? `Does not work on ${INKPAD.chainLabel}` : last ? `Last time ${shortAddress(last)}` : g.web ? "Scan a code with your phone" : "In this browser";
   return (
     <li data-wallet={g.id}>

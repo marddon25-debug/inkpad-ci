@@ -26,7 +26,7 @@ import { capUnitFor, formatCap } from "@/lib/capUnits";
 import { inkCreatorTaxNote, inkPoolVenue } from "@/lib/inkpad/venue";
 import { liveUsd, useNativeUsd } from "@/components/dev/devUi";
 import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
-import { CaretDown, ImagePlus } from "@/components/icons";
+import { CaretDown, Check, Copy, ImagePlus } from "@/components/icons";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import {
   INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkWei,
@@ -89,6 +89,7 @@ export function InkLaunchForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Done | null>(null);
+  const [addrCopied, setAddrCopied] = useState(false);
   // the launch button is at the end of a long form: once it has landed, bring the result to the top of the screen
   const landed = done?.token;
   useEffect(() => { if (landed) window.scrollTo({ top: 0 }); }, [landed]);
@@ -266,7 +267,12 @@ export function InkLaunchForm() {
       <div className="card mx-auto max-w-xl space-y-4 p-6 text-center" role="status" data-ink-launched>
         <div className="lq-won" aria-hidden><InkSpin address={done.token} symbol={done.symbol} logo={done.logoStripped ? null : d.logo} size={104} /></div>
         <h2 className="lq-h3 !text-[30px]">${done.symbol} is live on {INKPAD.chainLabel}</h2>
-        <p className="num break-all text-[13px] text-mut">{done.token}</p>
+        <p className="num">
+          <button type="button" className="lq-addr" title="Copy the token address" aria-label={`Copy the token address ${done.token}`} data-ink-copy-launched
+            onClick={() => void navigator.clipboard?.writeText(done.token).then(() => { setAddrCopied(true); setTimeout(() => setAddrCopied(false), 1_500); }, () => {})}>
+            {done.token}{addrCopied ? <Check size={14} className="shrink-0" aria-hidden /> : <Copy size={14} className="shrink-0" aria-hidden />}
+          </button>
+        </p>
         {done.kept ? <p className="num text-[13px] text-fg/90" data-ink-kept>{Number(done.kept / 10n ** 18n).toLocaleString("en-US")} ${done.symbol} ({fmtBps(INK_DEV_SHARE_BPS)} of the supply) stayed in your wallet.</p> : null}
         {done.sentTo ? <p className="text-[13px] text-fg/90" data-ink-sent>Sent to {done.sentTo} other {done.sentTo === 1 ? "wallet" : "wallets"}.</p> : null}
         {done.sendProblem ? <p className="text-[12.5px] text-warn" role="alert" data-ink-send-problem>{done.sendProblem}</p> : null}

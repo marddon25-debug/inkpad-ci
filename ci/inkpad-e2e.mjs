@@ -292,21 +292,24 @@ async function main() {
     await shot(page, "discover");
   });
 
-  const connected = await section("Connect", async () => {
-    // The header shows one Connect button (before hydration a hidden placeholder shares its label, so only a visible
-    // one is clicked). The sheet connects by itself when exactly one wallet fits; otherwise it lists them.
+  // The header shows one Connect button (before hydration a hidden placeholder shares its label, so only a visible one is
+  // clicked). The window connects by itself when exactly one wallet fits; otherwise it lists them.
+  const isOn = async () => !(await page.locator('button[aria-label="Connect wallet"]:visible').count());
+  const connectNow = async () => {
     const connectBtn = page.locator('button[aria-label="Connect wallet"]:visible').first();
     await connectBtn.waitFor({ state: "visible", timeout: 60_000 }).catch(() => { throw new Error("no visible Connect button in the header"); });
     const t0 = Date.now();
     await connectBtn.click();
-    const isOn = async () => !(await page.locator('button[aria-label="Connect wallet"]:visible').count());
     const pickWallet = page.getByRole("button", { name: /MetaMask/ }).first();
     await waitFor(async () => {
       if (await isOn()) return true;
       if (await pickWallet.isVisible().catch(() => false)) await pickWallet.click({ timeout: 5_000 }).catch(() => {});
       return false;
     }, 60_000, "wallet connected (header still shows Connect)");
-    log(`SPEED connect (click to connected): ${Date.now() - t0} ms`);
+    return Date.now() - t0;
+  };
+  const connected = await section("Connect", async () => {
+    log(`SPEED connect (click to connected): ${await connectNow()} ms`);
     await shot(page, "connected");
     check(true, "Connect: wallet connected through the page's own connect flow");
     return true;
@@ -348,7 +351,18 @@ async function main() {
     await page.keyboard.press("Escape");
     await waitFor(async () => !(await page.locator("[data-ink-wallet-sheet]").count()), 10_000, "Escape closes the window");
     check(true, "Wallet window: Escape closes it");
+    // out and back in: after Disconnect the wallets are offered again (the tick of the first connect used to stand there,
+    // with nothing to press), and one tap connects
+    await page.locator("[data-ink-wallet] button:visible").first().click();
+    await win.getByRole("button", { name: /^Disconnect$/ }).click();
+    const again = page.locator('[data-ink-wallet-sheet="connect"]').getByRole("button", { name: "Connect MetaMask" });
+    const offered = await again.waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false);
+    check(offered && !(await isOn()), "Wallet window: after Disconnect the wallets are offered again");
+    if (offered) await again.click();
+    check(await waitFor(async () => (await isOn()) && !(await page.locator("[data-ink-wallet-sheet]").count()), 30_000, "connected again").then(() => true, () => false), "Wallet window: one tap connects the same wallet again and the window closes");
   });
+  // (whatever happened to the window, the sections after it need the wallet)
+  if (connected && !(await isOn())) { await page.goto(`${BASE}/ink`, { waitUntil: "networkidle" }); if (!(await isOn())) await connectNow().catch((e) => check(false, `Connect again: ${String(e?.message ?? e).split("\n")[0]}`)); }
 
   // Launch: straight into the token's own pool (ETH pair), the creator's buy covering one other wallet, then the hand-over
   let bornBlock = 0n; // the block of the launch, once it lands
@@ -551,15 +565,37 @@ async function main() {
       await landed("larger pool sell (half the wallet)");
       check(true, "Larger trades: selling half the wallet landed");
       // the header follows the trade that just landed (it kept the price from before it while the chart had moved)
-      {
-        const money = (t) => { const m = /\$([\d.,]+)([KMB]?)/.exec(t || ""); return m ? Number(m[1].replace(/,/g, "")) * ({ K: 1e3, M: 1e6, B: 1e9 }[m[2]] || 1) : NaN; };
-        const want = await page.evaluate(async ([t, bp]) => { const q = "chain=ink-mainnet"; const [a, b] = await Promise.all([fetch(`${bp}/api/token/${t}/trades?${q}&since=${Math.floor(Date.now() / 1000) - 600}&fresh=1`, { cache: "no-store" }).then((r) => r.json()), fetch(`${bp}/api/token/${t}/market?${q}`).then((r) => r.json())]); const l = [...(a.trades || [])].sort((x, y) => x.time - y.time).pop(); return l && b.market ? l.priceBase * 1e9 * b.market.quoteUsd : 0; }, [token, new URL(BASE).pathname.replace(/\/$/, "")]).catch(() => 0);
+      const money = (t) => { const m = /\$([\d.,]+)([KMB]?)/.exec(t || ""); return m ? Number(m[1].replace(/,/g, "")) * ({ K: 1e3, M: 1e6, B: 1e9 }[m[2]] || 1) : NaN; };
+      // what the landed trades say now: the market cap at the newest one's price, and the day's move between their prices
+      const tape = () => page.evaluate(async ([t, bp]) => {
+        const q = "chain=ink-mainnet";
+        const [a, b] = await Promise.all([
+          fetch(`${bp}/api/token/${t}/trades?${q}&since=${Math.floor(Date.now() / 1000) - 86_000}&fresh=1`, { cache: "no-store" }).then((r) => r.json()),
+          fetch(`${bp}/api/token/${t}/market?${q}`).then((r) => r.json()),
+        ]);
+        const l = [...(a.trades || [])].filter((x) => x.priceBase > 0).sort((x, y) => x.time - y.time);
+        const last = l[l.length - 1];
+        return last && b.market ? { cap: last.priceBase * 1e9 * b.market.quoteUsd, day: (last.priceBase / l[0].priceBase - 1) * 100 } : { cap: 0, day: NaN };
+      }, [token, new URL(BASE).pathname.replace(/\/$/, "")]).catch(() => ({ cap: 0, day: NaN }));
+      const headerFollows = async (when) => {
+        const want = await tape();
         const t0 = Date.now();
-        let cap = NaN;
-        const near = await waitFor(async () => { cap = money((/Market cap\s*(\$\S+)/.exec((await page.locator("[data-ink-figures]").innerText()).replace(/\s+/g, " ")) || [])[1]); return want > 0 && Math.abs(cap / want - 1) < 0.02 ? true : null; }, 12_000, "header follows the trade").catch(() => false);
-        check(!!near, `Token page: the header's market cap is the last trade's within seconds of it (header $${Math.round(cap)}, last trade $${Math.round(want)}, ${Date.now() - t0} ms)`);
-      }
+        let cap = NaN, day = NaN;
+        const near = await waitFor(async () => {
+          cap = money((/Market cap\s*(\$\S+)/.exec((await page.locator("[data-ink-figures]").innerText()).replace(/\s+/g, " ")) || [])[1]);
+          return want.cap > 0 && Math.abs(cap / want.cap - 1) < 0.02 ? true : null;
+        }, 12_000, "header follows the trade").catch(() => false);
+        check(!!near, `Token page: ${when}, the header's market cap is the last trade's within seconds (header $${Math.round(cap)}, last trade $${Math.round(want.cap)}, ${Date.now() - t0} ms)`);
+        const right = await waitFor(async () => {
+          day = Number(((await page.locator("[data-ink-token] .lq-change").first().innerText()).match(/[-+]?[\d.,]+/) || ["NaN"])[0].replace(/,/g, ""));
+          return Math.abs(day - want.day) <= Math.max(0.2, Math.abs(want.day) * 0.01) ? true : null;
+        }, 12_000, "24 h change").catch(() => false);
+        check(!!right, `Token page: ${when}, the 24 h change is the move between the landed trades' prices (header ${day}%, trades ${want.day.toFixed(1)}%)`);
+      };
+      await headerFollows("right after a trade");
       await page.reload({ waitUntil: "networkidle" });
+      // (a visitor who opens the page just then got the cached price from before the trade, under a chart that had moved)
+      await headerFollows("opened just after a trade");
       const tp = await page.locator("main").innerText();
       check(!/bonding curve|graduat/i.test(tp), "Token page: no curve or graduation wording on a pool token");
       // the header: the price is a real figure, the launch's logo is shown, the creator's link has its icon
@@ -768,6 +804,16 @@ async function main() {
       await page.waitForTimeout(300);
       const wide = await box('section[aria-label="Price chart"]');
       check(!!wide && !!c && wide.width > c.width + 250, `Terminal: a wider screen gives the chart more room (${c ? Math.round(c.width) : "-"} px at 1440, ${wide ? Math.round(wide.width) : "-"} px at 1920)`);
+      {
+        // the list and the open token's header are two reads of one token: they must say the same day's move
+        let two = [];
+        const pctOf = async (loc) => ((await loc.innerText().catch(() => "")).match(/[-+]?[\d.,]+%/) || [""])[0];
+        const same = await waitFor(async () => {
+          two = [await pctOf(page.locator(`[data-ink-term-row="${token.toLowerCase()}"]`)), await pctOf(page.locator("[data-ink-token] .lq-change").first())];
+          return two[0] && Math.abs(parseFloat(two[0].replace(/,/g, "")) - parseFloat(two[1].replace(/,/g, ""))) <= 0.2 ? true : null;
+        }, 60_000, "the same 24 h change twice").catch(() => false);
+        check(!!same, `Terminal: the list and the token's header show the same 24 h change (${two.map((x) => x || "-").join(" and ")})`);
+      }
       await shot(page, "terminal-1920");
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForTimeout(300);
@@ -820,9 +866,18 @@ async function main() {
           return new Map(list.filter(([, v]) => v > 0n));
         };
         const truth = await want();
-        const m = await waitFor(async () => { const j = await (await fetch(`${BASE}/api/token/${token}/market?chain=ink-mainnet&_=${Date.now()}`)).json(); return j.market && !(j.market.unread || []).some((u) => /holder index/.test(u)) && j.market.topHolders.some((x) => x.address.toLowerCase() === ME.toLowerCase()) ? j.market : null; }, 60_000, "the holder count").catch(() => null);
         const pctOf = (a) => Number(((truth.get(a.toLowerCase()) ?? 0n) * 10n ** 9n) / 10n ** 27n) / 1e7;
-        const off = (m?.topHolders ?? []).filter((x) => !truth.has(x.address.toLowerCase()) || Math.abs(x.pct - pctOf(x.address)) > Math.max(0.0005, pctOf(x.address) * 0.001));
+        const wrong = (x) => !truth.has(x.address.toLowerCase()) || Math.abs(x.pct - pctOf(x.address)) > Math.max(0.0005, pctOf(x.address) * 0.001);
+        // (the page's figure is up to 20 s old and served once more while it refreshes: right after the half-sell above it is
+        // still the share from before, so the check waits for the refreshed one)
+        let last = null;
+        const m = await waitFor(async () => {
+          const j = await (await fetch(`${BASE}/api/token/${token}/market?chain=ink-mainnet&_=${Date.now()}`)).json();
+          if (!j.market || (j.market.unread || []).some((u) => /holder index/.test(u)) || !j.market.topHolders.some((x) => x.address.toLowerCase() === ME.toLowerCase())) return null;
+          last = j.market;
+          return last.topHolders.some(wrong) ? null : last;
+        }, 60_000, "the holder count").catch(() => last);
+        const off = (m?.topHolders ?? []).filter(wrong);
         const people = [...truth.keys()].filter((a) => a !== T).length;
         check(!!m && m.holders >= 2 && m.holders <= people && m.holders === Math.max(m.holders, m.topHolders.length) && off.length === 0, `Holders: every wallet listed holds exactly that share on the chain, and the count is whole (${m ? `${m.holders} holders of ${people} addresses with a balance, ${m.topHolders.length} listed, ${off.length} off${off.length ? `: ${off.slice(0, 3).map((x) => `${x.address.slice(0, 8)} ${x.pct} for ${pctOf(x.address)}`).join(", ")}` : ""}` : "not read"})`);
         const board = await waitFor(async () => { const j = await (await fetch(`${BASE}/api/ink-board?_=${Date.now()}`)).json(); const x = j.stats?.[T]; return x && x.holders !== null && x.createdAt ? x : null; }, 60_000, "the board's figures").catch(() => null);
@@ -1424,6 +1479,15 @@ async function main() {
   // The dev's own launches (owner 2026-12-21: "30% airdrop only for dev"). On a pad that carries the rule, a pool launch
   // sent straight from the dev's wallet keeps 30% of the supply there, in the launch transaction, and only the bought
   // tokens are shared with the launch's other wallets. The wallet is impersonated on the fork: there is no key here.
+  // The fork node stamps each block at least a second after the last, so the Bundler round's ~100 quick blocks leave
+  // the fork's clock ahead of the real one, and the launch form (rightly) refuses a chain whose latest block is not
+  // current. Wait for the real clock to catch up, then mine one block. A real chain has no such drift.
+  const clockCaughtUp = async () => {
+    const ts = Number((await pub.getBlock()).timestamp), ahead = ts - Math.floor(Date.now() / 1000);
+    log(`NOTE fork clock: latest block is ${ahead} s ahead of the real clock`);
+    if (ahead > 0) await new Promise((r) => setTimeout(r, (ahead + 2) * 1000));
+    await rpc("evm_mine", []);
+  };
   if (connected) await section("Dev's own launch", async () => {
     const DEV = "0xa6274c9b22C127143B201294EDdc51C344444444", KEPT = 300_000_000n * 10n ** 18n;
     const live = process.env.INK_TARGET === "live"; // (the pad that is live today does not carry the rule)
@@ -1467,10 +1531,17 @@ async function main() {
       check(!!row, "Dev's own launch: the summary says 30% of the supply is kept in the dev's wallet");
       const est = await waitFor(async () => { const m = /about ([\d.]+)%/i.exec((await p.locator("[data-ink-share]").innerText().catch(() => "")).replace(/\s+/g, " ")); return m ? Number(m[1]) : null; }, 10_000, "estimate").catch(() => null);
       await shot(p, "dev-launch-filled");
+      await clockCaughtUp();
       const go = p.getByRole("button", { name: /^Launch on Ink$/ });
       await waitFor(async () => go.isEnabled(), 30_000, "launch button enabled");
       await go.click();
-      await p.locator("[data-ink-launched]").waitFor({ timeout: 240_000 });
+      try { await p.locator("[data-ink-launched]").waitFor({ timeout: 120_000 }); } catch (e) {
+        // (the section's own report looks at the other wallet's page)
+        const why = await p.evaluate(() => [...document.querySelectorAll('[role="alert"], [role="status"], [data-ink-problem], .text-down')].map((n) => (n.textContent || "").trim()).filter(Boolean).join(" | ")).catch(() => "");
+        log(`NOTE Dev's own launch: the form said: ${why.slice(0, 600) || "nothing"}`);
+        await p.screenshot({ path: `${SHOTS}/fail-dev-launch-form.png`, fullPage: true }).catch(() => {});
+        throw e;
+      }
       const t = (await p.locator("[data-ink-launched] p.num").first().innerText()).trim();
       check(/^0x[0-9a-fA-F]{40}$/.test(t), `Dev's own launch: success shown with the token address ${t}`);
       const told = (await p.locator("[data-ink-kept]").innerText().catch(() => "")).replace(/\s+/g, " ").trim();
@@ -1491,15 +1562,7 @@ async function main() {
   // The multi-wallet buy at its limits: the most wallets the form allows, uneven amounts, and the creator pressing
   // Reject on the approval and then on the send. Run last, so the second token does not disturb the checks above.
   if (connected && token) await section("Bundle limits", async () => {
-    // The fork node stamps each block at least a second after the last, so the Bundler round's ~100 quick blocks leave
-    // the fork's clock ahead of the real one, and the launch form (rightly) refuses a chain whose latest block is not
-    // current. Wait for the real clock to catch up, then mine one block. A real chain has no such drift.
-    {
-      const ts = Number((await pub.getBlock()).timestamp), ahead = ts - Math.floor(Date.now() / 1000);
-      log(`NOTE fork clock: latest block is ${ahead} s ahead of the real clock`);
-      if (ahead > 0) await new Promise((r) => setTimeout(r, (ahead + 2) * 1000));
-      await rpc("evm_mine", []);
-    }
+    await clockCaughtUp();
     const N = 20;
     const wallets = Array.from({ length: N }, (_, i) => "0x00000000000000000000000000000000b0b0" + (i + 1).toString(16).padStart(4, "0"));
     const amt = (i) => (0.001 * (i + 1)).toFixed(3); // 0.001 to 0.020 ETH, every one different

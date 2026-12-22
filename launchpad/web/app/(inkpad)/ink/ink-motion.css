@@ -141,7 +141,7 @@
 /* ── trending: cards riding a slow wave, each with its token as a turning coin ── */
 .lq-row { display: flex; gap: 18px; margin-inline: calc(50% - 50vw); padding: 26px max(16px, calc(50vw - 624px)) 92px; margin-bottom: -58px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
 .lq-row::-webkit-scrollbar { display: none; }
-.lq-ride { flex: 0 0 min(80vw, 308px); scroll-snap-align: center; animation: lq-ride 7s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -0.95s); }
+.lq-ride { flex: 0 0 min(80vw, 298.5px); scroll-snap-align: center; animation: lq-ride 7s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -0.95s); }
 @keyframes lq-ride { 0%, 100% { transform: translateY(-9px) rotate(-0.55deg); } 50% { transform: translateY(9px) rotate(0.55deg); } }
 .lq-trend { display: block; padding: 22px 22px 20px; color: inherit; text-decoration: none; overflow: hidden; }
 .lq-trend-top { display: flex; align-items: center; gap: 16px; }
@@ -316,9 +316,15 @@ a:hover .lq-coin-rest, button:hover .lq-coin-rest { transform: rotateY(346deg) r
   .lq-tk-in { grid-template-areas: "coin name price" "coin acts price" "figs figs figs"; row-gap: 10px; }
   .lq-figs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 6px; } .lq-fig { flex-direction: column; gap: 2px; } .lq-fig .lq-num { font-size: 20px; line-height: 1.15; }
 }
-@container (min-width: 1010px) {
+@container (min-width: 1040px) {
   .lq-tk-in { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "coin name figs price" "coin acts figs price"; }
   .lq-figs { grid-template-columns: repeat(5, auto); gap: 22px; align-self: center; margin: 0 26px 0 0; padding: 0; border: 0; }
+}
+/* (a laptop's terminal: the token's buttons keep to one row beside its figures, with its website, X and Telegram too) */
+@container (min-width: 1040px) and (max-width: 1190px) {
+  .lq-tk-in .lq-figs { gap: 16px; margin-right: 14px; }
+  .lq-tk-in [data-ink-price] { font-size: 33px; }
+  .lq-tk-in .lq-w-short { display: inline; } .lq-tk-in .lq-w-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 .lq-roll[data-dir="up"] { animation: lq-roll 0.5s cubic-bezier(0.2, 1.3, 0.35, 1), lq-up 1.7s ease-out; }
 .lq-roll[data-dir="down"] { animation: lq-roll 0.5s cubic-bezier(0.2, 1.3, 0.35, 1), lq-down 1.7s ease-out; }
@@ -346,6 +352,10 @@ a:hover .lq-coin-rest, button:hover .lq-coin-rest { transform: rotateY(346deg) r
 @keyframes lq-won { from { transform: translateY(70px) scale(0.3); opacity: 0; } }
 .lq-won::before, .lq-won::after { content: ""; position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 0.8); animation: lq-ring 2.6s ease-out infinite; }
 .lq-won::after { animation-delay: 1.3s; }
+/* the new token's address: all 42 characters on one line down to a 340 px screen, and one tap copies it */
+.lq-addr { display: inline-flex; align-items: center; justify-content: center; gap: 7px; max-width: 100%; min-height: 40px; padding: 0 2px; font-size: clamp(9.5px, 2.85vw, 13px); white-space: nowrap; color: rgb(var(--mut-rgb)); border-radius: 12px; }
+.lq-addr:hover { color: #fff; }
+@media (max-width: 339px) { .lq-addr { white-space: normal; word-break: break-all; font-size: 12px; } }
 @keyframes lq-ring { from { transform: scale(0.7); opacity: 0.9; } to { transform: scale(2.6); opacity: 0; } }
 
 /* ── the wallet window (InkWalletSheet): a sheet that springs up under the thumb on phones, a card on wide screens ── */
@@ -390,6 +400,7 @@ a:hover .lq-coin-rest, button:hover .lq-coin-rest { transform: rotateY(346deg) r
 .lq-wal-get a { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 8px 12px 8px 10px; border-radius: 19px; font-size: 14.5px; font-weight: 700; color: #fff; text-decoration: none; background: rgb(255 255 255 / 0.10); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.11); transition: background 0.2s; }
 .lq-wal-get a > span:nth-child(2) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lq-wal-get a > svg { flex: none; opacity: 0.7; }
+@media (max-width: 379px) { .lq-wal-get a { gap: 8px; padding: 8px 9px 8px 8px; font-size: 13.5px; } }
 .lq-wal-line { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 50px; padding: 0 16px; border: 0; border-radius: 999px; font-size: 14.5px; font-weight: 700; color: #fff; background: rgb(255 255 255 / 0.13); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); cursor: pointer; transition: background 0.2s; }
 .lq-wal-none { margin: 2px 6px; font-size: 14.5px; line-height: 1.45; color: rgb(var(--p) / 0.92); }
 .lq-wal-more > summary { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; border-radius: 999px; font-size: 14px; font-weight: 700; color: rgb(var(--p) / 0.95); list-style: none; cursor: pointer; transition: background 0.2s; }
