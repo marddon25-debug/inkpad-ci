@@ -21,3 +21,16 @@ export function InkName({ className }: { className?: string }) {
     </span>
   );
 }
+
+/** The mark's three columns on their own, for a coin or a drop that carries it. */
+export function InkBars({ size = 48, ...rest }: { size?: number } & React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" {...rest}>
+      <path d="M14.5 58V36A5 5 0 0 1 24.5 36V58ZM27 58V17A5 5 0 0 1 37 17V58ZM39.5 58V27.5A5 5 0 0 1 49.5 27.5V58Z" fill="currentColor" />
+    </svg>
+  );
+}
+/** ETH's diamond, one colour. */
+export function InkEth({ size = 30, ...rest }: { size?: number } & React.SVGProps<SVGSVGElement>) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...rest}><path fill="currentColor" d="M12 2 5.6 12.3 12 16l6.4-3.7L12 2Zm0 20 6.4-8.4L12 17.3l-6.4-3.7L12 22Z" /></svg>;
+}

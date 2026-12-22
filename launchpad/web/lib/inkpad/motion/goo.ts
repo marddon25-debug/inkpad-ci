@@ -1,0 +1,124 @@
+// Liquid shapes: drops and rounded columns that melt into each other, lit like wet ink. Every small moving picture on
+// the site (the tool tiles, the launch steps, the fee columns, the closing band) is a list of these shapes per frame.
+// One graphics context draws them all and copies each result to its own canvas, so a page can hold as many as it likes.
+import { programs, screen, softwareGl, type Gl, type Prog } from "./gl";
+
+/** A drop (r only) or a rounded box (half sizes hx, hy plus the radius r). tint: 0 violet ink, 1 white ink. */
+export interface Shape { x: number; y: number; r: number; hx?: number; hy?: number; tint?: number; k?: number }
+export interface Shot { shapes: Shape[]; /** a liquid surface across the picture, px from the top */ level?: number; wave?: number; bevel?: number; glow?: number; tint?: number }
+export interface Stage { w: number; h: number; t: number; dt: number; ptr: { x: number; y: number; on: boolean }; host: HTMLElement }
+export type Scene = (s: Stage) => Shot;
+
+const MAX = 40;
+const FS = `#version 300 es
+precision highp float;
+in vec2 uv; out vec4 o;
+uniform vec4 uA[${MAX}], uB[${MAX}]; uniform int uN; uniform vec2 uRes; uniform float uT, uBev, uGlow; uniform vec4 uW;
+const vec3 VIO = vec3(.443,.196,.961), LIL = vec3(.682,.525,1.), KEY = normalize(vec3(-.5,-.68,.54));
+float tint, sea;
+float field(vec2 p){
+  float d = 1e4, ws = 1e-4, ts = 0.; sea = 0.;
+  for(int i=0;i<${MAX};i++){ if(i>=uN) break; vec4 a = uA[i], b = uB[i];
+    vec2 q = abs(p-a.xy)-a.zw; float e = length(max(q,0.))+min(max(q.x,q.y),0.)-b.x, k = b.z, h = max(k-abs(d-e),0.)/k;
+    d = min(d,e)-h*h*k*.25; float w = exp(-max(e,0.)*.09); ws += w; ts += b.y*w; }
+  if(uW.z > 0.){ float e = uW.x-p.y+uW.y*(sin(p.x*.021+uT*1.5)+.6*sin(p.x*.047-uT*2.1)+.35*sin(p.x*.09+uT*3.3)), k = uW.z, h = max(k-abs(d-e),0.)/k;
+    d = min(d,e)-h*h*k*.25; float w = exp(-max(e,0.)*.09); ws += w; ts += uW.w*w; sea = w; }
+  tint = ts/ws; sea /= ws; return d;
+}
+void main(){
+  vec2 p = vec2(uv.x,1.-uv.y)*uRes; float d = field(p), tn = clamp(tint,0.,1.);
+  vec3 c = vec3(0.); float a = 0.;
+  if(d < 1.){
+    vec2 e = vec2(1.,0.); float t0 = tint, s0 = sea; vec2 g = vec2(field(p+e.xy)-field(p-e.xy), field(p+e.yx)-field(p-e.yx))*.5; sea = s0;
+    float dep = clamp(-d/uBev,0.,1.), z = sqrt(max(0.,1.-(1.-dep)*(1.-dep)));
+    vec3 n = normalize(vec3(g*(1.-dep)*1.12, z+.06)), r = reflect(vec3(0.,0.,-1.), n);
+    float wrap = clamp(.46+.62*dot(n,KEY),0.,1.), rim = pow(1.-n.z,2.2);
+    vec3 ink = mix(vec3(.10,.02,.36), VIO*1.06, smoothstep(.10,.80,wrap)); ink += (LIL-ink)*smoothstep(.80,1.,wrap)*.55;
+    vec3 milk = mix(vec3(.56,.38,1.), vec3(1.), smoothstep(.12,.70,wrap));
+    c = mix(ink, milk, tn);
+    c *= mix(1., mix(.30,1.,exp(-max(-d-uBev*.6,0.)/(uBev*2.2))), 1.-tn);              // deep ink is dark ink
+    c += LIL*rim*mix(.55,.15,tn);
+    c += LIL*.45*smoothstep(.35,.75,n.y)*(1.-smoothstep(.75,.95,n.y))*(1.-tn);        // light coming up through the ink
+    c += vec3(1.)*(smoothstep(.90,.97,dot(r,KEY))*.75+pow(max(dot(r,KEY),0.),14.)*.18)*mix(1.,.30,smoothstep(.3,.9,sea)); // the lamp
+    a = clamp(.5-d,0.,1.); c *= a;
+  }
+  float gl = uGlow*exp(-max(d,0.)/22.); vec3 l = mix(VIO,LIL,.35)*gl*(1.-a); c += l; a = max(a, max(c.r,max(c.g,c.b)));
+  o = vec4(min(c,1.), min(a,1.));
+}`;
+
+interface Item { cv: HTMLCanvasElement; cx: CanvasRenderingContext2D; scene: Scene; st: Stage; seen: boolean; dpr: number; last: number; onLive?: () => void; live: boolean }
+
+let gl: Gl | null = null, glCv: HTMLCanvasElement | null = null, prog: Prog | null = null, tri: (() => void) | null = null;
+let raf = 0, starting = false, broken = false, reuse = 1;
+const items = new Set<Item>();
+const A = new Float32Array(MAX * 4), B = new Float32Array(MAX * 4);
+let slow = 0, seenFrames = 0, spent = 0, prev = 0;
+
+function boot(force: boolean): boolean {
+  if (gl || broken) return !broken;
+  glCv = document.createElement("canvas"); glCv.width = 16; glCv.height = 16;
+  gl = glCv.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false }) as Gl | null;
+  if (!gl || (softwareGl(gl) && !force)) { gl?.getExtension("WEBGL_lose_context")?.loseContext(); gl = null; broken = true; return false; }
+  starting = true;
+  tri = screen(gl);
+  programs(gl, [FS], ([p]) => { prog = p; starting = false; wake(); }, () => { broken = true; starting = false; });
+  glCv.addEventListener("webglcontextlost", () => { gl = null; prog = null; broken = true; });
+  return true;
+}
+
+function frame(now: number) {
+  raf = 0;
+  if (!gl || !prog || !glCv || !tri || document.hidden) return;
+  let any = false;
+  for (const it of items) {
+    if (!it.seen) continue;
+    any = true;
+    const { cv, st } = it, w = cv.clientWidth, h = cv.clientHeight;
+    if (w < 2 || h < 2) continue;
+    it.dpr = Math.min(window.devicePixelRatio || 1, 2) * reuse;
+    const pw = Math.round(w * it.dpr), ph = Math.round(h * it.dpr);
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    if (glCv.width < pw) glCv.width = pw;
+    if (glCv.height < ph) glCv.height = ph;
+    st.dt = it.last ? Math.min(0.05, (now - it.last) / 1000) : 1 / 60; it.last = now; st.t += st.dt; st.w = w; st.h = h;
+    const shot = it.scene(st), n = Math.min(MAX, shot.shapes.length), k = it.dpr;
+    for (let i = 0; i < n; i++) {
+      const s = shot.shapes[i], j = i * 4;
+      A[j] = s.x * k; A[j + 1] = s.y * k; A[j + 2] = (s.hx ?? 0) * k; A[j + 3] = (s.hy ?? 0) * k;
+      B[j] = s.r * k; B[j + 1] = s.tint ?? 0; B[j + 2] = Math.max(0.5, (s.k ?? 18) * k); B[j + 3] = 0;
+    }
+    gl.useProgram(prog.p);
+    gl.viewport(0, glCv.height - ph, pw, ph);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, glCv.height - ph, pw, ph);
+    gl.uniform4fv(prog.u.uA, A); gl.uniform4fv(prog.u.uB, B); gl.uniform1i(prog.u.uN, n);
+    gl.uniform2f(prog.u.uRes, pw, ph); gl.uniform1f(prog.u.uT, st.t % 1000); gl.uniform1f(prog.u.uBev, (shot.bevel ?? 22) * k); gl.uniform1f(prog.u.uGlow, shot.glow ?? 0.3);
+    gl.uniform4f(prog.u.uW, (shot.level ?? 0) * k, (shot.wave ?? 3) * k, shot.level === undefined ? 0 : 26 * k, shot.tint ?? 0);
+    tri();
+    it.cx.clearRect(0, 0, pw, ph);
+    it.cx.drawImage(glCv, 0, 0, pw, ph, 0, 0, pw, ph);
+    if (!it.live) { it.live = true; it.onLive?.(); }
+  }
+  if (prev && any) { const g = now - prev; if (g < 250) { seenFrames++; spent += g; } }
+  prev = now;
+  if (seenFrames >= 50) { const ms = spent / seenFrames; seenFrames = 0; spent = 0; slow = ms > 26 ? slow + 1 : 0; if (slow >= 2 && reuse > 0.5) { reuse *= 0.75; slow = 0; } }
+  if (any) raf = requestAnimationFrame(frame);
+}
+function wake() { if (!raf && prog && !document.hidden && [...items].some((i) => i.seen)) { prev = 0; for (const i of items) i.last = 0; raf = requestAnimationFrame(frame); } }
+
+/** Plays `scene` on `cv` whenever it is on screen. Returns the stop function; false-y machines keep the still picture. */
+export function mountGoo(cv: HTMLCanvasElement, scene: Scene, o: { force?: boolean; at?: number; onLive?: () => void; onStill?: () => void } = {}): () => void {
+  const cx = cv.getContext("2d");
+  if (!cx || !boot(!!o.force)) { o.onStill?.(); return () => {}; }
+  const host = cv.parentElement ?? cv;
+  const it: Item = { cv, cx, scene, seen: false, dpr: 1, last: 0, onLive: o.onLive, live: false, st: { w: 1, h: 1, t: o.at ?? 0, dt: 0, ptr: { x: 0, y: 0, on: false }, host } };
+  items.add(it);
+  const io = new IntersectionObserver((x) => { it.seen = x[x.length - 1].isIntersecting; wake(); }, { rootMargin: "60px" });
+  io.observe(cv);
+  const move = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); it.st.ptr = { x: e.clientX - r.left, y: e.clientY - r.top, on: true }; };
+  const off = () => { it.st.ptr.on = false; };
+  host.addEventListener("pointermove", move, { passive: true });
+  host.addEventListener("pointerleave", off);
+  document.addEventListener("visibilitychange", wake);
+  if (!starting) wake();
+  return () => { items.delete(it); io.disconnect(); host.removeEventListener("pointermove", move); host.removeEventListener("pointerleave", off); document.removeEventListener("visibilitychange", wake); };
+}

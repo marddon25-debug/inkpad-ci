@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function InkLaunchPage() {
   return (
     <div className="space-y-6">
-      <InkPageHead kicker="Launchpad" title="Launch a" accent="token." />
+      <InkPageHead scene="launch" title="Launch a" accent="token." />
       <InkGate><InkLaunchForm /></InkGate>
     </div>
   );

@@ -2,65 +2,107 @@
 // INK Launcher's Portfolio: the connected wallet's ETH and the INK Launcher tokens it holds on Ink, from the app's own wallet read
 // (/api/wallet?chain=ink-mainnet&address=<the wallet>, one request, nothing signs). A read that did not answer prints
 // "-", never 0 (WalletInfo.unread).
+import { useMemo, useRef } from "react";
 import Link from "next/link";
 import { useAccount } from "wagmi";
 import { usePoll } from "@/lib/client/poll";
 import { withBase } from "@/lib/basePath";
-import { Avatar, Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui";
 import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
 import { fmtAmount, fmtUsdCompact, shortAddr } from "@/lib/format";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
-import { inkPortfolioRows, type InkWallet } from "@/lib/inkpad/portfolio";
+import { inkPortfolioRows, inkPrices, type InkWallet } from "@/lib/inkpad/portfolio";
+import type { TokenSummary } from "@/components/TokenCard";
+import { UNREAD_QUOTE_USD } from "@/lib/unread";
+import { InkEth } from "./InkBrand";
+import { inkApi, inkChain } from "./inkChain";
+import { InkPageHead } from "./InkPageHead";
+import { InkScene } from "./InkStage";
+import { InkFace } from "./InkToken";
+
+/** The wallet as drops of ink: ETH and each token it holds, each as large as its share of the total, with its own logo.
+ *  Before a wallet is read it is a plain handful (decoration). */
+function Held({ parts }: { parts: { key: string; usd: number; face: React.ReactNode }[] }) {
+  const w = useRef<number[]>([]);
+  w.current = parts.map((p) => p.usd);
+  const real = parts.length > 0;
+  return (
+    <InkScene key={real ? "held" : "plain"} still="hold" eager make={(e) => (real ? e.holdScene(() => w.current) : e.holdScene())}>
+      {parts.map((p, i) => <span key={i} data-pin={`h${i}`} className="grid h-10 w-10 place-items-center text-white">{p.face}</span>)}
+    </InkScene>
+  );
+}
 
 export function InkPortfolio() {
   const { address, isConnected } = useAccount();
   const url = isConnected && address ? withBase(`/api/wallet?chain=${encodeURIComponent(INKPAD.chainKey)}&address=${address}`) : null;
   const { data, error } = usePoll<InkWallet>(url, { every: 20_000 });
+  // the prices: the same token feed the board shows (the wallet read has balances only)
+  const feed = usePoll<{ tokens: TokenSummary[] }>(url && inkChain() ? inkApi.tokens() : null, { every: 15_000, persist: true });
+  const prices = useMemo(() => inkPrices(feed.data?.tokens ?? [], UNREAD_QUOTE_USD), [feed.data?.tokens]);
+
+  const v = data && address ? inkPortfolioRows(data, prices) : null;
+  const parts = [
+    ...(v?.ethUsd ? [{ key: "eth", usd: v.ethUsd, face: <InkEth size={26} /> }] : []),
+    ...(v?.rows ?? []).filter((h) => (h.valueUsd ?? 0) > 0).map((h) => ({ key: h.address, usd: h.valueUsd ?? 0, face: <InkFace address={h.address} symbol={h.symbol} logo={h.logo} size={36} /> })),
+  ].sort((a, b) => b.usd - a.usd).slice(0, 10);
+  const head = <InkPageHead title="Your" accent="portfolio." picture={<Held parts={parts} />} />;
 
   if (!isConnected || !address) {
     return (
-      <div className="card mx-auto max-w-xl space-y-4 p-6 text-center" data-ink-portfolio-connect>
-        <p className="text-[14px] text-mut">Connect a wallet to see your ETH and tokens on {INKPAD.chainLabel}.</p>
-        <ConnectNetworkButton network="evm" label="Connect a wallet" fullWidth />
-      </div>
+      <>
+        {head}
+        <div className="card mx-auto max-w-xl space-y-4 p-6 text-center" data-ink-portfolio-connect>
+          <p className="text-[14px] text-mut">Connect a wallet to see your ETH and tokens on {INKPAD.chainLabel}.</p>
+          <ConnectNetworkButton network="evm" label="Connect a wallet" fullWidth />
+        </div>
+      </>
     );
   }
-  if (!data) {
-    return error
-      ? <p role="alert" className="py-10 text-center text-sm text-mut">Could not read your wallet on {INKPAD.chainLabel}. Retrying.</p>
-      : <div className="space-y-2">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-[60px] rounded-xl" />)}</div>;
+  if (!v) {
+    return (
+      <>
+        {head}
+        {error
+          ? <p role="alert" className="py-10 text-center text-sm text-mut">Could not read your wallet on {INKPAD.chainLabel}. Retrying.</p>
+          : <div className="space-y-2">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-[68px] !rounded-[22px]" />)}</div>}
+      </>
+    );
   }
-  const v = inkPortfolioRows(data);
+  const usd = (n: number | null) => (n === null ? "-" : fmtUsdCompact(n));
+  const total = v.ethUsd !== null && v.tokensUsd !== null ? fmtUsdCompact(v.ethUsd + v.tokensUsd) : "-";
   return (
     <div className="space-y-4" data-ink-portfolio>
-      <div className="card grid grid-cols-2 gap-4 p-5">
-        <div><div className="text-[11.5px] text-mut">Wallet</div><div className="num mt-1 text-[15px] font-semibold text-fg">{shortAddr(address)}</div></div>
-        <div><div className="text-[11.5px] text-mut">ETH on {INKPAD.chainLabel}</div><div className="num mt-1 text-[15px] font-semibold text-fg" data-ink-eth>{v.eth}</div></div>
+      {head}
+      <div className="card grid grid-cols-2 gap-x-4 gap-y-5 p-5 sm:grid-cols-3 sm:p-6">
+        <div className="col-span-2 sm:col-span-1"><div className="text-[12.5px] text-mut">Total value</div><div key={total} className="lq-num lq-roll mt-1 text-[40px] leading-none" data-ink-total>{total}</div><div className="num mt-2 text-[12.5px] text-mut">{shortAddr(address)}</div></div>
+        <div><div className="text-[12.5px] text-mut">ETH on {INKPAD.chainLabel}</div><div className="lq-num mt-1.5 text-[20px] leading-tight" data-ink-eth>{v.eth}</div><div className="num mt-0.5 text-[12px] text-mut">{usd(v.ethUsd)}</div></div>
+        <div><div className="text-[12.5px] text-mut">Tokens</div><div className="lq-num mt-1.5 text-[20px] leading-tight">{usd(v.tokensUsd)}</div><div className="num mt-0.5 text-[12px] text-mut">{v.unreadHoldings ? "-" : `${v.rows.length} held`}</div></div>
       </div>
       <section className="card p-4 sm:p-5" aria-labelledby="ink-holdings">
-        <h2 id="ink-holdings" className="text-[15px] font-semibold text-fg">Tokens</h2>
+        <h2 id="ink-holdings" className="lq-h3 px-1 !text-[21px]">Tokens</h2>
         {v.unreadHoldings ? (
           <p className="mt-3 text-[13px] text-mut">Your tokens could not be read just now. Retrying.</p>
         ) : v.rows.length === 0 ? (
           <p className="mt-3 text-[13px] text-mut">You hold no {INKPAD.name} tokens yet. <Link href="/ink" prefetch={false} className="font-semibold text-acc hover:underline">Find one</Link> or <Link href="/ink/launch" prefetch={false} className="font-semibold text-acc hover:underline">launch your own</Link>.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-white/[0.06]" data-ink-holdings>
+          <ul className="mt-2" data-ink-holdings>
             {v.rows.map((h) => {
               const href = inkTokenHref(h.address);
               const body = (
-                <span className="flex min-h-[56px] items-center gap-3 py-2">
-                  <Avatar address={h.address} symbol={h.symbol} logo={h.logo} size={32} />
+                <span className="flex min-h-[68px] items-center gap-3.5">
+                  <InkFace address={h.address} symbol={h.symbol} logo={h.logo} size={42} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-semibold text-fg">{h.name || "-"}</span>
-                    <span className="block truncate text-[12px] text-mut">${h.symbol || "-"}</span>
+                    <span className="block truncate text-[16px] font-bold leading-tight text-fg">{h.name || "-"}</span>
+                    <span className="mt-0.5 block truncate text-[13px] text-mut">${h.symbol || "-"}</span>
                   </span>
                   <span className="text-right">
-                    <span className="num block text-[14px] font-semibold text-fg">{fmtAmount(h.balance)}</span>
-                    <span className="num block text-[12px] text-mut">{h.valueUsd === null ? "-" : fmtUsdCompact(h.valueUsd)}</span>
+                    <span className="lq-num block text-[18px] leading-tight">{usd(h.valueUsd)}</span>
+                    <span className="num mt-0.5 block text-[13px] text-mut">{fmtAmount(h.balance)}</span>
                   </span>
                 </span>
               );
-              return <li key={h.address}>{href ? <Link href={href} prefetch={false} className="block rounded-lg hover:bg-white/[0.03]">{body}</Link> : body}</li>;
+              return <li key={h.address}>{href ? <Link href={href} prefetch={false} className="lq-own block" data-fill>{body}</Link> : body}</li>;
             })}
           </ul>
         )}

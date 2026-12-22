@@ -149,23 +149,46 @@ async function fillCap(page) {
   return unit;
 }
 
+// What sticks out of the screen sideways. The INK shell clips its overflow, so the page's own width says nothing: every
+// element is measured, and only one inside a scroller or a clipped picture of its own may reach past the edge.
+const sticksOut = () => {
+  const W = document.documentElement.clientWidth, out = [];
+  const shell = (q) => !q || q === document.body || q === document.documentElement || q.id === "main-content" || q.classList.contains("lq");
+  for (const el of document.querySelectorAll("header *, main *, footer *")) {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0 && (r.right > W + 1 || r.left < -1)) || getComputedStyle(el).pointerEvents === "none") continue;
+    let held = false;
+    for (let q = el.parentElement; !shell(q) && !held; q = q.parentElement) held = /hidden|clip|auto|scroll/.test(getComputedStyle(q).overflowX);
+    if (!held) { out.push(`${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className).slice(0, 40)} ${Math.round(r.left)}..${Math.round(r.right)}`); if (out.length >= 3) break; }
+  }
+  return out;
+};
+
+// One screen of a page as a visitor sees it with that part in front of them, on a phone and on a computer.
+async function view(page, name, sel, up = 100) {
+  for (const [label, vp] of [["mobile", { width: 390, height: 844 }], ["desktop", { width: 1440, height: 900 }]]) {
+    await page.setViewportSize(vp);
+    await page.evaluate(([q, u]) => { const e = q ? document.querySelector(q) : null; window.scrollTo({ top: e ? e.getBoundingClientRect().top + window.scrollY - u : 0, behavior: "instant" }); }, [sel, up]);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${SHOTS}/${name}-${label}.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+
 async function shot(page, name) {
   for (const [label, vp] of [["mobile", { width: 390, height: 844 }], ["desktop", { width: 1440, height: 900 }]]) {
     await page.setViewportSize(vp);
     await page.waitForTimeout(300);
     if (label === "mobile") {
       // polish checks on the phone layout: nothing wider than the screen, no emoji, no tab for a switched-off feature
+      const wide = await page.evaluate(sticksOut);
       const m = await page.evaluate(() => {
-        const w = window.innerWidth, wide = [];
-        for (const el of document.querySelectorAll("main *, footer *")) {
-          const r = el.getBoundingClientRect();
-          if (r.width > 0 && r.right > w + 1 && getComputedStyle(el).pointerEvents !== "none" && !el.closest("[class*=overflow-hidden]") && !el.closest("[class*=overflow-x-auto],[class*=overflow-auto],[class*=overflow-x-scroll]")) { wide.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 40)} right=${Math.round(r.right)}`); if (wide.length >= 3) break; }
-        }
+        const w = window.innerWidth;
         const text = document.body.innerText;
         const emoji = (text.match(/\p{Extended_Pictographic}/gu) || []).filter((c) => !/[\u2190-\u21ff\u2122\u00a9\u00ae]/.test(c)).slice(0, 5);
-        return { page: document.documentElement.scrollWidth - w, wide, emoji, airdrop: /\bAirdrop\b/.test(text) };
+        return { page: document.documentElement.scrollWidth - w, emoji, airdrop: /\bAirdrop\b/.test(text) };
       });
-      check(m.page <= 1 && m.wide.length === 0, `Polish ${name}: nothing overflows a 390 px phone screen${m.page > 1 || m.wide.length ? ` (page +${m.page}px; ${m.wide.join(" | ")})` : ""}`);
+      check(m.page <= 1 && wide.length === 0, `Polish ${name}: nothing overflows a 390 px phone screen${m.page > 1 || wide.length ? ` (page +${m.page}px; ${wide.join(" | ")})` : ""}`);
       check(m.emoji.length === 0, `Polish ${name}: no emoji${m.emoji.length ? ` (${m.emoji.join(" ")})` : ""}`);
       if (!process.env.NEXT_PUBLIC_INK_AIRDROP) check(!m.airdrop, `Polish ${name}: no Airdrop tab or text while the airdrop is switched off`);
     }
@@ -235,9 +258,22 @@ async function main() {
   };
   const landed = async (what) => { speed(`${what} (click to landed on chain)`, Date.now() - clickedAt); await gasOfLast(what); };
 
+  // The fork starts with nothing read, so the first list of tokens is asked for until it answers: the pages below are then
+  // met as on a running site, and a list that never answers fails here by its own name.
+  await section("First list", async () => {
+    for (const [what, path] of [["list of tokens", "/api/tokens?chain=ink-mainnet&listed=1"], ["board's figures", "/api/ink-board"]]) {
+      const t0 = Date.now();
+      let last = "no answer";
+      const ok = await waitFor(async () => { const r = await page.request.get(`${BASE}${path}`, { timeout: 60_000 }).catch(() => null); last = r ? `status ${r.status()}` : "no answer"; return r && r.ok(); }, 120_000, what).catch(() => false);
+      speed(`first ${what} on a cold chain`, Date.now() - t0);
+      check(!!ok, `First list: the ${what} answers within 120 s on a cold chain (${last})`);
+    }
+  });
+
   await section("Discover", async () => {
-    await page.goto(`${BASE}/ink`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/ink`, { waitUntil: "domcontentloaded" });
     await page.locator("[data-ink-discover]").waitFor({ timeout: 60_000 });
+    await page.locator("[data-ink-row], [data-ink-card], [data-ink-empty]").first().waitFor({ timeout: 60_000 });
     check(!(await page.locator("[data-ink-off]").count()), "Discover: INK Launcher is switched on in this build");
     await brandCheck(page, "Discover");
     const terms = await waitFor(async () => { const t = await page.locator("[data-ink-terms]").innerText(); return /\d+(\.\d+)?%/.test(t) ? t : null; }, 60_000, "pad terms read from chain");
@@ -249,7 +285,7 @@ async function main() {
     check(!/One transaction creates/.test(hero), "Discover: no description sentence under the headline");
     // (the page's own wording, without the token cards: on the fork of the live chain the board carries the two real
     // tokens launched on the curve before launches became pool only, and their cards say so truthfully)
-    const own = await page.locator("[data-ink-discover]").evaluate((el) => { const c = el.cloneNode(true); c.querySelectorAll(".ink-card").forEach((x) => x.remove()); return c.textContent || ""; });
+    const own = await page.locator("[data-ink-discover]").evaluate((el) => { const c = el.cloneNode(true); c.querySelectorAll("[data-ink-row], [data-ink-card], [data-ink-trend-row]").forEach((x) => x.remove()); return c.textContent || ""; });
     check(!/bonding curve|graduat/i.test(own), "Discover: no curve or graduation wording in the page's own text (launches are pool only)");
     await shot(page, "discover");
   });
@@ -304,10 +340,19 @@ async function main() {
       check(est !== null && Math.abs(est - 2) < 0.05 && Number(await page.locator("[data-ink-pool-buy]").inputValue()) > 0, `Launch: asking for 2% of the supply fills in the buy (${await page.locator("[data-ink-pool-buy]").inputValue()}), estimate ${est}%`);
     } else check(false, "Launch: the share-of-supply helper is not shown");
     await page.locator("[data-ink-pool-buy]").fill("0.05");
+    if (await page.locator("[data-ink-share-pct]").count()) check((await page.locator("[data-ink-share-pct]").inputValue()) === "", "Launch: changing the buy by hand empties the share field, so it never contradicts the estimate");
     await page.locator("[data-ink-bundle] summary").click();
     await page.getByRole("button", { name: "Add a wallet" }).click();
     await page.getByPlaceholder("0x wallet").first().fill(FRIEND); // the other wallet (the marketing wallet field comes later)
     await page.locator("[data-ink-wallet-amount]").first().fill("0.02");
+    // with another wallet in the launch, a share still means the whole opening buy: your own part shrinks to fit
+    if (await page.locator("[data-ink-share-pct]").count()) {
+      await page.locator("[data-ink-share-pct]").fill("2");
+      await page.waitForTimeout(400);
+      const est = Number((/about ([\d.]+)%/i.exec((await page.locator("[data-ink-share]").innerText()).replace(/\s+/g, " ")) || [])[1]);
+      check(Math.abs(est - 2) < 0.05, `Launch: 2% with another wallet in the launch is 2% for all of it together (estimate ${est}%, own buy ${await page.locator("[data-ink-pool-buy]").inputValue()})`);
+      await page.locator("[data-ink-pool-buy]").fill("0.05");
+    }
     await shot(page, "launch-filled");
     // the form's estimate of the supply the whole opening buy (0.07 ETH) gets, to compare with what lands
     const estPct = await waitFor(async () => { const m = /about ([\d.]+)%/i.exec((await page.locator("[data-ink-share]").innerText().catch(() => "")).replace(/\s+/g, " ")); return m ? Number(m[1]) : null; }, 10_000, "estimate before launch").catch(() => null);
@@ -318,6 +363,11 @@ async function main() {
     await btn.click();
     await page.locator("[data-ink-launched]").waitFor({ timeout: 240_000 });
     speed("pool launch with an opening buy for two wallets, then the hand-over (click to all landed)", Date.now() - tLaunch);
+    {
+      await page.waitForTimeout(800);
+      const v = await page.evaluate(() => { const r = document.querySelector("[data-ink-launched]").getBoundingClientRect(); const h = document.querySelector("[data-ink-nav] header").getBoundingClientRect(); return { top: Math.round(r.top), head: Math.round(h.bottom), bottom: Math.round(r.bottom), vh: innerHeight }; });
+      check(v.top >= v.head && v.bottom <= v.vh, `Launch: the result is fully on screen once the launch lands (card ${v.top} to ${v.bottom}, header ends at ${v.head}, screen ${v.vh})`);
+    }
     const sent = (await page.locator("[data-ink-sent]").count()) > 0;
     const sendProblem = (await page.locator("[data-ink-send-problem]").count()) > 0 ? await page.locator("[data-ink-send-problem]").innerText() : "";
     check(sent && !sendProblem, `Launch: the other wallet's tokens were sent after the launch landed${sendProblem ? ` (${sendProblem.slice(0, 160)})` : ""}`);
@@ -553,9 +603,10 @@ async function main() {
       }
       // Discover now leads with the token and lists it under Trending and on the board
       await page.goto(`${BASE}/ink`, { waitUntil: "networkidle" });
-      // the cards carry the token's 24 h volume (the trades this run made), not a dash
-      const cardVol = await waitFor(async () => { const t = (await page.locator(`[data-ink-board] a[href$="/token/${token}"]`).first().innerText()).replace(/\s+/g, " "); const m = /Vol 24h\s*(\$[\d.,]+[KMB]?)/i.exec(t); return m ? m[1] : null; }, 60_000, "24 h volume on the card").catch(() => "-");
-      check(cardVol !== "-", `Discover: the token's card shows its 24 h volume (${cardVol})`);
+      // the board's lines carry the token's 24 h volume (the trades this run made), not a dash
+      const rowVol = await waitFor(async () => { const t = (await page.locator(`[data-ink-row][href$="/token/${token}"] [data-ink-vol]`).first().innerText()).trim(); return /^\$[\d.,]+[KMB]?$/.test(t) ? t : null; }, 60_000, "24 h volume on the line").catch(() => "-");
+      check(rowVol !== "-", `Discover: the token's line shows its 24 h volume (${rowVol})`);
+      check((await page.locator("[data-ink-row]", { hasText: "DROP" }).first().locator('img[alt="DROP logo"]').count()) === 1, "Discover: the token's own logo is on its line");
       // (on the fork of the live pad a real token may out-trade this one, so the first card is only required to be a token)
       const lead = (await page.locator("[data-ink-trend-row] a").first().innerText().catch(() => "")).replace(/\s+/g, " ");
       check(/^\$|\$\w/.test(lead) && /market cap\s*\$/i.test(lead) && /vol 24h/i.test(lead) && /holders/i.test(lead), `Discover: the Trending carousel opens on a token with its market cap, volume and holders (${lead.slice(0, 110) || "not shown"})`);
@@ -563,9 +614,19 @@ async function main() {
         const order = await page.evaluate(() => ["[data-ink-trend-row]", "[data-ink-board]", "[data-ink-bento]", "[data-ink-steps]", "[data-ink-fees]"].map((q) => { const e = document.querySelector(q); return e ? Math.round(e.getBoundingClientRect().top + window.scrollY) : -1; }));
         check(order.every((y, i) => y > 0 && (i === 0 || y > order[i - 1])), `Discover: the board comes straight after Trending, then the tools, the steps and the fees (tops ${order.join(", ")})`);
       }
+      // the same tokens as cards, on one press, and the choice is kept for the next visit
+      await page.locator("[data-ink-board]").getByRole("button", { name: "Grid", exact: true }).click();
       const mine = page.locator("[data-ink-card]", { hasText: "DROP" });
+      await mine.first().waitFor({ timeout: 15_000 }).catch(() => {});
       check((await page.locator("[data-ink-trend-row] a").count()) >= 1 && (await mine.count()) >= 1, "Discover: there is a Trending row and the launched token is on the board");
       check((await mine.first().locator('img[alt="DROP logo"]').count()) === 1, "Discover: the token's own logo is on its card");
+      const cardVol = (/Vol 24h\s*(\$[\d.,]+[KMB]?)/i.exec((await page.locator(`[data-ink-card][href$="/token/${token}"]`).first().innerText().catch(() => "")).replace(/\s+/g, " ")) || [])[1] ?? "-";
+      check(cardVol !== "-", `Discover: the token's card shows its 24 h volume (${cardVol})`);
+      await view(page, "discover-grid", "#markets");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      check(await mine.first().waitFor({ timeout: 30_000 }).then(() => true, () => false), "Discover: Grid is remembered on the next visit");
+      await page.locator("[data-ink-board]").getByRole("button", { name: "List", exact: true }).click();
+      await page.locator("[data-ink-row]").first().waitFor({ timeout: 15_000 });
       await shot(page, "discover-with-token");
       // The home's landing sections (2026-12-21 redesign): the price line names the token, the carousel carries it,
       // the bento links every tool, the steps answer a click, and the fee example adds up from the read figures.
@@ -579,8 +640,13 @@ async function main() {
         let dead = [];
         for (const [n, h] of bento) { const r = await page.request.get(new URL(h, page.url()).href).catch(() => null); if (!r || r.status() >= 400) dead.push(`${n} ${r ? r.status() : "no answer"}`); }
         check(dead.length === 0, `Home: every bento link opens (${dead.join(", ") || "none dead"})`);
-        await page.locator("[data-ink-steps] button", { hasText: "Many wallets, one click" }).click();
-        check(/Up to 300 wallets/.test(await page.locator("[data-ink-discover]").innerText()), "Home: clicking a step shows that step");
+        check(/Up to 300 wallets/.test(await page.locator('[data-ink-bento="Bundler"]').innerText()), "Home: the Bundler's tile says how many wallets it takes");
+        for (const [name, says] of [["It pays you", /Creator tax on every trade/], ["Sign it", /1,000,000,000 supply/]]) {
+          await page.locator("[data-ink-steps] button", { hasText: name }).click();
+          const li = page.locator('[data-ink-steps] li[data-on="1"]');
+          const ok = await waitFor(async () => { const t = await li.innerText(); return t.includes(name) && says.test(t) && (await li.locator(".lq-chips").evaluate((e) => e.getBoundingClientRect().height > 10 && Number(getComputedStyle(e).opacity) > 0.9)); }, 10_000, "the step").catch(() => false);
+          check(!!ok, `Home: pressing "${name}" opens that step`);
+        }
         const fees = (await page.locator("[data-ink-fees]").innerText()).replace(/\s+/g, " ");
         check(/Platform fee\s*[\d.]+ ETH/.test(fees) && /Total fee\s*[\d.]+ ETH/.test(fees), `Home: the fee example adds up from the read figures (${(/Total fee\s*([^)]*\))/.exec(fees) || [])[1] ?? fees.slice(0, 120)})`);
         // the example's lines add up to its total, the site fee included
@@ -594,19 +660,21 @@ async function main() {
         for (const [w, h] of [[390, 844], [1440, 900]]) {
           await page.setViewportSize({ width: w, height: h });
           await page.waitForTimeout(250);
-          const cut = await page.evaluate(() => [...document.querySelectorAll("[data-ink-terms] .truncate")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
-          check(cut.length === 0, `Home: no hero figure is cut off at ${w} px (${cut.join(", ") || "none"})`);
+          const seen = await page.evaluate(() => [...document.querySelectorAll("[data-ink-terms] b, [data-ink-terms] span")].map((e) => [e.textContent, e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline"]));
+          const cut = seen.filter(([, c]) => c).map(([t]) => t);
+          check(seen.length >= 8 && cut.length === 0, `Home: no hero figure is cut off at ${w} px (${seen.length} read, cut: ${cut.join(", ") || "none"})`);
         }
         {
           const gaps = await page.evaluate(() => { const g = document.querySelector("[data-ink-bento]").parentElement; const cs = getComputedStyle(g); const cols = cs.gridTemplateColumns.split(" ").length; let cells = 0; for (const c of g.children) { const r = getComputedStyle(c); const span = (v) => { const m = /span (\d+)/.exec(v); return m ? Number(m[1]) : 1; }; cells += span(r.gridColumnStart + " " + r.gridColumnEnd) * span(r.gridRowStart + " " + r.gridRowEnd); } return { cols, cells }; });
           check(gaps.cells % gaps.cols === 0, `Home: the tool cards fill their grid with no empty cell (${gaps.cells} cells in ${gaps.cols} columns)`);
         }
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await shot(page, "home-top");
-        await page.locator("[data-ink-steps]").scrollIntoViewIfNeeded();
-        await shot(page, "home-steps");
-        await page.locator("[data-ink-fees]").scrollIntoViewIfNeeded();
-        await shot(page, "home-fees");
+        await view(page, "home-top", null);
+        await view(page, "home-trending", "[data-ink-trend-row]", 180);
+        await view(page, "home-board", "#markets");
+        await view(page, "home-tools", "[data-ink-bento]", 200);
+        await view(page, "home-steps", ".lq-story", -600);
+        await view(page, "home-fees", "[data-ink-fees]", 200);
+        await view(page, "home-end", ".lq-end", 60);
       }
     });
   } else {
@@ -628,14 +696,56 @@ async function main() {
       const box = async (sel) => page.locator(sel).first().boundingBox();
       const [c, t] = [await box('section[aria-label="Price chart"]'), await box(".trade-panel")];
       check(!!c && !!t && t.x >= c.x + c.width - 1, `Terminal: on a wide screen the trade box is beside the chart (chart ends at ${c ? Math.round(c.x + c.width) : "-"}, trade box starts at ${t ? Math.round(t.x) : "-"})`);
+      const cta = await page.evaluate(() => { const b = [...document.querySelectorAll(".trade-panel button")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height >= 40 && e.getBoundingClientRect().width > 200).pop(); const r = b?.getBoundingClientRect(); return r ? { text: (b.textContent || "").trim().slice(0, 40), bottom: Math.round(r.bottom + window.scrollY) } : null; });
+      check(!!cta && cta.bottom <= 900, `Terminal: the trade button is on the first screen at 1440 x 900 (${cta ? `"${cta.text}" ends at ${cta.bottom}` : "not found"})`);
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.waitForTimeout(300);
+      const wide = await box('section[aria-label="Price chart"]');
+      check(!!wide && !!c && wide.width > c.width + 250, `Terminal: a wider screen gives the chart more room (${c ? Math.round(c.width) : "-"} px at 1440, ${wide ? Math.round(wide.width) : "-"} px at 1920)`);
+      await shot(page, "terminal-1920");
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForTimeout(300);
       const [c2, t2, l2] = [await box('section[aria-label="Price chart"]'), await box(".trade-panel"), await box('[aria-labelledby="ink-tape"]')];
       check(!!c2 && !!t2 && !!l2 && t2.y >= c2.y + c2.height - 1 && l2.y >= t2.y + t2.height - 1, "Terminal: on a phone the trade box comes straight after the chart, before the trades list");
+      {
+        // phone: price + Buy / Sell in thumb reach while the trade box is off screen; a tap opens the box on that side
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const dock = page.locator("[data-ink-dock]");
+        const shown = await dock.waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false);
+        const d = shown ? await dock.boundingBox() : null;
+        const bar = await box("[data-ink-tabbar]");
+        check(!!d && !!bar && d.y > 844 * 0.7 && Math.abs(d.y + d.height - bar.y) <= 1, `Phone dock: price, Buy and Sell sit right above the tab bar (${d ? `${Math.round(d.y)} to ${Math.round(d.y + d.height)}, bar from ${bar ? Math.round(bar.y) : "-"}` : "not shown"})`);
+        const txt = shown ? (await dock.innerText()).replace(/\s+/g, " ") : "";
+        check(/\$DROP/.test(txt) && /\$0\.|\$[1-9]/.test(txt), `Phone dock: names the token and its live price ("${txt}")`);
+        await page.screenshot({ path: `${SHOTS}/terminal-dock-phone.png` });
+        if (shown) {
+          await dock.getByRole("button", { name: "Sell", exact: true }).click();
+          await page.waitForTimeout(1200);
+          const after = await page.evaluate(() => { const p = document.getElementById("ink-trade").getBoundingClientRect(); const on = [...document.querySelectorAll('#ink-trade [aria-pressed="true"], #ink-trade [aria-selected="true"]')].map((e) => (e.textContent || "").trim().toLowerCase()); return { top: Math.round(p.top), bottom: Math.round(p.bottom), on, dock: !!document.querySelector("[data-ink-dock]") }; });
+          check(after.on.includes("sell") && after.top < 844 * 0.6 && after.bottom > 0 && !after.dock, `Phone dock: Sell opens the trade box on its sell side and the dock steps aside (box from ${after.top} to ${after.bottom}, on: ${after.on.join(", ") || "nothing"}${after.dock ? ", dock still shown" : ""})`);
+          await page.screenshot({ path: `${SHOTS}/terminal-dock-sell-phone.png` });
+          await page.evaluate(() => window.dispatchEvent(new CustomEvent("trade:side", { detail: "buy" })));
+        }
+        const over = await page.evaluate(() => { const t = document.querySelector('[aria-labelledby="ink-tape"] .overflow-x-auto'); return t ? t.scrollWidth - t.clientWidth : null; });
+        const act = await page.evaluate(() => { const r = [...document.querySelectorAll("[data-ink-actions] > *")].map((e) => { const b = e.getBoundingClientRect(); return Math.round((b.top + b.height / 2) / 4); }); return { n: r.length, rows: new Set(r).size }; }); // (centres: a link and a button may differ by a few px in height)
+        check(act.n >= 3 && act.rows === 1, `Token header: its buttons sit in one row on a 390 px screen (${act.n} buttons, ${act.rows} row(s))`);
+        check(over !== null && over <= 1, `Trades list: every column fits a 390 px screen (${over === null ? "no table" : `${over} px cut off`})`);
+      }
       await page.setViewportSize({ width: 1440, height: 900 });
     }
     const tape = await waitFor(async () => { const n = await page.locator('[aria-labelledby="ink-tape"] tbody tr').count(); return n > 0 ? n : null; }, 60_000, "trades in the terminal").catch(() => 0);
     check(tape > 0, `Terminal: the token's trades are listed (${tape})`);
+    {
+      // Yours: this wallet's own trades only. Holders: the largest holders, or a plain line while they cannot be read
+      await page.locator('[data-ink-tape-tab="yours"]').click();
+      const mine = await waitFor(async () => { const r = await page.locator('[aria-labelledby="ink-tape"] tbody tr').allInnerTexts(); return r.length ? r : null; }, 15_000, "own trades").catch(() => []);
+      const s4 = `${ME.slice(0, 6)}…${ME.slice(-4)}`.toLowerCase();
+      check(mine.length > 0 && mine.every((r) => r.toLowerCase().includes(s4)), `Trades list: Yours shows only this wallet's trades (${mine.length})`);
+      await page.locator('[data-ink-tape-tab="holders"]').click();
+      const h = await waitFor(async () => { const n = await page.locator("[data-ink-holders] li").count(); const t = await page.locator('[aria-labelledby="ink-tape"]').innerText(); return n > 0 ? `${n} listed` : /could not be read|No wallet holds/.test(t) ? "said plainly that they did not read" : null; }, 15_000, "holders tab").catch(() => "");
+      check(!!h, `Trades list: Holders shows the largest holders or says they did not read (${h || "nothing shown"})`);
+      await page.locator('[data-ink-tape-tab="trades"]').click();
+    }
     check((await page.getByText("All tokens", { exact: true }).locator("visible=true").count()) === 0 || (await page.viewportSize()).width < 1024, "Terminal: no way-back link inside the terminal on a wide screen");
     // picking another token changes the view without leaving the page
     const other = await page.locator(`[data-ink-term-row]:not([data-ink-term-row="${token.toLowerCase()}"])`).first();
@@ -647,6 +757,118 @@ async function main() {
       check(page.url().includes(`t=${to}`) && page.url().includes("/ink/terminal"), "Terminal: picking a token switches the view and keeps the address in the link");
     } else log("NOTE Terminal: only one token is listed, so switching tokens was not exercised");
     await shot(page, "terminal");
+  });
+
+  // what a first visit costs on a slow phone line (1.6 Mbps down, 150 ms), and what one page change inside the app costs.
+  // Figures only, compared from run to run: a CI machine's times are not a phone's, the bytes are the same everywhere.
+  await section("Weight", async () => {
+    for (const [name, path] of [["home", "/ink"], ["terminal", "/ink/terminal"], ...(token ? [["token", `/ink/token/${token}`]] : [])]) {
+      const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      try {
+        const pg = await c.newPage();
+        const cdp = await c.newCDPSession(pg);
+        const kind = new Map(), bytes = {};
+        let rsc = 0;
+        await cdp.send("Network.enable");
+        await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 1_600_000 / 8, uploadThroughput: 750_000 / 8 });
+        cdp.on("Network.responseReceived", (e) => kind.set(e.requestId, [e.type, e.response.url]));
+        cdp.on("Network.loadingFinished", (e) => { const [t, u] = kind.get(e.requestId) || ["Other", ""]; if (/[?&]_rsc=/.test(u)) rsc += e.encodedDataLength; bytes[t] = (bytes[t] || 0) + e.encodedDataLength; });
+        await pg.addInitScript(() => { window.__lcp = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lcp = e.startTime; }).observe({ type: "largest-contentful-paint", buffered: true }); });
+        await pg.goto(`${BASE}${path}`, { waitUntil: "load", timeout: 60_000 });
+        await pg.waitForTimeout(3000);
+        const m = await pg.evaluate(() => ({ fcp: Math.round(performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? -1), lcp: Math.round(window.__lcp) }));
+        const kb = (n) => Math.round((n || 0) / 1024);
+        log(`WEIGHT ${name}: first paint ${m.fcp} ms, largest paint ${m.lcp} ms; page ${kb(bytes.Document)} KB, styles ${kb(bytes.Stylesheet)} KB, scripts ${kb(bytes.Script)} KB, fonts ${kb(bytes.Font)} KB, images ${kb(bytes.Image)} KB`);
+        check(m.fcp > 0 && m.fcp < 8_000, `Weight ${name}: something is on screen within 8 s on a slow phone line (${m.fcp} ms)`);
+        if (name === "home") {
+          rsc = 0;
+          const t0 = Date.now();
+          await pg.locator('[data-ink-tabbar] a[href$="/ink/launch"]').click();
+          await pg.waitForURL(/\/ink\/launch/, { timeout: 30_000 });
+          const ms = Date.now() - t0;
+          await pg.waitForTimeout(1500);
+          log(`WEIGHT page change (home to Launch): ${ms} ms, ${kb(rsc)} KB of page data`);
+        }
+      } finally { await c.close(); }
+    }
+  });
+
+  // The moving pictures. This machine has no graphics chip, so a visitor on it keeps the still ones; ?motion=force plays
+  // the same drawing on the processor, which proves that it draws and that it moves.
+  await section("Moving pictures", async () => {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    try {
+      const pg = await c.newPage(), bad = [];
+      pg.on("pageerror", (e) => bad.push(String(e).slice(0, 160)));
+      await pg.goto(`${BASE}/ink`, { waitUntil: "load" });
+      await pg.locator('[data-ink-bento="Bundler"]').scrollIntoViewIfNeeded();
+      const still = await waitFor(async () => { const r = await pg.locator("[data-ink-bento] .lq-still").evaluateAll((els) => els.slice(0, 5).map((e) => e.complete && e.naturalWidth > 0 && Number(getComputedStyle(e).opacity) > 0.9)); return r.length >= 5 && r.every(Boolean) ? r.length : null; }, 30_000, "stills").catch(() => 0);
+      check(still >= 5, `Pictures: with no graphics chip every tool keeps its still picture (${still} shown)`);
+      const live = async (sel, ms = 90_000) => pg.locator(sel).first().waitFor({ state: "attached", timeout: ms }).then(() => true, () => false);
+      const t0 = Date.now();
+      await pg.goto(`${BASE}/ink?motion=force`, { waitUntil: "load" });
+      check(await live('[data-ink-sea][data-live="on"]'), `Pictures: the home's first picture is drawn live (${Date.now() - t0} ms on the processor)`);
+      await pg.waitForTimeout(2500);
+      await pg.screenshot({ path: `${SHOTS}/motion-home-1.png` });
+      {
+        // only the drawing may differ between the two frames: everything over it is hidden and every other motion stopped
+        const css = await pg.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important} .lq-hero > :not([data-ink-sea]){visibility:hidden!important}" });
+        await pg.waitForTimeout(400);
+        const sea = pg.locator("[data-ink-sea]"), a = await sea.screenshot();
+        await pg.waitForTimeout(1500);
+        const b = await sea.screenshot();
+        check(!a.equals(b), "Pictures: the ink on the home moves");
+        await css.evaluate((e) => e.remove());
+      }
+      const moves = async (where, sel) => {
+        const cv = pg.locator(sel).first();
+        await cv.scrollIntoViewIfNeeded().catch(() => {});
+        if (!(await live(`${sel}[data-live="on"]`, 60_000))) return check(false, `Pictures: ${where} is drawn live`);
+        const frame = () => cv.locator("canvas").evaluate((e) => { const x = e.getContext("2d"), d = x ? x.getImageData(0, 0, e.width, e.height).data : []; let ink = 0, sum = 0; for (let i = 3; i < d.length; i += 4) { if (d[i] > 8) ink++; sum = (sum * 31 + d[i] + d[i - 1]) >>> 0; } return { ink: d.length ? ink / (d.length / 4) : 0, sum }; });
+        const f1 = await frame();
+        await pg.waitForTimeout(1200);
+        const f2 = await frame();
+        check(f1.ink > 0.01 && f1.sum !== f2.sum, `Pictures: ${where} is drawn live and moves (${Math.round(f1.ink * 100)}% of it inked${f1.sum === f2.sum ? ", two equal frames" : ""})`);
+      };
+      for (const t of ["Launch a token", "Terminal", "Bundler", "Bridge", "Portfolio", "Tools"]) await moves(`the ${t} tile`, `[data-ink-bento="${t}"] [data-ink-scene]`);
+      await moves("the fee picture", "[data-ink-fees] [data-ink-scene]");
+      await pg.screenshot({ path: `${SHOTS}/motion-home-fees.png` });
+      for (const p of ["launch", "bundle", "bridge", "tools", "docs"]) {
+        await pg.goto(`${BASE}/ink/${p}?motion=force`, { waitUntil: "load" });
+        await moves(`the ${p} page's picture`, "main [data-ink-scene]");
+        await pg.screenshot({ path: `${SHOTS}/motion-${p}.png` });
+      }
+      check(bad.length === 0, `Pictures: no script error while they play (${bad.slice(0, 2).join(" | ") || "none"})`);
+    } finally { await c.close(); }
+    // a visitor who asked for less motion: nothing plays, nothing is missing
+    const calm = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+    try {
+      const pg = await calm.newPage();
+      await pg.goto(`${BASE}/ink`, { waitUntil: "load" });
+      await pg.locator("[data-ink-steps]").scrollIntoViewIfNeeded();
+      await pg.waitForTimeout(2500);
+      const r = await pg.evaluate(() => ({
+        live: document.querySelectorAll('[data-live="on"]').length,
+        playing: document.getAnimations().filter((a) => a.playState === "running").map((a) => a.animationName || a.transitionProperty || "?").slice(0, 4),
+        letters: [...document.querySelectorAll("#ink-h1 [data-l]")].every((e) => Number(getComputedStyle(e).opacity) > 0.9),
+        steps: [...document.querySelectorAll("[data-ink-steps] li")].filter((e) => { const x = e.querySelector(".lq-chips"); return x && x.getBoundingClientRect().height > 10 && Number(getComputedStyle(x).opacity) > 0.9; }).length,
+      }));
+      check(r.live === 0 && r.playing.length === 0, `Less motion: nothing plays (${r.live} live pictures, playing: ${r.playing.join(", ") || "none"})`);
+      check(r.letters && r.steps === 4, `Less motion: the headline and all four steps are readable at once (${r.steps} of 4 open)`);
+      await view(pg, "calm-home-steps", "[data-ink-steps]", 200);
+    } finally { await calm.close(); }
+  });
+
+  await section("Small phones", async () => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    for (const p of ["", "/terminal", "/launch", "/bundle", "/bridge", "/portfolio", "/tools", "/docs", ...(token ? [`/token/${token}`] : [])]) {
+      await page.goto(`${BASE}/ink${p}`, { waitUntil: "domcontentloaded" });
+      await page.locator("main h1").first().waitFor({ timeout: 60_000 }).catch(() => {});
+      await page.waitForTimeout(1500);
+      const out = await page.evaluate(sticksOut);
+      check(out.length === 0, `Small phones: nothing sticks out of a 360 px screen on ${p || "the home"} (${out.join(" | ") || "nothing"})`);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
   });
 
   // INK Launcher's own site shows nothing of the shared app's other pages, and a shared link previews as the token
@@ -685,15 +907,29 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
     const tabs = await page.evaluate(() => {
-      const w = document.querySelector("[data-ink-nav] nav + div")?.getBoundingClientRect();
-      return [...document.querySelectorAll("[data-ink-nav] nav a")].map((a) => { const r = a.getBoundingClientRect(); return { label: (a.textContent || "").trim(), ok: r.left >= 0 && r.right <= window.innerWidth + 0.5 && r.width > 0 && !(w && r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top) }; });
+      const w = document.querySelector("[data-ink-wallet]")?.getBoundingClientRect();
+      return [...document.querySelectorAll("[data-ink-tabbar] a, [data-ink-tabbar] [data-ink-more] > button")].map((a) => { const r = a.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { label: (a.textContent || "").trim(), h: Math.round(r.height), w: Math.round(r.width), cut: a.scrollWidth > a.clientWidth + 1, ok: r.left >= 0 && r.right <= window.innerWidth + 0.5 && r.bottom <= window.innerHeight + 0.5 && r.width >= 44 && r.height >= 44 && a.scrollWidth <= a.clientWidth + 1 && !!top && a.contains(top) && !(w && r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top) }; });
     });
-    check(tabs.length >= 6 && tabs.every((t) => t.ok), `Tabs: every tab is fully on a 390 px screen (${tabs.map((t) => `${t.label}${t.ok ? "" : " HIDDEN"}`).join(", ")})`);
+    check(tabs.length === 7 && tabs.every((t) => t.ok), `Tabs: every tab is in the bar at the bottom of a 390 px screen, whole and at least 44 px (${tabs.map((t) => `${t.label} ${t.w}x${t.h}${t.cut ? " CUT" : ""}${t.ok ? "" : " HIDDEN"}`).join(", ")})`);
+    {
+      // the header is one short row on a phone, and the bar stays put while the page scrolls
+      const h = await page.evaluate(() => document.querySelector("[data-ink-nav] header")?.getBoundingClientRect().height ?? 999);
+      check(h <= 64, `Header: one row on a 390 px screen (${Math.round(h)} px high)`);
+      await page.evaluate(() => window.scrollTo(0, 400));
+      await page.waitForTimeout(200);
+      const b = await page.evaluate(() => { const r = document.querySelector("[data-ink-tabbar]")?.getBoundingClientRect(); return r ? Math.round(window.innerHeight - r.bottom) : -1; });
+      check(b === 0, `Tabs: the bar stays at the bottom edge while the page scrolls (${b} px away)`);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(200);
+      const foot = await page.evaluate(() => { const p = [...document.querySelectorAll("[data-ink-footer] p")].pop()?.getBoundingClientRect(); const bar = document.querySelector("[data-ink-tabbar]")?.getBoundingClientRect(); return p && bar ? Math.round(bar.top - p.bottom) : -999; });
+      check(foot >= 0, `Tabs: at the end of a page the bar covers nothing (${foot} px below the last line)`);
+      await page.evaluate(() => window.scrollTo(0, 0));
+    }
     // the More menu opens on a phone, every entry inside the screen, and one opens its page
     {
-      await page.locator("[data-ink-more] > button").click();
+      await page.locator("[data-ink-more] > button:visible").click();
       await page.waitForTimeout(200);
-      const items = await page.evaluate(() => [...document.querySelectorAll("[data-ink-more-menu] a")].map((a) => { const r = a.getBoundingClientRect(); return { label: (a.textContent || "").trim(), ok: r.left >= 0 && r.right <= window.innerWidth + 0.5 && r.height > 0 }; }));
+      const items = await page.evaluate(() => [...document.querySelectorAll("[data-ink-more-menu] a")].map((a) => { const r = a.getBoundingClientRect(); return { label: (a.textContent || "").trim(), ok: r.left >= 0 && r.right <= window.innerWidth + 0.5 && r.top >= 0 && r.bottom <= window.innerHeight + 0.5 && r.height > 0 }; }));
       check(items.length >= 2 && items.every((t) => t.ok) && items.some((t) => t.label === "Docs"), `Header: More opens on a 390 px screen with every entry on screen (${items.map((t) => `${t.label}${t.ok ? "" : " HIDDEN"}`).join(", ") || "none"})`);
       await shot(page, "header-more-phone");
       await page.locator("[data-ink-more-menu] a", { hasText: "Docs" }).click();
@@ -704,9 +940,17 @@ async function main() {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(300);
     {
-      const row = await page.evaluate(() => { const els = [...document.querySelectorAll("[data-ink-nav] nav a, [data-ink-more] > button")]; const tops = new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))); return { n: els.length, rows: tops.size, labels: els.map((e) => (e.textContent || "").trim().replace(/\s+/g, " ")) }; });
+      const row = await page.evaluate(() => { const els = [...document.querySelectorAll("[data-ink-nav] nav a, [data-ink-more] > button")].filter((e) => e.getClientRects().length > 0); const tops = new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))); return { n: els.length, rows: tops.size, labels: els.map((e) => (e.textContent || "").trim().replace(/\s+/g, " ")) }; });
       check(row.rows === 1 && row.labels.includes("Bundler") && row.labels.some((l) => l.startsWith("More")), `Header: one row on a 1440 px screen with Bundler and More (${row.labels.join(", ")})`);
     }
+    // the narrowest screen with the one-row header (768 px): every tab and the wallet fit beside each other
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.waitForTimeout(300);
+    {
+      const m = await page.evaluate(() => { const els = [...document.querySelectorAll("[data-ink-nav] header nav a, [data-ink-nav] header [data-ink-more] > button")].map((e) => e.getBoundingClientRect()); const w = document.querySelector("[data-ink-wallet]").getBoundingClientRect(); return { last: Math.round(Math.max(...els.map((r) => r.right))), wallet: Math.round(w.left), end: Math.round(w.right), n: els.length, bar: document.querySelector("[data-ink-tabbar]").getClientRects().length }; });
+      check(m.n === 7 && m.last <= m.wallet && m.end <= 768 && m.bar === 0, `Header: at 768 px every tab fits beside the wallet (tabs end at ${m.last}, wallet from ${m.wallet} to ${m.end})`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
     check((await page.locator('[data-ink-tool="Bundler"]').count()) === 1, "Tools: the bundler is listed");
     for (const t of ["Terminal", "Bridge", "Portfolio", "Launch a token", "Docs and contracts"]) check((await page.locator(`[data-ink-tool="${t}"]`).count()) === 1, `Tools: ${t} is listed`);
     {
@@ -893,6 +1137,11 @@ async function main() {
     if (token) {
       await waitFor(async () => (await page.locator("[data-ink-holdings]").innerText()).includes("DROP"), 90_000, "portfolio lists the token");
       check(true, "Portfolio: lists the launched token");
+      const val = await waitFor(async () => { const t = (await page.locator("[data-ink-holdings]").innerText()).replace(/\s+/g, " "); const m = /DROP.*?(\$[0-9][0-9.,]*[KMB]?)/.exec(t); return m ? m[1] : null; }, 45_000, "the token's value").catch(() => "");
+      check(!!val, `Portfolio: the launched token has a dollar value (${val || "-"})`);
+      const tot = await waitFor(async () => { const t = (await page.locator("[data-ink-total]").innerText()).trim(); return t !== "-" ? t : null; }, 20_000, "the total").catch(() => "-");
+      const unknown = /\s-(\s|$)/.test((await page.locator("[data-ink-holdings]").innerText()).replace(/\s+/g, " "));
+      check(unknown || /^\$[1-9]/.test(tot), `Portfolio: the total is shown when every value is known (${tot}${unknown ? "; a value did not read, so no total" : ""})`);
     }
     await shot(page, "portfolio");
   });

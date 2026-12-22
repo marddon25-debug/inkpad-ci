@@ -13,6 +13,7 @@ import { useAccount } from "wagmi";
 import { formatUnits, getAddress, type Address } from "viem";
 import clsx from "clsx";
 import { InkCoin } from "./InkCoin";
+import { InkSpin } from "./InkToken";
 import { inkCoinName, inkCoinUsdRef, inkUsdToCoinText } from "@/lib/inkpad/coins";
 import { launchAndBuyClient, launchAndBuyV3Client, launchClient, launchCurveAndBuyClient, launchCurveClient } from "@/lib/client/exec";
 import { explainWriteError } from "@/lib/client/arcSwap";
@@ -25,7 +26,7 @@ import { capUnitFor, formatCap } from "@/lib/capUnits";
 import { inkCreatorTaxNote, inkPoolVenue } from "@/lib/inkpad/venue";
 import { liveUsd, useNativeUsd } from "@/components/dev/devUi";
 import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
-import { Check, ImagePlus } from "@/components/icons";
+import { ImagePlus } from "@/components/icons";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import {
   INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkWei,
@@ -37,8 +38,8 @@ import type { InkSharePlan } from "@/lib/inkpad/pool";
 import { inkChain, inkTxUrl } from "./inkChain";
 import { useInkPadFacts, inkLimitsFrom } from "./useInkPad";
 
-const SECTION = "card space-y-4 p-5";
-const STEP = "ink-step grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12.5px] font-bold";
+const SECTION = "card space-y-4 p-5 sm:p-6";
+const STEP = "ink-step grid h-8 w-8 shrink-0 place-items-center rounded-full text-[13.5px] font-extrabold";
 const LABEL = "block text-[12.5px] font-medium text-fg/90";
 const HINT = "mt-1 text-[11.5px] leading-relaxed text-mut";
 
@@ -49,7 +50,7 @@ function Head({ n, title, note }: { n: number; title: string; note?: string }) {
   return (
     <div className="flex items-center gap-2.5">
       <span className={STEP} aria-hidden>{n}</span>
-      <h2 className="font-display text-[17px] font-semibold text-fg">{title}</h2>
+      <h2 className="lq-h3 !text-[21px]">{title}</h2>
       {note && <span className="text-[12px] text-mut">{note}</span>}
     </div>
   );
@@ -79,6 +80,9 @@ export function InkLaunchForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Done | null>(null);
+  // the launch button is at the end of a long form: once it has landed, bring the result to the top of the screen
+  const landed = done?.token;
+  useEffect(() => { if (landed) window.scrollTo({ top: 0 }); }, [landed]);
   const fileRef = useRef<HTMLInputElement>(null);
   const set = <K extends keyof InkLaunchDraft>(k: K, v: InkLaunchDraft[K]) => setD((s) => ({ ...s, [k]: v }));
   const setLeg = (i: number, v: Partial<InkBundleLeg>) => setD((s) => ({ ...s, bundle: s.bundle.map((l, j) => (j === i ? { ...l, ...v } : l)) }));
@@ -132,13 +136,21 @@ export function InkLaunchForm() {
   const cutForShare = facts.platformSupplyBps;
   const shareKnown = feeForShare !== null && cutForShare !== null;
   const sharePct = poolTerms && shareKnown ? inkShareOfBuy(poolTerms.capRaw, poolTerms.buyRaw, feeForShare as number, cutForShare as number) : null;
-  const [shareText, setShareText] = useState("");
+  // The typed share stays while the estimate beside it still says about the same. Once the buy, the cap or another
+  // wallet's amount makes it something else, the field empties instead of contradicting the estimate. (Not "any change":
+  // a cap typed in dollars moves a little with every ETH price read.)
+  const [share, setShare] = useState({ text: "", buy: "", filled: false });
+  const typedShare = Number(share.text);
+  const shareHolds = share.filled ? sharePct !== null && Math.abs(sharePct - typedShare) <= Math.max(0.05, typedShare * 0.05) : share.buy === pool.buyText;
+  const shareText = shareHolds ? share.text : "";
   const pickShare = (txt: string) => {
     const t = txt.replace(/[^\d.]/g, "").slice(0, 6);
-    setShareText(t);
     if (!poolTerms || !pair || !shareKnown) return;
-    const raw = inkBuyForShare(poolTerms.capRaw, Number(t) * 100, feeForShare as number, cutForShare as number);
-    if (raw > 0n) setPool((s) => ({ ...s, buyText: formatUnits(raw, pair.decimals) }));
+    // the share is of the whole opening buy, so what the other wallets already spend comes off your own part
+    const raw = inkBuyForShare(poolTerms.capRaw, Number(t) * 100, feeForShare as number, cutForShare as number) - (poolTerms.buyRaw - poolTerms.ownRaw);
+    const buy = raw > 0n ? formatUnits(raw, pair.decimals) : pool.buyText;
+    setShare({ text: t, buy, filled: raw > 0n });
+    if (raw > 0n) setPool((s) => ({ ...s, buyText: buy }));
   };
   // the tax and its split, from whichever market is picked
   const split = isPool ? poolTerms : terms;
@@ -233,8 +245,8 @@ export function InkLaunchForm() {
     const tx = inkTxUrl(cfg, done.txHash);
     return (
       <div className="card mx-auto max-w-xl space-y-4 p-6 text-center" role="status" data-ink-launched>
-        <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-up/15 text-up"><Check size={22} /></span>
-        <h2 className="font-display text-[22px] font-bold text-fg">${done.symbol} is live on {INKPAD.chainLabel}</h2>
+        <div className="lq-won" aria-hidden><InkSpin address={done.token} symbol={done.symbol} logo={done.logoStripped ? null : d.logo} size={104} /></div>
+        <h2 className="lq-h3 !text-[30px]">${done.symbol} is live on {INKPAD.chainLabel}</h2>
         <p className="num break-all text-[13px] text-mut">{done.token}</p>
         {done.sentTo ? <p className="text-[13px] text-fg/90" data-ink-sent>Sent to {done.sentTo} other {done.sentTo === 1 ? "wallet" : "wallets"}.</p> : null}
         {done.sendProblem ? <p className="text-[12.5px] text-[#e7954a]" role="alert" data-ink-send-problem>{done.sendProblem}</p> : null}
@@ -275,9 +287,9 @@ export function InkLaunchForm() {
           <div className="flex items-start gap-4">
             <div className="shrink-0">
               <button type="button" onClick={() => fileRef.current?.click()} aria-label={d.logo ? "Change the logo" : "Add a logo"}
-                className="grid h-[72px] w-[72px] place-items-center overflow-hidden rounded-2xl border border-dashed border-white/[0.18] bg-white/[0.03] text-mut transition hover:border-acc/60 hover:text-acc">
+                className="lq-drop-in grid h-[84px] w-[84px] place-items-center overflow-hidden rounded-full text-white">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {d.logo ? <img src={d.logo} alt="" width={72} height={72} className="h-full w-full object-cover" /> : <ImagePlus size={22} />}
+                {d.logo ? <img src={d.logo} alt="" width={84} height={84} className="h-full w-full object-cover" /> : <ImagePlus size={24} />}
               </button>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ""; }} />
               {d.logo && <button type="button" onClick={() => set("logo", "")} className="tap mt-1.5 block w-full text-center text-[11.5px] text-mut hover:text-fg">Remove</button>}
@@ -336,11 +348,11 @@ export function InkLaunchForm() {
               </label>
             </div>
             {pair && poolTerms && shareKnown ? (
-              <div className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3" data-ink-share>
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3" data-ink-share>
                 <label className="block"><span className={LABEL}>Or buy a share of the supply (%)</span>
                   <input className="input mt-1 w-28" inputMode="decimal" autoComplete="off" value={shareText} onChange={(e) => pickShare(e.target.value)} placeholder="0" data-ink-share-pct />
                 </label>
-                {sharePct !== null ? <p className="num min-w-0 flex-1 basis-40 text-[13px] text-fg/90">About {sharePct.toFixed(sharePct < 10 ? 2 : 1)}% of the supply</p> : null}
+                {sharePct !== null ? <p className="num flex min-h-[44px] min-w-0 items-center text-[13px] text-fg/90">About {sharePct.toFixed(sharePct < 10 ? 2 : 1)}% of the supply</p> : null}
               </div>
             ) : null}
             <details className="group rounded-xl border border-white/[0.07] px-4 py-3" open={d.bundle.length > 0} data-ink-bundle>
@@ -349,8 +361,8 @@ export function InkLaunchForm() {
               </summary>
               <div className="mt-3 space-y-2.5">
                 {d.bundle.map((l, i) => (
-                  <div key={i} className="grid grid-cols-[minmax(0,1fr)_110px_auto] items-end gap-2">
-                    <label className="block min-w-0"><span className="sr-only">Wallet {i + 1}</span>
+                  <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_110px_auto]">
+                    <label className="col-span-2 block min-w-0 sm:col-span-1"><span className="sr-only">Wallet {i + 1}</span>
                       <input className="input w-full font-mono text-[12.5px]" autoComplete="off" spellCheck={false} maxLength={42} placeholder="0x wallet" value={l.wallet} onChange={(e) => setLeg(i, { wallet: e.target.value.trim() })} />
                     </label>
                     <label className="block"><span className="sr-only">{pair ? inkCoinName(pair.symbol) : "Amount"} for wallet {i + 1}</span>
@@ -414,8 +426,8 @@ export function InkLaunchForm() {
             </summary>
             <div className="mt-3 space-y-2.5">
               {d.bundle.map((l, i) => (
-                <div key={i} className="grid grid-cols-[minmax(0,1fr)_110px_auto] items-end gap-2">
-                  <label className="block min-w-0"><span className="sr-only">Wallet {i + 1}</span>
+                <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_110px_auto]">
+                  <label className="col-span-2 block min-w-0 sm:col-span-1"><span className="sr-only">Wallet {i + 1}</span>
                     <input className="input w-full font-mono text-[12.5px]" autoComplete="off" spellCheck={false} maxLength={42} placeholder="0x wallet" value={l.wallet} onChange={(e) => setLeg(i, { wallet: e.target.value.trim() })} />
                   </label>
                   <label className="block"><span className="sr-only">ETH for wallet {i + 1}</span>
@@ -487,7 +499,12 @@ export function InkLaunchForm() {
 
       <aside className="lg:sticky lg:top-20 lg:self-start" aria-label="Launch summary">
         <div className="card space-y-4 p-5">
-          <h2 className="text-[15px] font-semibold text-fg">Summary</h2>
+          {/* the token as it will look: it turns while the form is filled in */}
+          <div className="lq-mint" aria-hidden>
+            <InkSpin address="0x000000" symbol={d.symbol} logo={d.logo || null} size={88} />
+            <span className="min-w-0"><b className="lq-h3 block truncate pb-0.5">{d.name || "Your token"}</b><span className="lq-soft block truncate text-[14px]">${d.symbol ? d.symbol.toUpperCase() : "TICKER"}</span></span>
+          </div>
+          <h2 className="sr-only">Summary</h2>
           <dl className="space-y-2.5">
             <Row k="Network" v={INKPAD.chainLabel} />
             {isPool ? (<>

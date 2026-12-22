@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { InkGate } from "@/components/inkpad/InkGate";
+import { InkPageHead } from "@/components/inkpad/InkPageHead";
 import { InkPadFactsTable } from "@/components/inkpad/InkPadFacts";
 import { inkChain } from "@/components/inkpad/inkChain";
 import { INKPAD } from "@/lib/inkpad/site";
 
 export const metadata: Metadata = {
   title: "How it works",
-  description: `How ${INKPAD.name} works: one-transaction launches on ${INKPAD.chainLabel}, the bonding curve, graduation, fees and the contracts.`,
+  description: `How ${INKPAD.name} works: one-transaction launches on ${INKPAD.chainLabel}, each token's own Uniswap v4 pool, the fees and the contracts.`,
 };
 
-const H2 = "font-display text-[18px] font-semibold leading-tight text-fg md:text-[20px]";
+const H2 = "lq-h3";
 const P = "text-[14px] leading-relaxed text-mut";
 const isAddr = (a: unknown): a is string => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
 
@@ -29,10 +30,7 @@ export default function InkDocsPage() {
 
   return (
     <article className="mx-auto max-w-3xl space-y-9">
-      <header>
-        <p className="ink-kicker">The {INKPAD.chainLabel} launchpad</p>
-        <h1 className="ink-h-page mt-3">How {INKPAD.name} <em className="ink-serif">works.</em></h1>
-      </header>
+      <InkPageHead scene="docs" title={`How ${INKPAD.name}`} accent="works." />
 
       <section className="space-y-3">
         <h2 className={H2}>Launching</h2>

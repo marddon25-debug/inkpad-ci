@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { usePoll } from "@/lib/client/poll";
 import { withBase } from "@/lib/basePath";
-import { Avatar, Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui";
 import { Search } from "@/components/icons";
 import type { TokenSummary } from "@/components/TokenCard";
 import { fmtUsdCompact } from "@/lib/format";
@@ -17,6 +17,7 @@ import { INK_TERMINAL_SORTS, inkTerminalPick, inkTerminalView } from "@/lib/inkp
 import { INKPAD } from "@/lib/inkpad/site";
 import { inkApi, inkChain } from "./inkChain";
 import { InkChange } from "./inkBits";
+import { InkFace } from "./InkToken";
 import { InkTokenPage } from "./InkTokenPage";
 
 type Stat = { volume24hUsd: number | null; holders: number | null; createdAt: number | null; changePct: number | null };
@@ -52,8 +53,8 @@ export function InkTerminal() {
   const openTok = tokens?.find((t) => t.address.toLowerCase() === open) ?? null;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-5" data-ink-terminal={open || "none"}>
-      <aside className="ink-panel min-w-0 self-start rounded-[22px] p-3 lg:sticky lg:top-[84px]" aria-label="Tokens">
+    <div className="grid gap-4 lg:grid-cols-[272px_minmax(0,1fr)]" data-ink-terminal={open || "none"}>
+      <aside className="ink-panel min-w-0 self-start p-3 lg:sticky lg:top-[84px]" aria-label="Tokens">
         <button type="button" className="tap flex w-full items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-left lg:hidden" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)} data-ink-term-toggle>
           <span className="min-w-0 truncate text-[14px] font-semibold text-fg">{openTok ? `$${openTok.symbol}` : "Tokens"}</span>
           <span className="shrink-0 text-[12.5px] font-semibold text-acc">{listOpen ? "Hide list" : "All tokens"}</span>
@@ -61,14 +62,11 @@ export function InkTerminal() {
         <div className={clsx("space-y-3 lg:block", listOpen ? "mt-3 block" : "hidden")}>
           <label className="relative block">
             <span className="sr-only">Search tokens</span>
-            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mut" />
-            <input className="input w-full pl-9 text-[13.5px]" placeholder="Name, ticker or address" autoComplete="off" spellCheck={false} value={q} onChange={(e) => setQ(e.target.value)} data-ink-term-search />
+            <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-mut" />
+            <input className="input ink-search w-full !pl-10 text-[13.5px]" placeholder="Token or address" autoComplete="off" spellCheck={false} value={q} onChange={(e) => setQ(e.target.value)} data-ink-term-search />
           </label>
-          <div className="flex gap-1.5" role="group" aria-label="Sort tokens">
-            {INK_TERMINAL_SORTS.map((s) => (
-              <button key={s.k} type="button" aria-pressed={sort === s.k} onClick={() => setSort(s.k)}
-                className={clsx("tap min-h-[32px] flex-1 rounded-lg px-2 text-[12px] font-semibold", sort === s.k ? "bg-white/[0.1] text-fg" : "text-mut hover:bg-white/[0.05] hover:text-fg")}>{s.label}</button>
-            ))}
+          <div className="lq-pick lq-pick-tabs" role="group" aria-label="Sort tokens" style={{ "--n": INK_TERMINAL_SORTS.length, "--at": INK_TERMINAL_SORTS.findIndex((s) => s.k === sort) } as React.CSSProperties}>
+            {INK_TERMINAL_SORTS.map((s) => <button key={s.k} type="button" aria-pressed={sort === s.k} onClick={() => setSort(s.k)}>{s.label}</button>)}
           </div>
           <div className="max-h-[52svh] space-y-1 overflow-y-auto lg:max-h-[calc(100svh-250px)]" data-ink-term-list>
             {!tokens ? (
@@ -83,14 +81,15 @@ export function InkTerminal() {
               const change = typeof st?.changePct === "number" ? st.changePct : inkChangePct(t.spark);
               return (
                 <button key={a} type="button" onClick={() => pick(a)} aria-current={a === open ? "true" : undefined} data-ink-term-row={a}
-                  className={clsx("tap flex w-full min-w-0 items-center gap-2.5 rounded-xl px-2 py-2 text-left", a === open ? "bg-white/[0.09]" : "hover:bg-white/[0.05]")}>
-                  <Avatar address={t.address} symbol={t.symbol} logo={t.logo} size={32} />
+                  data-fill
+                  className={clsx("tap lq-own lq-own-slim flex w-full min-w-0 items-center gap-2.5 text-left", a === open && "lq-own-on")}>
+                  <InkFace address={t.address} symbol={t.symbol} logo={t.logo} size={36} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-semibold leading-tight text-fg"><bdi dir="ltr">${t.symbol || "-"}</bdi></span>
                     <span className="num mt-0.5 block truncate text-[11.5px] leading-4 text-mut">Vol {typeof st?.volume24hUsd === "number" ? fmtUsdCompact(st.volume24hUsd) : "-"}</span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="num block text-[13px] font-semibold text-fg" title={cap.title || "Market cap"}>{cap.text}</span>
+                    <span key={cap.text} className="lq-num lq-roll block text-[15px] leading-tight" title={cap.title || "Market cap"}>{cap.text}</span>
                     <InkChange pct={change} title="Price change over 24 hours" className="!bg-transparent !px-0 !py-0 !text-[11px]" />
                   </span>
                 </button>
@@ -101,7 +100,7 @@ export function InkTerminal() {
       </aside>
       <div className="min-w-0">
         {open ? <InkTokenPage key={open} address={open} embedded />
-          : tokens && tokens.length === 0 ? <div className="ink-panel rounded-[22px] p-8 text-center text-[14px] text-mut">No token has launched on {INKPAD.name} yet.</div>
+          : tokens && tokens.length === 0 ? <div className="ink-panel p-8 text-center text-[14px] text-mut">No token has launched on {INKPAD.name} yet.</div>
           : <div className="space-y-4" aria-busy="true"><Skeleton className="h-[72px] w-full rounded-2xl" /><Skeleton className="h-[460px] w-full rounded-2xl" /></div>}
       </div>
     </div>

@@ -1,37 +1,26 @@
 "use client";
-// INK Launcher's Discover: every launch on the Ink pad, in INK Launcher's card and row language. One read feeds the
-// whole page: the app's own token feed for Ink (/api/tokens?chain=ink-mainnet), which reads the pad's
-// launches and landed trades from the chain. A figure the feed did not read prints as "-".
+// INK Launcher's board: every launch on the Ink pad. One read feeds the whole page: the app's own token feed for Ink
+// (/api/tokens?chain=ink-mainnet), which reads the pad's launches and landed trades from the chain, and /api/ink-board
+// for the 24 h figures. A figure that was not read prints as "-". List or grid, as the reader last left it.
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { usePoll } from "@/lib/client/poll";
-import { withBase } from "@/lib/basePath";
 import { inkCoinName } from "@/lib/inkpad/coins";
-import { Avatar, Skeleton } from "@/components/ui";
-import { Rocket, Search } from "@/components/icons";
+import { Skeleton } from "@/components/ui";
+import { ArrowRight, Search } from "@/components/icons";
 import type { TokenSummary } from "@/components/TokenCard";
-import { fmtBps, fmtCompact, fmtUsdCompact, shortAddr } from "@/lib/format";
-import { readUsd } from "@/lib/usd";
+import { fmtBps, shortAddr } from "@/lib/format";
 import { ageShort } from "@/lib/tokenStats";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
-import { INK_SORTS, inkChangePct, inkCreated, inkFilter, inkProgressPct, inkSort, type InkSort } from "@/lib/inkpad/board";
-import { inkApi, inkChain } from "./inkChain";
-import { INK_GRID_GAP, InkChange, InkChip, InkProgress, InkSpark, InkStat } from "./inkBits";
+import { INK_SORTS, inkCreated, inkFilter, inkProgressPct, inkSort, type InkSort } from "@/lib/inkpad/board";
+import { InkChange, InkChip, InkProgress } from "./inkBits";
+import { InkLine, InkSpin, capOf, changeOf, holdersOf, useInkTokens, volOf } from "./InkToken";
 
 type View = "grid" | "list";
-const VIEW_BTN = "min-h-[32px] rounded-[10px] px-3 py-1 transition-colors [@media(pointer:coarse)]:min-h-[44px]";
 const PAGE = 24;
-
-/** A market cap in dollars when the USD reference was read, else in the unit it was read in (lib/usd.ts). */
-const capOf = (t: TokenSummary) => readUsd({ data: t, usd: t.mcapUsd, base: t.mcapBase, quoteSymbol: t.quoteSymbol });
-// 24 h change: from the token's own market read when the board has it, else from the card's price line
-const changeOf = (t: TokenSummary) => { const c = (t.stats as { changePct?: number | null } | null | undefined)?.changePct; return typeof c === "number" ? c : inkChangePct(t.spark); };
-const volOf = (t: TokenSummary) => (t.stats && typeof t.stats.volume24hUsd === "number" ? fmtUsdCompact(t.stats.volume24hUsd) : "-");
-const holdersOf = (t: TokenSummary) => (t.stats && t.stats.holders !== null ? fmtCompact(t.stats.holders) : "-");
+const VIEW_KEY = "ink.board.view";
+const vars = (v: Record<`--${string}`, string | number>) => v as React.CSSProperties;
 const ageOf = (t: TokenSummary, now: number) => ageShort(inkCreated(t), now) || "-";
-
-const CHANGE_TITLE = "Change over the prices recorded for this token's line";
 
 function Flags({ t }: { t: TokenSummary }) {
   const onCurve = t.mode === "CURVE" && !t.graduated;
@@ -42,157 +31,140 @@ function Flags({ t }: { t: TokenSummary }) {
     </>
   );
 }
+const Pair = ({ t }: { t: TokenSummary }) => <span className="truncate"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className="opacity-70"> / {inkCoinName(t.quoteSymbol)}</span> : null}</span>;
 
-function Card({ t, now }: { t: TokenSummary; now: number }) {
+function Card({ t, i, now }: { t: TokenSummary; i: number; now: number }) {
   const cap = capOf(t);
   const pct = inkProgressPct(t);
   const href = inkTokenHref(t.address);
   if (!href) return null;
   return (
-    <Link href={href} prefetch={false} aria-label={`${t.name} ($${t.symbol})`} className="ink-card flex h-[292px] min-w-0 flex-col rounded-[20px] p-5" data-ink-card>
-      <span className="flex min-w-0 items-center gap-3">
-        <Avatar address={t.address} symbol={t.symbol} logo={t.logo} size={42} />
+    <Link href={href} prefetch={false} aria-label={`${t.name} ($${t.symbol})`} className="lq-card lq-token" data-wet="7" data-ink-card>
+      <span className="flex min-w-0 items-center gap-3.5">
+        <InkSpin address={t.address} symbol={t.symbol} logo={t.logo} size={54} i={i} spin={false} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold leading-tight text-fg">{t.name || "-"}</span>
-          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-mut"><span className="truncate"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className="text-mut/70"> / {inkCoinName(t.quoteSymbol)}</span> : null}</span><Flags t={t} /></span>
+          <b className="lq-h3 block truncate pb-0.5 !text-[20px]">{t.name || "-"}</b>
+          <span className="lq-soft flex min-w-0 items-center gap-1.5 text-[13px]"><Pair t={t} /><Flags t={t} /></span>
         </span>
       </span>
-      <span className="mt-5 flex items-center justify-between gap-2">
-        <span title={cap.title || "Market cap"} className="num truncate font-display text-[22px] font-semibold leading-tight tracking-tight text-fg">{cap.text}</span>
-        <InkChange pct={changeOf(t)} title={CHANGE_TITLE} />
+      <InkLine pts={t.spark} i={i % 8} id={`c${i}`} className="lq-token-spark" />
+      {pct !== null ? <span className="mb-3 block"><InkProgress pct={pct} label={`${pct}%`} symbol={t.symbol} /></span> : null}
+      <span className="flex items-end justify-between gap-2">
+        <b key={cap.text} title={cap.title || "Market cap"} className="lq-num lq-roll truncate text-[29px] leading-none">{cap.text}</b>
+        <InkChange pct={changeOf(t)} title="24 hours" className="lq-change" />
       </span>
-      <InkSpark pts={t.spark} className="mt-2 h-10 shrink-0" />
-      {pct !== null ? <span className="mt-2.5 block"><InkProgress pct={pct} label={`${pct}%`} symbol={t.symbol} /></span> : null}
-      <span className="mt-auto grid grid-cols-2 gap-4 border-t border-white/[0.07] pt-3">
-        <InkStat k="Vol 24h" v={volOf(t)} />
-        <InkStat k="Holders" v={holdersOf(t)} />
-      </span>
-      <span className="num flex items-center justify-between gap-2 pt-2.5 text-[11.5px] leading-[18px] text-mut/80"><span className="truncate">{shortAddr(t.address)}</span><span className="shrink-0">{ageOf(t, now)}</span></span>
+      <span className="lq-pair"><span>Vol 24h <b className="num">{volOf(t)}</b></span><span>Holders <b className="num">{holdersOf(t)}</b></span></span>
+      <span className="lq-soft num mt-2 flex items-center justify-between gap-2 text-[12px]"><span className="truncate">{shortAddr(t.address)}</span><span className="shrink-0">{ageOf(t, now)}</span></span>
     </Link>
   );
 }
 
-function Row({ t, now }: { t: TokenSummary; now: number }) {
+function Row({ t, i, now }: { t: TokenSummary; i: number; now: number }) {
   const cap = capOf(t);
   const href = inkTokenHref(t.address);
   if (!href) return null;
   return (
-    <Link href={href} prefetch={false} aria-label={`${t.name} ($${t.symbol})`} className="ink-card grid min-h-[60px] grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-center gap-3 rounded-xl px-3 py-2 sm:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_56px] sm:px-4" data-ink-row>
-      <span className="flex min-w-0 items-center gap-3">
-        <Avatar address={t.address} symbol={t.symbol} logo={t.logo} size={34} />
+    <Link href={href} prefetch={false} aria-label={`${t.name} ($${t.symbol})`} className="lq-line-row" data-fill data-ink-row>
+      <span className="flex min-w-0 items-center gap-3.5">
+        <InkSpin address={t.address} symbol={t.symbol} logo={t.logo} size={44} i={i} spin={false} />
         <span className="min-w-0">
-          <span className="block truncate text-[14px] font-semibold leading-tight text-fg">{t.name || "-"}</span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] leading-4 text-mut"><bdi dir="ltr" className="truncate">${t.symbol || "-"}</bdi><Flags t={t} /></span>
+          <b className="block truncate text-[16px] font-bold leading-tight text-fg">{t.name || "-"}</b>
+          <span className="lq-soft mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px]"><Pair t={t} /><span className="num shrink-0 sm:hidden">Vol {volOf(t)}</span><Flags t={t} /></span>
         </span>
       </span>
-      <span className="num truncate text-right text-[14px] font-semibold text-fg sm:text-left" title={cap.title || "Market cap"}>{cap.text}</span>
-      <span className="num hidden truncate text-[13px] text-fg/90 sm:block">{volOf(t)}</span>
-      <span className="num hidden truncate text-[13px] text-fg/90 sm:block">{holdersOf(t)}</span>
-      <span className="hidden sm:block"><InkChange pct={changeOf(t)} title={CHANGE_TITLE} /></span>
-      <span className="num hidden truncate text-right text-[12px] text-mut sm:block">{ageOf(t, now)}</span>
+      <InkLine pts={t.spark} i={i % 8} id={`r${i}`} className="lq-row-spark" />
+      <span className="min-w-0 text-right">
+        <b key={cap.text} className="lq-num lq-roll block truncate text-[19px] leading-tight" title={cap.title || "Market cap"}>{cap.text}</b>
+        <InkChange pct={changeOf(t)} title="24 hours" className="mt-1 text-[12.5px] sm:hidden" />
+      </span>
+      <span className="lq-wide"><InkChange pct={changeOf(t)} title="24 hours" className="lq-change" /></span>
+      <span className="lq-wide num" data-ink-vol>{volOf(t)}</span>
+      <span className="lq-wide num">{holdersOf(t)}</span>
+      <span className="lq-wide lq-soft num">{ageOf(t, now)}</span>
     </Link>
   );
 }
 
-/** The full board on the home, under the Trending carousel (components/inkpad/InkHome.tsx): search, order, grid or
- *  list. Before the first launch, and when the feed did not answer, it says so. */
-export function InkDiscover() {
-  const cfg = inkChain();
-  const { data, error } = usePoll<{ tokens: TokenSummary[]; error?: string }>(cfg ? inkApi.tokens() : null, { every: 15_000, persist: true });
+/** The full board, under Trending on the home (InkHome.tsx passes its title): search, order, list or grid. Before the
+ *  first launch, and when the feed did not answer, it says so. */
+export function InkDiscover({ title }: { title?: React.ReactNode }) {
+  const { tokens, error } = useInkTokens();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<InkSort>("new");
-  const [view, setView] = useState<View>("grid");
+  const [view, setView] = useState<View>("list");
   const [shown, setShown] = useState(PAGE);
   // "now" for ages: set after mount (the server and the first client render agree), then once a minute
   const [now, setNow] = useState(0);
   useEffect(() => {
     setNow(Math.floor(Date.now() / 1000));
+    try { if (localStorage.getItem(VIEW_KEY) === "grid") setView("grid"); } catch { /* a browser that keeps nothing */ }
     const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 60_000);
     return () => clearInterval(id);
   }, []);
   useEffect(() => { setShown(PAGE); }, [q, sort, view]);
+  const look = (v: View) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* as above */ } };
 
-  // the card figures the token list does not carry (24 h volume and change, holders, launch time): /api/ink-board
-  const board = usePoll<{ stats: Record<string, { volume24hUsd: number | null; holders: number | null; createdAt: number | null; changePct: number | null }> }>(cfg ? withBase("/api/ink-board") : null, { every: 20_000, persist: true });
-  const tokens = useMemo(() => {
-    const list = data?.tokens ?? null;
-    const st = board.data?.stats;
-    if (!list || !st) return list;
-    return list.map((t) => { const x = st[t.address.toLowerCase()]; return x ? ({ ...t, stats: { ...(t.stats ?? {}), ...x } as unknown as TokenSummary["stats"] } as TokenSummary) : t; });
-  }, [data?.tokens, board.data?.stats]);
   const list = useMemo(() => (tokens ? inkSort(inkFilter(tokens, q), sort) : null), [tokens, q, sort]);
   const failed = !tokens && !!error;
   const none = !!tokens && tokens.length === 0;
 
   return (
-    <div className="space-y-4" data-ink-board>
-      <label className="relative block">
-        <span className="sr-only">Search tokens</span>
-        <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-mut" />
-        <input className="input ink-search h-[52px] w-full !rounded-2xl !pl-11 text-[15px]" type="search" inputMode="search" autoComplete="off" spellCheck={false} placeholder="Search any token by name, ticker or address" value={q} onChange={(e) => setQ(e.target.value.slice(0, 80))} />
-      </label>
-
-      <div className="ink-panel space-y-6 rounded-[24px] p-3.5 sm:p-6">
-        {(none || failed) && (
-          <div className="ink-card ink-empty flex min-w-0 flex-col items-center justify-center rounded-[22px] px-6 py-12 text-center" data-ink-empty>
-            {failed ? (
-              <p role="alert" className="text-sm text-mut">Could not read the launches from {INKPAD.chainLabel}. Retrying.</p>
-            ) : (
-              <>
-                <p className="font-display text-[19px] font-semibold text-fg sm:text-[22px]">No token has launched on {INKPAD.name} yet.</p>
-                <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-mut">The pad is live on {INKPAD.chainLabel}. The first launch will appear here as soon as its transaction lands.</p>
-                <Link href="/ink/launch" prefetch={false} className="btn-primary mt-5 min-h-[44px] px-5 text-[14px]"><Rocket size={16} /> Launch the first token</Link>
-              </>
-            )}
+    <div data-ink-board>
+      <div className="lq-head">
+        {title ?? <h2 className="sr-only">Tokens</h2>}
+        {!none && !failed ? (
+          <div className="lq-pick lq-pick-sort" style={vars({ "--n": INK_SORTS.length, "--at": INK_SORTS.findIndex((s) => s.k === sort) })} role="group" aria-label="Order">
+            {INK_SORTS.map((s) => <button key={s.k} type="button" aria-pressed={sort === s.k} onClick={() => setSort(s.k)}>{s.label}</button>)}
           </div>
-        )}
-
-        {!none && !failed && (
-          <section className="space-y-4" aria-labelledby="ink-board">
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-              <h2 id="ink-board" className="sr-only">Tokens</h2>
-              <div className="-mx-1 flex min-w-0 max-w-full gap-1.5 overflow-x-auto px-1 text-[13px] font-semibold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Order">
-                {INK_SORTS.map((s) => (
-                  <button key={s.k} type="button" aria-pressed={sort === s.k} onClick={() => setSort(s.k)}
-                    className={clsx("ink-pill inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-full px-4 py-1 transition-colors [@media(pointer:coarse)]:min-h-[44px]", sort === s.k ? "text-fg" : "text-mut hover:text-fg")}>
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-              <span className="ml-auto flex items-center gap-0.5 rounded-xl border border-white/[0.06] bg-white/[0.02] p-0.5 text-xs font-semibold" role="group" aria-label="View">
-                <button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")} className={clsx(VIEW_BTN, view === "grid" ? "bg-white/[0.09] text-fg" : "text-mut hover:text-fg")}>Grid</button>
-                <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")} className={clsx(VIEW_BTN, view === "list" ? "bg-white/[0.09] text-fg" : "text-mut hover:text-fg")}>List</button>
-              </span>
-            </div>
-
-            {tokens && error ? <p role="status" className="text-[11.5px] text-mut">The list could not be refreshed just now. Showing the last read.</p> : null}
-            {/* a count only for a search (how many matched), never a platform total */}
-            {list && q.trim() ? <p className="num text-[12px] leading-5 text-mut" role="status" data-ink-matches>{list.length} {list.length === 1 ? "match" : "matches"}</p> : null}
-
-            {!list ? (
-              view === "grid"
-                ? <div className={clsx("grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5", INK_GRID_GAP)}>{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-[292px] rounded-[20px]" />)}</div>
-                : <div className="space-y-2">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-[60px] rounded-xl" />)}</div>
-            ) : list.length === 0 ? (
-              <p className="py-10 text-center text-sm text-mut">No token matches that search.</p>
-            ) : view === "grid" ? (
-              <div className={clsx("grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5", INK_GRID_GAP)} data-ink-cards>
-                {list.slice(0, shown).map((t) => <Card key={t.address} t={t} now={now} />)}
-              </div>
-            ) : (
-              <div className="space-y-2" data-ink-rows>
-                <div className="hidden grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_56px] gap-3 px-4 text-[11px] leading-4 text-mut sm:grid" aria-hidden>
-                  <span>Token</span><span>Market cap</span><span>Vol 24h</span><span>Holders</span><span>Change</span><span className="text-right">Age</span>
-                </div>
-                {list.slice(0, shown).map((t) => <Row key={t.address} t={t} now={now} />)}
-              </div>
-            )}
-            {list && list.length > shown && (
-              <div className="text-center"><button type="button" onClick={() => setShown((n) => n + PAGE)} className="btn-ghost min-h-[40px] !px-5 !text-[13px] [@media(pointer:coarse)]:min-h-[44px]">Show more <span className="num text-mut">({list.length - shown})</span></button></div>
-            )}
-          </section>
-        )}
+        ) : null}
       </div>
+
+      {none || failed ? (
+        <div className="lq-card lq-none" data-ink-empty>
+          {failed ? (
+            <p role="alert" className="lq-soft text-[15px]">Could not read the launches from {INKPAD.chainLabel}. Retrying.</p>
+          ) : (
+            <>
+              <p className="lq-h3">No token has launched on {INKPAD.name} yet.</p>
+              <Link href="/ink/launch" prefetch={false} className="lq-btn lq-btn-ink">Launch the first token <ArrowRight size={18} /></Link>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className={clsx("lq-board", view === "list" && "lq-card")}>
+          <div className="lq-board-bar">
+            <label className="relative block min-w-0 flex-1">
+              <span className="sr-only">Search tokens</span>
+              <Search size={18} className="lq-soft pointer-events-none absolute left-[18px] top-1/2 z-[1] -translate-y-1/2" />
+              <input className="input ink-search h-[52px] w-full !pl-[46px] text-[15px]" type="search" inputMode="search" autoComplete="off" spellCheck={false} placeholder="Token or address" value={q} onChange={(e) => setQ(e.target.value.slice(0, 80))} />
+            </label>
+            <div className="lq-pick lq-pick-view" style={vars({ "--n": 2, "--at": view === "list" ? 0 : 1 })} role="group" aria-label="View">
+              <button type="button" aria-pressed={view === "list"} onClick={() => look("list")}>List</button>
+              <button type="button" aria-pressed={view === "grid"} onClick={() => look("grid")}>Grid</button>
+            </div>
+          </div>
+
+          {tokens && error ? <p role="status" className="lq-soft px-4 pb-2 text-[12.5px]">The list could not be refreshed just now. Showing the last read.</p> : null}
+          {/* a count only for a search (how many matched), never a platform total */}
+          {list && q.trim() ? <p className="lq-soft num px-4 pb-2 text-[13px]" role="status" data-ink-matches>{list.length} {list.length === 1 ? "match" : "matches"}</p> : null}
+
+          {!list ? (
+            <div className={view === "grid" ? "lq-tokens" : "space-y-2 px-3 pb-3"}>{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className={view === "grid" ? "h-[300px] !rounded-[28px]" : "h-[66px] !rounded-[20px]"} />)}</div>
+          ) : list.length === 0 ? (
+            <p className="lq-soft py-12 text-center text-[15px]">No token matches that search.</p>
+          ) : view === "grid" ? (
+            <div className="lq-tokens" data-ink-cards>{list.slice(0, shown).map((t, i) => <Card key={t.address} t={t} i={i} now={now} />)}</div>
+          ) : (
+            <div data-ink-rows>
+              <div className="lq-line-head" aria-hidden><span>Token</span><span /><span className="text-right">Market cap</span><span>24h</span><span>Vol 24h</span><span>Holders</span><span>Age</span></div>
+              {list.slice(0, shown).map((t, i) => <Row key={t.address} t={t} i={i} now={now} />)}
+            </div>
+          )}
+          {list && list.length > shown && (
+            <div className="py-5 text-center"><button type="button" onClick={() => setShown((n) => n + PAGE)} className="lq-btn lq-btn-glass !min-h-[46px] !text-[14.5px]" data-fill>Show more <span className="num opacity-70">({list.length - shown})</span></button></div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

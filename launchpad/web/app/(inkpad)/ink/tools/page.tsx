@@ -1,47 +1,42 @@
 import type { Metadata } from "next";
 import { InkPageHead } from "@/components/inkpad/InkPageHead";
-import Link from "next/link";
 import { InkGate } from "@/components/inkpad/InkGate";
+import { InkTile } from "@/components/inkpad/InkTile";
+import type { SceneName } from "@/lib/inkpad/motion/scenes";
 import { INKPAD, inkReferralsOn } from "@/lib/inkpad/site";
 import { inkBurnerFactory } from "@/lib/inkpad/burn";
 
 export const metadata: Metadata = { title: "Tools" };
 
-type Tool = { href: string; name: string; what: string; cost: string; group: string };
+type Tool = { href: string; name: string; chips: string[]; group: string; scene: SceneName };
 
-/** INK Launcher's tools, grouped like a desk: every row opens a page that is live on this build (a tool whose contract
- *  or store is not switched on here is left out, never shown as a dead link). */
+/** INK Launcher's tools, each with a small moving picture of what it does: every tile opens a page that is live on this
+ *  build (a tool whose contract or store is not switched on here is left out, never shown as a dead link). */
 export default function InkToolsRoute() {
   const airdropOn = /^0x[0-9a-fA-F]{40}$/.test(String(process.env.NEXT_PUBLIC_INK_AIRDROP ?? "").trim());
-  const h = INKPAD.home;
+  const h = INKPAD.home, trade = "Trading", send = "Wallets and sending", make = "Creators and help";
   const tools: Tool[] = [
-    { group: "Trading", href: `${h}/terminal`, name: "Terminal", what: "Every token, its chart, trades and holders, with the trade box beside them", cost: "Fees shown before you sign" },
-    { group: "Trading", href: `${h}/bundle`, name: "Bundler", what: "Buy and sell one token from many wallets, each wallet its own trader", cost: "1% on buys and sells" },
-    { group: "Trading", href: h, name: "Discover", what: "New, top and trending launches by 24h volume", cost: "Free" },
-    { group: "Wallets and sending", href: `${h}/bridge`, name: "Bridge", what: `Move ETH into or out of ${INKPAD.chainLabel}`, cost: "Fees shown before you sign" },
-    ...(airdropOn ? [{ group: "Wallets and sending", href: `${h}/airdrop`, name: "Multisender", what: "Send a token to many wallets at once", cost: "Network fee only" }] : []),
-    { group: "Wallets and sending", href: `${h}/portfolio`, name: "Portfolio", what: "Your holdings and their value", cost: "Free" },
-    { group: "Creators and help", href: `${h}/launch`, name: "Launch a token", what: "Create a token with its pool in one transaction, first buy included", cost: "No launch fee" },
-    ...(inkBurnerFactory() ? [{ group: "Creators and help", href: h, name: "Buyback and burn", what: "On your token's page: set the split and run a buyback that burns what it buys", cost: "Network fee only" }] : []),
-    ...(inkReferralsOn() ? [{ group: "Creators and help", href: `${h}/referrals`, name: "Referrals", what: "Share your link and earn a share of the fees your traders pay", cost: "Free" }] : []),
-    { group: "Creators and help", href: `${h}/docs`, name: "Docs and contracts", what: "How launches, fees and pools work, and every contract address", cost: "Free" },
+    { group: trade, scene: "candles", href: `${h}/terminal`, name: "Terminal", chips: ["Chart", "Trades", "Holders", "Trade box"] },
+    { group: trade, scene: "bundle", href: `${h}/bundle`, name: "Bundler", chips: ["Many wallets, one token", "1% on buys and sells"] },
+    { group: trade, scene: "keys", href: h, name: "Discover", chips: ["New", "Top", "Trending"] },
+    { group: send, scene: "bridge", href: `${h}/bridge`, name: "Bridge", chips: [`Into ${INKPAD.chainLabel}`, `Out of ${INKPAD.chainLabel}`] },
+    ...(airdropOn ? [{ group: send, scene: "split" as const, href: `${h}/airdrop`, name: "Multisender", chips: ["Many wallets at once", "Network fee only"] }] : []),
+    { group: send, scene: "hold", href: `${h}/portfolio`, name: "Portfolio", chips: ["Your holdings", "Their value"] },
+    { group: make, scene: "launch", href: `${h}/launch`, name: "Launch a token", chips: ["Its own pool", "First buy included", "No launch fee"] },
+    ...(inkBurnerFactory() ? [{ group: make, scene: "burn" as const, href: h, name: "Buyback and burn", chips: ["On your token's page", "Network fee only"] }] : []),
+    ...(inkReferralsOn() ? [{ group: make, scene: "gather" as const, href: `${h}/referrals`, name: "Referrals", chips: ["Your link", "A share of the fees"] }] : []),
+    { group: make, scene: "docs", href: `${h}/docs`, name: "Docs and contracts", chips: ["Fees", "Pools", "Addresses"] },
   ];
   const groups = [...new Set(tools.map((t) => t.group))];
   return (
     <InkGate>
-      <div className="mx-auto max-w-5xl space-y-6" data-ink-tools>
-        <InkPageHead kicker="Tools" title="Every tool," accent="one place." />
+      <div className="mx-auto max-w-6xl space-y-9" data-ink-tools>
+        <InkPageHead scene="gather" title="Every tool," accent="one place." />
         {groups.map((g) => (
-          <section key={g} className="space-y-2.5" data-ink-tool-group={g}>
-            <h2 className="ink-kicker">{g}</h2>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {tools.filter((t) => t.group === g).map((t) => (
-                <Link key={t.name} href={t.href} prefetch={false} className="ink-card ink-bento group flex min-h-[124px] flex-col rounded-[20px] p-5" data-ink-tool={t.name}>
-                  <span className="font-display text-[17px] font-bold tracking-tight text-fg">{t.name}</span>
-                  <span className="mt-1 flex-1 text-[12.5px] leading-snug text-mut">{t.what}</span>
-                  <span className="mt-3 flex items-center justify-between gap-2"><span className="ink-chip whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px]">{t.cost}</span><span className="shrink-0 text-[12.5px] font-semibold text-acc group-hover:text-fg">Open</span></span>
-                </Link>
-              ))}
+          <section key={g} className="space-y-4" data-ink-tool-group={g}>
+            <h2 className="lq-h3">{g}</h2>
+            <div className="lq-desk">
+              {tools.filter((t) => t.group === g).map((t) => <InkTile key={t.name} data-ink-tool={t.name} href={t.href} name={t.name} scene={t.scene} chips={t.chips} coin={46} />)}
             </div>
           </section>
         ))}

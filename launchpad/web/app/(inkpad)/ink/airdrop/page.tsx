@@ -15,7 +15,7 @@ export default function InkAirdropPage() {
   if (!inkAirdropAddress()) notFound(); // switched off until the airdrop contract is deployed and named in the build
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <InkPageHead kicker="Multisender" title="Send to many" accent="wallets." />
+      <InkPageHead scene="split" title="Send to many" accent="wallets." />
       <InkGate><InkAirdrop /></InkGate>
     </div>
   );

@@ -4,6 +4,8 @@
 import { useLayoutEffect, useState } from "react";
 import { BridgeTabs } from "@/components/BridgeTabs";
 import { INKPAD } from "@/lib/inkpad/site";
+import { InkScene } from "./InkStage";
+import { InkPins } from "./InkTile";
 
 /** The opening pair: what a visitor most often needs here is ETH on Ink to launch and trade with. */
 export const INK_BRIDGE_DEFAULT = { from: "8453:ETH", to: `${INKPAD.chainId}:ETH` } as const;
@@ -23,6 +25,7 @@ export function InkBridge() {
   }, []);
   return (
     <div className="mx-auto max-w-lg space-y-3" data-ink-bridge>
+      <div className="lq-band" aria-hidden><InkScene name="bridge" eager><InkPins scene="bridge" /></InkScene></div>
       {ready ? <BridgeTabs /> : null}
       {/* What happens when a transfer is not filled (measured 2026-12-19 on Robinhood Chain to Ink: 34 of the last 40
           transfers on the Across route arrived in 1 to 8 seconds; 6 were not filled and were refunded after the route's

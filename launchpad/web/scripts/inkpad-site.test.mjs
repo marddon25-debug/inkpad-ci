@@ -122,7 +122,7 @@ test("portfolio: what did not read is '-', never 0; tokens largest value first",
       { address: "0x" + "4".repeat(40), symbol: "Z", name: "Z", balance: 0 },
     ],
   });
-  assert.equal(v.eth, "2 ETH (incl. WETH)");
+  assert.equal(v.eth, "2 ETH (incl. wrapped)");
   assert.deepEqual(v.rows.map((r) => r.symbol), ["B", "A", "C"]);
   assert.equal(v.rows[2].valueUsd, null);
   assert.equal(v.more, 2);
@@ -326,4 +326,20 @@ test("the token header's price follows whichever read moved last: the token's ow
   p = inkPriceLead(p, 7, "t2");
   assert.equal(p.use, "token", "the token read caught up");
   assert.equal(inkPriceLead(p, null, null), p);
+});
+
+test("portfolio values: the token feed's prices, and no total while a value is unknown", async () => {
+  const P = await import("../lib/inkpad/portfolio.ts");
+  const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), Q = "the quote's USD price";
+  const row = (address, priceUsd, priceBase, more = {}) => ({ address, priceUsd, priceBase, quoteSymbol: "WETH", ...more });
+  const p = P.inkPrices([row(A.toUpperCase().replace("0X", "0x"), 0.002, 0.000001), row(B, 9, 1, { unread: [Q] })], Q);
+  assert.deepEqual(Object.keys(p.usd), [A], "a price whose USD reference did not read is left out");
+  assert.equal(Math.round(p.ethUsd), 2000);
+  const w = { address: "0x", ethBalance: 1, wethBalance: 0, holdings: [{ address: A, symbol: "A", name: "A", balance: 1000 }] };
+  const v = P.inkPortfolioRows(w, p);
+  assert.equal(v.rows[0].valueUsd, 2); assert.equal(v.tokensUsd, 2); assert.equal(Math.round(v.ethUsd), 2000);
+  const u = P.inkPortfolioRows({ ...w, holdings: [...w.holdings, { address: B, symbol: "B", name: "B", balance: 1 }] }, p);
+  assert.equal(u.rows.find((r) => r.address === B).valueUsd, null); assert.equal(u.tokensUsd, null);
+  assert.equal(P.inkPortfolioRows({ ...w, unread: ["holdings"] }, p).tokensUsd, null);
+  assert.equal(P.inkPortfolioRows({ ...w, holdings: [] }, p).tokensUsd, 0, "no tokens is a read zero");
 });

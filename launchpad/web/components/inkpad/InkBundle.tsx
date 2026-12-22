@@ -12,7 +12,7 @@ const Desk = dynamic(() => import("@/components/bundle/MultiChainBundle").then((
 export function InkBundle({ initialToken }: { initialToken?: string }) {
   return (
     <div className="space-y-5" data-ink-bundle-desk>
-      <InkPageHead kicker="Bundler" title="Many wallets," accent="one click." className="mx-auto w-full max-w-[1100px]" />
+      <InkPageHead scene="bundle" title="Many wallets," accent="one click." className="mx-auto w-full max-w-[1100px]" />
       <Desk chain={INKPAD.chainKey} initialToken={initialToken} only />
     </div>
   );

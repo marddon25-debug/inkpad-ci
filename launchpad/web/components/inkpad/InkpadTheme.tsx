@@ -42,6 +42,10 @@ export function InkpadTheme() {
       if (wantedTitle && document.title !== wantedTitle) document.title = wantedTitle;
     };
     apply();
+    // the wallet sheet, menus and notices open outside the INK shell: they wear its face too
+    const face = getComputedStyle(document.querySelector(".ink-shell") ?? root).getPropertyValue("--font-ink-display").trim();
+    const faces = ["--font-sans", "--font-display", "--font-mono"] as const;
+    if (face) for (const f of faces) document.body.style.setProperty(f, face);
     const head = new MutationObserver(apply);
     head.observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["href"] });
     // another route theme leaving in the same commit may clear data-snpad after this ran: put it back
@@ -53,6 +57,7 @@ export function InkpadTheme() {
       wantedTitle = "";
       root.removeAttribute("data-inkpad");
       root.removeAttribute("data-snpad");
+      for (const f of faces) document.body.style.removeProperty(f);
       for (const [l, { href, type }] of originals) {
         if (href !== null) l.setAttribute("href", href);
         if (type !== null) l.setAttribute("type", type);

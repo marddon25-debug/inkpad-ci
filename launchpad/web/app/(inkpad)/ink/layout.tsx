@@ -3,8 +3,10 @@
 // (app/layout.tsx) still provides the wallet, the chain list, toasts and the fonts.
 import { OrderAlerts } from "@/components/LazyOverlays";
 import "./inkpad.css";
-import { Instrument_Serif, Unbounded } from "next/font/google";
-import { InkTicker } from "@/components/inkpad/InkHome";
+import "./ink-motion.css";
+import { Mona_Sans } from "next/font/google";
+import { InkTicker } from "@/components/inkpad/InkTicker";
+import { InkTouch } from "@/components/inkpad/InkStage";
 import type { Metadata, Viewport } from "next";
 import { withBase } from "@/lib/basePath";
 import { BrandProvider } from "@/components/starknet/brand";
@@ -39,12 +41,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", site: "@INKLauncher_ink", title: INKPAD.title, description: INKPAD.description, images: [CARD] },
 };
 
-// INK Launcher's headline faces (2026-12-21 home redesign): a wide display face for titles and an italic serif for
-// the accent word. Scoped to these pages through CSS variables (inkpad.css: .ink-h1, .ink-h2, .ink-h3, .ink-serif).
-const inkDisplay = Unbounded({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-ink-display", display: "swap" });
-const inkSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["italic"], variable: "--font-ink-serif", display: "swap" });
+// INK Launcher's one face (2026-12-22 redesign): Mona Sans, a variable face that goes wide for headlines and big figures
+// (font-stretch 125%) and stays narrow for text and tables. Scoped to these pages by a CSS variable (ink-motion.css).
+const inkFace = Mona_Sans({ subsets: ["latin"], axes: ["wdth"], variable: "--font-ink-display", display: "swap" });
 
-export const viewport: Viewport = { themeColor: INKPAD.themeColor };
+// (viewport-fit cover: the phone tab bar sits above the home indicator by its own safe-area padding)
+export const viewport: Viewport = { themeColor: INKPAD.themeColor, width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function InkpadLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -52,14 +54,13 @@ export default function InkpadLayout({ children }: { children: React.ReactNode }
       {/* Before first paint, so the page never flashes another site's colours. A fixed literal (lib/inkpad/site.ts). */}
       <script dangerouslySetInnerHTML={{ __html: INKPAD_PREPAINT }} />
       <InkpadTheme />
-      {/* the page light: three slow lights and a fine grid, behind everything (decoration, app/(inkpad)/ink/inkpad.css) */}
-      <div aria-hidden className="ink-aurora"><span /><span /><span /></div>
       <MedalDefs />
       {/* ?ref=<address> links: stored first-touch, then bound once the visitor connects (the shared referral program) */}
       {inkReferralsOn() ? <><ReferralCapture /><BindReferral /></> : null}
       <BrandProvider value={INKPAD.name}>
         <InkScope>
-          <div className={`${inkDisplay.variable} ${inkSerif.variable}`}>
+          <div className={`ink-shell lq ${inkFace.variable}`}>
+          <InkTouch />
           <InkNav />
           {/* the live price line: every token with its logo and market cap */}
           <InkTicker />
