@@ -102,3 +102,8 @@ export function softwareGl(gl: Gl): boolean {
   const name = String((ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || "");
   return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
 }
+
+const PX = new Uint8Array(4);
+/** Waits until everything asked of the graphics chip is done. Two of these around a picture give the time it really takes:
+ *  a browser that shows few pictures a second (a window behind another, a phone saving power) is not a slow machine. */
+export function finish(gl: Gl): number { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, PX); return performance.now(); }

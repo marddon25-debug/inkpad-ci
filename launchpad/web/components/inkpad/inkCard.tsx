@@ -1,30 +1,44 @@
-// INK Launcher's link-preview cards (1200 x 630), drawn by next/og: one for the site, one per token. Colours are INK
-// Launcher's own (lib/inkpad/site.ts). next/og reads a small part of CSS: hex colour stops only, linear gradients only.
+// INK Launcher's link-preview cards (1200 x 630), drawn by next/og: one for the site, one per token. The background is the
+// site's own liquid ink (lib/inkpad/cardArt.ts) with a coin that carries the INK mark, or the token's own logo. next/og
+// has one weight of one face, so headings are thickened with an outline of their own colour.
 import { ImageResponse } from "next/og";
+import { INK_CARD_ART } from "@/lib/inkpad/cardArt";
 import { INKPAD } from "@/lib/inkpad/site";
 
 export const INK_CARD_SIZE = { width: 1200, height: 630 };
-const BG = INKPAD.themeColor;
-const FG = "#F6F4FF";
-const MUT = "#A9A3BD";
+const FG = "#FFFFFF";
+const MUT = "#B9B2CF";
+const LIT = "#B795FF";
+/** The coin in the background picture: its middle and radius. */
+const COIN = { x: 956, y: 224, r: 144 };
 
-/** The mark: Ink's purple disc with the three columns. */
-export function InkCardMark({ size }: { size: number }) {
+const bold = (px: number, color: string = FG) => ({ color, WebkitTextStrokeWidth: `${px}px`, WebkitTextStrokeColor: color }) as const;
+const frame = { width: "100%", height: "100%", display: "flex", position: "relative", backgroundColor: INKPAD.themeColor, color: FG } as const;
+
+function Art() {
+  return <img src={INK_CARD_ART} width={INK_CARD_SIZE.width} height={INK_CARD_SIZE.height} style={{ position: "absolute", left: 0, top: 0, width: INK_CARD_SIZE.width, height: INK_CARD_SIZE.height }} alt="" />;
+}
+
+/** The mark's three columns, standing in a disc of `size`; with `disc`, on Ink's purple. */
+export function InkCardMark({ size, disc = true }: { size: number; disc?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64">
-      <circle cx="32" cy="32" r="32" fill={INKPAD.accent} />
+      {disc ? <circle cx="32" cy="32" r="32" fill={INKPAD.accent} /> : null}
       <path d="M14.5 58.79V36A5 5 0 0 1 24.5 36V63.11A32 32 0 0 1 14.5 58.79ZM27 63.61V17A5 5 0 0 1 37 17V63.61A32 32 0 0 1 27 63.61ZM39.5 63.11V27.5A5 5 0 0 1 49.5 27.5V58.79A32 32 0 0 1 39.5 63.11Z" fill="#FFFFFF" />
     </svg>
   );
 }
 
-const frame = { width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", backgroundColor: BG, backgroundImage: `linear-gradient(135deg, #2A1560, ${BG} 52%, #1B1233)`, padding: 64, color: FG } as const;
+/** What stands in the coin, centred. */
+function InCoin({ size, children }: { size: number; children: React.ReactNode }) {
+  return <div style={{ position: "absolute", left: COIN.x - size / 2, top: COIN.y - size / 2, width: size, height: size, display: "flex", alignItems: "center", justifyContent: "center" }}>{children}</div>;
+}
 
 function Foot({ host }: { host: string }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 18 }}><InkCardMark size={48} /><div style={{ fontSize: 32, fontWeight: 700 }}>{INKPAD.name}</div></div>
-      <div style={{ fontSize: 28, color: INKPAD.accent2 }}>{host}</div>
+    <div style={{ position: "absolute", left: 64, right: 64, bottom: 40, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 18 }}><InkCardMark size={52} /><div style={{ fontSize: 34, ...bold(1) }}>{INKPAD.name}</div></div>
+      <div style={{ fontSize: 32, ...bold(1) }}>{host}</div>
     </div>
   );
 }
@@ -36,10 +50,11 @@ export function inkSiteCard(host: string): ImageResponse {
   return new ImageResponse(
     (
       <div style={frame}>
-        <InkCardMark size={132} />
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ fontSize: 88, fontWeight: 800, lineHeight: 1.08 }}>Launch, trade and earn</div>
-          <div style={{ fontSize: 88, fontWeight: 800, lineHeight: 1.08, color: INKPAD.accent2 }}>{`on ${INKPAD.chainLabel}.`}</div>
+        <Art />
+        <InCoin size={COIN.r * 2}><InkCardMark size={COIN.r * 2} disc={false} /></InCoin>
+        <div style={{ position: "absolute", left: 64, top: 118, display: "flex", flexDirection: "column" }}>
+          <div style={{ fontSize: 112, lineHeight: 1.06, letterSpacing: -3, ...bold(4) }}>Drop a token</div>
+          <div style={{ fontSize: 112, lineHeight: 1.06, letterSpacing: -3, ...bold(4, LIT) }}>{`on ${INKPAD.chainLabel}.`}</div>
         </div>
         <Foot host={host} />
       </div>
@@ -49,25 +64,26 @@ export function inkSiteCard(host: string): ImageResponse {
 }
 
 export function inkTokenCard(t: { symbol: string; name: string; logo: string; stats: { k: string; v: string }[] }, host: string): ImageResponse {
+  const ticker = `$${t.symbol.slice(0, 14)}`, name = t.name.length > 32 ? `${t.name.slice(0, 31)}…` : t.name;
+  const long = t.stats.reduce((n, s) => n + s.v.length, 0), fig = long > 30 ? 32 : long > 24 ? 38 : 46; // (a long price stays clear of the coin)
   return new ImageResponse(
     (
       <div style={frame}>
-        <div style={{ display: "flex", alignItems: "center", gap: 34 }}>
-          {t.logo ? (
-            <img src={t.logo} width={164} height={164} style={{ width: 164, height: 164, borderRadius: 40, objectFit: "cover" }} alt="" />
-          ) : (
-            <div style={{ width: 164, height: 164, borderRadius: 40, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 64, fontWeight: 800, color: FG, backgroundImage: `linear-gradient(135deg, ${INKPAD.accent}, ${INKPAD.accent2})` }}>{(t.symbol || "?").slice(0, 2).toUpperCase()}</div>
-          )}
-          <div style={{ display: "flex", flexDirection: "column", maxWidth: 840 }}>
-            <div style={{ fontSize: 84, fontWeight: 800, lineHeight: 1.05 }}>{`$${t.symbol.slice(0, 14)}`}</div>
-            <div style={{ fontSize: 36, color: MUT, marginTop: 8 }}>{t.name.slice(0, 40)}</div>
-          </div>
+        <Art />
+        {t.logo ? (
+          <InCoin size={232}><img src={t.logo} width={232} height={232} style={{ width: 232, height: 232, borderRadius: 116, objectFit: "cover" }} alt="" /></InCoin>
+        ) : (
+          <InCoin size={232}><div style={{ fontSize: 104, ...bold(4) }}>{(t.symbol || "?").slice(0, 2).toUpperCase()}</div></InCoin>
+        )}
+        <div style={{ position: "absolute", left: 64, top: 76, width: 720, display: "flex", flexDirection: "column" }}>
+          <div style={{ fontSize: ticker.length > 11 ? 70 : ticker.length > 8 ? 84 : 112, lineHeight: 1.06, letterSpacing: -2, ...bold(4) }}>{ticker}</div>
+          <div style={{ fontSize: 38, color: MUT, marginTop: 10 }}>{name}</div>
         </div>
-        <div style={{ display: "flex", gap: 72 }}>
+        <div style={{ position: "absolute", left: 64, top: 322, display: "flex", gap: 44 }}>
           {t.stats.map((s) => (
             <div key={s.k} style={{ display: "flex", flexDirection: "column" }}>
-              <div style={{ fontSize: 24, color: MUT, letterSpacing: 2 }}>{s.k}</div>
-              <div style={{ fontSize: 54, fontWeight: 700, marginTop: 6 }}>{s.v}</div>
+              <div style={{ fontSize: 21, color: MUT, letterSpacing: 2 }}>{s.k}</div>
+              <div style={{ fontSize: fig, marginTop: 4, ...bold(1.5) }}>{s.v}</div>
             </div>
           ))}
         </div>

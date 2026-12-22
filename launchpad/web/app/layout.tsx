@@ -16,14 +16,16 @@ import { BASE_PATH, withBase } from "@/lib/basePath";
 // than the .ttf in the brand pack so it is subset, preloaded and self-hosted automatically.
 // The guide forbids RETYPING the wordmark - that is why the logo is the supplied outlined SVG
 // and this font is only ever used for running text and UI.
-const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dmsans", display: "swap" });
+// (INK Launcher's copy of this app: its pages use a face of their own, app/(inkpad)/ink/layout.tsx, so these two are
+// fetched only when something asks for them, no longer ahead of every page's own files)
+const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dmsans", display: "swap", preload: false });
 // Kept: the brand names no monospace, and columns of figures need tabular digits.
 // Its fallback is a SYSTEM MONOSPACE, not next/font's default (Arial at size-adjust 134.59%): a proportional face blown
 // up to mono size set "$AMC" 52 px wide against JetBrains Mono's 33 px, so until the font arrived (~4 s on a throttled
 // phone) the token header's ticker and chips wrapped to a second line and the whole page jumped 55 px up when it
 // landed (CLS 0.145, 2026-11-11). Every monospace advances ~0.6 em like JetBrains Mono: the swap no longer moves text.
 const jetBrainsMono = JetBrains_Mono({
-  subsets: ["latin"], variable: "--font-jetbrains", display: "swap",
+  subsets: ["latin"], variable: "--font-jetbrains", display: "swap", preload: false,
   adjustFontFallback: false, fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "Liberation Mono", "monospace"],
 });
 

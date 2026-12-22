@@ -1,7 +1,7 @@
 // The home's living picture, drawn live: ink that really flows (a small fluid simulation on the graphics chip), INK
 // Launcher's own mark as a glass disc floating in a pool of it, and the mark's three columns throwing drops into the air.
 // The pointer stirs the ink and turns the disc; a click drops ink where it lands. Decoration only: nothing here is data.
-import { drop, pair, floatBuf, programs, screen, softwareGl, type Buf, type Gl, type Pair, type Prog } from "./gl";
+import { finish, drop, pair, floatBuf, programs, screen, softwareGl, type Buf, type Gl, type Pair, type Prog } from "./gl";
 
 const HEAD = `#version 300 es
 precision highp float; precision highp sampler2D;
@@ -29,7 +29,7 @@ void main(){ vec4 s = vec4(0.); for(int i=0;i<${MAX};i++){ if(i>=uN) break; vec2
 
 // ── the picture: the ink in the air, the pool, and the mark in glass ──
 const SCENE = `${HEAD}
-uniform sampler2D uD; uniform vec2 uRes, uPx; uniform vec3 uM, uTop, uLit; uniform vec4 uDrop[4], uRip[4], uQ; uniform vec3 uSpray[12]; uniform mat3 uRot; uniform float uT, uBob, uPool, uIn;
+uniform sampler2D uD; uniform vec2 uRes, uPx; uniform vec3 uM, uTop, uLit; uniform vec4 uDrop[4], uRip[4], uQ; uniform vec3 uSpray[12]; uniform mat3 uRot; uniform float uT, uBob, uPool;
 const vec3 RO = vec3(0.,.46,5.2), VIO = vec3(.443,.196,.961), LIL = vec3(.682,.525,1.), KEY = normalize(vec3(-.55,.66,.52));
 const float PL = -.40, BACK = 1.1;
 float fall(float a, float b, float x){ return 1.-smoothstep(a,b,x); }
@@ -114,7 +114,7 @@ void main(){
   vec4 c = inkAt(uv);
   vec2 qd = max(abs(f-uQ.xy)-uQ.zw,0.)/(uRes.y*.10); float hush = 1.-smoothstep(0.,1.,length(qd)); c *= 1.-.60*hush;
   float ds = length(s-vec2(0.,uBob));
-  c.rgb += VIO*(.30*exp(-1.55*max(ds-.85,0.)))*uIn;
+  c.rgb += VIO*(.30*exp(-1.55*max(ds-.85,0.)));
   float tp = rd.y < -.002 ? (PL-RO.y)/rd.y : 99.;
   bool close = ds < 1.16; for(int i=0;i<4;i++) if(uDrop[i].w>.001 && length(s-uDrop[i].xy) < uDrop[i].w*uDrop[i].z*1.5+.12) close = true;
   float tm = -1., near = 9.;
@@ -131,7 +131,7 @@ void main(){
       m += sky*F;
       m += vec3(1.)*pow(max(dot(r,KEY),0.),90.)*.55;
       float dm = map(p); m += mix(VIO,LIL,.55)*(.55*exp(-8.*max(dm,0.)))+vec3(.9,.8,1.)*fall(.0,.030,abs(dm-.012))*.34;
-      float a = exp(-max(-p.z-.2,0.)*.95)*fall(5.5,8.5,tp); a *= fall(1.8,5.2,abs(p.x)); a *= smoothstep(0.,uPool,uv.y); a *= uIn;
+      float a = exp(-max(-p.z-.2,0.)*.95)*fall(5.5,8.5,tp); a *= fall(1.8,5.2,abs(p.x)); a *= smoothstep(0.,uPool,uv.y);
       c = vec4(m*a+c.rgb*(1.-a), a+c.a*(1.-a));
     }
     if(near < .02){ float a = 1.-smoothstep(0.,2.2/uM.z*1.6,near); c = mix(c, vec4(mix(VIO,LIL,.7),1.), a*.85); }
@@ -168,6 +168,9 @@ const BAR_X = [-0.39, 0, 0.39];
 const LEVELS = [[1.5, 640, 144, 18], [1.15, 480, 128, 14], [0.9, 360, 104, 12], [0.7, 256, 80, 10]] as const;
 /** One step of time in the picture; a slow screen takes several per frame, so the mark always rises at the same speed. */
 const STEP = 1 / 30;
+/** The ink runs unseen for this long (seconds, in even steps, two a frame), so that it is already in the air when the
+ *  picture shows itself, at the very moment its still was taken (public/ink-stills/hero.webp). */
+const OPEN = 1.8;
 
 /** Starts the picture on `canvas` and returns a function that stops it and gives everything back. */
 export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => void {
@@ -177,7 +180,7 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
   if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) return still("no float buffers");
   if (softwareGl(gl) && !opts.force) return still("software");
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  let level = coarse ? 1 : 0;
+  let level = softwareGl(gl) ? LEVELS.length - 1 : coarse ? 1 : 0; // (drawn on the processor only when a test asks for it)
   let P: Prog[] = [];
   let vel: Pair | null = null, dye: Pair | null = null, prs: Pair | null = null, crl: Buf | null = null, dvg: Buf | null = null;
   let W = 1, H = 1, dpr = 1, raf = 0, last = 0, t = 0, dead = false, seen = true, awake = true, ready = false, shown = false;
@@ -189,7 +192,7 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
   const spray = (x: number, y: number, n: number, up: number, wide: number) => { for (let i = 0; i < n && beads.length < 12; i++) beads.push({ x: x + rnd(-0.05, 0.05), y, vx: rnd(-wide, wide), vy: rnd(up * 0.45, up), w: rnd(0.014, 0.036) }); };
   const ring = (x: number, z: number, amp: number) => { rips.unshift({ x, z, age: 0, amp }); if (rips.length > 4) rips.length = 4; };
   const rips: { x: number; z: number; age: number; amp: number }[] = [];
-  let jump: { bar: number; at: number } | null = null, nextJump = 0.9, lastBar = 1, grow = 0;
+  let jump: { bar: number; at: number } | null = null, nextJump = 0.36, lastBar = -1;
   const ptr = { x: 0.5, y: 0.5, px: 0.5, py: 0.5, dx: 0, dy: 0, on: false, yaw: 0, pitch: 0 };
   const extra: Emit[] = [];
 
@@ -252,16 +255,14 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
   const live = (dt: number, m: HeroSpot): Emit[] => {
     const list: Emit[] = [];
     const X = (x: number) => (m.x + x * m.r) / W, Y = (y: number) => 1 - (m.y - y * m.r) / H, k = m.r / H;
-    grow = Math.min(1, grow + dt / 1.2);
-    if (!jump && t > nextJump) { let b = Math.floor(rnd(0, 3)); if (b === lastBar) b = (b + 1) % 3; lastBar = b; jump = { bar: b, at: t }; }
+    if (!jump && t > nextJump) { let b = t < OPEN ? 1 : Math.floor(rnd(0, 3)); if (b === lastBar) b = (b + 1) % 3; lastBar = b; jump = { bar: b, at: t }; }
     for (let i = 0; i < 3; i++) {
       let goal = REST[i] + 0.045 * Math.sin(t * (0.9 + i * 0.17) + i * 2.1);
       if (jump && jump.bar === i) goal -= 0.17;
-      goal = -0.62 + (goal + 0.62) * (1 - Math.pow(1 - Math.min(1, Math.max(0, grow * 1.6 - i * 0.18)), 3));
       tv[i] += ((goal - top[i]) * 95 - tv[i] * 8.5) * dt; top[i] += tv[i] * dt;
       top[i] = Math.min(top[i], 0.93);
       lit[i] = Math.max(0, lit[i] - dt * 1.5);
-      list.push({ x: X(BAR_X[i]), y: Y(top[i] + 0.10 + ptr.pitch * 0.1), r: 0.07 * k * 1.9, vx: Math.sin(t * 0.9 + i * 2) * 150 + (i - 1) * 70, vy: 420 + 220 * Math.sin(t * 1.1 + i * 1.7), ink: (2.6 + 1.3 * Math.sin(t * 1.9 + i * 2.3)) * grow, light: (i === 1 ? 1.7 : 0.7) * grow });
+      list.push({ x: X(BAR_X[i]), y: Y(top[i] + 0.10 + ptr.pitch * 0.1), r: 0.07 * k * 1.9, vx: Math.sin(t * 0.9 + i * 2) * 150 + (i - 1) * 70, vy: 420 + 220 * Math.sin(t * 1.1 + i * 1.7), ink: 2.6 + 1.3 * Math.sin(t * 1.9 + i * 2.3), light: i === 1 ? 1.7 : 0.7 });
     }
     if (jump && t - jump.at > 0.24) {
       const b = jump.bar; tv[b] += 6.4; lit[b] = 1; flies.push({ x: BAR_X[b], y: top[b], vy: 2.55, w: 0.115, life: 0, bar: b });
@@ -306,18 +307,23 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
     sprayU.fill(0); beads.forEach((b, i) => sprayU.set([b.x, b.y, b.w], i * 3)); gl.uniform3fv(u.uSpray, sprayU);
     const q = opts.quiet();
     gl.uniform4f(u.uQ, q ? (q.x + q.w / 2) * s : -9999, q ? (H - q.y - q.h / 2) * s : -9999, q ? (q.w / 2) * s : 0, q ? (q.h / 2) * s : 0);
-    gl.uniform1f(u.uT, t % 1000); gl.uniform1f(u.uBob, 0.028 * Math.sin(t * 1.1) + (1 - (1 - Math.pow(1 - grow, 3))) * -0.5); gl.uniform1f(u.uPool, Math.min(0.3, 90 / H)); gl.uniform1f(u.uIn, grow);
+    gl.uniform1f(u.uT, t % 1000); gl.uniform1f(u.uBob, 0.028 * Math.sin(t * 1.1)); gl.uniform1f(u.uPool, Math.min(0.3, 90 / H));
     tri();
   };
 
-  let slow = 0, before = 0, held = false; const gaps: number[] = [];
+  let slow = 0, wall = 0, calm = 0, probe = false; const gaps: number[] = [];
   const frame = (now: number) => {
     raf = 0;
     if (dead || !seen || !awake || !ready) return;
     raf = requestAnimationFrame(frame);
+    if (last && now - last < 11) return; // 60 a second is enough on a 120 Hz screen
     const gap = last ? (now - last) / 1000 : 1 / 60; last = now;
-    const dt = Math.min(gap, STEP), turns = Math.max(1, Math.min(5, Math.round(gap / STEP)));
     const m = opts.mark();
+    if (t < OPEN) {
+      for (let i = 0; i < 2; i++) { t += STEP; const list = live(STEP, m); ptr.dx *= 0.35; ptr.dy *= 0.35; list.push(...extra.splice(0, Math.max(0, MAX - list.length))); flow(STEP, list); }
+      return;
+    }
+    const dt = Math.min(gap, STEP), turns = Math.max(1, Math.min(5, Math.round(gap / STEP)));
     let list: Emit[] = [];
     for (let i = 0; i < turns; i++) { t += dt; list = live(dt, m); }
     ptr.dx *= 0.35; ptr.dy *= 0.35;
@@ -325,20 +331,25 @@ export function mountInkHero(canvas: HTMLCanvasElement, opts: HeroOpts): () => v
     const turn = Math.min(1, dt * turns * 4);
     ptr.yaw += ((ptr.on ? (ptr.px - 0.5) * 0.95 : 0) - ptr.yaw) * turn;
     ptr.pitch += ((ptr.on ? (0.5 - ptr.py) * -0.42 : 0) - ptr.pitch) * turn;
+    const from = probe ? finish(gl) : 0;
     flow(dt, list);
     draw(m);
     if (!shown) { shown = true; opts.onLive?.(); }
-    // a machine that cannot keep up gets a lighter picture, and one that still cannot, the still one
-    // (the usual frame counts, not the worst one: a page that is still loading stutters now and then)
-    if (gap < 0.25) gaps.push(gap);
-    const early = t < 2.5;
-    if (!held && gaps.length >= (early ? 16 : 45)) {
-      const ms = gaps.sort((a, b) => a - b)[gaps.length >> 1] * 1000; gaps.length = 0;
-      slow = ms > 24 ? slow + 1 : 0;
-      // no quicker for a lighter picture: the screen itself is held to 30 a second (a phone saving power), so it gets its detail back
-      if (before && ms < 36 && Math.abs(ms - before) < 3) { held = true; level--; sizeTo(); }
-      else if (slow >= (early ? 1 : 2)) { slow = 0; if (level < LEVELS.length - 1) { before = ms; level++; sizeTo(); } else if (ms > 60 && !opts.force) { stop(); opts.onStill?.("slow"); } }
-      else before = 0;
+    // a machine that cannot keep up gets a lighter picture, and one that still cannot, the still one. When pictures come
+    // slowly, the next one is timed: only if drawing it is what takes long does anything change
+    if (probe) {
+      const ms = finish(gl) - from; probe = false; gaps.length = 0; wall = 0;
+      if (ms < 12) calm = now + 10_000;
+      else if (level < LEVELS.length - 1) { level++; sizeTo(); }
+      else if (ms > 45 && !opts.force) { stop(); opts.onStill?.("slow"); }
+      return;
+    }
+    gaps.push(gap); wall += gap;
+    const early = t < OPEN + 2.5, crawl = gaps.length >= 5 && wall > 2 && gaps.length < 16; // (a few pictures in two seconds: no need to wait for more)
+    if (crawl || gaps.length >= (early ? 16 : 45)) {
+      const ms = gaps.sort((a, b) => a - b)[gaps.length >> 1] * 1000; gaps.length = 0; wall = 0; // (the usual one, not the worst: a page that is still loading stutters)
+      slow = ms > 24 ? slow + (crawl ? 2 : 1) : 0;
+      if (slow >= (early ? 1 : 2)) { slow = 0; probe = now > calm; }
     }
   };
   const wake = () => { if (!raf && !dead && seen && awake && ready) { last = 0; raf = requestAnimationFrame(frame); } };

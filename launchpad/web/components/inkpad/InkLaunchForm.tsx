@@ -502,7 +502,7 @@ export function InkLaunchForm() {
           {/* the token as it will look: it turns while the form is filled in */}
           <div className="lq-mint" aria-hidden>
             <InkSpin address="0x000000" symbol={d.symbol} logo={d.logo || null} size={88} />
-            <span className="min-w-0"><b className="lq-h3 block truncate pb-0.5">{d.name || "Your token"}</b><span className="lq-soft block truncate text-[14px]">${d.symbol ? d.symbol.toUpperCase() : "TICKER"}</span></span>
+            <span className="min-w-0"><b className="lq-h3" data-long={d.name.length > 20 ? "" : undefined}>{d.name || "Your token"}</b><span className="lq-soft block truncate text-[14px]">${d.symbol ? d.symbol.toUpperCase() : "TICKER"}</span></span>
           </div>
           <h2 className="sr-only">Summary</h2>
           <dl className="space-y-2.5">

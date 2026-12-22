@@ -353,6 +353,10 @@ async function main() {
       check(Math.abs(est - 2) < 0.05, `Launch: 2% with another wallet in the launch is 2% for all of it together (estimate ${est}%, own buy ${await page.locator("[data-ink-pool-buy]").inputValue()})`);
       await page.locator("[data-ink-pool-buy]").fill("0.05");
     }
+    {
+      const m = await page.locator(".lq-mint .lq-h3").evaluate((e) => ({ text: (e.textContent || "").trim(), wide: e.scrollWidth - e.clientWidth, tall: e.scrollHeight - e.clientHeight })).catch(() => null);
+      check(m && m.text.length > 3 && m.wide <= 1 && m.tall <= 3, `Launch: the summary shows the whole name (${JSON.stringify(m)})`);
+    }
     await shot(page, "launch-filled");
     // the form's estimate of the supply the whole opening buy (0.07 ETH) gets, to compare with what lands
     const estPct = await waitFor(async () => { const m = /about ([\d.]+)%/i.exec((await page.locator("[data-ink-share]").innerText().catch(() => "")).replace(/\s+/g, " ")); return m ? Number(m[1]) : null; }, 10_000, "estimate before launch").catch(() => null);
@@ -796,7 +800,7 @@ async function main() {
   // The moving pictures. This machine has no graphics chip, so a visitor on it keeps the still ones; ?motion=force plays
   // the same drawing on the processor, which proves that it draws and that it moves.
   await section("Moving pictures", async () => {
-    const c = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const c = await browser.newContext({ viewport: { width: 1024, height: 720 } });
     try {
       const pg = await c.newPage(), bad = [];
       pg.on("pageerror", (e) => bad.push(String(e).slice(0, 160)));
@@ -804,6 +808,10 @@ async function main() {
       await pg.locator('[data-ink-bento="Bundler"]').scrollIntoViewIfNeeded();
       const still = await waitFor(async () => { const r = await pg.locator("[data-ink-bento] .lq-still").evaluateAll((els) => els.slice(0, 5).map((e) => e.complete && e.naturalWidth > 0 && Number(getComputedStyle(e).opacity) > 0.9)); return r.length >= 5 && r.every(Boolean) ? r.length : null; }, 30_000, "stills").catch(() => 0);
       check(still >= 5, `Pictures: with no graphics chip every tool keeps its still picture (${still} shown)`);
+      {
+        const mark = await pg.locator("img.lq-hero-still").evaluate((e) => { const r = e.getBoundingClientRect(), box = e.closest(".lq-hero").getBoundingClientRect(); return { ok: e.complete && e.naturalWidth > 0, op: Number(getComputedStyle(e).opacity), mid: Math.round(r.left + r.width / 2 - (box.left + box.width / 2)), low: Math.round(box.bottom - r.bottom) }; }).catch(() => null);
+        check(mark && mark.ok && mark.op > 0.9 && Math.abs(mark.mid) <= 1 && mark.low >= 0 && mark.low < 20, `Pictures: the home's still mark is loaded and stands in the middle, on the ground (${JSON.stringify(mark)})`);
+      }
       const live = async (sel, ms = 90_000) => pg.locator(sel).first().waitFor({ state: "attached", timeout: ms }).then(() => true, () => false);
       const t0 = Date.now();
       await pg.goto(`${BASE}/ink?motion=force`, { waitUntil: "load" });
@@ -814,9 +822,9 @@ async function main() {
         // only the drawing may differ between the two frames: everything over it is hidden and every other motion stopped
         const css = await pg.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important} .lq-hero > :not([data-ink-sea]){visibility:hidden!important}" });
         await pg.waitForTimeout(400);
-        const sea = pg.locator("[data-ink-sea]"), a = await sea.screenshot();
+        const sea = pg.locator("[data-ink-sea]"), a = await sea.screenshot({ timeout: 60_000 });
         await pg.waitForTimeout(1500);
-        const b = await sea.screenshot();
+        const b = await sea.screenshot({ timeout: 60_000 });
         check(!a.equals(b), "Pictures: the ink on the home moves");
         await css.evaluate((e) => e.remove());
       }
@@ -945,12 +953,12 @@ async function main() {
       const row = await page.evaluate(() => { const els = [...document.querySelectorAll("[data-ink-nav] nav a, [data-ink-more] > button")].filter((e) => e.getClientRects().length > 0); const tops = new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))); return { n: els.length, rows: tops.size, labels: els.map((e) => (e.textContent || "").trim().replace(/\s+/g, " ")) }; });
       check(row.rows === 1 && row.labels.includes("Bundler") && row.labels.some((l) => l.startsWith("More")), `Header: one row on a 1440 px screen with Bundler and More (${row.labels.join(", ")})`);
     }
-    // the narrowest screen with the one-row header (768 px): every tab and the wallet fit beside each other
-    await page.setViewportSize({ width: 768, height: 1024 });
-    await page.waitForTimeout(300);
-    {
+    // tablets, from the narrowest screen with the one-row header (768 px): every tab and the wallet fit beside each other
+    for (const w of [768, 820, 1024]) {
+      await page.setViewportSize({ width: w, height: 1024 });
+      await page.waitForTimeout(300);
       const m = await page.evaluate(() => { const els = [...document.querySelectorAll("[data-ink-nav] header nav a, [data-ink-nav] header [data-ink-more] > button")].map((e) => e.getBoundingClientRect()); const w = document.querySelector("[data-ink-wallet]").getBoundingClientRect(); return { last: Math.round(Math.max(...els.map((r) => r.right))), wallet: Math.round(w.left), end: Math.round(w.right), n: els.length, bar: document.querySelector("[data-ink-tabbar]").getClientRects().length }; });
-      check(m.n === 7 && m.last <= m.wallet && m.end <= 768 && m.bar === 0, `Header: at 768 px every tab fits beside the wallet (tabs end at ${m.last}, wallet from ${m.wallet} to ${m.end})`);
+      check(m.n === 7 && m.last <= m.wallet && m.end <= w && m.bar === 0, `Header: at ${w} px every tab fits beside the wallet (tabs end at ${m.last}, wallet from ${m.wallet} to ${m.end})`);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     check((await page.locator('[data-ink-tool="Bundler"]').count()) === 1, "Tools: the bundler is listed");

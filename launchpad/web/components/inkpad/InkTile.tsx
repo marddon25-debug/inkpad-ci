@@ -15,12 +15,12 @@ export function InkPins({ scene, coin = 74 }: { scene: SceneName; coin?: number 
   return null;
 }
 
-export function InkTile({ href, name, chips, scene, className, coin, ...rest }: {
-  href: string; name: string; chips: readonly string[]; scene: SceneName; className?: string; coin?: number;
+export function InkTile({ href, name, chips, scene, className, coin, wide, ...rest }: {
+  href: string; name: string; chips: readonly string[]; scene: SceneName; className?: string; coin?: number; wide?: boolean;
 } & Record<`data-${string}`, string>) {
   return (
     <Link href={href} prefetch={false} className={clsx("lq-card lq-tile lq-rise", className)} data-wet="4" {...rest}>
-      <InkScene name={scene}><InkPins scene={scene} coin={coin} /></InkScene>
+      <InkScene name={scene} wide={wide}><InkPins scene={scene} coin={coin} /></InkScene>
       <span className="lq-tile-foot">
         <span className="min-w-0">
           <b className="lq-h3 block">{name}</b>

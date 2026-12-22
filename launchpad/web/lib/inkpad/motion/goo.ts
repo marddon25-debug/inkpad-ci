@@ -1,7 +1,7 @@
 // Liquid shapes: drops and rounded columns that melt into each other, lit like wet ink. Every small moving picture on
 // the site (the tool tiles, the launch steps, the fee columns, the closing band) is a list of these shapes per frame.
 // One graphics context draws them all and copies each result to its own canvas, so a page can hold as many as it likes.
-import { programs, screen, softwareGl, type Gl, type Prog } from "./gl";
+import { finish, programs, screen, softwareGl, type Gl, type Prog } from "./gl";
 
 /** A drop (r only) or a rounded box (half sizes hx, hy plus the radius r). tint: 0 violet ink, 1 white ink. */
 export interface Shape { x: number; y: number; r: number; hx?: number; hy?: number; tint?: number; k?: number }
@@ -15,7 +15,7 @@ precision highp float;
 in vec2 uv; out vec4 o;
 uniform vec4 uA[${MAX}], uB[${MAX}]; uniform int uN; uniform vec2 uRes; uniform float uT, uBev, uGlow; uniform vec4 uW;
 const vec3 VIO = vec3(.443,.196,.961), LIL = vec3(.682,.525,1.), KEY = normalize(vec3(-.5,-.68,.54));
-float tint, sea;
+float tint, sea, join;
 float field(vec2 p){
   float d = 1e4, ws = 1e-4, ts = 0.; sea = 0.;
   for(int i=0;i<${MAX};i++){ if(i>=uN) break; vec4 a = uA[i], b = uB[i];
@@ -25,13 +25,26 @@ float field(vec2 p){
     d = min(d,e)-h*h*k*.25; float w = exp(-max(e,0.)*.09); ws += w; ts += uW.w*w; sea = w; }
   tint = ts/ws; sea /= ws; return d;
 }
+// how far the surface leans at p, and which way: 0 on a flat top, 1 at an edge. A shape is round over its whole width when
+// it is narrower than the bevel (a drop is a ball, a column a tube), so no fold shows where two sides meet. Worked out in one
+// pass over the shapes; asked for only inside a shape. join: 1 where two shapes melt together (no lamp shines in there)
+vec2 lean(vec2 p){
+  float d = 1e4; vec2 s = vec2(0.); join = 0.;
+  for(int i=0;i<${MAX};i++){ if(i>=uN) break; vec4 a = uA[i], b = uB[i];
+    vec2 v = p-a.xy, q = abs(v)-a.zw; float e = length(max(q,0.))+min(max(q.x,q.y),0.)-b.x, k = b.z, h = max(k-abs(d-e),0.)/k;
+    float w = max(min(uBev,min(a.z,a.w)+b.x),.5), c = max(w-b.x,0.); vec2 m = max(q+c,0.); float l = length(m);
+    vec2 g = sign(v)*m/max(l,1e-3)*clamp(1.+(l-b.x-c)/w,0.,1.); s = d<e ? mix(s,g,h*.5) : mix(g,s,h*.5); d = min(d,e)-h*h*k*.25; join = max(join,h); }
+  if(uW.z > 0.){ vec3 f = vec3(.021,.047,.09), w = f*p.x+uT*vec3(1.5,-2.1,3.3), c = vec3(1.,.6,.35);
+    float e = uW.x-p.y+uW.y*dot(c,sin(w)), k = uW.z, h = max(k-abs(d-e),0.)/k; vec2 g = vec2(uW.y*dot(c*f,cos(w)),-1.)*clamp(1.+e/uBev,0.,1.);
+    s = d<e ? mix(s,g,h*.5) : mix(g,s,h*.5); join = max(join,h); }
+  return s;
+}
 void main(){
   vec2 p = vec2(uv.x,1.-uv.y)*uRes; float d = field(p), tn = clamp(tint,0.,1.);
   vec3 c = vec3(0.); float a = 0.;
   if(d < 1.){
-    vec2 e = vec2(1.,0.); float t0 = tint, s0 = sea; vec2 g = vec2(field(p+e.xy)-field(p-e.xy), field(p+e.yx)-field(p-e.yx))*.5; sea = s0;
-    float dep = clamp(-d/uBev,0.,1.), z = sqrt(max(0.,1.-(1.-dep)*(1.-dep)));
-    vec3 n = normalize(vec3(g*(1.-dep)*1.12, z+.06)), r = reflect(vec3(0.,0.,-1.), n);
+    vec2 g = lean(p); float z = sqrt(max(0.,1.-dot(g,g)));
+    vec3 n = normalize(vec3(g*1.12, z+.06)), r = reflect(vec3(0.,0.,-1.), n);
     float wrap = clamp(.46+.62*dot(n,KEY),0.,1.), rim = pow(1.-n.z,2.2);
     vec3 ink = mix(vec3(.10,.02,.36), VIO*1.06, smoothstep(.10,.80,wrap)); ink += (LIL-ink)*smoothstep(.80,1.,wrap)*.55;
     vec3 milk = mix(vec3(.56,.38,1.), vec3(1.), smoothstep(.12,.70,wrap));
@@ -39,7 +52,7 @@ void main(){
     c *= mix(1., mix(.30,1.,exp(-max(-d-uBev*.6,0.)/(uBev*2.2))), 1.-tn);              // deep ink is dark ink
     c += LIL*rim*mix(.55,.15,tn);
     c += LIL*.45*smoothstep(.35,.75,n.y)*(1.-smoothstep(.75,.95,n.y))*(1.-tn);        // light coming up through the ink
-    c += vec3(1.)*(smoothstep(.90,.97,dot(r,KEY))*.75+pow(max(dot(r,KEY),0.),14.)*.18)*mix(1.,.30,smoothstep(.3,.9,sea)); // the lamp
+    c += vec3(1.)*(smoothstep(.90,.97,dot(r,KEY))*.75+pow(max(dot(r,KEY),0.),14.)*.18)*mix(1.,.30,smoothstep(.3,.9,sea))*(1.-.96*max(smoothstep(.3,.85,join), smoothstep(.12,.45,4.*sea*(1.-sea)))); // the lamp
     a = clamp(.5-d,0.,1.); c *= a;
   }
   // the light around a shape ends on its own, and before the picture does, so no picture shows as a box of haze
@@ -48,20 +61,20 @@ void main(){
   o = vec4(min(c,1.), min(a,1.));
 }`;
 
-interface Item { cv: HTMLCanvasElement; cx: CanvasRenderingContext2D; scene: Scene; st: Stage; seen: boolean; dpr: number; last: number; onLive?: () => void; live: boolean }
+interface Item { cv: HTMLCanvasElement; cx: CanvasRenderingContext2D; scene: Scene; st: Stage; seen: boolean; dpr: number; last: number; onLive?: () => void; onStill?: () => void; live: boolean }
 
 let gl: Gl | null = null, glCv: HTMLCanvasElement | null = null, prog: Prog | null = null, tri: (() => void) | null = null;
 let raf = 0, starting = false, broken = false, reuse = 1;
 const items = new Set<Item>();
 const A = new Float32Array(MAX * 4), B = new Float32Array(MAX * 4);
-let slow = 0, seenFrames = 0, spent = 0, prev = 0;
+let slow = 0, seenFrames = 0, spent = 0, wall = 0, prev = 0, calm = 0, probe = false, forced = false;
 
 function boot(force: boolean): boolean {
   if (gl || broken) return !broken;
   glCv = document.createElement("canvas"); glCv.width = 16; glCv.height = 16;
   gl = glCv.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false }) as Gl | null;
   if (!gl || (softwareGl(gl) && !force)) { gl?.getExtension("WEBGL_lose_context")?.loseContext(); gl = null; broken = true; return false; }
-  starting = true;
+  starting = true; forced = force;
   tri = screen(gl);
   programs(gl, [FS], ([p]) => { prog = p; starting = false; wake(); }, () => { broken = true; starting = false; });
   glCv.addEventListener("webglcontextlost", () => { gl = null; prog = null; broken = true; });
@@ -71,7 +84,9 @@ function boot(force: boolean): boolean {
 function frame(now: number) {
   raf = 0;
   if (!gl || !prog || !glCv || !tri || document.hidden) return;
+  if (prev && now - prev < 11) { raf = requestAnimationFrame(frame); return; } // 60 a second is enough on a 120 Hz screen
   let any = false;
+  const from = probe ? finish(gl) : 0;
   for (const it of items) {
     if (!it.seen) continue;
     any = true;
@@ -100,10 +115,27 @@ function frame(now: number) {
     it.cx.drawImage(glCv, 0, 0, pw, ph, 0, 0, pw, ph);
     if (!it.live) { it.live = true; it.onLive?.(); }
   }
-  if (prev && any) { const g = now - prev; if (g < 250) { seenFrames++; spent += g; } }
+  // pictures that come slowly: the next round is timed, and only if drawing it is what takes long are they made lighter
+  if (probe) {
+    const ms = finish(gl) - from; probe = false; seenFrames = 0; spent = 0; wall = 0;
+    if (ms < 12) calm = now + 10_000;
+    else if (reuse > 0.5) reuse *= 0.75;
+    else if (ms > 45 && !forced) return giveUp();
+  } else if (prev && any) { const g = now - prev; seenFrames++; spent += Math.min(g, 250); wall += g; } // (one long stall while a page loads is not a slow machine)
   prev = now;
-  if (seenFrames >= 50) { const ms = spent / seenFrames; seenFrames = 0; spent = 0; slow = ms > 26 ? slow + 1 : 0; if (slow >= 2 && reuse > 0.5) { reuse *= 0.75; slow = 0; } }
+  const crawl = seenFrames >= 5 && seenFrames < 50 && wall > 2000;
+  if (crawl || seenFrames >= 50) {
+    slow = spent / seenFrames > 26 ? slow + (crawl ? 2 : 1) : 0; seenFrames = 0; spent = 0; wall = 0;
+    if (slow >= 2) { slow = 0; probe = now > calm; }
+  }
   if (any) raf = requestAnimationFrame(frame);
+}
+/** A machine that cannot keep up even with the lightest pictures: every one goes back to its still. */
+function giveUp() {
+  broken = true;
+  for (const it of items) { it.live = false; it.onStill?.(); }
+  items.clear();
+  gl?.getExtension("WEBGL_lose_context")?.loseContext(); gl = null; prog = null;
 }
 function wake() { if (!raf && prog && !document.hidden && [...items].some((i) => i.seen)) { prev = 0; for (const i of items) i.last = 0; raf = requestAnimationFrame(frame); } }
 
@@ -112,7 +144,7 @@ export function mountGoo(cv: HTMLCanvasElement, scene: Scene, o: { force?: boole
   const cx = cv.getContext("2d");
   if (!cx || !boot(!!o.force)) { o.onStill?.(); return () => {}; }
   const host = cv.parentElement ?? cv;
-  const it: Item = { cv, cx, scene, seen: false, dpr: 1, last: 0, onLive: o.onLive, live: false, st: { w: 1, h: 1, t: o.at ?? 0, dt: 0, ptr: { x: 0, y: 0, on: false }, host } };
+  const it: Item = { cv, cx, scene, seen: false, dpr: 1, last: 0, onLive: o.onLive, onStill: o.onStill, live: false, st: { w: 1, h: 1, t: o.at ?? 0, dt: 0, ptr: { x: 0, y: 0, on: false }, host } };
   items.add(it);
   const io = new IntersectionObserver((x) => { it.seen = x[x.length - 1].isIntersecting; wake(); }, { rootMargin: "60px" });
   io.observe(cv);

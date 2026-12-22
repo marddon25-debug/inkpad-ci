@@ -101,7 +101,7 @@ export function InkNav() {
   const top = useMenu(path);
   const bottom = useMenu(path);
   const bead = useBead(moreActive ? "more" : active);
-  const tabCls = (on: boolean) => clsx("ink-toptab relative inline-flex min-h-[40px] shrink-0 items-center rounded-full px-3 transition-colors lg:px-[15px] [@media(pointer:coarse)]:min-h-[44px]", on ? "text-fg" : "text-mut hover:text-fg");
+  const tabCls = (on: boolean) => clsx("ink-toptab relative inline-flex min-h-[40px] shrink-0 items-center rounded-full transition-colors [@media(pointer:coarse)]:min-h-[44px]", on ? "text-fg" : "text-mut hover:text-fg");
   const barCls = (on: boolean) => clsx("ink-tab relative flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[10px] font-semibold leading-none", on ? "ink-tab-on" : "text-mut");
   const barAt = moreActive ? main.length : Math.max(0, main.findIndex((l) => l.href === active));
   return (

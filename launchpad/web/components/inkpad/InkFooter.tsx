@@ -2,6 +2,9 @@ import Link from "next/link";
 import { INKPAD, INKPAD_LINKS } from "@/lib/inkpad/site";
 import { InkMark, InkName } from "./InkBrand";
 
+// the same pages as the header, in its order (the Bundler has a tab of its own there)
+const LINKS = INKPAD_LINKS.flatMap((l) => (l.href === "/ink/launch" ? [l, { href: "/ink/bundle", label: "Bundler" }] : [l]));
+
 /** INK Launcher's own footer: the name, its pages, and the one honest line about risk. */
 export function InkFooter() {
   return (
@@ -11,7 +14,7 @@ export function InkFooter() {
           <div className="flex items-center gap-2.5"><InkMark size={26} /><InkName /></div>
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] font-semibold">
-          {INKPAD_LINKS.map((l) => <Link key={l.href} href={l.href} prefetch={false} className="tap text-mut hover:text-fg">{l.label}</Link>)}
+          {LINKS.map((l) => <Link key={l.href} href={l.href} prefetch={false} className="tap text-mut hover:text-fg">{l.label}</Link>)}
         </nav>
       </div>
       <p className="mx-auto max-w-7xl px-3 pb-8 text-[11.5px] leading-relaxed text-mut/80 sm:px-4">

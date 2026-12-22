@@ -15,7 +15,7 @@ export function InkPageHead({ title, accent, compact = false, scene, picture, cl
     <header className={clsx("lq-page", className)} data-ink-page-head>
       <div className="lq-page-in">
         {h1}
-        {picture ?? (scene ? <InkScene name={scene} eager><InkPins scene={scene} coin={64} /></InkScene> : null)}
+        {picture ?? (scene ? <InkScene name={scene} wide eager><InkPins scene={scene} coin={64} /></InkScene> : null)}
       </div>
     </header>
   );

@@ -25,10 +25,12 @@ const settled = (run: () => void): (() => void) => {
   const id = window.setTimeout(run, 200); return () => window.clearTimeout(id);
 };
 
+const WIDE = new Set<SceneName>(["launch", "candles"]); // (public/ink-stills/<name>-wide.webp)
+
 /** A picture by name (lib/inkpad/motion/scenes.ts). `make` plays the same engine with the page's own numbers; it is read
  *  once, so it should look its figures up through a ref. Children marked data-pin="…" ride on the picture's shapes. */
-export function InkScene({ name, still, make, className, eager = false, children }: {
-  name?: SceneName; still?: string; make?: (e: InkEngine) => Scene; className?: string; eager?: boolean; children?: React.ReactNode;
+export function InkScene({ name, still, wide = false, make, className, eager = false, children }: {
+  name?: SceneName; still?: string; /** the box is wide and low: its still is drawn that way too */ wide?: boolean; make?: (e: InkEngine) => Scene; className?: string; eager?: boolean; children?: React.ReactNode;
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const making = useRef(make);
@@ -47,9 +49,9 @@ export function InkScene({ name, still, make, className, eager = false, children
     io.observe(el);
     return () => { dead = true; io.disconnect(); idle?.(); stop?.(); };
   }, [name]);
-  const pic = still ?? name;
+  const pic = still ?? (wide && name && WIDE.has(name) ? `${name}-wide` : name);
   return (
-    <span ref={host} aria-hidden className={clsx("lq-pic", className)} data-ink-scene={pic ?? "own"}>
+    <span ref={host} aria-hidden className={clsx("lq-pic", className)} data-ink-scene={name ?? still ?? "own"}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {pic ? <img className="lq-still" src={withBase(`/ink-stills/${pic}.webp`)} alt="" decoding="async" loading={eager ? "eager" : "lazy"} draggable={false} /> : null}
       <canvas />
@@ -81,12 +83,9 @@ export function InkSea({ quiet }: { quiet: string }) {
   }, [quiet]);
   return (
     <div ref={host} aria-hidden className="lq-hero-pic" data-ink-sea>
-      <svg className="lq-hero-still" viewBox="0 0 64 64">
-        <defs><radialGradient id="inkSeaDisc" cx="35%" cy="28%" r="82%"><stop offset="0" stopColor="#8a52ff" /><stop offset="0.5" stopColor="#5a24d8" /><stop offset="1" stopColor="#24105c" /></radialGradient>
-          <linearGradient id="inkSeaBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#ae86ff" /></linearGradient></defs>
-        <circle cx="32" cy="32" r="31.6" fill="url(#inkSeaDisc)" fillOpacity="0.55" stroke="#ae86ff" strokeOpacity="0.7" strokeWidth="0.5" />
-        <path d="M14.5 58.79V33.1A2.1 2.1 0 0 1 16.6 31H22.4A2.1 2.1 0 0 1 24.5 33.1V63.11A32 32 0 0 1 14.5 58.79ZM27 63.61V14.1A2.1 2.1 0 0 1 29.1 12H34.9A2.1 2.1 0 0 1 37 14.1V63.61A32 32 0 0 1 27 63.61ZM39.5 63.11V24.6A2.1 2.1 0 0 1 41.6 22.5H47.4A2.1 2.1 0 0 1 49.5 24.6V58.79A32 32 0 0 1 39.5 63.11Z" fill="url(#inkSeaBar)" />
-      </svg>
+      {/* a frame of the moving picture itself: it shows from the first paint, and the drawing takes over at this very moment */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="lq-hero-still" src={withBase("/ink-stills/hero.webp")} alt="" width={1187} height={775} decoding="async" fetchPriority="high" draggable={false} />
       <canvas />
     </div>
   );

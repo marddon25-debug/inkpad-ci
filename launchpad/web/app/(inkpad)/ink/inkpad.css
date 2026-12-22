@@ -116,7 +116,9 @@ html[data-inkpad] .trade-panel [aria-label="Trade side"] .text-ink { color: #fff
 
 /* headings and figures: the wide face (not on table figures: it would cut long numbers) */
 html[data-inkpad] .ink-shell main :is(h1, h2, h3).font-display, html[data-inkpad] .ink-shell main h2.text-\[15px\].font-semibold { font-stretch: 118%; font-weight: 750; letter-spacing: -0.014em; }
-html[data-inkpad] .ink-shell .num { font-variant-numeric: tabular-nums; letter-spacing: -0.015em; }
+html[data-inkpad] .ink-shell .num { letter-spacing: -0.008em; }
+/* the Bridge's amount sits in a box that shows the focus itself: no second box inside it */
+html[data-snpad][data-inkpad] [data-ink-bridge] input.bg-transparent:focus-visible { border-color: transparent !important; box-shadow: none !important; }
 
 /* the header floats: a drop of dark glass; content scrolls under it */
 .ink-header {
@@ -128,7 +130,7 @@ html[data-inkpad] .ink-shell .num { font-variant-numeric: tabular-nums; letter-s
 @media (max-width: 767px) { .ink-header { position: static; } }
 .ink-toptabs::before { content: ""; position: absolute; left: 0; top: 50%; height: 40px; width: var(--bw, 0); margin-top: -20px; border-radius: 999px; transform: translateX(var(--bx, 0)); background: var(--ink-wet, #7132f5); box-shadow: var(--ink-wet-edge); transition: transform 0.5s cubic-bezier(0.25, 1.4, 0.4, 1), width 0.5s cubic-bezier(0.25, 1.4, 0.4, 1); }
 .ink-toptabs:not([data-bead="on"]) .ink-toptab[data-tab="on"] { background: #7132f5; }
-.ink-toptab { z-index: 1; }
+.ink-toptab { z-index: 1; padding-inline: clamp(8px, calc((100vw - 656px) / 14), 15px); } /* narrower on a small tablet, so seven tabs and the wallet share one row */
 .ink-home-link svg { transition: transform 0.7s cubic-bezier(0.25, 1.5, 0.4, 1); }
 @media (hover: hover) { .ink-home-link:hover svg { transform: rotate(-14deg) scale(1.1); } }
 html[data-inkpad] .ink-header .nav-control { border: 0; border-radius: 999px; background: rgb(255 255 255 / 0.07); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); }

@@ -36,7 +36,7 @@ export default function InkToolsRoute() {
           <section key={g} className="space-y-4" data-ink-tool-group={g}>
             <h2 className="lq-h3">{g}</h2>
             <div className="lq-desk">
-              {tools.filter((t) => t.group === g).map((t) => <InkTile key={t.name} data-ink-tool={t.name} href={t.href} name={t.name} scene={t.scene} chips={t.chips} coin={46} />)}
+              {tools.filter((t) => t.group === g).map((t) => <InkTile key={t.name} data-ink-tool={t.name} href={t.href} name={t.name} scene={t.scene} chips={t.chips} coin={46} wide />)}
             </div>
           </section>
         ))}

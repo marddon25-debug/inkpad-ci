@@ -79,7 +79,7 @@ test("fees and holdings: real weights, none, and one that has not been read", ()
 });
 
 test("every picture has its still, and none is heavy", () => {
-  for (const n of [...NAMES, "story"]) {
+  for (const n of [...NAMES, "story", "hero", "launch-wide", "candles-wide"]) {
     const f = fileURLToPath(new URL(`../public/ink-stills/${n}.webp`, import.meta.url));
     assert.ok(existsSync(f), `no still for ${n}`);
     assert.ok(statSync(f).size < 60_000, `${n}.webp is ${statSync(f).size} bytes`);

@@ -1,7 +1,9 @@
 import type { Config } from "tailwindcss";
+import { inkCssGlobs } from "./lib/inkpad/cssFiles";
 
 const config: Config = {
-  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+  // INK Launcher's own build: only the files its pages reach (lib/inkpad/cssFiles.ts)
+  content: String(process.env.NEXT_PUBLIC_CHAINS ?? "").trim() === "ink-mainnet" ? inkCssGlobs() : ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {

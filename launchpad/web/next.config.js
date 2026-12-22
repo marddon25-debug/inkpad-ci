@@ -41,7 +41,9 @@ const nextConfig = {
   // a throttled phone: the stylesheet shared the line with ~40 async chunks and the fonts and landed at ~3.8 s, so
   // nothing painted until then although the HTML (price included, server-seeded) had arrived at ~0.5 s.
   // The HTML is no-store anyway, so nothing cacheable is lost (node_modules/next/dist/docs/.../inlineCss.md).
-  experimental: { inlineCss: true },
+  // INK Launcher's own build links it instead: its pages carried the sheet three times each (once as a style tag, twice in
+  // the page data), and again on every page change. From the CDN it is one cached file for the whole visit.
+  experimental: { inlineCss: String(process.env.NEXT_PUBLIC_CHAINS ?? "").trim() !== "ink-mainnet" },
   // no "X-Powered-By: Next.js" fingerprint on every response (audit 2026-11-02)
   poweredByHeader: false,
   env: {
