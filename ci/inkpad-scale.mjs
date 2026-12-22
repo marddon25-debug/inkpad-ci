@@ -1,7 +1,7 @@
 // CI only. Times the trades API on a token with thousands of trades and writes what it listed, so the workflow can
-// compare the store-off (Vercel) answer with the always-on one.   node ci/inkpad-scale.mjs <label> <token> <made>
+// compare the store-off (Vercel) answer with the always-on one.   node ci/inkpad-scale.mjs <label> <token> <made> [wallets]
 import fs from "node:fs";
-const [label, token, madeS] = process.argv.slice(2);
+const [label, token, madeS, walletsS] = process.argv.slice(2);
 const made = Number(madeS);
 const BASE = process.env.E2E_BASE || "http://127.0.0.1:3112/launchpad";
 const WAIT = Number(process.env.SCALE_WAIT_MS || 0); // always-on mode: how long the indexer may take to catch up
@@ -20,6 +20,12 @@ const volume = (list || []).reduce((s, t) => s + Number(t.baseAmount || 0), 0);
 const distinct = new Set((list || []).map((t) => `${t.txHash}|${t.side}|${t.tokenAmount}`)).size;
 const ok = (list || []).length === made && distinct === made;
 console.log(`${ok ? "PASS" : "FAIL"} [${label}] lists every trade once (${(list || []).length} listed, ${distinct} distinct, ${made} made), volume ${volume.toPrecision(10)} base`);
+// (trades made by several wallets: each is listed under the wallet that made it)
+const wallets = Number(walletsS || 0), named = new Set((list || []).map((t) => String(t.trader).toLowerCase())).size;
+if (wallets) console.log(`${named === wallets ? "PASS" : "FAIL"} [${label}] the trades are listed under the ${wallets} wallets that made them (${named})`);
+// a server that has just started must not keep a visitor waiting for a long history (18 s before 2026-12-22)
+const quick = !!WAIT || first.ms <= 6000;
+if (!WAIT) console.log(`${quick ? "PASS" : "FAIL"} [${label}] the first request took ${first.ms} ms (limit 6,000)`);
 // what the FIRST request alone gave: on a serverless host that is what a visitor gets. An always-on host starts reading a
 // token when it is first asked for, so there the list may still be short, but then it must say so (the page shows "Syncing").
 const said = !WAIT || first.n === made || first.d?.syncing === true;
@@ -38,4 +44,4 @@ if (label.startsWith("on-")) {
     if (Object.keys(per).length) console.log(`SAMPLE [${label}] ${sample.join(" ; ")}`);
   } catch (e) { console.log(`NOTE [${label}] no store-off list to compare with (${e.message})`); }
 }
-process.exit(ok && said && (WAIT || first.n === made) ? 0 : 1);
+process.exit(ok && said && quick && (!wallets || named === wallets) && (WAIT || first.n === made) ? 0 : 1);

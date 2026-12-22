@@ -43,6 +43,12 @@ async function api(name, path, has, ms = 120_000) {
 async function main() {
   if (!/^0x[0-9a-fA-F]{40}$/.test(token || "")) { check(false, "no token address given (the launch did not produce one)"); process.exit(1); }
   const trades = await api("trades API", `/api/token/${token}/trades?${q}&limit=2000`, (d) => Array.isArray(d.trades) && d.trades.length >= 4);
+  // a restarted server starts from the stretches of the chain it kept: it reads the newest blocks, not all of them again
+  // (INK_LOG_READS: the log node's count when this server started; the whole history of the live pad is over 70 reads)
+  if (process.env.INK_LOG_READS) {
+    const n = Number((await (await fetch("http://127.0.0.1:8642/__logrpc")).text()).split(" ")[0]) - Number(process.env.INK_LOG_READS);
+    check(n > 0 && n <= 30, `a server that has just started listed the trades after ${n} log reads (limit 30)`);
+  }
   // Every landed trade, once: the browser test made EXPECT trades on this token (the first is the opening buy inside the launch transaction). The list is given up to 90 s to settle, then printed.
   const EXPECT = Number(process.env.INK_EXPECT_TRADES || 0);
   let list = trades?.trades ?? [], settled = 0;
