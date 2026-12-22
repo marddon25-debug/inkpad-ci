@@ -58,9 +58,10 @@ export function InkSpin({ address, symbol, logo, size = 66, i = 0, spin = true, 
   const deep = Math.max(2, size * 0.066);
   return (
     <span className={clsx("lq-coin", !spin && "lq-coin-rest", className)} style={{ "--s": `${size}px`, "--i": i } as React.CSSProperties}>
+      {/* back first, front last: a browser that paints the coin flat (Safari's engine without a graphics chip) then still shows its front */}
+      <i className="b" aria-hidden style={{ transform: `rotateY(180deg) translateZ(${deep.toFixed(2)}px)` }}><InkFace address={address} symbol={symbol} logo={logo} size={size} alt="" /></i>
       {Array.from({ length: 7 }, (_, k) => <i key={k} style={{ transform: `translateZ(${((k - 3) * deep / 3.2).toFixed(2)}px)` }} />)}
       <i className="f" style={{ transform: `translateZ(${deep.toFixed(2)}px)` }}><InkFace address={address} symbol={symbol} logo={logo} size={size} /></i>
-      <i className="b" aria-hidden style={{ transform: `rotateY(180deg) translateZ(${deep.toFixed(2)}px)` }}><InkFace address={address} symbol={symbol} logo={logo} size={size} alt="" /></i>
     </span>
   );
 }

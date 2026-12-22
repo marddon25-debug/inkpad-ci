@@ -16,6 +16,7 @@ import { inkChain } from "./inkChain";
 import { InkChange } from "./inkBits";
 import { InkFace, useInkTokens } from "./InkToken";
 import { InkTokenPage } from "./InkTokenPage";
+import { useInkBead } from "./useInkBead";
 
 type Stat = { volume24hUsd: number | null; holders: number | null; createdAt: number | null; changePct: number | null };
 
@@ -25,6 +26,7 @@ export function InkTerminal() {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<InkSort>("volume");
   const [asked, setAsked] = useState("");
+  const bead = useInkBead();
   const [listOpen, setListOpen] = useState(false); // phones: the list is folded away under the picked token
   useEffect(() => { setAsked(inkTerminalPick(new URLSearchParams(window.location.search).get("t"))); }, []);
 
@@ -43,7 +45,7 @@ export function InkTerminal() {
   const openTok = tokens?.find((t) => t.address.toLowerCase() === open) ?? null;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[272px_minmax(0,1fr)]" data-ink-terminal={open || "none"}>
+    <div className="grid gap-4 lg:grid-cols-[232px_minmax(0,1fr)] xl:grid-cols-[272px_minmax(0,1fr)]" data-ink-terminal={open || "none"}>
       <aside className="ink-panel min-w-0 self-start p-3 lg:sticky lg:top-[84px]" aria-label="Tokens">
         <button type="button" className="flex min-h-[44px] w-full items-center gap-3 rounded-xl pl-2 text-left lg:hidden" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)} data-ink-term-toggle>
           <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-fg">{openTok ? `$${openTok.symbol}` : "Tokens"}</span>
@@ -56,7 +58,7 @@ export function InkTerminal() {
             <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-mut" />
             <input className="input ink-search w-full !pl-10 text-[13.5px]" placeholder="Token or address" autoComplete="off" spellCheck={false} value={q} onChange={(e) => setQ(e.target.value)} data-ink-term-search />
           </label>
-          <div className="lq-pick lq-pick-tabs" role="group" aria-label="Sort tokens" style={{ "--n": INK_TERMINAL_SORTS.length, "--at": INK_TERMINAL_SORTS.findIndex((s) => s.k === sort) } as React.CSSProperties}>
+          <div ref={bead} className="lq-pick lq-pick-tabs" role="group" aria-label="Sort tokens" style={{ "--n": INK_TERMINAL_SORTS.length, "--at": INK_TERMINAL_SORTS.findIndex((s) => s.k === sort) } as React.CSSProperties}>
             {INK_TERMINAL_SORTS.map((s) => <button key={s.k} type="button" aria-pressed={sort === s.k} onClick={() => setSort(s.k)}>{s.label}</button>)}
           </div>
           <div className="max-h-[52svh] space-y-1 overflow-y-auto lg:max-h-[calc(100svh-250px)]" data-ink-term-list>

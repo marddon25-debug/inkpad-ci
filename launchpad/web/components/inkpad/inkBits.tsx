@@ -1,7 +1,11 @@
 import clsx from "clsx";
+import { timeAgo } from "@/lib/format";
 import { inkSparkPath } from "@/lib/inkpad/board";
 
-/** Section title, the same scale STARKPad's sections use. */
+/** How long ago something landed on the chain. A visitor whose clock runs slow would else read "in 1m" beside a new trade. */
+export const inkAgo = (unixSec: number): string => (unixSec > 0 ? timeAgo(Math.min(unixSec, Date.now() / 1000)) : "") || "-";
+
+/** Section title. */
 export const INK_TITLE = "font-display text-[18px] font-semibold leading-tight md:text-[20px]";
 export const INK_GRID_GAP = "gap-4 lg:gap-5";
 

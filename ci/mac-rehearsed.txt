@@ -1,0 +1,3 @@
+# Fingerprints (ci/mac-inputs.sh) the Mac rehearsal has passed with: fingerprint, run, day. Add a line only from a run whose
+# job "wallet-mac" is green; it prints the line to add.
+c3567837e7c52e2edc3d3700b05f4dd0de7b0090 51069315142 2026-12-22

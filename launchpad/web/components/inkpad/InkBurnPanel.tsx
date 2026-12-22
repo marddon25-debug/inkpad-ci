@@ -8,8 +8,9 @@ import { readContract, readContracts, waitForTransactionReceipt, writeContract }
 import { erc20Abi, formatUnits, type Address } from "viem";
 import { wagmiConfig } from "@/lib/wagmi";
 import { ensureChain } from "@/lib/client/exec";
-import { fmtBps, shortAddr, timeAgo } from "@/lib/format";
+import { fmtBps, shortAddr } from "@/lib/format";
 import { INK_BURNER_ABI, INK_BURNER_FACTORY_ABI, INK_BURN_VAULT_ABI, inkBurnBps, inkBurnFloor, inkBurnProblem, inkBurnSalt, inkBurnSpend, inkBurnerFactory } from "@/lib/inkpad/burn";
+import { inkAgo } from "./inkBits";
 import { inkChain, inkTxUrl } from "./inkChain";
 
 const ZERO = /^0x0{40}$/;
@@ -139,7 +140,7 @@ export function InkBurnPanel({ token, vault, symbol, quoteSymbol, quoteDecimals,
           <div><dt className="text-mut">Burned</dt><dd className="mt-0.5 font-semibold text-fg tabular-nums" data-ink-burned>{amount(s.burned, 18)} {symbol}</dd></div>
           <div><dt className="text-mut">Spent on buybacks</dt><dd className="mt-0.5 font-semibold text-fg tabular-nums">{amount(s.spent, quoteDecimals)} {quoteSymbol}</dd></div>
           <div><dt className="text-mut">Share burned</dt><dd className="mt-0.5 text-fg">{s.burnBps === null ? "-" : fmtBps(s.burnBps)}</dd></div>
-          <div><dt className="text-mut">Last run</dt><dd className="mt-0.5 text-fg">{s.lastRun ? timeAgo(s.lastRun) : "-"}</dd></div>
+          <div><dt className="text-mut">Last run</dt><dd className="mt-0.5 text-fg">{inkAgo(s.lastRun ?? 0)}</dd></div>
           <div><dt className="text-mut">Waiting for the next run</dt><dd className="mt-0.5 text-fg tabular-nums">{amount(s.balance, quoteDecimals)} {quoteSymbol}</dd></div>
           <div><dt className="text-mut">Rest goes to</dt><dd className="mt-0.5 text-fg">{s.burnBps === 10_000 ? "Nothing left over" : s.wallet && !ZERO.test(s.wallet) ? shortAddr(s.wallet) : "-"}</dd></div>
         </dl>

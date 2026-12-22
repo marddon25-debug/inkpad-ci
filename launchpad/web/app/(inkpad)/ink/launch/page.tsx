@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function InkLaunchPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-ink-launch-page>
       <InkPageHead icon="rocket" title="Launch a" accent="token." chips={["1B fixed supply", "Its own pool", "No launch fee"]} />
       <InkGate><InkLaunchForm /></InkGate>
     </div>

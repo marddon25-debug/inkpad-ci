@@ -21,7 +21,7 @@ import type { Trade } from "@/lib/server/read";
 import type { MarketData } from "@/lib/server/marketdata";
 import { isUnread, UNREAD_HOLDERS, UNREAD_LIQUIDITY, UNREAD_QUOTE_USD, UNREAD_TRADES, type WithUnread } from "@/lib/unread";
 import { readUsd } from "@/lib/usd";
-import { fmtAmount, fmtBps, fmtCompact, fmtDate, shortAddr, timeAgo } from "@/lib/format";
+import { fmtAmount, fmtBps, fmtCompact, fmtDate, shortAddr } from "@/lib/format";
 import { quotesFor, v2DexName } from "@/lib/chains";
 import { inkPoolVenue } from "@/lib/inkpad/venue";
 import { useInkPadFacts } from "./useInkPad";
@@ -35,11 +35,12 @@ import { inkProgressPct, inkSpot, inkTapeVolume24h, inkWindows } from "@/lib/ink
 import { inkLend } from "@/lib/inkpad/lent";
 import { inkAddressUrl, inkApi, inkChain, inkTxUrl } from "./inkChain";
 import { setInkpadTitle } from "./InkpadTheme";
-import { InkChange, InkChip, InkProgress } from "./inkBits";
+import { inkAgo, InkChange, InkChip, InkProgress } from "./inkBits";
 import { InkCoin } from "./InkCoin";
 import { InkScene } from "./InkStage";
 import { InkSpin } from "./InkToken";
 import { InkTradeDock } from "./InkTradeDock";
+import { useInkBead } from "./useInkBead";
 
 const TokenChart = dynamic(() => import("@/components/TokenChart").then((m) => m.TokenChart), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full rounded-2xl" /> });
 const TokenOrdersPanel = dynamic(() => import("@/components/account/MyOrders").then((m) => m.TokenOrdersPanel), { ssr: false });
@@ -97,6 +98,30 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 
 
 const tradeKey = (t: { txHash: string; side: string; tokenAmount: number }) => `${t.txHash.toLowerCase()}|${t.side}|${t.tokenAmount}`;
+
+/** The creator's own words. Beside a chart: three lines, under it, so that the trade column stays short enough to be held
+ *  in view, and the rest on a tap. On phones: all of them, at the end of the page. */
+function About({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const [more, setMore] = useState(false);
+  const words = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const el = words.current;
+    if (!el || all || typeof ResizeObserver === "undefined") return;
+    const see = () => setMore(el.scrollHeight > el.clientHeight + 2);
+    const ro = new ResizeObserver(see);
+    ro.observe(el); see();
+    return () => ro.disconnect();
+  }, [text, all]);
+  return (
+    <section className="card order-6 flex flex-wrap items-baseline gap-x-4 gap-y-2 p-4 sm:p-5" aria-label="About" data-ink-about>
+      <h2 className="text-[15px] font-semibold text-fg">About</h2>
+      <p ref={words} className={clsx("w-full whitespace-pre-line text-[13px] leading-relaxed text-fg/90 [overflow-wrap:anywhere] md:order-2", !all && "md:line-clamp-3")}>{text}</p>
+      <p className="text-[11.5px] leading-relaxed text-mut md:order-1 md:ml-auto">Written by the token&apos;s creator, like the links above. {INKPAD.name} does not check it.</p>
+      {more ? <button type="button" className="tap text-[12.5px] font-semibold text-acc md:order-3" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? "Less" : "More"}</button> : null}
+    </section>
+  );
+}
 
 /** `embedded`: shown inside the terminal, beside its token list, so the page leaves out its own way back. */
 export function InkTokenPage({ address, embedded = false }: { address: string; embedded?: boolean }) {
@@ -217,6 +242,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
 
   // the list under the chart: every landed trade, this wallet's own, or the largest holders
   const [tab, setTab] = useState<"trades" | "yours" | "holders">("trades");
+  const bead = useInkBead();
   // the largest wallets as drops of ink, each as large as its share
   const shares = useRef<number[]>([]);
   shares.current = (market?.topHolders ?? []).slice(0, 12).map((h) => Math.max(h.pct, 1e-6));
@@ -224,6 +250,17 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   const firstRead = useRef(0);
   if (!firstRead.current && trq.data) firstRead.current = tradesAsc[tradesAsc.length - 1]?.time ?? 1;
   const mine = useMemo(() => (me ? [...tradesAsc].reverse().filter((t) => (t.trader ?? "").toLowerCase() === me.toLowerCase()).slice(0, TAPE) : []), [tradesAsc, me]);
+  // beside the chart, the trade column stays in view while the trades scroll by, on every screen that all of it fits
+  const [side, setSide] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!side || typeof ResizeObserver === "undefined") return;
+    const fits = () => side.offsetHeight > 0 && side.offsetHeight + 96 <= window.innerHeight;
+    const set = () => { side.dataset.stays = fits() ? "on" : "off"; };
+    // (held at the top of the screen while a quote makes the box taller: it must not jump out of view mid-trade)
+    const ro = new ResizeObserver(() => { if (side.dataset.stays !== "on" || fits() || Math.abs(side.getBoundingClientRect().top - 84) > 2) set(); });
+    ro.observe(side); window.addEventListener("resize", set); set();
+    return () => { ro.disconnect(); window.removeEventListener("resize", set); };
+  }, [side]);
   const [copied, setCopied] = useState(false);
   const copy = () => {
     void navigator.clipboard?.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1_500); }, () => {});
@@ -238,7 +275,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
         {embedded ? null : <Back />}
         {tq.error ? <p role="alert" className="text-[12.5px] text-mut">Could not read this token from {INKPAD.chainLabel} just now. Retrying.</p> : null}
         <Skeleton className="h-[72px] w-full rounded-2xl" />
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]"><Skeleton className="h-[460px] rounded-2xl" /><Skeleton className="h-[460px] rounded-2xl" /></div>
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_312px]"><Skeleton className="h-[460px] rounded-2xl" /><Skeleton className="h-[460px] rounded-2xl" /></div>
       </div>
     );
   }
@@ -320,9 +357,9 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
       </header>
 
       {/* Phones: one column in trading order (chart, trade box and its panels, trades, facts): the two columns' children
-          are laid out as one list (display: contents) and ordered. Wide screens: two columns as written. */}
-      <div className={clsx("flex flex-col gap-4", embedded ? "xl:grid xl:grid-cols-[minmax(0,1fr)_360px]" : "lg:grid lg:grid-cols-[minmax(0,1fr)_380px]")}>
-        <div className={embedded ? "contents xl:block xl:min-w-0 xl:space-y-4" : "contents lg:block lg:min-w-0 lg:space-y-4"}>
+          are laid out as one list (display: contents) and ordered. From a tablet up: two columns as written. */}
+      <div className={clsx("flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_312px]", embedded ? "xl:grid-cols-[minmax(0,1fr)_360px]" : "lg:grid-cols-[minmax(0,1fr)_380px]")}>
+        <div className="contents md:block md:min-w-0 md:space-y-4">
           <section className="card order-1 overflow-hidden p-2 sm:p-3" aria-label="Price chart">
             <TokenChart trades={chartTrades} usd={chartUsd} chainId={cfg.chainId} pool={token.pool} token={token.address} hasPool={!onCurve}
               spotUsd={chartUsd ? spot * chartQUsd : 0} spotBase={spot} creator={token.creator} supply={1_000_000_000}
@@ -350,10 +387,12 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
             })}
           </div>
 
+          {token.description ? <About text={token.description} /> : null}
+
           <section className="card order-4 p-4 sm:p-5" aria-labelledby="ink-tape">
             <h2 id="ink-tape" className="sr-only">Trades and holders</h2>
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <div className="lq-pick lq-pick-tabs" role="group" aria-label="Show" style={{ "--n": tabs.length, "--at": Math.max(0, tabs.findIndex(([k]) => k === tab)) } as React.CSSProperties}>
+              <div ref={bead} className="lq-pick lq-pick-tabs" role="group" aria-label="Show" style={{ "--n": tabs.length, "--at": Math.max(0, tabs.findIndex(([k]) => k === tab)) } as React.CSSProperties}>
                 {tabs.map(([k, label, n]) => (
                   <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} data-ink-tape-tab={k}>
                     {label} <span className="num ml-1 text-[12px] font-medium opacity-[0.82]">{n}</span>
@@ -389,18 +428,18 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
             ) : (tab === "yours" ? mine : newest).length === 0 ? (
               <p className="mt-4 text-[13px] text-mut">{tab === "yours" ? "This wallet has no recent trade in this token." : "No trade has landed yet."}</p>
             ) : (
-              <div className="mt-3 overflow-x-auto">
-                {/* phones: the time sits under the side, so all of a trade fits the screen with no sideways scroll */}
-                <table className="w-full text-[12.5px] sm:min-w-[480px] sm:text-[13px]">
-                  <thead className="text-left text-[11px] text-mut"><tr><th className="hidden py-1.5 font-medium sm:table-cell">Time</th><th className="font-medium">Side</th><th className="font-medium">{token.symbol}</th><th className="font-medium">Value</th><th className="font-medium">Wallet</th><th className="text-right font-medium">Tx</th></tr></thead>
+              <div className="ink-tape mt-3 overflow-x-auto">
+                {/* with little room (phones, a tablet's narrow column) the time sits under the side: no sideways scroll */}
+                <table className="w-full text-[12.5px]">
+                  <thead className="text-left text-[11px] text-mut"><tr><th className="ink-tape-wide py-1.5 font-medium">Time</th><th className="font-medium">Side</th><th className="font-medium">{token.symbol}</th><th className="font-medium">Value</th><th className="font-medium">Wallet</th><th className="text-right font-medium">Tx</th></tr></thead>
                   <tbody>
                     {(tab === "yours" ? mine : newest).map((t, i) => {
                       const tx = inkTxUrl(cfg, t.txHash);
                       const who = inkAddressUrl(cfg, t.trader);
                       return (
                         <tr key={tradeKey(t)} className={clsx("border-t border-white/[0.06]", t.time > firstRead.current && (t.side === "buy" ? "lq-new-up" : "lq-new-down"))}>
-                          <td className="num hidden py-2 text-mut sm:table-cell">{timeAgo(t.time) || "-"}</td>
-                          <td className={clsx("py-1.5 font-semibold sm:py-2", t.side === "buy" ? "text-up" : "text-down")}>{t.side === "buy" ? "Buy" : "Sell"}<span className="num block text-[11px] font-normal leading-4 text-mut sm:hidden">{timeAgo(t.time) || "-"}</span></td>
+                          <td className="ink-tape-wide num py-2 text-mut">{inkAgo(t.time)}</td>
+                          <td className={clsx("py-1.5 font-semibold", t.side === "buy" ? "text-up" : "text-down")}>{t.side === "buy" ? "Buy" : "Sell"}<span className="ink-tape-slim num text-[11px] font-normal leading-4 text-mut">{inkAgo(t.time)}</span></td>
                           <td className="num text-fg/90">{fmtAmount(t.tokenAmount)}</td>
                           <td className="num text-fg/90">{tradeValue(t.baseAmount)}</td>
                           <td className="num">{who ? <a href={who} target="_blank" rel="noopener noreferrer" className="tap text-mut hover:text-acc">{shortAddr(t.trader)}</a> : <span className="text-mut">{shortAddr(t.trader) || "-"}</span>}</td>
@@ -415,7 +454,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
           </section>
         </div>
 
-        <aside className={clsx("[&>*]:order-3", embedded ? "contents xl:block xl:min-w-0 xl:space-y-4" : "contents lg:block lg:min-w-0 lg:space-y-4")}>
+        <aside ref={setSide} className="ink-side contents [&>*]:order-3 md:block md:min-w-0 md:space-y-4">
           <div id="ink-trade" className="trade-panel !order-2"><TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={spot} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote} /></div>
           <Link href={`${INKPAD.home}/bundle?token=${token.address}`} prefetch={false} className="ink-card !order-2 flex min-h-[48px] items-center justify-between gap-3 rounded-[16px] px-4 py-2.5 text-[13px]" data-ink-bundle-link>
             <span><span className="font-semibold text-fg">Bundle ${token.symbol}</span><span className="block text-[11.5px] text-mut">Buy and sell from many of your wallets at once</span></span>
@@ -447,17 +486,9 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
               <Fact k="Launched"><span data-ink-launched>{token.createdAt > 0 ? fmtDate(token.createdAt, { time: true }) : launchedQ.data?.launchedAt ? fmtDate(launchedQ.data.launchedAt, { time: true }) : "-"}</span></Fact>
             </dl>
           </section>
-
-          {token.description && (
-            <section className="card !order-5 space-y-3 p-5" aria-label="About">
-              <h2 className="text-[15px] font-semibold text-fg">About</h2>
-              {token.description ? <p className="whitespace-pre-line break-words text-[13px] leading-relaxed text-mut">{token.description}</p> : null}
-              <p className="text-[11.5px] leading-relaxed text-mut">Written by the token&apos;s creator, like the links above. {INKPAD.name} does not check it.</p>
-            </section>
-          )}
         </aside>
       </div>
-      <InkTradeDock symbol={token.symbol} price={price.text} change={change24} embedded={embedded} />
+      <InkTradeDock symbol={token.symbol} price={price.text} change={change24} />
     </div>
   );
 }

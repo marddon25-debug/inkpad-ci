@@ -434,6 +434,16 @@ async function main() {
     const t = (await page.locator("[data-ink-launched] p.num").first().innerText()).trim();
     check(/^0x[0-9a-fA-F]{40}$/.test(t), `Launch: success shown with the token address ${t}`);
     await shot(page, "launched");
+    {
+      // an iPhone's screen with Safari's bars: the new token and the way on to its page, without a scroll
+      await page.setViewportSize({ width: 390, height: 664 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(400);
+      const v = await page.evaluate(() => { const at = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? [Math.round(r.top), Math.round(r.bottom)] : null; }; return { go: at("[data-ink-launched] a.btn-primary"), bar: at("[data-ink-tabbar]"), name: at("[data-ink-launched] h2") }; });
+      check(!!v.go && !!v.bar && !!v.name && v.name[0] > 60 && v.go[1] <= v.bar[0], `Launch on a phone: the token's name and "Open its page" are in view above the tab bar (name from ${v.name?.[0]}, button ${v.go?.join(" to ")}, bar from ${v.bar?.[0]})`);
+      await page.screenshot({ path: `${SHOTS}/launched-iphone.png` });
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
     // on chain: both legs hold tokens, and the launch + both buys landed in one transaction
     const meBal = await bal(t, ME);
     const frBal = await bal(t, FRIEND);
@@ -844,7 +854,47 @@ async function main() {
         check(act.n >= 3 && act.rows === 1, `Token header: its buttons sit in one row on a 390 px screen (${act.n} buttons, ${act.rows} row(s))`);
         check(over !== null && over <= 1, `Trades list: every column fits a 390 px screen (${over === null ? "no table" : `${over} px cut off`})`);
       }
+      // tablets (upright and on their side) and a short laptop window: the trade box is beside the chart, nothing is cut
+      // off, and while the trades scroll by either the box or the bar with the price and Buy / Sell is on the screen
+      for (const [w, h] of [[820, 1180], [1180, 820], [1366, 700]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(500);
+        const [ct, tt] = [await box('section[aria-label="Price chart"]'), await box(".trade-panel")];
+        check(!!ct && !!tt && tt.x >= ct.x + ct.width - 1 && Math.abs(tt.y - ct.y) <= 2, `Terminal at ${w} x ${h}: the trade box is beside the chart (chart ends at ${ct ? Math.round(ct.x + ct.width) : "-"}, trade box starts at ${tt ? Math.round(tt.x) : "-"})`);
+        const cut = await page.evaluate(() => { const t = document.querySelector('[aria-labelledby="ink-tape"] .overflow-x-auto'); return { page: document.documentElement.scrollWidth - window.innerWidth, tape: t ? t.scrollWidth - t.clientWidth : 0 }; });
+        check(cut.page <= 0 && cut.tape <= 1, `Terminal at ${w} x ${h}: nothing is cut off at the side (page ${cut.page} px, trades ${cut.tape} px)`);
+        await page.screenshot({ path: `${SHOTS}/terminal-${w}.png` });
+        // every tab of every picker is pressed in turn: its words must lie on the white bead, not beside it
+        const beads = await page.evaluate(async () => {
+          const off = []; let n = 0;
+          for (const g of [...document.querySelectorAll(".lq-pick")].reverse()) { // (the token's own first: another order of the list may open another token)
+            if (!g.offsetWidth) continue;
+            const first = g.querySelector('[aria-pressed="true"]');
+            for (const b of [...g.querySelectorAll("button"), ...(first ? [first] : [])]) {
+              b.click();
+              await new Promise((r) => setTimeout(r, 80));
+              await Promise.all(g.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {})));
+              const s = getComputedStyle(g, "::before"), l = g.getBoundingClientRect().left + parseFloat(s.left), r = l + parseFloat(s.width), words = document.createRange();
+              words.selectNodeContents(b);
+              const t = words.getBoundingClientRect(); n++;
+              if (t.left < l + 3 || t.right > r - 3) off.push(`${b.textContent.trim()} ${Math.round(t.left - l)}/${Math.round(r - t.right)}`);
+            }
+          }
+          return { n, off };
+        });
+        check(beads.n >= 4 && beads.off.length === 0, `Terminal at ${w} x ${h}: a picked tab's words lie on its bead (${beads.n} presses${beads.off.length ? `, off: ${beads.off.join(", ")}` : ""})`);
+        const seen = [];
+        for (const part of [0.35, 0.7, 1]) {
+          await page.evaluate((k) => window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) * k), part);
+          await page.waitForTimeout(500);
+          seen.push(await page.evaluate(() => { const r = document.getElementById("ink-trade").getBoundingClientRect(); return { box: Math.round((Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)) / r.height) * 100), bar: !!document.querySelector("[data-ink-dock]"), stays: document.querySelector(".ink-side")?.dataset.stays }; }));
+          if (part === 0.7) await page.screenshot({ path: `${SHOTS}/terminal-${w}-down.png` });
+        }
+        check(seen.every((x) => x.box >= 35 || x.bar), `Terminal at ${w} x ${h}: scrolling through the trades keeps Buy and Sell on the screen (${seen.map((x) => `${x.box}% of the box${x.bar ? " and the bar" : ""}`).join(", then ")}; column held: ${seen[0].stays})`);
+      }
       await page.setViewportSize({ width: 1440, height: 900 });
+      await page.evaluate(() => window.scrollTo(0, 0));
     }
     const tape = await waitFor(async () => { const n = await page.locator('[aria-labelledby="ink-tape"] tbody tr').count(); return n > 0 ? n : null; }, 60_000, "trades in the terminal").catch(() => 0);
     check(tape > 0, `Terminal: the token's trades are listed (${tape})`);

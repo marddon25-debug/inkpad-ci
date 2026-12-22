@@ -116,6 +116,17 @@ function Trending() {
   const top = useMemo(() => (tokens ? inkSort(tokens, "volume").slice(0, 10) : null), [tokens]);
   const row = useRef<HTMLDivElement>(null);
   const go = (d: number) => { const el = row.current; el?.scrollBy({ left: d * Math.min(el.clientWidth * 0.8, 652), behavior: calm() ? "auto" : "smooth" }); };
+  // the two arrows only when there is more of the row to go to (four cards fit a wide screen whole)
+  const [slides, setSlides] = useState(false);
+  const n = top?.length ?? -1;
+  useEffect(() => {
+    const el = row.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const see = () => setSlides(el.scrollWidth - el.clientWidth > 8);
+    const ro = new ResizeObserver(see);
+    ro.observe(el); see();
+    return () => ro.disconnect();
+  }, [n]);
   if (top ? top.length === 0 : !!error) return null; // (the board below says why)
   return (
     <section className="lq-sec" aria-labelledby="ink-trend-h">
@@ -123,11 +134,10 @@ function Trending() {
         <h2 id="ink-trend-h" className="lq-h2 lq-rise">Making <span className="lq-wet">waves.</span></h2>
         <div className="flex shrink-0 items-center gap-2">
           <a href="#markets" className="lq-more">View all tokens</a>
-          <button type="button" aria-label="Previous" onClick={() => go(-1)} className="lq-round"><ArrowLeft size={18} /></button>
-          <button type="button" aria-label="Next" onClick={() => go(1)} className="lq-round"><ArrowRight size={18} /></button>
+          {slides ? <><button type="button" aria-label="Previous" onClick={() => go(-1)} className="lq-round"><ArrowLeft size={18} /></button><button type="button" aria-label="Next" onClick={() => go(1)} className="lq-round"><ArrowRight size={18} /></button></> : null}
         </div>
       </div>
-      <div ref={row} className="lq-row" data-ink-trend-row>
+      <div ref={row} className="lq-row" data-slides={slides ? "on" : "off"} data-ink-trend-row>
         {top ? top.map((t, i) => <TrendCard key={t.address} t={t} i={i} />) : Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="lq-ride !h-[330px] !rounded-[30px]" />)}
       </div>
     </section>

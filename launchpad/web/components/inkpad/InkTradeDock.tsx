@@ -1,14 +1,13 @@
 "use client";
-// Phones and tablets: the token's live price and Buy / Sell, always in thumb reach while the trade box is off screen.
+// The token's live price and Buy / Sell, always in reach while the trade box is off screen (on a wide screen that is only
+// when its column is too tall to stay beside the trades).
 // A tap opens the trade box on that side (the shared TradePanel listens for "trade:side"). It never sends a trade.
 import { useEffect, useState } from "react";
-import clsx from "clsx";
 import { InkChange } from "./inkBits";
 
 const calm = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/** `embedded`: inside the terminal, whose trade box moves beside the chart only from 1280 px. */
-export function InkTradeDock({ symbol, price, change, embedded = false }: { symbol: string; price: string; change: number | null; embedded?: boolean }) {
+export function InkTradeDock({ symbol, price, change }: { symbol: string; price: string; change: number | null }) {
   const [away, setAway] = useState(false);
   useEffect(() => {
     const el = document.getElementById("ink-trade");
@@ -23,7 +22,7 @@ export function InkTradeDock({ symbol, price, change, embedded = false }: { symb
   };
   if (!away) return null;
   return (
-    <div className={clsx("ink-dock fixed inset-x-0 z-30 flex items-center gap-2.5 px-3 py-2", embedded ? "xl:hidden" : "lg:hidden")} data-ink-dock>
+    <div className="ink-dock fixed inset-x-0 z-30 flex items-center gap-2.5 px-3 py-2" data-ink-dock>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[11px] font-semibold leading-4 text-mut"><bdi dir="ltr">${symbol || "-"}</bdi></div>
         <div className="flex items-baseline gap-1.5"><span key={price} className="lq-num lq-roll truncate text-[19px] leading-6">{price}</span>{change !== null ? <InkChange pct={change} className="!bg-transparent !px-0 !py-0 !text-[11px]" /> : null}</div>

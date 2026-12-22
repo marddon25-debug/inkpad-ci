@@ -174,8 +174,9 @@ html[data-inkpad] [data-ink-bridge] [class~="text-[10px]"] { font-size: 12.5px; 
   background: rgb(54 18 158 / 0.72); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15), inset 0 1px 0 rgb(255 255 255 / 0.16), 0 20px 40px -26px rgb(20 3 74 / 0.95);
   -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
 }
-/* phones: one row (name and wallet) that scrolls away with the page; the tabs stay at the bottom of the screen */
-@media (max-width: 767px) { .ink-header { position: static; } }
+/* phones: one row (name and wallet) that scrolls away with the page; the tabs stay at the bottom of the screen
+   (a phone on its side has the tabs in that row, and too little height to give it a fixed place) */
+@media (max-width: 767px), (max-height: 480px) { .ink-header { position: static; } }
 .ink-toptabs::before { content: ""; position: absolute; left: 0; top: 50%; height: 40px; width: var(--bw, 0); margin-top: -20px; border-radius: 999px; transform: translateX(var(--bx, 0)); background: var(--ink-milk, #fff); box-shadow: var(--ink-wet-edge); transition: transform 0.5s cubic-bezier(0.25, 1.4, 0.4, 1), width 0.5s cubic-bezier(0.25, 1.4, 0.4, 1); }
 .ink-toptabs:not([data-bead="on"]) .ink-toptab[data-tab="on"] { background: #fff; }
 .ink-toptab { z-index: 1; padding-inline: clamp(8px, calc((100vw - 656px) / 14), 15px); color: #ece4ff; transition: color 0.18s; } /* narrower on a small tablet, so seven tabs and the wallet share one row */
@@ -262,12 +263,28 @@ html[data-inkpad] .ink-dock-sell { background: var(--ink-sell); color: #3d0610; 
   html[data-inkpad] [role="status"].fixed.z-50 { bottom: calc(var(--ink-bar) + 12px) !important; }
   html[data-inkpad] [role="status"].fixed.bottom-3 { bottom: calc(var(--ink-bar) + 10px) !important; }
 }
-@media (min-width: 768px) { html[data-inkpad] .ink-dock { bottom: 10px; left: 50%; right: auto; width: min(560px, calc(100% - 24px)); transform: translateX(-50%); } }
-@media (max-width: 1279px) {
-  html[data-inkpad] .ink-shell:has(.ink-dock) .ink-tab-go > span:first-child { width: 48px; height: 48px; margin-top: -19px; } /* (lower, so that it keeps clear of the price above it) */
-  html[data-inkpad] .ink-shell:has(.ink-dock) { padding-bottom: calc(var(--ink-bar) + 74px); }
-  html[data-inkpad]:has(.ink-dock) [role="status"].fixed.z-50,
-  html[data-inkpad]:has(.ink-dock) [role="status"].fixed.bottom-3 { bottom: calc(var(--ink-bar) + 80px) !important; }
+@media (min-width: 768px) { html[data-inkpad] .ink-dock { bottom: calc(10px + env(safe-area-inset-bottom)); left: 50%; right: auto; width: min(560px, calc(100% - 24px)); transform: translateX(-50%); } }
+html[data-inkpad] .ink-shell:has(.ink-dock) .ink-tab-go > span:first-child { width: 48px; height: 48px; margin-top: -19px; } /* (lower, so that it keeps clear of the price above it) */
+html[data-inkpad] .ink-shell:has(.ink-dock) { padding-bottom: calc(var(--ink-bar) + 74px); }
+html[data-inkpad]:has(.ink-dock) [role="status"].fixed.z-50,
+html[data-inkpad]:has(.ink-dock) [role="status"].fixed.bottom-3 { bottom: calc(var(--ink-bar) + 80px) !important; }
+/* from a tablet up: the trade column stays beside the trades (InkTokenPage says when all of it fits the screen), and the
+   chart ends where the screen does, so price, chart and trade box are seen together */
+@media (min-width: 768px) {
+  html[data-inkpad] .ink-side { align-self: start; }
+  html[data-inkpad] .ink-side[data-stays="on"] { position: sticky; top: 84px; }
+  html[data-inkpad] [data-ink-token] [class~="sm:h-[600px]"] { height: clamp(400px, calc(100svh - 324px), 620px); }
+}
+/* the trades by the room their card has: the time in its own column, or under the side */
+html[data-inkpad] .ink-tape { container-type: inline-size; overflow-y: hidden; }
+html[data-inkpad] .ink-tape td:last-child .tap::after { right: 0; left: -27px; } /* (its finger area stayed out over the edge, and the table slid sideways) */
+html[data-inkpad] .ink-tape-wide { display: none; }
+html[data-inkpad] .ink-tape-slim { display: block; }
+@container (min-width: 480px) {
+  html[data-inkpad] .ink-tape table { font-size: 13px; }
+  html[data-inkpad] .ink-tape td { padding-top: 8px; padding-bottom: 8px; }
+  html[data-inkpad] .ink-tape-wide { display: table-cell; }
+  html[data-inkpad] .ink-tape-slim { display: none; }
 }
 /* the terminal uses the whole of a wide screen (its list, chart and trade box were squeezed into the page column) */
 @media (min-width: 1280px) {

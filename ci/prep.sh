@@ -72,7 +72,7 @@ mkdir -p .github/workflows ci
 # the always-on host's files (Dockerfile, fly.toml, build settings): ink-host/ in the repo
 [[ -d $O/host ]] && rsync -a --delete --exclude '.DS_Store' $O/host/ ink-host/
 cp $O/ci/workflows/*.yml .github/workflows/
-cp $O/ci/*.sh $O/ci/*.py(N) $O/ci/*.mjs(N) $O/ci/*.patch(N) $O/ci/*.sol(N) $O/ci/inkpad.env $O/ci/live-manifest.env ci/ 2>/dev/null || true
+cp $O/ci/*.sh $O/ci/*.py(N) $O/ci/*.mjs(N) $O/ci/*.patch(N) $O/ci/*.sol(N) $O/ci/inkpad.env $O/ci/live-manifest.env $O/ci/mac-rehearsed.txt ci/ 2>/dev/null || true
 cp $O/deploy/pad-next.py ci/   # the site's switch to a new pad, tested by the browser leg of that name
 
 # owner 2026-12-18: one old brand name appears nowhere in what ships or is published (ci/scrub-name.py)
