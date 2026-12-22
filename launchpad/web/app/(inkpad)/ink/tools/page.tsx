@@ -16,7 +16,7 @@ export default function InkToolsRoute() {
   const h = INKPAD.home;
   const tools: Tool[] = [
     { group: "Trading", href: `${h}/terminal`, name: "Terminal", what: "Every token, its chart, trades and holders, with the trade box beside them", cost: "Platform fee on a trade, shown before you sign" },
-    { group: "Trading", href: `${h}/bundle`, name: "Bundler", what: "Buy and sell one token from many wallets, each wallet its own trader", cost: "Network fee per wallet" },
+    { group: "Trading", href: `${h}/bundle`, name: "Bundler", what: "Buy and sell one token from many wallets, each wallet its own trader", cost: "1% on buys and sells, plus network fee" },
     { group: "Trading", href: h, name: "Discover", what: "New, top and trending launches by 24h volume", cost: "Free" },
     { group: "Wallets and sending", href: `${h}/bridge`, name: "Bridge", what: `Move ETH into or out of ${INKPAD.chainLabel}`, cost: "Route fees, shown before you sign" },
     ...(airdropOn ? [{ group: "Wallets and sending", href: `${h}/airdrop`, name: "Multisender", what: "Send a token to many wallets at once", cost: "Network fee only" }] : []),
