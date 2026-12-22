@@ -452,6 +452,15 @@ async function main() {
       await waitFor(async () => (await bal(token, ME)) < b0, 180_000, "larger sell landed");
       await landed("larger pool sell (half the wallet)");
       check(true, "Larger trades: selling half the wallet landed");
+      // the header follows the trade that just landed (it kept the price from before it while the chart had moved)
+      {
+        const money = (t) => { const m = /\$([\d.,]+)([KMB]?)/.exec(t || ""); return m ? Number(m[1].replace(/,/g, "")) * ({ K: 1e3, M: 1e6, B: 1e9 }[m[2]] || 1) : NaN; };
+        const want = await page.evaluate(async ([t, bp]) => { const q = "chain=ink-mainnet"; const [a, b] = await Promise.all([fetch(`${bp}/api/token/${t}/trades?${q}&since=${Math.floor(Date.now() / 1000) - 600}&fresh=1`, { cache: "no-store" }).then((r) => r.json()), fetch(`${bp}/api/token/${t}/market?${q}`).then((r) => r.json())]); const l = [...(a.trades || [])].sort((x, y) => x.time - y.time).pop(); return l && b.market ? l.priceBase * 1e9 * b.market.quoteUsd : 0; }, [token, new URL(BASE).pathname.replace(/\/$/, "")]).catch(() => 0);
+        const t0 = Date.now();
+        let cap = NaN;
+        const near = await waitFor(async () => { cap = money((/Market cap\s*(\$\S+)/.exec((await page.locator("[data-ink-figures]").innerText()).replace(/\s+/g, " ")) || [])[1]); return want > 0 && Math.abs(cap / want - 1) < 0.02 ? true : null; }, 12_000, "header follows the trade").catch(() => false);
+        check(!!near, `Token page: the header's market cap is the last trade's within seconds of it (header $${Math.round(cap)}, last trade $${Math.round(want)}, ${Date.now() - t0} ms)`);
+      }
       await page.reload({ waitUntil: "networkidle" });
       const tp = await page.locator("main").innerText();
       check(!/bonding curve|graduat/i.test(tp), "Token page: no curve or graduation wording on a pool token");
@@ -544,14 +553,18 @@ async function main() {
       }
       // Discover now leads with the token and lists it under Trending and on the board
       await page.goto(`${BASE}/ink`, { waitUntil: "networkidle" });
-      const lead = await waitFor(async () => ((await page.locator("[data-ink-lead]").count()) ? (await page.locator("[data-ink-lead]").innerText()).replace(/\s+/g, " ") : null), 60_000, "lead token on Discover").catch(() => "");
-      // (on the fork of the live pad a real token may out-trade this one, so the lead is only required to be a token)
       // the cards carry the token's 24 h volume (the trades this run made), not a dash
       const cardVol = await waitFor(async () => { const t = (await page.locator(`[data-ink-board] a[href$="/token/${token}"]`).first().innerText()).replace(/\s+/g, " "); const m = /Vol 24h\s*(\$[\d.,]+[KMB]?)/i.exec(t); return m ? m[1] : null; }, 60_000, "24 h volume on the card").catch(() => "-");
       check(cardVol !== "-", `Discover: the token's card shows its 24 h volume (${cardVol})`);
-      check(/market cap/i.test(lead) && /trade \$/i.test(lead), `Discover: leads with the most traded token (${lead.slice(0, 90) || "not shown"})`);
+      // (on the fork of the live pad a real token may out-trade this one, so the first card is only required to be a token)
+      const lead = (await page.locator("[data-ink-trend-row] a").first().innerText().catch(() => "")).replace(/\s+/g, " ");
+      check(/^\$|\$\w/.test(lead) && /market cap\s*\$/i.test(lead) && /vol 24h/i.test(lead) && /holders/i.test(lead), `Discover: the Trending carousel opens on a token with its market cap, volume and holders (${lead.slice(0, 110) || "not shown"})`);
+      {
+        const order = await page.evaluate(() => ["[data-ink-trend-row]", "[data-ink-board]", "[data-ink-bento]", "[data-ink-steps]", "[data-ink-fees]"].map((q) => { const e = document.querySelector(q); return e ? Math.round(e.getBoundingClientRect().top + window.scrollY) : -1; }));
+        check(order.every((y, i) => y > 0 && (i === 0 || y > order[i - 1])), `Discover: the board comes straight after Trending, then the tools, the steps and the fees (tops ${order.join(", ")})`);
+      }
       const mine = page.locator("[data-ink-card]", { hasText: "DROP" });
-      check((await page.locator("[data-ink-trending] a").count()) >= 1 && (await mine.count()) >= 1, "Discover: there is a Trending list and the launched token is on the board");
+      check((await page.locator("[data-ink-trend-row] a").count()) >= 1 && (await mine.count()) >= 1, "Discover: there is a Trending row and the launched token is on the board");
       check((await mine.first().locator('img[alt="DROP logo"]').count()) === 1, "Discover: the token's own logo is on its card");
       await shot(page, "discover-with-token");
       // The home's landing sections (2026-12-21 redesign): the price line names the token, the carousel carries it,
@@ -570,6 +583,24 @@ async function main() {
         check(/Up to 300 wallets/.test(await page.locator("[data-ink-discover]").innerText()), "Home: clicking a step shows that step");
         const fees = (await page.locator("[data-ink-fees]").innerText()).replace(/\s+/g, " ");
         check(/Platform fee\s*[\d.]+ ETH/.test(fees) && /Total fee\s*[\d.]+ ETH/.test(fees), `Home: the fee example adds up from the read figures (${(/Total fee\s*([^)]*\))/.exec(fees) || [])[1] ?? fees.slice(0, 120)})`);
+        // the example's lines add up to its total, the site fee included
+        {
+          const n = (re) => { const m = re.exec(fees); return m ? Number(m[1]) : NaN; };
+          const parts = [/Platform fee\s*([\d.]+) ETH/, /to the creator\s*([\d.]+) ETH/, /platform share\s*([\d.]+) ETH/, /Pool fee\s*([\d.]+) ETH/, /Site fee, on trades made here\s*([\d.]+) ETH/].map(n);
+          const sum = parts.reduce((x, y) => x + y, 0), tot = n(/Total fee\s*([\d.]+) ETH/);
+          check(parts.every((x) => Number.isFinite(x)) && parts[4] > 0 && Math.abs(sum - tot) < 2e-5, `Home: the fee lines, the site's own included, add up to the total (${parts.join(" + ")} = ${tot})`);
+        }
+        // the hero's figures are readable in full (a label was cut to "PLATFORM FEE ON...")
+        for (const [w, h] of [[390, 844], [1440, 900]]) {
+          await page.setViewportSize({ width: w, height: h });
+          await page.waitForTimeout(250);
+          const cut = await page.evaluate(() => [...document.querySelectorAll("[data-ink-terms] .truncate")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+          check(cut.length === 0, `Home: no hero figure is cut off at ${w} px (${cut.join(", ") || "none"})`);
+        }
+        {
+          const gaps = await page.evaluate(() => { const g = document.querySelector("[data-ink-bento]").parentElement; const cs = getComputedStyle(g); const cols = cs.gridTemplateColumns.split(" ").length; let cells = 0; for (const c of g.children) { const r = getComputedStyle(c); const span = (v) => { const m = /span (\d+)/.exec(v); return m ? Number(m[1]) : 1; }; cells += span(r.gridColumnStart + " " + r.gridColumnEnd) * span(r.gridRowStart + " " + r.gridRowEnd); } return { cols, cells }; });
+          check(gaps.cells % gaps.cols === 0, `Home: the tool cards fill their grid with no empty cell (${gaps.cells} cells in ${gaps.cols} columns)`);
+        }
         await page.evaluate(() => window.scrollTo(0, 0));
         await shot(page, "home-top");
         await page.locator("[data-ink-steps]").scrollIntoViewIfNeeded();
@@ -616,6 +647,35 @@ async function main() {
       check(page.url().includes(`t=${to}`) && page.url().includes("/ink/terminal"), "Terminal: picking a token switches the view and keeps the address in the link");
     } else log("NOTE Terminal: only one token is listed, so switching tokens was not exercised");
     await shot(page, "terminal");
+  });
+
+  // INK Launcher's own site shows nothing of the shared app's other pages, and a shared link previews as the token
+  await section("Only INK Launcher", async () => {
+    const http = await import("node:http");
+    const root = new URL(BASE);
+    const ask = (path, headers = {}) => new Promise((res, rej) => { const q = http.request({ host: root.hostname, port: root.port, path, headers: { host: "inklauncher.fun", ...headers } }, (r) => { const c = []; r.on("data", (d) => c.push(d)); r.on("end", () => res({ status: r.statusCode, to: r.headers.location || "", type: r.headers["content-type"] || "", body: Buffer.concat(c) })); }); q.on("error", rej); q.setTimeout(60_000, () => q.destroy(new Error("timeout"))); q.end(); });
+    const bp = root.pathname.replace(/\/$/, "");
+    const pages = ["", "/create", "/board", "/bridge", "/tools", "/bundle", "/terminal", "/portfolio", "/copytrade", "/dapps", "/otc", "/lock", "/starknet", "/docs", "/zkpad", "/swap/elysium", ...(token ? [`/token/${token}`] : [])];
+    const got = await Promise.all(pages.map(async (p) => [p || "/", await ask(bp + p)]));
+    const wrong = got.filter(([, r]) => !(r.status >= 300 && r.status < 400 && new RegExp(`^(https?://[^/]+)?${bp}/ink(/|$)`).test(r.to))).map(([p, r]) => `${p} ${r.status} ${r.to}`);
+    check(wrong.length === 0, `Own domain: every page of the shared app opens INK Launcher instead (${got.length} asked; ${wrong.join(", ") || "none left"})`);
+    if (token) check(got[got.length - 1][1].to.toLowerCase().endsWith(`/ink/token/${token.toLowerCase()}`), `Own domain: a shared token link opens INK's page of that token (${got[got.length - 1][1].to})`);
+    const [robots, map] = await Promise.all([ask(`${bp}/robots.txt`), ask(`${bp}/sitemap.xml`)]);
+    const locs = [...map.body.toString().matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    check(robots.status === 200 && /Allow: \S*\/ink\b/.test(robots.body.toString()), "Own domain: robots.txt names INK's pages");
+    check(locs.length >= 7 && locs.every((l) => /\/ink(\/|$)/.test(l)), `Own domain: the sitemap lists INK's pages only (${locs.length} addresses)`);
+    const png = (r) => r.status === 200 && r.type.startsWith("image/png") && r.body.length > 5_000 && r.body.readUInt32BE(16) === 1200 && r.body.readUInt32BE(20) === 630;
+    const site = await ask(`${bp}/ink/card.png`);
+    check(png(site), `Share card: the site's card is a 1200 x 630 PNG (${site.status}, ${site.type}, ${site.body.length} bytes)`);
+    if (process.env.SHOTS && png(site)) fs.writeFileSync(`${process.env.SHOTS}/card-site.png`, site.body);
+    if (token) {
+      const card = await ask(`${bp}/ink/token/${token}/card.png`);
+      check(png(card), `Share card: the token's card is a 1200 x 630 PNG (${card.status}, ${card.type}, ${card.body.length} bytes)`);
+      if (process.env.SHOTS && png(card)) fs.writeFileSync(`${process.env.SHOTS}/card-token.png`, card.body);
+      const html = (await ask(`${bp}/ink/token/${token}`, { "user-agent": "Twitterbot/1.0" })).body.toString();
+      const meta = (n) => (new RegExp(`<meta (?:property|name)="${n}" content="([^"]*)"`).exec(html) || [])[1] || "";
+      check(/^\$DROP on INK Launcher$/.test(meta("og:title")) && meta("og:image").toLowerCase().endsWith(`/ink/token/${token.toLowerCase()}/card.png`) && meta("twitter:card") === "summary_large_image", `Share card: a token link previews with its ticker and card (${meta("og:title") || "no title"}, ${meta("og:image") || "no image"}, ${meta("twitter:card") || "no card"})`);
+    }
   });
 
   await section("Tools", async () => {

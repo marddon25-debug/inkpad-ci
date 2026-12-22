@@ -1,17 +1,21 @@
 import { NextResponse } from "next/server";
 import { INKPAD } from "@/lib/inkpad/site";
 import { CHAINS } from "@/lib/chains";
-import { listTokens } from "@/lib/server/read";
+import { getTrades, listTokens, tradesUnread } from "@/lib/server/read";
 import { marketData } from "@/lib/server/marketdata";
 import { swr } from "@/lib/server/swr";
 import { mapLimited } from "@/lib/server/cache";
 import { cdnHeaders } from "@/lib/server/cdnCache";
-import { isUnread, UNREAD_HOLDERS, UNREAD_TRADES } from "@/lib/unread";
+import { isUnread, UNREAD_HOLDERS, UNREAD_QUOTE_USD, UNREAD_TRADES } from "@/lib/unread";
 import { inkLaunchTime } from "@/lib/inkpad/launchTime";
-import { inkBoardStat, INK_BOARD_MAX } from "@/lib/inkpad/boardStats";
+import { inkBoardStat, inkTape24h, INK_BOARD_MAX } from "@/lib/inkpad/boardStats";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
+export const maxDuration = 60;
+
+/** How long the board waits for one token's trades when the market read gave up on them (it stops at 2.5 s). */
+const TAPE_MS = 9_000;
 
 /**
  * GET /api/ink-board: the figures a board card shows that the token list does not carry: 24 h volume, 24 h price
@@ -41,8 +45,15 @@ export async function GET() {
           if (at) { launched.set(a, at); break; }
         }
       }
+      // The market read stops waiting for a token's trades after 2.5 s, and on a host that sleeps between requests that
+      // answer stayed: the card's volume read "-" for good (live 2026-12-22, 3 of 4 tokens). The trades are then read here.
+      let tape: { volumeBase: number; changePct: number } | null = null;
+      if (market && isUnread(market, UNREAD_TRADES) && market.quoteUsd > 0 && !isUnread(market, UNREAD_QUOTE_USD)) {
+        const rows = await Promise.race([getTrades(INKPAD.chainKey, t.address).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), TAPE_MS))]);
+        if (rows && !(rows.length === 0 && tradesUnread(INKPAD.chainKey, t.address))) tape = inkTape24h(rows, Math.floor(Date.now() / 1000));
+      }
       stats[a] = inkBoardStat(
-        market ? { volume24hUsd: market.volume24hUsd, holders: market.holders, priceChange24hPct: market.priceChange24hPct, tradesUnread: isUnread(market, UNREAD_TRADES), holdersUnread: isUnread(market, UNREAD_HOLDERS) } : null,
+        market ? { volume24hUsd: tape ? tape.volumeBase * market.quoteUsd : market.volume24hUsd, holders: market.holders, priceChange24hPct: tape ? tape.changePct : market.priceChange24hPct, tradesUnread: !tape && isUnread(market, UNREAD_TRADES), holdersUnread: isUnread(market, UNREAD_HOLDERS) } : null,
         t.createdAt > 0 ? t.createdAt : launched.get(a) ?? null,
       );
     });

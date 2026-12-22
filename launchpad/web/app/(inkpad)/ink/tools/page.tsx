@@ -15,16 +15,16 @@ export default function InkToolsRoute() {
   const airdropOn = /^0x[0-9a-fA-F]{40}$/.test(String(process.env.NEXT_PUBLIC_INK_AIRDROP ?? "").trim());
   const h = INKPAD.home;
   const tools: Tool[] = [
-    { group: "Trading", href: `${h}/terminal`, name: "Terminal", what: "Every token, its chart, trades and holders, with the trade box beside them", cost: "Platform fee on a trade, shown before you sign" },
-    { group: "Trading", href: `${h}/bundle`, name: "Bundler", what: "Buy and sell one token from many wallets, each wallet its own trader", cost: "1% on buys and sells, plus network fee" },
+    { group: "Trading", href: `${h}/terminal`, name: "Terminal", what: "Every token, its chart, trades and holders, with the trade box beside them", cost: "Fees shown before you sign" },
+    { group: "Trading", href: `${h}/bundle`, name: "Bundler", what: "Buy and sell one token from many wallets, each wallet its own trader", cost: "1% on buys and sells" },
     { group: "Trading", href: h, name: "Discover", what: "New, top and trending launches by 24h volume", cost: "Free" },
-    { group: "Wallets and sending", href: `${h}/bridge`, name: "Bridge", what: `Move ETH into or out of ${INKPAD.chainLabel}`, cost: "Route fees, shown before you sign" },
+    { group: "Wallets and sending", href: `${h}/bridge`, name: "Bridge", what: `Move ETH into or out of ${INKPAD.chainLabel}`, cost: "Fees shown before you sign" },
     ...(airdropOn ? [{ group: "Wallets and sending", href: `${h}/airdrop`, name: "Multisender", what: "Send a token to many wallets at once", cost: "Network fee only" }] : []),
     { group: "Wallets and sending", href: `${h}/portfolio`, name: "Portfolio", what: "Your holdings and their value", cost: "Free" },
-    { group: "Creators", href: `${h}/launch`, name: "Launch a token", what: "Create a token with its pool in one transaction, first buy included", cost: "No launch fee; network fee only" },
-    ...(inkBurnerFactory() ? [{ group: "Creators", href: h, name: "Buyback and burn", what: "On your token's page: set the split and run a buyback that burns what it buys", cost: "Network fee only" }] : []),
-    ...(inkReferralsOn() ? [{ group: "Creators", href: `${h}/referrals`, name: "Referrals", what: "Share your link and earn a share of the fees your traders pay", cost: "Free" }] : []),
-    { group: "Help", href: `${h}/docs`, name: "Docs and contracts", what: "How launches, fees and pools work, and every contract address", cost: "Free" },
+    { group: "Creators and help", href: `${h}/launch`, name: "Launch a token", what: "Create a token with its pool in one transaction, first buy included", cost: "No launch fee" },
+    ...(inkBurnerFactory() ? [{ group: "Creators and help", href: h, name: "Buyback and burn", what: "On your token's page: set the split and run a buyback that burns what it buys", cost: "Network fee only" }] : []),
+    ...(inkReferralsOn() ? [{ group: "Creators and help", href: `${h}/referrals`, name: "Referrals", what: "Share your link and earn a share of the fees your traders pay", cost: "Free" }] : []),
+    { group: "Creators and help", href: `${h}/docs`, name: "Docs and contracts", what: "How launches, fees and pools work, and every contract address", cost: "Free" },
   ];
   const groups = [...new Set(tools.map((t) => t.group))];
   return (
@@ -39,7 +39,7 @@ export default function InkToolsRoute() {
                 <Link key={t.name} href={t.href} prefetch={false} className="ink-card ink-bento group flex min-h-[124px] flex-col rounded-[20px] p-5" data-ink-tool={t.name}>
                   <span className="font-display text-[17px] font-bold tracking-tight text-fg">{t.name}</span>
                   <span className="mt-1 flex-1 text-[12.5px] leading-snug text-mut">{t.what}</span>
-                  <span className="mt-3 flex items-center justify-between gap-2"><span className="ink-chip rounded-full px-2.5 py-0.5 text-[11px]">{t.cost}</span><span className="text-[12.5px] font-semibold text-acc2 group-hover:text-fg">Open</span></span>
+                  <span className="mt-3 flex items-center justify-between gap-2"><span className="ink-chip whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px]">{t.cost}</span><span className="shrink-0 text-[12.5px] font-semibold text-acc group-hover:text-fg">Open</span></span>
                 </Link>
               ))}
             </div>

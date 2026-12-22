@@ -189,6 +189,23 @@ const nextConfig = {
       { source: "/terminal/:addr", has: [...uniBrand, { type: "query", key: "chain", value: chain }], destination, basePath: false, permanent: true },
       { source: "/terminal/:addr", has: [...uniBrand, { type: "query", key: "chain", value: chain }], destination, permanent: true },
     ]);
+    // INK Launcher's own deployment (a build that serves Ink and nothing else, on any host) and its own domain on any
+    // other build: every page there is INK Launcher's. The shared pages wear another site's name, so each one with an INK
+    // page of its own opens that page and every other one opens INK's home. API routes, build files and public files
+    // (a path with a dot) are untouched. Checked in a browser run by ci/inkpad-e2e.mjs.
+    const inkHosts = (process.env.NEXT_PUBLIC_INKPAD_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => /^[a-z0-9.-]+$/.test(h));
+    const inkBuild = served.length === 1 && served[0] === "ink-mainnet";
+    const inkHas = inkBuild ? {} : { has: [{ type: "host", value: inkHosts.map((h) => h.replace(/\./g, "\\.")).join("|") }] };
+    const inkOnly = inkBuild || inkHosts.length ? [
+      ...(inkBuild ? [{ source: "/", destination: `${basePath}/ink`, basePath: false, permanent: false }] : []),
+      // short links outside the basePath (inklauncher.fun/launch)
+      { source: "/:page(launch|terminal|bridge|tools|docs|portfolio|bundle)", ...inkHas, destination: `${basePath}/ink/:page`, basePath: false, permanent: false },
+      { source: "/", ...inkHas, destination: "/ink", permanent: false },
+      { source: "/token/:addr(0x[0-9a-fA-F]{40})", ...inkHas, destination: "/ink/token/:addr", permanent: false },
+      { source: "/create", ...inkHas, destination: "/ink/launch", permanent: false },
+      { source: "/:page(terminal|bridge|tools|docs|portfolio|bundle)/:rest*", ...inkHas, destination: "/ink/:page", permanent: false },
+      { source: "/:path((?!ink(?:/|$)|api(?:/|$)|_next(?:/|$))[^.]+)", ...inkHas, destination: "/ink", permanent: false },
+    ] : [];
     return [
       // www.starkpad.fun -> starkpad.fun, every path (audit 2026-12-07 L1): the STARKPad account's signed SIWE/SIWS text
       // names starkpad.fun, so on www the wallet showed a domain-mismatch warning to real users. Redirecting keeps every
@@ -197,6 +214,7 @@ const nextConfig = {
       ...((process.env.NEXT_PUBLIC_INKPAD_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => /^[a-z0-9.-]+$/.test(h)).length
         ? [{ source: "/", has: [{ type: "host", value: (process.env.NEXT_PUBLIC_INKPAD_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => /^[a-z0-9.-]+$/.test(h)).map((h) => h.replace(/\./g, "\\.")).join("|") }], destination: `${basePath}/ink`, basePath: false, permanent: false }]
         : []),
+      ...inkOnly,
       { source: "/:path*", has: [{ type: "host", value: "www\\.starkpad\\.fun" }], destination: "https://starkpad.fun/:path*", basePath: false, permanent: false },
       { source: "/", has: starkpad, destination: `${basePath}/starknet`, basePath: false, permanent: false },
       // Listing forms point at starkpad.fun/docs (outside the basePath): STARKPad's docs and contracts page.

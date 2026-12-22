@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { register } from "node:module";
 register(new URL("./ts-esm-hook.mjs", import.meta.url));
-const { inkLogoBytes, inkTokenMetadata } = await import("../lib/inkpad/tokenMeta.ts");
+const { inkCardLogo, inkLogoBytes, inkTokenMetadata } = await import("../lib/inkpad/tokenMeta.ts");
 const A = "0x1111111111111111111111111111111111111111";
 const t = { address: A, chainId: 57073, name: "Squid", symbol: "SQD", decimals: 18, totalSupply: "1000", description: "d", logoURI: "data:image/png;base64,iVBORw0KGgo=", website: "", creator: A, socials: { website: "https://squid.example", twitter: "https://x.com/squid", telegram: "javascript:alert(1)" } };
 
@@ -21,4 +21,9 @@ test("the document names the token, points at the logo file and carries only htt
 test("a token with no logo and no links says so with empty fields, never an invented one", () => {
   const m = inkTokenMetadata({ ...t, logoURI: "", socials: {} }, "https://x.example", "https://x.example/p");
   assert.equal(m.image, ""); assert.deepEqual(m.links, {});
+});
+test("the share card draws a logo only when the file really is the PNG or JPEG it says it is", () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=", jpg = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  assert.equal(inkCardLogo(png), png); assert.equal(inkCardLogo(jpg), jpg);
+  for (const bad of ["", null, "data:image/webp;base64,UklGRg==", "data:image/png;base64,/9j/4AAQSkZJRg==", "data:image/jpeg;base64,AAAA", "https://x.example/a.png"]) assert.equal(inkCardLogo(bad), "", String(bad));
 });

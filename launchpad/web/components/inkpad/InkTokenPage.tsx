@@ -32,7 +32,7 @@ import { InkUnwrap } from "@/components/inkpad/InkUnwrap";
 import { type Address } from "viem";
 import { inkCoinName } from "@/lib/inkpad/coins";
 import { INKPAD } from "@/lib/inkpad/site";
-import { inkProgressPct, inkTapeVolume24h, inkWindows } from "@/lib/inkpad/board";
+import { INK_PRICE_LEAD, inkPriceLead, inkProgressPct, inkTapeVolume24h, inkWindows, type InkPriceLead } from "@/lib/inkpad/board";
 import { inkAddressUrl, inkApi, inkChain, inkTxUrl } from "./inkChain";
 import { setInkpadTitle } from "./InkpadTheme";
 import { InkChange, InkChip, InkProgress } from "./inkBits";
@@ -126,6 +126,11 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   tradesRef.current = tradesAsc;
   const newest = useMemo(() => [...tradesAsc].sort((a, b) => b.time - a.time || a.txHash.localeCompare(b.txHash)).slice(0, TAPE), [tradesAsc]);
   const total = Math.max(trq.data?.total ?? 0, tradesAsc.length);
+  // the price shown: the token's own read, or the newest landed trade's when that is the later news (lib/inkpad/board.ts)
+  const lastTrade = tradesAsc.length ? tradesAsc[tradesAsc.length - 1] : null;
+  const lastKey = lastTrade && lastTrade.priceBase > 0 ? tradeKey(lastTrade) : null;
+  const [lead, setLead] = useState<InkPriceLead>(INK_PRICE_LEAD);
+  useEffect(() => { setLead((p) => inkPriceLead(p, token && token.priceBase > 0 ? token.priceBase : null, lastKey)); }, [token, lastKey]);
 
   // USD: the quote asset's USD price as the payload that carries it read it; unread = figures stay in the quote asset
   const qUsd = market?.quoteUsd ?? (token && token.priceBase > 0 ? token.priceUsd / token.priceBase : 0);
@@ -213,15 +218,19 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   const venue = token.mode === "CURVE" || facts.v4Venue === true ? curveVenue : "Uniswap v3";
   const pct = inkProgressPct(token);
   const usdArgs = { data: usdRef, quoteSymbol: inkCoinName(token.quoteSymbol), rate: qUsd, pendingText: "-" };
-  const price = readUsd({ ...usdArgs, usd: token.priceBase * qUsd, base: token.priceBase, kind: "price" });
-  const cap = readUsd({ ...usdArgs, usd: token.mcapBase * qUsd, base: token.mcapBase });
+  const spot = lead.use === "trade" && lastTrade && lastTrade.priceBase > 0 ? lastTrade.priceBase : token.priceBase;
+  const capBase = token.priceBase > 0 ? token.mcapBase * (spot / token.priceBase) : token.mcapBase;
+  const price = readUsd({ ...usdArgs, usd: spot * qUsd, base: spot, kind: "price" });
+  const cap = readUsd({ ...usdArgs, usd: capBase * qUsd, base: capBase });
   const liq = market ? readUsd({ data: market, usd: market.liquidityUsd, base: market.liquidityBase, quoteSymbol: inkCoinName(token.quoteSymbol), rate: market.quoteUsd, source: UNREAD_LIQUIDITY, pendingText: "-" }) : null;
   // (the larger of the market read and the landed trades on this page: the market read is cached and can lag a trade)
   const tapeVol = inkTapeVolume24h(tradesAsc, now);
   const volBase = market ? Math.max(market.volume24hBase, tapeVol) : 0;
+  // the trades read lists every trade of the last 24 h (up to 2,000): once it is in, a day without one is a read $0
+  const tapeRead = !!trq.data && !syncing && now > 0 && tradesAsc.length < 2_000;
   // (the page's own landed trades are a read too: when they hold a 24 h volume, it is shown even while the market read
   // of the history is marked unread; with neither, "-")
-  const vol = market ? readUsd({ data: market, usd: volBase > market.volume24hBase ? volBase * market.quoteUsd : market.volume24hUsd, base: volBase, quoteSymbol: inkCoinName(token.quoteSymbol), rate: market.quoteUsd, source: tapeVol > 0 ? undefined : UNREAD_TRADES, pendingText: "-" }) : null;
+  const vol = market ? readUsd({ data: market, usd: volBase > market.volume24hBase ? volBase * market.quoteUsd : market.volume24hUsd, base: volBase, quoteSymbol: inkCoinName(token.quoteSymbol), rate: market.quoteUsd, source: tapeVol > 0 || tapeRead ? undefined : UNREAD_TRADES, pendingText: "-" }) : null;
   const holders = market && !isUnread(market, UNREAD_HOLDERS) && market.holders > 0 ? fmtCompact(market.holders) : "-";
   const tradeValue = (base: number) => readUsd({ ...usdArgs, usd: base * qUsd, base }).text;
   const explorer = inkAddressUrl(cfg, token.address);
@@ -298,7 +307,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
               <div className="mt-2 flex h-1 overflow-hidden rounded-full bg-white/[0.07]" aria-hidden>
                 {n > 0 && <><span className="h-full bg-up" style={{ width: `${(buys / n) * 100}%` }} /><span className="h-full bg-down" style={{ width: `${(sells / n) * 100}%` }} /></>}
               </div>
-              <div className="num mt-1.5 flex items-center justify-between gap-2 text-[11px] leading-4"><span className="text-up">{windows ? buys : "-"} buys</span><span className="text-down">{windows ? sells : "-"} sells</span></div>
+              <div className="num mt-1.5 flex items-center justify-between gap-2 text-[11px] leading-4"><span className="text-up">{windows ? buys : "-"} {buys === 1 ? "buy" : "buys"}</span><span className="text-down">{windows ? sells : "-"} {sells === 1 ? "sell" : "sells"}</span></div>
             </div>
           );
         })}
@@ -310,7 +319,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
         <div className="contents lg:block lg:min-w-0 lg:space-y-5">
           <section className="card order-1 overflow-hidden p-2 sm:p-3" aria-label="Price chart">
             <TokenChart trades={chartTrades} usd={chartUsd} chainId={cfg.chainId} pool={token.pool} token={token.address} hasPool={!onCurve}
-              spotUsd={chartUsd ? token.priceBase * chartQUsd : 0} spotBase={token.priceBase} creator={token.creator} supply={1_000_000_000}
+              spotUsd={chartUsd ? spot * chartQUsd : 0} spotBase={spot} creator={token.creator} supply={1_000_000_000}
               quote={chartUsd && token.quoteSymbol ? { symbol: inkCoinName(token.quoteSymbol), usd: chartQUsd } : null}
               padCandles={{ chain: INKPAD.chainKey, k: chartUsd ? chartQUsd : 1 }} slim pulse={tradeTick} />
           </section>

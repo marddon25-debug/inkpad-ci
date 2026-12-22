@@ -14,13 +14,9 @@ import type { TokenSummary } from "@/components/TokenCard";
 import { fmtBps, fmtCompact, fmtUsdCompact, shortAddr } from "@/lib/format";
 import { readUsd } from "@/lib/usd";
 import { ageShort } from "@/lib/tokenStats";
-import { v2DexName } from "@/lib/chains";
-import { inkPoolFeeText, inkPoolVenue } from "@/lib/inkpad/venue";
-import { formatWei } from "@/lib/curveCustom";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import { INK_SORTS, inkChangePct, inkCreated, inkFilter, inkProgressPct, inkSort, type InkSort } from "@/lib/inkpad/board";
 import { inkApi, inkChain } from "./inkChain";
-import { useInkPadFacts } from "./useInkPad";
 import { INK_GRID_GAP, InkChange, InkChip, InkProgress, InkSpark, InkStat } from "./inkBits";
 
 type View = "grid" | "list";
@@ -98,62 +94,11 @@ function Row({ t, now }: { t: TokenSummary; now: number }) {
   );
 }
 
-/** The most traded token, large: its market cap, its recorded price line and a way in. */
-function Lead({ t, now }: { t: TokenSummary; now: number }) {
-  const cap = capOf(t);
-  const href = inkTokenHref(t.address);
-  if (!href) return null;
-  return (
-    <Link href={href} prefetch={false} aria-label={`${t.name} ($${t.symbol})`} className="ink-card ink-lead flex min-w-0 flex-col rounded-[22px] p-5" data-ink-lead>
-      <span className="flex min-w-0 items-center gap-3">
-        <Avatar address={t.address} symbol={t.symbol} logo={t.logo} size={48} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[17px] font-semibold leading-tight text-fg">{t.name || "-"}</span>
-          <span className="mt-1 block truncate text-[12px] leading-4 text-mut"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className="text-mut/70"> / {inkCoinName(t.quoteSymbol)}</span> : null}</span>
-        </span>
-      </span>
-      <span className="mt-5 block text-[11px] font-medium uppercase leading-4 tracking-[0.1em] text-mut">Market cap</span>
-      <span className="mt-1 flex items-center justify-between gap-2">
-        <span title={cap.title} className="num truncate font-display text-[34px] font-bold leading-none tracking-tight text-up">{cap.text}</span>
-        <InkChange pct={changeOf(t)} title={CHANGE_TITLE} />
-      </span>
-      <InkSpark pts={t.spark} className="mt-4 h-28 shrink-0 sm:h-36" />
-      <span className="mt-4 grid grid-cols-3 gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5">
-        <InkStat k="Vol 24h" v={volOf(t)} />
-        <InkStat k="Holders" v={holdersOf(t)} />
-        <InkStat k="Age" v={ageOf(t, now)} />
-      </span>
-      <span className="btn-primary mt-4 min-h-[44px] w-full text-[14px] font-semibold">Trade ${t.symbol}</span>
-    </Link>
-  );
-}
-
-function TrendRow({ t, n }: { t: TokenSummary; n: number }) {
-  const cap = capOf(t);
-  const href = inkTokenHref(t.address);
-  if (!href) return null;
-  return (
-    <Link href={href} prefetch={false} className="ink-trend flex min-h-[48px] min-w-0 items-center gap-3 rounded-xl px-2.5 py-1.5">
-      <span className="num w-4 shrink-0 text-center text-[11.5px] text-mut">{n}</span>
-      <Avatar address={t.address} symbol={t.symbol} logo={t.logo} size={30} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13.5px] font-semibold leading-tight text-fg"><bdi dir="ltr">${t.symbol || "-"}</bdi></span>
-        <span className="block truncate text-[11.5px] leading-4 text-mut">{t.name || "-"}</span>
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-0.5">
-        <span className="num text-[13px] font-semibold leading-tight text-fg" title={cap.title}>{cap.text}</span>
-        <InkChange pct={changeOf(t)} title={CHANGE_TITLE} className="!bg-transparent !px-0 !py-0 !text-[11px]" />
-      </span>
-    </Link>
-  );
-}
-
-/** `embedded`: under the home's landing sections (components/inkpad/InkHome.tsx), which carry the pad's terms and
- *  the page's data-ink-discover mark: the board then opens on its lead token and Trending list. */
-export function InkDiscover({ embedded = false }: { embedded?: boolean } = {}) {
+/** The full board on the home, under the Trending carousel (components/inkpad/InkHome.tsx): search, order, grid or
+ *  list. Before the first launch, and when the feed did not answer, it says so. */
+export function InkDiscover() {
   const cfg = inkChain();
   const { data, error } = usePoll<{ tokens: TokenSummary[]; error?: string }>(cfg ? inkApi.tokens() : null, { every: 15_000, persist: true });
-  const { facts } = useInkPadFacts();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<InkSort>("new");
   const [view, setView] = useState<View>("grid");
@@ -176,14 +121,11 @@ export function InkDiscover({ embedded = false }: { embedded?: boolean } = {}) {
     return list.map((t) => { const x = st[t.address.toLowerCase()]; return x ? ({ ...t, stats: { ...(t.stats ?? {}), ...x } as unknown as TokenSummary["stats"] } as TokenSummary) : t; });
   }, [data?.tokens, board.data?.stats]);
   const list = useMemo(() => (tokens ? inkSort(inkFilter(tokens, q), sort) : null), [tokens, q, sort]);
-  // the most traded tokens: by 24 h volume as the feed read it (a token whose volume did not read sorts last)
-  const trending = useMemo(() => (tokens ? inkSort(tokens, "volume").slice(0, 7) : []), [tokens]);
-  const venue = cfg ? inkPoolVenue(facts.v4Venue, v2DexName(cfg)) : "the pool";
   const failed = !tokens && !!error;
   const none = !!tokens && tokens.length === 0;
 
   return (
-    <div className="space-y-4" data-ink-discover={embedded ? undefined : ""} data-ink-board>
+    <div className="space-y-4" data-ink-board>
       <label className="relative block">
         <span className="sr-only">Search tokens</span>
         <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-mut" />
@@ -191,49 +133,19 @@ export function InkDiscover({ embedded = false }: { embedded?: boolean } = {}) {
       </label>
 
       <div className="ink-panel space-y-6 rounded-[24px] p-3.5 sm:p-6">
-        <section className={clsx("grid grid-cols-1", INK_GRID_GAP, embedded ? "lg:grid-cols-2" : trending.length > 0 ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
-          {!embedded && <div className="ink-card flex min-w-0 flex-col rounded-[22px] p-5 sm:p-6">
-            <p className="ink-eyebrow self-start text-[11px] font-semibold uppercase tracking-[0.12em]">Live on {INKPAD.chainLabel}</p>
-            <h1 className="mt-4 font-display text-[26px] font-bold leading-[1.1] tracking-tight text-fg sm:text-[30px]">{INKPAD.tagline}</h1>
-            <div className="mt-5 flex flex-wrap items-center gap-2.5">
-              <Link href="/ink/launch" prefetch={false} className="btn-primary min-h-[46px] px-5 text-[14.5px] font-semibold"><Rocket size={16} /> Launch a token</Link>
-              <Link href="/ink/docs" prefetch={false} className="btn-ghost min-h-[46px] px-5 text-[14.5px]">How it works</Link>
-            </div>
-            {/* The pad's own terms, read from the contract. No platform-wide totals here (launch counts, summed volume):
-                the owner's rule for a new pad. Each token's own figures are on its card. */}
-            <div className="mt-auto grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/[0.07] pt-4" data-ink-terms>
-              <InkStat k="Trades on" v={facts.v4Venue === null ? "-" : venue} title="Each token opens its own pool here" />
-              <InkStat k="Launch fee" v={facts.creationFee === null ? "-" : facts.creationFee === 0n ? "None" : `${formatWei(facts.creationFee)} ETH`} title="Read from the pad contract" />
-              <InkStat k="Pool fee" v={facts.v4Venue === true ? inkPoolFeeText(facts.poolFeePpm) : "-"} title="The pool's own fee. Read from the pool venue contract" />
-              <InkStat k="Creator tax, at most" v={fmtBps(facts.taxCapBps)} title="The most a creator can set on a meme token. Read from the pad contract" />
-              <InkStat k="Platform fee on a trade" v={fmtBps(facts.tokenFeeBps)} title="Taken by the pad's contract on the pool. The pool's own fee is 0. Read from the pad contract" />
-            </div>
-          </div>}
-
-          {trending.length > 0 ? (
-            <>
-              <Lead t={trending[0]} now={now} />
-              <div className="ink-card flex min-w-0 flex-col rounded-[22px] p-4 sm:p-5" data-ink-trending>
-                <div className="flex items-baseline gap-2 px-1"><h2 className="text-[15px] font-semibold text-fg">Trending</h2><span className="text-[11.5px] text-mut">By 24h volume</span></div>
-                <div className="mt-2.5 space-y-0.5">{trending.map((t, i) => <TrendRow key={t.address} t={t} n={i + 1} />)}</div>
-              </div>
-            </>
-          ) : (
-            <div className="ink-card ink-empty flex min-w-0 flex-col items-center justify-center rounded-[22px] px-6 py-12 text-center" data-ink-empty>
-              {failed ? (
-                <p role="alert" className="text-sm text-mut">Could not read the launches from {INKPAD.chainLabel}. Retrying.</p>
-              ) : !tokens ? (
-                <Skeleton className="h-[180px] w-full rounded-2xl" />
-              ) : (
-                <>
-                  <p className="font-display text-[19px] font-semibold text-fg sm:text-[22px]">No token has launched on {INKPAD.name} yet.</p>
-                  <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-mut">The pad is live on {INKPAD.chainLabel}. The first launch will appear here as soon as its transaction lands.</p>
-                  <Link href="/ink/launch" prefetch={false} className="btn-primary mt-5 min-h-[44px] px-5 text-[14px]"><Rocket size={16} /> Launch the first token</Link>
-                </>
-              )}
-            </div>
-          )}
-        </section>
+        {(none || failed) && (
+          <div className="ink-card ink-empty flex min-w-0 flex-col items-center justify-center rounded-[22px] px-6 py-12 text-center" data-ink-empty>
+            {failed ? (
+              <p role="alert" className="text-sm text-mut">Could not read the launches from {INKPAD.chainLabel}. Retrying.</p>
+            ) : (
+              <>
+                <p className="font-display text-[19px] font-semibold text-fg sm:text-[22px]">No token has launched on {INKPAD.name} yet.</p>
+                <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-mut">The pad is live on {INKPAD.chainLabel}. The first launch will appear here as soon as its transaction lands.</p>
+                <Link href="/ink/launch" prefetch={false} className="btn-primary mt-5 min-h-[44px] px-5 text-[14px]"><Rocket size={16} /> Launch the first token</Link>
+              </>
+            )}
+          </div>
+        )}
 
         {!none && !failed && (
           <section className="space-y-4" aria-labelledby="ink-board">

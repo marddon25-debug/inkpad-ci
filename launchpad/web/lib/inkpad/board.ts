@@ -136,3 +136,16 @@ export function inkTapeVolume24h(trades: readonly { time: number; baseAmount: nu
   if (!(now > 0)) return 0;
   return trades.reduce((a, t) => (t.time >= now - 86_400 && t.time <= now + 60 && t.baseAmount > 0 ? a + t.baseAmount : a), 0);
 }
+
+/** Which read moved last, the token's own price or its newest landed trade: the page's header follows that one. The
+ *  token read comes through a cache that can be up to a minute old, so right after a trade the chart (drawn from the
+ *  trades) moved and the header did not. Opens on the token read; `prev` null = nothing read yet. */
+export interface InkPriceLead { token: number | null; trade: string | null; use: "token" | "trade" }
+export const INK_PRICE_LEAD: InkPriceLead = { token: null, trade: null, use: "token" };
+export function inkPriceLead(prev: InkPriceLead, token: number | null, trade: string | null): InkPriceLead {
+  const tokenMoved = token !== null && token !== prev.token;
+  const tradeMoved = trade !== null && trade !== prev.trade;
+  if (!tokenMoved && !tradeMoved) return prev;
+  const use = tradeMoved && prev.trade !== null ? "trade" : tokenMoved && prev.token !== null ? "token" : prev.use;
+  return { token: token ?? prev.token, trade: trade ?? prev.trade, use };
+}

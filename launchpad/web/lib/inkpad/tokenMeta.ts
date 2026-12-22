@@ -38,3 +38,15 @@ export function inkTokenMetadata(t: InkTokenFacts, base: string, page: string): 
     launchpad: "INK Launcher",
   };
 }
+
+/** The logo for the link-preview card: the data URI when it really is a PNG or JPEG (the declared type checked against
+ *  the file's own first bytes: next/og cannot draw anything else and would fail the whole card), else "". */
+export function inkCardLogo(dataUri: string | null | undefined): string {
+  const l = inkLogoBytes(dataUri);
+  if (!l || (l.mime !== "image/png" && l.mime !== "image/jpeg")) return "";
+  const head = atob(l.base64.slice(0, 16));
+  const b = (i: number) => head.charCodeAt(i);
+  const png = b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4e && b(3) === 0x47;
+  const jpg = b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff;
+  return (l.mime === "image/png" ? png : jpg) ? (dataUri as string) : "";
+}

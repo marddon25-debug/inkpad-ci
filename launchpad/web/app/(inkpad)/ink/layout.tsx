@@ -16,14 +16,13 @@ import { InkFooter } from "@/components/inkpad/InkFooter";
 import { InkScope } from "@/components/inkpad/InkGate";
 import { ReferralCapture } from "@/components/ReferralCapture";
 import { BindReferral } from "@/components/BindReferral";
-import { INKPAD, INKPAD_PREPAINT, inkpadHosts, inkReferralsOn } from "@/lib/inkpad/site";
+import { INKPAD, INKPAD_PREPAINT, inkOwnHost, inkReferralsOn } from "@/lib/inkpad/site";
 
 // Absolute URLs on INK Launcher's own domain once the owner has named it (NEXT_PUBLIC_INKPAD_HOSTS, the one setting). Until
 // then the local preview name: never another site's domain, and never relative (that resolves against the root
 // layout's metadataBase, which is another site's).
-const OWN_HOST = inkpadHosts().find((h) => !h.endsWith(".localhost")) ?? "inkpad.localhost";
-const ORIGIN = `https://${OWN_HOST}`;
-const CARD = `${ORIGIN}${withBase("/inkpad-512.png")}`;
+const ORIGIN = `https://${inkOwnHost()}`;
+const CARD = `${ORIGIN}${withBase("/ink/card.png")}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(`${ORIGIN}${withBase("/")}`),
@@ -36,8 +35,8 @@ export const metadata: Metadata = {
     shortcut: withBase("/inkpad-32.png"),
     apple: [{ url: withBase("/inkpad-180.png"), sizes: "180x180" }],
   },
-  openGraph: { title: INKPAD.title, description: INKPAD.description, siteName: INKPAD.name, type: "website", images: [{ url: CARD, width: 512, height: 512, alt: INKPAD.name }] },
-  twitter: { card: "summary", title: INKPAD.title, description: INKPAD.description, images: [CARD] },
+  openGraph: { title: INKPAD.title, description: INKPAD.description, siteName: INKPAD.name, type: "website", images: [{ url: CARD, width: 1200, height: 630, alt: INKPAD.name }] },
+  twitter: { card: "summary_large_image", site: "@INKLauncher_ink", title: INKPAD.title, description: INKPAD.description, images: [CARD] },
 };
 
 // INK Launcher's headline faces (2026-12-21 home redesign): a wide display face for titles and an italic serif for

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { headers } from "next/headers";
 import { siteOrigin, siteUrl } from "@/lib/server/tokenInfo";
+import { INKPAD_SITE, isInkpadHost } from "@/lib/inkpad/site";
 import { ELYSPAD, STARKPAD_ORIGIN, isElyspadHost, isStarkpadHost } from "@/lib/site";
 
 /**
@@ -26,6 +27,14 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   const host = ((await headers()).get("host") ?? "").split(":")[0].toLowerCase();
   const starkpad = isStarkpadHost(host);
   const elyspad = isElyspadHost(host);
+  // INK Launcher's own site: its pages, the token cards and the token logos are for crawlers; the rest of the API is not.
+  if (INKPAD_SITE || isInkpadHost(host)) {
+    return {
+      rules: ["*", ...AI_CRAWLERS].map((userAgent) => ({ userAgent, allow: [at("/ink"), at("/api/ink-token/")], disallow: [at("/api/"), at("/ink/portfolio")] })),
+      sitemap: siteUrl("/sitemap.xml"),
+      host: siteOrigin(),
+    };
+  }
   return {
     // AI answer engines are welcomed by name: a crawler that matches a named group reads ONLY that group, so each
     // gets the same rules as everyone else (an empty named group would also have dropped the Disallows).

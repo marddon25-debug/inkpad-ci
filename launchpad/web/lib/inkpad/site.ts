@@ -33,9 +33,17 @@ export function inkpadHosts(raw: string | undefined = process.env.NEXT_PUBLIC_IN
   return [...new Set([...INKPAD_BUILT_IN_HOSTS, ...named])];
 }
 const HOSTS = inkpadHosts();
+/** INK Launcher's own public host: the first one named in the build, else the local preview name. */
+export const inkOwnHost = (hosts: readonly string[] = HOSTS): string => hosts.find((h) => !h.endsWith(".localhost")) ?? "inkpad.localhost";
 /** True on one of INK Launcher's own hosts (a host header may carry a port). */
 export const isInkpadHost = (host: string | null | undefined, hosts: readonly string[] = HOSTS): boolean =>
   hosts.includes((host ?? "").split(":")[0].trim().toLowerCase());
+/** True on INK Launcher's own deployment: a build whose chain list is Ink alone. Every page it serves is INK Launcher's. */
+export const inkpadSite = (chains: string | undefined): boolean => {
+  const l = (chains ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  return l.length === 1 && l[0] === INKPAD.chainKey;
+};
+export const INKPAD_SITE = inkpadSite(process.env.NEXT_PUBLIC_CHAINS);
 /** An INK Launcher page by its URL alone, basePath included or not: /ink and everything under it ("/inky" is not). */
 export const isInkpadPath = (path: string | null | undefined): boolean =>
   /(?:^|\/)ink(?:\/|$)/.test(String(path ?? "").split(/[?#]/)[0]);

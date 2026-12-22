@@ -302,3 +302,28 @@ test("the token page's 24 h volume counts the trades it lists", async () => {
   assert.equal(B.inkTapeVolume24h(trades, 0), 0);
   assert.equal(B.inkTapeVolume24h([], now), 0);
 });
+
+test("the board's 24 h figures from the trades themselves: a day with no trade is a read zero", async () => {
+  const { inkTape24h } = await import("../lib/inkpad/boardStats.ts");
+  const now = 1_800_000_000, day = 86_400;
+  assert.deepEqual(inkTape24h([], now), { volumeBase: 0, changePct: 0 });
+  assert.deepEqual(inkTape24h([{ time: now - 2 * day, priceBase: 1, baseAmount: 9 }], now), { volumeBase: 0, changePct: 0 });
+  const r = inkTape24h([{ time: now - 10, priceBase: 3, baseAmount: 0.5 }, { time: now - 2 * day, priceBase: 2, baseAmount: 9 }, { time: now - 60, priceBase: 4, baseAmount: 0.25 }], now);
+  assert.equal(r.volumeBase, 0.75);
+  assert.equal(r.changePct, 50, "from the last price before the window to the newest");
+  assert.equal(inkTape24h([{ time: now - 60, priceBase: 4, baseAmount: 1 }, { time: now - 10, priceBase: 3, baseAmount: 1 }], now).changePct, -25, "with none before it, from the first in it");
+});
+
+test("the token header's price follows whichever read moved last: the token's own or the newest landed trade", async () => {
+  const { INK_PRICE_LEAD, inkPriceLead } = await import("../lib/inkpad/board.ts");
+  let p = inkPriceLead(INK_PRICE_LEAD, null, "t1");
+  p = inkPriceLead(p, 5, "t1");
+  assert.equal(p.use, "token", "opens on the token read, whichever arrives first");
+  assert.equal(inkPriceLead(p, 5, "t1"), p, "nothing moved: the same object, no re-render");
+  p = inkPriceLead(p, 5, "t2");
+  assert.equal(p.use, "trade", "a trade landed and the token read is still the old one");
+  assert.equal(inkPriceLead(p, 5, "t2").use, "trade", "the old token read coming back again changes nothing");
+  p = inkPriceLead(p, 7, "t2");
+  assert.equal(p.use, "token", "the token read caught up");
+  assert.equal(inkPriceLead(p, null, null), p);
+});

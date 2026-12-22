@@ -1,8 +1,7 @@
 "use client";
 // INK Launcher's home (owner 2026-12-21: "make the ui and ux like qubyt.fun/home, learn from it"). The same editorial
 // order a landing of that kind uses, drawn in INK Launcher's own colours and mark: a hero with the pad's terms, a
-// trending carousel, a bento of the tools, how a launch works in four steps, the fees worked through, then the full
-// board. Every figure is read: the pad's terms from its contracts, the tokens from the app's own Ink feed. Owner rule
+// trending carousel, the full board, a bento of the tools, how a launch works in four steps, the fees worked through. Every figure is read: the pad's terms from its contracts, the tokens from the app's own Ink feed. Owner rule
 // for a new pad: no platform-wide totals (launch counts, summed volume), so the hero tiles are the pad's terms.
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -12,7 +11,7 @@ import { withBase } from "@/lib/basePath";
 import { Avatar, Skeleton } from "@/components/ui";
 import { ArrowLeft, ArrowRight, Bolt, Coins, Globe, Layers, Rocket, Trending, Users, Wallet, Wrench } from "@/components/icons";
 import type { TokenSummary } from "@/components/TokenCard";
-import { fmtBps } from "@/lib/format";
+import { fmtBps, fmtCompact, fmtUsdCompact } from "@/lib/format";
 import { readUsd } from "@/lib/usd";
 import { v2DexName } from "@/lib/chains";
 import { inkPoolFeeText, inkPoolVenue } from "@/lib/inkpad/venue";
@@ -21,6 +20,7 @@ import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import { inkChangePct, inkSort } from "@/lib/inkpad/board";
 import { inkApi, inkChain } from "./inkChain";
 import { useInkPadFacts } from "./useInkPad";
+import { useAppFeeBps } from "@/lib/client/appFeeLive";
 import { InkChange, InkSpark } from "./inkBits";
 import { InkDiscover } from "./InkDiscover";
 
@@ -100,7 +100,7 @@ function Hero() {
   const tiles: { k: string; v: string; title: string }[] = [
     { k: "Trades on", v: facts.v4Venue === null ? "-" : venue, title: "Each token opens its own pool here" },
     { k: "Pool fee", v: facts.v4Venue === true ? inkPoolFeeText(facts.poolFeePpm) : "-", title: "The pool's own fee. Read from the pool venue contract" },
-    { k: "Platform fee on a trade", v: fmtBps(facts.tokenFeeBps), title: "Taken by the pad's contract on the pool. Read from the pad contract" },
+    { k: "Platform fee", v: fmtBps(facts.tokenFeeBps), title: "On every trade. Taken by the pad's contract on the pool. Read from the pad contract" },
     { k: "Launch fee", v: facts.creationFee === null ? "-" : facts.creationFee === 0n ? "None" : `${formatWei(facts.creationFee)} ETH`, title: "Read from the pad contract" },
   ];
   return (
@@ -121,9 +121,9 @@ function Hero() {
           ))}
         </div>
         <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[12.5px] text-mut">
-          <li className="flex items-center gap-1.5"><Bolt size={13} className="text-acc2" /> Trades from the first block</li>
-          <li className="flex items-center gap-1.5"><Coins size={13} className="text-acc2" /> Every launch has a logo and a link</li>
-          <li className="flex items-center gap-1.5"><Wallet size={13} className="text-acc2" /> Your keys stay in your wallet</li>
+          <li className="flex items-center gap-1.5"><Bolt size={13} className="text-acc" /> Trades from the first block</li>
+          <li className="flex items-center gap-1.5"><Coins size={13} className="text-acc" /> Every launch has a logo and a link</li>
+          <li className="flex items-center gap-1.5"><Wallet size={13} className="text-acc" /> Your keys stay in your wallet</li>
         </ul>
       </div>
       <div className="order-first lg:order-none"><div className="mx-auto w-[58%] max-w-[420px] sm:w-[44%] lg:w-full"><HeroMark /></div></div>
@@ -179,6 +179,10 @@ function TrendCard({ t }: { t: TokenSummary }) {
         <span className="text-[11px] text-mut">Market cap</span>
         <span className="num font-display text-[18px] font-bold tracking-tight text-fg" title={cap.title}>{cap.text}</span>
       </span>
+      <span className="num mt-2.5 flex items-center justify-between gap-2 border-t border-white/[0.07] pt-2.5 text-[11.5px] text-mut">
+        <span>Vol 24h <span className="font-semibold text-fg/90">{t.stats && typeof t.stats.volume24hUsd === "number" ? fmtUsdCompact(t.stats.volume24hUsd) : "-"}</span></span>
+        <span>Holders <span className="font-semibold text-fg/90">{t.stats && typeof t.stats.holders === "number" ? fmtCompact(t.stats.holders) : "-"}</span></span>
+      </span>
     </Link>
   );
 }
@@ -194,13 +198,13 @@ function TrendingRow() {
       <div className="flex items-center justify-between gap-3">
         <h2 id="ink-trend-h" className="ink-h3">Trending on <em className="ink-serif">{INKPAD.chainLabel}</em></h2>
         <div className="flex items-center gap-2">
-          <a href="#markets" className="hidden text-[13px] font-medium text-acc2 hover:text-fg sm:inline">View all tokens <ArrowRight size={13} className="inline" /></a>
+          <a href="#markets" className="hidden text-[13px] font-medium text-acc hover:text-fg sm:inline">View all tokens <ArrowRight size={13} className="inline" /></a>
           <button type="button" aria-label="Previous" onClick={() => go(-1)} className="ink-round-btn"><ArrowLeft size={15} /></button>
           <button type="button" aria-label="Next" onClick={() => go(1)} className="ink-round-btn"><ArrowRight size={15} /></button>
         </div>
       </div>
       <div ref={ref} className="-mx-3 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden" data-ink-trend-row>
-        {top ? top.map((t) => <TrendCard key={t.address} t={t} />) : Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[176px] w-[78vw] max-w-[300px] shrink-0 rounded-[20px] sm:w-[260px]" />)}
+        {top ? top.map((t) => <TrendCard key={t.address} t={t} />) : Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[213px] w-[78vw] max-w-[300px] shrink-0 rounded-[20px] sm:w-[260px]" />)}
       </div>
     </section>
   );
@@ -219,7 +223,7 @@ function Tile({ href, icon, title, children, chips, cta = "Open", className, ton
       </span>
       <span className="mt-3 block text-[13.5px] leading-6 text-mut">{children}</span>
       {chips?.length ? <span className="mt-4 flex flex-wrap gap-1.5">{chips.map((c) => <Chip key={c}>{c}</Chip>)}</span> : null}
-      <span className="mt-auto pt-5 text-[13px] font-semibold text-acc2 group-hover:text-fg">{cta} <ArrowRight size={13} className="inline transition-transform group-hover:translate-x-0.5" /></span>
+      <span className="mt-auto pt-5 text-[13px] font-semibold text-acc group-hover:text-fg">{cta} <ArrowRight size={13} className="inline transition-transform group-hover:translate-x-0.5" /></span>
     </Link>
   );
 }
@@ -230,7 +234,7 @@ function Bento() {
   const venue = cfg ? inkPoolVenue(facts.v4Venue, v2DexName(cfg)) : "the pool";
   return (
     <section className="space-y-8" aria-labelledby="ink-bento-h">
-      <SectionHead n="01" eyebrow={`Everything on ${INKPAD.name}`}>
+      <SectionHead n="02" eyebrow={`Everything on ${INKPAD.name}`}>
         <span id="ink-bento-h">One home for <em className="ink-serif">{INKPAD.chainLabel} tokens.</em></span>
       </SectionHead>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -248,10 +252,10 @@ function Bento() {
             <span><span className="block text-[10.5px] font-semibold uppercase tracking-[0.14em] text-mut/80">Opens at</span><span className="num mt-1 block font-display text-[22px] font-bold text-fg">{OPEN_CAP_TEXT}</span><span className="text-[11.5px] text-mut">market cap, yours to change</span></span>
             <span><span className="block text-[10.5px] font-semibold uppercase tracking-[0.14em] text-mut/80">Supply</span><span className="num mt-1 block font-display text-[22px] font-bold text-fg">1B</span><span className="text-[11.5px] text-mut">fixed, 18 decimals</span></span>
           </span>
-          <span className="mt-auto pt-6 text-[13px] font-semibold text-acc2 group-hover:text-fg">Launch a token <ArrowRight size={13} className="inline transition-transform group-hover:translate-x-0.5" /></span>
+          <span className="mt-auto pt-6 text-[13px] font-semibold text-acc group-hover:text-fg">Launch a token <ArrowRight size={13} className="inline transition-transform group-hover:translate-x-0.5" /></span>
         </Link>
-        <Tile href="/ink/terminal" icon={<Trending size={18} />} title="Terminal" chips={["Chart", "Buy and sell", "Trades", "Holders"]} className="sm:col-span-2">
-          A full trading screen for every {INKPAD.chainLabel} token: candles, the live tape, holders and your position, side by side.
+        <Tile href="/ink/terminal" icon={<Trending size={18} />} title="Terminal" chips={["Chart", "Buy and sell", "Live trades"]} className="sm:col-span-2">
+          A full trading screen for every {INKPAD.chainLabel} token: candles, the trade box and every landed trade, side by side.
         </Tile>
         <Tile href="/ink/bundle" icon={<Layers size={18} />} title="Bundler" tone="up" cta="Open the Bundler">
           Fund many wallets and buy or sell from all of them at once. {BUNDLE_FEE_TEXT} on buys and sells.
@@ -267,7 +271,7 @@ function Bento() {
             Send a token or ETH to a list of wallets in one go.
           </Tile>
         ) : null}
-        <Tile href="/ink/tools" icon={<Wrench size={18} />} title="Tools" chips={["Bundler", "Bridge", ...(AIRDROP_ON ? ["Multisender"] : []), "Portfolio", "Docs"]} cta="Open Tools" className={AIRDROP_ON ? "sm:col-span-2 lg:col-span-1" : "sm:col-span-2"}>
+        <Tile href="/ink/tools" icon={<Wrench size={18} />} title="Tools" chips={["Bundler", "Bridge", ...(AIRDROP_ON ? ["Multisender"] : []), "Portfolio", "Docs"]} cta="Open Tools" className={AIRDROP_ON ? "sm:col-span-2" : "lg:col-span-3"}>
           Everything a team needs around its token, in one place.
         </Tile>
       </div>
@@ -350,7 +354,7 @@ function Steps() {
   }, [i, run]);
   return (
     <section className="space-y-8" aria-labelledby="ink-steps-h">
-      <SectionHead n="02" eyebrow="How a launch works">
+      <SectionHead n="03" eyebrow="How a launch works">
         <span id="ink-steps-h">From idea to market in <em className="ink-serif">one transaction.</em></span>
       </SectionHead>
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
@@ -361,7 +365,7 @@ function Steps() {
                 className={clsx("ink-step flex w-full gap-4 rounded-2xl px-4 py-3.5 text-left transition-colors", i === k && "ink-step-on")}>
                 <span className={clsx("num mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[11px]", i === k ? "border-acc2 text-fg" : "border-white/15 text-mut")}>{k + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[10.5px] font-semibold uppercase tracking-[0.16em] text-acc2/90">{s.k}</span>
+                  <span className="block text-[10.5px] font-semibold uppercase tracking-[0.16em] text-acc">{s.k}</span>
                   <span className={clsx("mt-1 block font-display text-[18px] font-bold tracking-tight sm:text-[20px]", i === k ? "text-fg" : "text-fg/55")}>{s.t}</span>
                   {i === k ? (
                     <>
@@ -395,6 +399,8 @@ function Fees() {
   const [tax, setTax] = useState(200);
   const taxBps = taxes.includes(tax) ? tax : taxes[taxes.length - 1] ?? 0;
   const pf = facts.tokenFeeBps;
+  // the fee a trade made on this site also pays, through its fee router (the trade box shows the same figure)
+  const site = useAppFeeBps().bps;
   const share = facts.creatorTaxPlatformBps;
   const pool = facts.v4Venue === true ? facts.poolFeePpm : null;
   const eth = (bps: number) => `${(size * bps / 10_000).toLocaleString("en-US", { maximumFractionDigits: 5 })} ETH`;
@@ -405,11 +411,12 @@ function Fees() {
     { c: "#3da667", k: "Creator tax, to the creator", v: creatorBps === null ? "-" : eth(creatorBps) },
     { c: "#ae86ff", k: "Creator tax, platform share", v: platTaxBps === null ? "-" : eth(platTaxBps) },
     { c: "#8a61ff", k: "Pool fee", v: pool === null ? "-" : eth(pool / 100) },
+    { c: "#f6f4ff", k: "Site fee, on trades made here", v: eth(site) },
   ];
-  const total = pf === null || pool === null ? null : pf + taxBps + pool / 100;
+  const total = pf === null || pool === null ? null : pf + taxBps + pool / 100 + site;
   return (
     <section className="space-y-8" aria-labelledby="ink-fees-h">
-      <SectionHead n="03" eyebrow="Fees, in the open">
+      <SectionHead n="04" eyebrow="Fees, in the open">
         <span id="ink-fees-h">Know every fee <em className="ink-serif">before you trade.</em></span>
       </SectionHead>
       <div className="ink-card grid grid-cols-1 gap-6 rounded-[24px] p-5 sm:p-7 lg:grid-cols-2" data-ink-fees>
@@ -437,7 +444,7 @@ function Fees() {
           <p className="mt-3 text-[14px] text-fg/90">A <span className="num font-semibold text-fg">{size} ETH</span> trade with a <span className="num font-semibold text-fg">{fmtBps(taxBps)}</span> creator tax:</p>
           <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
             {total !== null && total > 0 && [
-              { b: pf ?? 0, c: "#7132f5" }, { b: creatorBps ?? 0, c: "#3da667" }, { b: platTaxBps ?? 0, c: "#ae86ff" }, { b: (pool ?? 0) / 100, c: "#8a61ff" },
+              { b: pf ?? 0, c: "#7132f5" }, { b: creatorBps ?? 0, c: "#3da667" }, { b: platTaxBps ?? 0, c: "#ae86ff" }, { b: (pool ?? 0) / 100, c: "#8a61ff" }, { b: site, c: "#f6f4ff" },
             ].map((x, k) => (x.b > 0 ? <span key={k} style={{ width: `${(x.b / total) * 100}%`, background: x.c }} /> : null))}
           </div>
           <ul className="mt-4 space-y-2.5">
@@ -458,21 +465,21 @@ function Fees() {
   );
 }
 
-/** The home: the landing sections, then the full board. */
+/** The home: the hero, Trending, the full board, then the tools, how a launch works and the fees. */
 export function InkHome() {
   return (
-    <div className="ink-home space-y-20 sm:space-y-28" data-ink-discover>
+    <div className="ink-home space-y-14 sm:space-y-24" data-ink-discover>
       <Hero />
       <TrendingRow />
+      <section id="markets" className="scroll-mt-28 space-y-6 sm:space-y-8" aria-labelledby="ink-markets-h">
+        <SectionHead n="01" eyebrow="Markets">
+          <span id="ink-markets-h">Every token on <em className="ink-serif">{INKPAD.name}.</em></span>
+        </SectionHead>
+        <InkDiscover />
+      </section>
       <Bento />
       <Steps />
       <Fees />
-      <section id="markets" className="scroll-mt-28 space-y-8" aria-labelledby="ink-markets-h">
-        <SectionHead n="04" eyebrow="Markets">
-          <span id="ink-markets-h">Every token on <em className="ink-serif">{INKPAD.name}.</em></span>
-        </SectionHead>
-        <InkDiscover embedded />
-      </section>
     </div>
   );
 }

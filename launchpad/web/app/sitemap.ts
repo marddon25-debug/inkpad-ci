@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 import { listLaunches } from "@/lib/server/starknet/launches";
 import { ARC_ONLY, ELYSIUM_KEY, isLaunchChain } from "@/lib/arcOnly";
 import { ELYSPAD, STARKPAD_ORIGIN, isElyspadHost, isStarkpadHost } from "@/lib/site";
+import { INKPAD_SITE, inkTokenHref, isInkpadHost } from "@/lib/inkpad/site";
 import { PRODUCTS } from "@/lib/seo/products";
 import { STOCKS } from "@/lib/stocks";
 
@@ -69,6 +70,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       { url: `${o}/starknet`, lastModified: now, changeFrequency: "hourly", priority: 1 },
       { url: `${o}/starknet/docs`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
       ...launches.map((l) => ({ url: `${o}/terminal/${l.token}?chain=starknet`, lastModified: new Date(l.createdAt || now), changeFrequency: "hourly" as const, priority: 0.7 })),
+    ];
+  }
+  // INK Launcher's own site: its pages and its tokens' pages, nothing of the shared app's.
+  if (INKPAD_SITE || isInkpadHost(host)) {
+    const tokens = await Promise.race([allTokenInfo().catch(() => []), new Promise<[]>((res) => setTimeout(() => res([]), BUDGET_MS))]);
+    const pages: [string, number, Freq][] = [["/ink", 1, "hourly"], ["/ink/terminal", 0.9, "hourly"], ["/ink/launch", 0.9, "weekly"], ["/ink/bundle", 0.8, "weekly"], ["/ink/bridge", 0.8, "weekly"], ["/ink/tools", 0.7, "weekly"], ["/ink/docs", 0.7, "weekly"]];
+    return [
+      ...pages.map(([p, priority, changeFrequency]) => ({ url: siteUrl(p), lastModified: now, changeFrequency, priority })),
+      ...tokens.filter((t) => t.chain === "ink-mainnet").slice(0, TOKEN_CAP).map((t) => ({ url: siteUrl(inkTokenHref(t.address) ?? "/ink"), lastModified: t.launchedAt ? new Date(t.launchedAt * 1000) : now, changeFrequency: "hourly" as const, priority: 0.8 })),
     ];
   }
   // ElysPad (elyspad.unipad.club): its home is Elysium's launchpad page, at its own origin
