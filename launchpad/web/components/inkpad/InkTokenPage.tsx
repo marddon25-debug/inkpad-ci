@@ -14,6 +14,7 @@ import clsx from "clsx";
 import { usePoll } from "@/lib/client/poll";
 import { useChartRate } from "@/lib/client/useChartRate";
 import { fromPadTrades } from "@/lib/chartAdapters";
+import { useToast } from "@/components/Toast";
 import { Skeleton } from "@/components/ui";
 import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, Globe, Telegram, XLogo } from "@/components/icons";
 import type { TokenSummary } from "@/components/TokenCard";
@@ -30,6 +31,7 @@ import { useAccount, useWalletClient } from "wagmi";
 import { withBase } from "@/lib/basePath";
 import { InkUnwrap } from "@/components/inkpad/InkUnwrap";
 import { inkCoinName } from "@/lib/inkpad/coins";
+import { inkCopy } from "@/lib/inkpad/copy";
 import { INKPAD } from "@/lib/inkpad/site";
 import { inkProgressPct, inkSpot, inkTapeVolume24h, inkWindows } from "@/lib/inkpad/board";
 import { inkLend } from "@/lib/inkpad/lent";
@@ -284,12 +286,15 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
     return () => { ro.disconnect(); window.removeEventListener("resize", set); };
   }, [side]);
   const [copied, setCopied] = useState(false);
-  const copy = () => {
-    void navigator.clipboard?.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1_500); }, () => {});
-  };
+  const toast = useToast();
   const shown = token?.address ?? known?.address ?? address;
+  const copy = async () => {
+    if (!(await inkCopy(shown))) return toast({ kind: "info", text: shown });
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1_500);
+  };
   const copyBtn = (
-    <button key="copy" type="button" onClick={copy} className={ICON_BTN} aria-label="Copy the token address">
+    <button key="copy" type="button" onClick={() => void copy()} className={ICON_BTN} aria-label="Copy the token address">
       {copied ? <Check size={14} /> : <Copy size={14} />}<span className="num">{copied ? "Copied" : <><span className="min-[390px]:hidden">{`${shown.slice(0, 4)}…${shown.slice(-4)}`}</span><span className="max-[389px]:hidden">{shortAddr(shown)}</span></>}</span>
     </button>
   );

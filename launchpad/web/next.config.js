@@ -351,7 +351,10 @@ const nextConfig = {
         beforeFiles: [
           // (the shared file at this address describes another site)
           ...["/llms.txt", "/llms-full.txt"].map((source) => ({ source, destination: "/ink/llms.txt" })),
-          { source: `/api/:path((?!(?:${INK_API.join("|")})(?:/|$)).+)`, destination: "/api/closed" },
+          { source: `/api/:path((?!(?:${INK_API.join("|")}|trade-index)(?:/|$)).+)`, destination: "/api/closed" },
+          // A server of INK's own (not Vercel) asks itself for this address when it starts, which is what opens its trade
+          // store (lib/server/tradeBoot.ts). Nobody else has any use for it.
+          { source: "/api/trade-index", missing: [{ type: "host", value: "127\\.0\\.0\\.1" }], destination: "/api/closed" },
           // not an address at all
           { source: "/ink/token/:path((?!0x[0-9a-fA-F]{40}(?:/|$)).+)", destination: "/ink/lost" },
           // A token page is one kept copy for people. A link preview gets the token as it reads at that moment: X keeps the

@@ -18,7 +18,8 @@ import { inkCoinName, inkCoinToUsdText, inkCoinUsdRef, inkUsdToCoinText } from "
 import { launchAndBuyClient, launchAndBuyV3Client, launchClient, launchCurveAndBuyClient, launchCurveClient } from "@/lib/client/exec";
 import { explainWriteError } from "@/lib/client/arcSwap";
 import { simulateBundle } from "@/lib/client/curveSim";
-import { logoFromFile } from "@/lib/client/img";
+import { inkCopy } from "@/lib/inkpad/copy";
+import { inkLogoFromFile } from "@/lib/inkpad/logoFile";
 import { formatWei, DEFAULT_CURVE_VIRTUAL_BASE } from "@/lib/curveCustom";
 import { fmtBps, fmtPct, fmtUsdCompact, shortAddr } from "@/lib/format";
 import { quotesFor, v2DexName } from "@/lib/chains";
@@ -235,9 +236,9 @@ export function InkLaunchForm() {
     setLogoErr("");
     if (!file) return;
     if (!file.type.startsWith("image/")) return setLogoErr("Pick an image (PNG, JPG, WebP or GIF).");
-    if (file.size > 8 * 1024 * 1024) return setLogoErr("That image is too large. Keep it under 8 MB.");
+    if (file.size > 25 * 1024 * 1024) return setLogoErr("That image is too large. Keep it under 25 MB."); // (it never leaves this device: a phone's largest photos fit)
     try {
-      const out = await logoFromFile(file, INK_LOGO_CAP);
+      const out = await inkLogoFromFile(file, INK_LOGO_CAP);
       if (out.length > INK_LOGO_CAP + 400) return setLogoErr("That image could not be made small enough. Try a simpler one.");
       if (!/^data:image\/(png|jpe?g|gif|webp);base64,/.test(out)) return setLogoErr("That image format is not supported.");
       set("logo", out);
@@ -321,7 +322,7 @@ export function InkLaunchForm() {
         <h2 className="lq-h3 !text-[30px]">${done.symbol} is live on {INKPAD.chainLabel}</h2>
         <p className="num">
           <button type="button" className="lq-addr" title="Copy the token address" aria-label={`Copy the token address ${done.token}`} data-ink-copy-launched
-            onClick={() => void navigator.clipboard?.writeText(done.token).then(() => { setAddrCopied(true); setTimeout(() => setAddrCopied(false), 1_500); }, () => {})}>
+            onClick={() => void inkCopy(done.token).then((ok) => { if (ok) { setAddrCopied(true); setTimeout(() => setAddrCopied(false), 1_500); } })}>
             {done.token}{addrCopied ? <Check size={14} className="shrink-0" aria-hidden /> : <Copy size={14} className="shrink-0" aria-hidden />}
           </button>
         </p>

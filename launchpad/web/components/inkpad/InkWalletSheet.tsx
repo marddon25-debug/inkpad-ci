@@ -16,6 +16,8 @@ import { closeWalletSheet, setSheet, type HubState } from "@/lib/client/wallets/
 import { useHub, useWalletGroups } from "@/lib/client/wallets/useWallets";
 import { fmtUsdCompact } from "@/lib/format";
 import { artOf } from "@/lib/inkpad/art";
+import { inkCopy } from "@/lib/inkpad/copy";
+import { onHandheld } from "@/lib/inkpad/device";
 import { mountWet } from "@/lib/inkpad/motion/ui";
 import { holdWindow, mountPull } from "@/lib/inkpad/motion/window";
 import type { SolidName } from "@/lib/inkpad/motion/solid";
@@ -130,7 +132,7 @@ function Pick({ hub, flow, conn }: { hub: HubState; flow: HubState["progress"]; 
     );
   }
 
-  const phone = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const phone = onHandheld();
   const known = new Set(groups.map((g) => g.id));
   const get = GET.flatMap((id) => { const c = CATALOG.find((x) => x.id === id); return c && !known.has(id) && onInk(id) ? [c] : []; });
   const Get = () => <div className="lq-wal-get">{get.map((c) => <a key={c.id} href={c.url} target="_blank" rel="noreferrer" aria-label={`Get ${c.name}`}><Face src={logoOf(c.id)} name={c.name} size={30} /><span>{c.name.replace(/ Wallet$/, "")}</span><ExternalLink size={13} /></a>)}</div>;
@@ -176,7 +178,7 @@ function Row({ g, hub, flow, last }: { g: WalletGroup; hub: HubState; flow: HubS
 function CopyLink() {
   const [said, setSaid] = useState("");
   return (
-    <button type="button" className="lq-wal-line" onClick={() => navigator.clipboard?.writeText(window.location.href).then(() => setSaid("Copied. Paste it in your wallet"), () => setSaid("Copy it from the address bar"))}>
+    <button type="button" className="lq-wal-line" onClick={() => void inkCopy(window.location.href).then((ok) => setSaid(ok ? "Copied. Paste it in your wallet" : "Copy it from the address bar"))}>
       <Copy size={16} />{said || "Kraken or another app: copy link"}
     </button>
   );
@@ -194,6 +196,7 @@ function useHeld(address: string) {
 function Sum({ conn }: { conn: Conn }) {
   const { held, error } = useHeld(conn.address);
   const [copied, setCopied] = useState(false);
+  const [whole, setWhole] = useState(false); // (this browser gives a page no clipboard: the address in full, to be held and copied by hand)
   const total = held && held.ethUsd !== null && held.tokensUsd !== null ? fmtUsdCompact(held.ethUsd + held.tokensUsd) : held || error ? "-" : "";
   return (
     <>
@@ -201,8 +204,8 @@ function Sum({ conn }: { conn: Conn }) {
       {total ? <div key={total} className="lq-num lq-roll lq-wal-sum" data-ink-wallet-total>{total}</div> : <div className="skeleton my-[5px] h-[36px] w-[132px] !rounded-full" />}
       <div className="lq-wal-eth">{held ? held.eth.replace(" (incl. wrapped)", "") : error ? "-" : "…"} on {INKPAD.chainLabel}</div>
       <div className="lq-wal-addr">
-        <button type="button" aria-label="Copy your address" title={conn.address} onClick={() => navigator.clipboard?.writeText(conn.address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {})}>
-          {shortAddress(conn.address)}{copied ? <Check size={15} /> : <Copy size={15} />}
+        <button type="button" aria-label="Copy your address" title={conn.address} onClick={() => void inkCopy(conn.address).then((ok) => { if (!ok) return setWhole(true); setCopied(true); setTimeout(() => setCopied(false), 1400); })}>
+          {whole ? <span className="select-all break-all text-left">{conn.address}</span> : shortAddress(conn.address)}{copied ? <Check size={15} /> : <Copy size={15} />}
         </button>
         <a href={inkAddressUrl(inkChain(), conn.address) || `${INKPAD.explorer}/address/${conn.address}`} target="_blank" rel="noreferrer" aria-label="Your wallet on Ink's explorer"><ExternalLink size={15} /></a>
       </div>

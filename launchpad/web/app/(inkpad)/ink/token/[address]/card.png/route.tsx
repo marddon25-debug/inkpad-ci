@@ -1,6 +1,6 @@
 import { inkSiteCard, inkTokenCard } from "@/components/inkpad/inkCard";
 import { INKPAD, inkOwnHost } from "@/lib/inkpad/site";
-import { inkCardLogo } from "@/lib/inkpad/tokenMeta";
+import { inkDrawableLogo } from "@/lib/inkpad/server/cardLogo";
 import { ogStats } from "@/lib/ogStats";
 import { getTokenLookup } from "@/lib/server/read";
 import { CHAINS } from "@/lib/chains";
@@ -20,5 +20,5 @@ export async function GET(_req: Request, ctx: { params: Promise<{ address: strin
   if (!t) return inkSiteCard(host, false);
   // (the pad quotes in wrapped ETH; the site says ETH everywhere)
   const stats = ogStats({ ...t, quoteSymbol: t.quoteSymbol === "WETH" ? "ETH" : t.quoteSymbol });
-  return inkTokenCard({ symbol: t.symbol || "TOKEN", name: t.name || "", logo: inkCardLogo(t.logo), stats }, host);
+  return inkTokenCard({ symbol: t.symbol || "TOKEN", name: t.name || "", logo: await inkDrawableLogo(t.logo, 232), stats }, host);
 }

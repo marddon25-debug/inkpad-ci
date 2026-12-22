@@ -450,7 +450,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url; a.download = `bundle-${chain}-${token.symbol.toLowerCase()}-${wallets.length}.csv`; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000); // (an iPhone asks first: the file must still be there when the answer comes)
   };
   /** Starknet: the same keys as an ENCRYPTED file (AES-GCM, password-derived; lib/starknet/walletGen.ts), which the
    *  /tools Starknet "Open a wallet file" reads back (each key re-checked against its address). */

@@ -142,6 +142,13 @@ test("the other sites' routes are a plain 404; a name that only begins like an o
   assert.ok(!existsSync(path.join(ROOT, "app/api/closed")));
 });
 
+test("INK's own server can start its trade store; the address is closed to everybody else", () => {
+  const boot = readFileSync(path.join(ROOT, "lib/server/tradeBoot.ts"), "utf8").match(/http:\/\/127\.0\.0\.1:\$\{port\}\$\{base\}(\/api\/[\w-]+)/)[1];
+  assert.equal(ink.servedAs(`http://127.0.0.1:8080/launchpad${boot}`), null, "the server itself, at start-up");
+  for (const host of ["inklauncher.fun", "www.inklauncher.fun", "inklauncher-site.vercel.app", "127.0.0.1.example.com", "127a0b0c1.example.com"]) assert.equal(ink.servedAs(`https://${host}/launchpad${boot}`), "/launchpad/api/closed", host);
+  assert.equal(ink.servedAs("http://127.0.0.1:8080/launchpad/api/board"), "/launchpad/api/closed", "and nothing else opens from inside");
+});
+
 test("every open route exists", () => {
   const rule = ink.before.find((r) => r.destination === "/launchpad/api/closed"), names = rule.source.match(/\(\?!\(\?:([^)]+)\)/)[1].split("|");
   assert.ok(names.length > 20);

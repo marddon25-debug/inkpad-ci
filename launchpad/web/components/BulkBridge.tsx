@@ -255,7 +255,7 @@ export function BulkBridge() {
                 const body = ["address,amount", "0x1111111111111111111111111111111111111111,100", "0x2222222222222222222222222222222222222222,50.5"].join("\n");
                 const url = URL.createObjectURL(new Blob([body], { type: "text/csv;charset=utf-8" }));
                 const a = document.createElement("a"); a.href = url; a.download = INKPAD_SITE ? "ink-recipients-template.csv" : "0xvault-recipients-template.csv"; a.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                setTimeout(() => URL.revokeObjectURL(url), 60_000);
               }}
               className="text-mut transition hover:text-acc">template</button>
             {rows.length > 0 && <button onClick={() => setText("")} className="tap text-mut transition hover:text-danger">clear</button>}

@@ -1030,6 +1030,9 @@ async function main() {
       await pg.keyboard.type("0,01");
       const typed = await amt.inputValue();
       check(typed === "0.01", `Typing: a comma is a decimal sign on a phone's number pad ("0,01" became "${typed}")`);
+      const ring = () => pg.evaluate(() => { const a = document.getElementById("trade-amount"); return [getComputedStyle(a).boxShadow, getComputedStyle(a.closest(".amount-box")).boxShadow]; });
+      const rung = await waitFor(async () => { const [bare, box] = await ring(); return bare === "none" && /255, 255, 255\) 0px 0px 0px 1\.5px/.test(box); }, 3_000, "one ring").then(() => true, () => false);
+      check(rung, `Typing: one round ring around the field, no square one inside it${rung ? "" : ` (${(await ring()).join(" | ").slice(0, 200)})`}`);
       check(await pg.evaluate(() => document.documentElement.hasAttribute("data-typing")), "Typing: the bars at the foot step aside while an amount is typed");
       let had = await bal(token, ME);
       await zeroAsks(pg);
@@ -1067,6 +1070,12 @@ async function main() {
         ["a pull down", async () => { const g = await mid(".ink-sheet-grip"); await touch("touchStart", g); for (let i = 1; i <= 6; i++) { await touch("touchMove", { x: g.x, y: g.y + i * 35 }); await pg.waitForTimeout(16); } await touch("touchEnd"); }],
       ]) { await open("Buy"); await act(); if (!(await gone())) { out.push(how); await pg.keyboard.press("Escape"); await gone(); } }
       check(out.length === 0 && (await pg.evaluate(() => document.body.style.overflow !== "hidden")), `Trade box on a phone: closed by its button, a tap beside it, Escape and a pull down, and the page scrolls again (${out.length ? `not by ${out.join(", ")}` : "all four"})`);
+      // the address is copied also in a wallet's browser that gives a page no clipboard
+      await pg.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }); document.addEventListener("copy", () => { window.__copied = document.activeElement?.value ?? ""; }, { once: true }); });
+      const cp = pg.getByRole("button", { name: "Copy the token address" }).first();
+      await cp.tap();
+      const cpSays = await cp.getByText("Copied").waitFor({ timeout: 1_400 }).then(() => true, () => false), cpTook = await pg.evaluate(() => window.__copied ?? "");
+      check(cpSays && cpTook.toLowerCase() === token.toLowerCase(), `Copy: the token's address, also where a browser has no clipboard for a page (${cpSays ? "says Copied" : "says nothing"}, ${cpTook || "nothing"} taken)`);
 
       // ── "Pay with": the coin on Ink first, then what the wallet holds elsewhere, each with its amount
       await open("Buy");
@@ -1095,8 +1104,19 @@ async function main() {
       await pg.goto(`${BASE}/ink/launch`, { waitUntil: "networkidle" });
       await pg.getByPlaceholder("Token name").fill("Phone Drop");
       await pg.getByPlaceholder("TICKER").fill("PHONE");
-      await pg.locator('input[type="file"]').first().setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(PIXEL, "base64") });
-      await waitFor(async () => (await pg.getByRole("button", { name: "Change the logo" }).count()) > 0, 15_000, "the logo is taken on the phone");
+      // (an iPhone's browser cannot write WebP: asked for one it answers a PNG, and a photo as a PNG is far past what a launch can carry)
+      const photo = await pg.evaluate(() => {
+        const c = document.createElement("canvas"); c.width = 2400; c.height = 1800; const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 2400, 1800);
+        g.addColorStop(0, "#d8743a"); g.addColorStop(0.5, "#3f7f55"); g.addColorStop(1, "#24408e"); x.fillStyle = g; x.fillRect(0, 0, 2400, 1800);
+        for (let i = 0; i < 9000; i++) { x.fillStyle = `hsla(${(i * 47) % 360} 70% ${20 + ((i * 13) % 60)}% / 0.5)`; x.fillRect((i * 977) % 2400, (i * 613) % 1800, 14 + (i % 40), 10 + (i % 31)); }
+        const own = HTMLCanvasElement.prototype.toDataURL, jpg = own.call(c, "image/jpeg", 0.92);
+        HTMLCanvasElement.prototype.toDataURL = function (t, q) { return own.call(this, t === "image/webp" ? "image/png" : t, q); };
+        return jpg.split(",")[1];
+      });
+      await pg.locator('input[type="file"]').first().setInputFiles({ name: "IMG_0001.jpg", mimeType: "image/jpeg", buffer: Buffer.from(photo, "base64") });
+      await waitFor(async () => (await pg.getByRole("button", { name: "Change the logo" }).count()) > 0, 15_000, "the logo is taken on the phone").catch(() => {});
+      const pick = await pg.getByRole("button", { name: "Change the logo" }).locator("img").first().evaluate(async (i) => { await i.decode(); return { type: i.src.slice(5, 15), chars: i.src.length, px: i.naturalWidth }; }).catch(() => ({ type: "none", chars: 0, px: 0 }));
+      check(pick.type === "image/jpeg" && pick.chars > 200 && pick.chars <= 2_400 && pick.px >= 48, `Launch on an iPhone: a photo of ${Math.round(photo.length * 0.75 / 1024)} KB is taken as the logo (${pick.type}, ${pick.px} px, ${pick.chars} characters)`);
       await pg.locator("label", { hasText: /^X$/ }).locator("input").fill("@inktestdrop");
       const run = pg.getByRole("button", { name: /^Launch on Ink$/ });
       if (!(await waitFor(async () => (await run.count()) === 1 && run.isEnabled(), 12_000, "launch button on the phone").then(() => true, () => false))) { await fillCap(pg); await waitFor(async () => run.isEnabled(), 20_000, "launch button on the phone, the cap typed"); }
@@ -1418,6 +1438,32 @@ async function main() {
     } finally { await calm.close(); }
   });
 
+  // no wallet in the browser: on a phone or a tablet the window opens this page in a wallet's app, on a computer it leads to the extensions
+  await section("Wallet apps", async () => {
+    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15";
+    for (const [what, userAgent, touches, width, height, apps] of [
+      ["an iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1", 5, 390, 844, true],
+      ["an iPad, which says it is a Mac", mac, 5, 820, 1180, true],
+      ["an Android tablet that asks for desktop pages", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36", 10, 800, 1280, true],
+      ["a Mac", mac, 0, 1280, 800, false],
+    ]) {
+      const c = await browser.newContext({ viewport: { width, height }, hasTouch: touches > 0, isMobile: touches > 0, userAgent });
+      try {
+        await c.addInitScript((n) => Object.defineProperty(Navigator.prototype, "maxTouchPoints", { configurable: true, get: () => n }), touches);
+        const pg = await c.newPage();
+        await pg.goto(`${BASE}/ink`, { waitUntil: "domcontentloaded" });
+        await pg.locator("[data-ink-wallet] button").first().click({ timeout: 30_000 });
+        const box = pg.locator("[data-ink-wallet-sheet]"), hrefs = (q) => box.locator(q).evaluateAll((a) => a.map((x) => x.href));
+        const want = apps ? "a[data-handoff]" : ".lq-wal-get a";
+        await box.locator(want).first().waitFor({ timeout: 15_000 }).catch(() => {});
+        const [own, other] = [await hrefs(want), await hrefs(apps ? ".lq-wal-get a" : "a[data-handoff]")], page_ = `${new URL(APP).host}/launchpad/ink`;
+        const lead = own.filter((h) => decodeURIComponent(decodeURIComponent(h)).includes(page_)).length;
+        check(own.length >= 4 && other.length === 0 && (apps ? lead === own.length : lead === 0), `Wallet apps: ${what} without a wallet gets ${apps ? "the apps, each link opening this very page" : "the extensions"} (${own.length} links, ${lead} to this page, ${other.length} of the other kind)`);
+        if (width === 820) await pg.screenshot({ path: `${SHOTS}/tablet-wallet.png` }).catch(() => {});
+      } finally { await c.close(); }
+    }
+  });
+
   await section("Small phones", async () => {
     await page.setViewportSize({ width: 360, height: 780 });
     for (const p of ["", "/terminal", "/launch", "/bundle", "/bridge", "/portfolio", "/tools", "/docs", ...(token ? [`/token/${token}`] : [])]) {
@@ -1477,6 +1523,10 @@ async function main() {
       const card = await ask(`${bp}/ink/token/${token}/card.png`);
       check(png(card), `Share card: the token's card is a 1200 x 630 PNG (${card.status}, ${card.type}, ${card.body.length} bytes)`);
       if (process.env.SHOTS && png(card)) fs.writeFileSync(`${process.env.SHOTS}/card-token.png`, card.body);
+      // the form writes a logo as WebP, which the card's drawer cannot read by itself: the token's own picture is in the coin, not two letters
+      // (dots above and below where letters would stand: the pale coin there, 220,205,248, or the logo, blue that half shows through)
+      const dots = png(card) ? await page.evaluate(async (b64) => { const i = new Image(); i.src = `data:image/png;base64,${b64}`; await i.decode(); const c = document.createElement("canvas"); c.width = 1200; c.height = 630; const x = c.getContext("2d"); x.drawImage(i, 0, 0); return [[956, 136], [956, 312], [956, 224]].map(([a, b]) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3)); }, card.body.toString("base64")) : [];
+      check(dots.length === 3 && dots.every(([r, g, b]) => r < 160 && g < 160 && b > 200), `Share card: the token's own logo is in the coin (${dots.map((d) => d.join(",")).join(" ") || "no card"})`);
       const html = (await ask(`${bp}/ink/token/${token}`, { "user-agent": "Twitterbot/1.0" })).body.toString();
       const meta = (n, h = html) => (new RegExp(`<meta (?:property|name)="${n}" content="([^"]*)"`).exec(h) || [])[1] || "";
       const readers = ["TelegramBot (like TwitterBot)", "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)", "WhatsApp/2.23.20.0", "facebookexternalhit/1.1", "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)"];

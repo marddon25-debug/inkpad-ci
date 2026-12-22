@@ -9,6 +9,7 @@ import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
 import { Check, Copy } from "@/components/icons";
 import { fetchReferralStats, type ReferralStats } from "@/lib/client/referral";
 import { withBase } from "@/lib/basePath";
+import { inkCopy } from "@/lib/inkpad/copy";
 import { INKPAD } from "@/lib/inkpad/site";
 import { inkReferralLink, inkOwedLines } from "@/lib/inkpad/referral";
 
@@ -49,7 +50,7 @@ export function InkReferrals() {
         <div className="flex items-center gap-2">
           <input readOnly className="input num w-full text-[12.5px]" value={link} aria-label="Your referral link" data-ink-ref-link />
           <button type="button" className="btn-ghost min-h-[44px] shrink-0 !px-3" aria-label="Copy the link"
-            onClick={() => { if (link) navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {}); }}>
+            onClick={() => { if (link) void inkCopy(link).then((ok) => { if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1500); } }); }}>
             {copied ? <Check size={16} /> : <Copy size={16} />}
           </button>
         </div>
