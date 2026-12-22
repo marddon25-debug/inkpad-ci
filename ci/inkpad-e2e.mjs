@@ -963,6 +963,24 @@ async function main() {
     }
     check((await page.locator('[data-ink-tool="Multisender"]').count()) === (process.env.NEXT_PUBLIC_INK_AIRDROP ? 1 : 0), "Tools: the multisender is listed when its contract is named in the build");
     await shot(page, "tools");
+    // the bundler with no token named: the tokens it can load are listed, and a tap on one opens the desk on it. On its own,
+    // so that a miss here never stops the round below.
+    if (token) try {
+      await page.goto(`${BASE}/ink/bundle`, { waitUntil: "networkidle" });
+      const row = page.locator(`[data-ink-bundle-pick] a[href*="${token}" i]`).first();
+      await row.waitFor({ timeout: 60_000 });
+      const said = (await row.innerText()).replace(/\s+/g, " ").trim();
+      check(/\$DROP/.test(said) && !/WETH|undefined|NaN/.test(said), `Bundler: the launched token can be picked from a list (${said})`);
+      const odd = await page.locator("[data-ink-bundle-pick] a").evaluateAll((as) => as.filter((x) => { const r = x.getBoundingClientRect(); return r.height < 44 || r.right > innerWidth + 1; }).length);
+      check(odd === 0, `Bundler: every row of the list is a full-size tap target inside the page (${odd} not)`);
+      await shot(page, "bundler-pick");
+      await row.click({ timeout: 15_000 });
+      await page.waitForURL((u) => u.searchParams.get("token")?.toLowerCase() === token.toLowerCase(), { timeout: 30_000 });
+      const box = page.locator("[data-ink-bundle-desk] input").first();
+      await box.waitFor({ timeout: 60_000 });
+      check((await box.inputValue()).toLowerCase() === token.toLowerCase(), "Bundler: a tap on a listed token opens the desk on that token");
+      check((await page.locator("[data-ink-bundle-pick]").count()) === 0, "Bundler: the list gives way to the desk once a token is picked");
+    } catch (e) { check(false, `Bundler: picking a token from the list (${String(e?.message ?? e).split("\n")[0].slice(0, 200)})`); }
     // the bundler: this pass only opens it on the launched token and looks at it (its trades are not driven yet)
     await page.goto(`${BASE}/ink/bundle${token ? `?token=${token}` : ""}`, { waitUntil: "networkidle" });
     await page.locator("[data-ink-bundle-desk] input").first().waitFor({ timeout: 60_000 });

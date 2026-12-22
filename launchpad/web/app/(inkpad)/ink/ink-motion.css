@@ -331,8 +331,8 @@ main:has(.lq-end) + footer { margin-top: 0; }
   .lq-tile.full { min-height: 424px; }
   .lq-desk { gap: 10px; } .lq-desk > .lq-tile.lq-tile.lq-tile { grid-column: span 6; } .lq-desk .lq-tile-foot.lq-tile-foot { min-height: 0; }
   .lq-desk .lq-tile { min-height: 116px; padding: 16px 18px; justify-content: center; }
-  .lq-desk .lq-tile .lq-pic { position: absolute; z-index: -1; inset: 0 0 0 46%; min-height: 0; margin: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 46%); mask-image: linear-gradient(90deg, transparent, #000 46%); }
-  .lq-desk .lq-round { display: none; } .lq-desk .lq-tile-foot { max-width: 66%; }
+  .lq-desk .lq-tile .lq-pic { position: absolute; z-index: -1; inset: 0 0 0 58%; min-height: 0; margin: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 26%); mask-image: linear-gradient(90deg, transparent, #000 26%); }
+  .lq-desk .lq-round { display: none; } .lq-desk .lq-tile-foot { max-width: 60%; }
   .lq-tile.w12 .lq-pic { position: relative; inset: auto; z-index: auto; min-height: 150px; margin: -24px -24px 6px; -webkit-mask-image: none; mask-image: none; }
   .lq-head { gap: 16px; }
   /* the title keeps a line of its own; the link and the two arrows share the next one */
