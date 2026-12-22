@@ -26,8 +26,16 @@ export FOUNDRY_PROFILE=execnew PRIVATE_KEY=$PK PAD=$PAD WANT_SUPPLY_BPS=$INKPAD_
 forge script script/InkPadPolicy.s.sol:InkPadPolicy --rpc-url $RPC --broadcast --slow 2>&1 | tee $RUNNER_TEMP/policy-ink.log || true
 forge script script/InkPadRewards.s.sol:InkPadRewards --rpc-url $RPC --broadcast --slow 2>&1 | tee $RUNNER_TEMP/rewards-ink.log || true
 forge script script/InkPadBurn.s.sol:InkPadBurn --rpc-url $RPC --broadcast --slow 2>&1 | tee $RUNNER_TEMP/burn-ink.log || true
+# the dev's 30% on the new pad, beside the live pad and its tokens (both are on this fork). The dev's wallet and a trader
+# are impersonated: anvil lets any address send on a fork.
+DEV=$INKPAD_FEE_WALLET
+export OLD_PAD=$(grep '^PAD_INK_MAINNET_launchpad=' $ROOT/ci/live-manifest.env | tail -1 | cut -d= -f2) INK_FEE_ROUTER=$INKPAD_FEE_ROUTER
+export TRADER=0x7a11e5c0de00000000000000000000000000b0b5
+for A in $DEV $TRADER; do cast rpc anvil_impersonateAccount $A --rpc-url $RPC >/dev/null; cast rpc anvil_setBalance $A 0x56bc75e2d63100000 --rpc-url $RPC >/dev/null; done
+forge script script/InkPadDevShare.s.sol:InkPadDevShare --rpc-url $RPC --broadcast --slow --unlocked --sender $DEV 2>&1 | tee $RUNNER_TEMP/devshare-ink.log || true
 bad=0
 grep -q "POLICY PASS ink-mainnet" $RUNNER_TEMP/policy-ink.log && echo "PASS policy (supply cut, trade fee, zero-fee pool, 90-day lock, pool buy)" || { echo "FAIL policy"; bad=1; }
 grep -q "REWARDS PASS ink-mainnet" $RUNNER_TEMP/rewards-ink.log && echo "PASS rewards (vault split, marketing wallet, holder dividend)" || { echo "FAIL rewards"; bad=1; }
 grep -q "BURN PASS ink-mainnet" $RUNNER_TEMP/burn-ink.log && echo "PASS burn (burner address named at launch, buyback on the pool, burn, marketing share, who may run)" || { echo "FAIL burn"; bad=1; }
+grep -q "DEVSHARE PASS ink-mainnet" $RUNNER_TEMP/devshare-ink.log && grep -q "ONCHAIN EXECUTION COMPLETE" $RUNNER_TEMP/devshare-ink.log && echo "PASS dev share (30% to the dev's own launches only, same opening price, one fee router, old tokens still trade)" || { echo "FAIL dev share"; bad=1; }
 exit $bad
