@@ -70,7 +70,7 @@ export const NO_ANSWER_HINT_MS = 10_000;
 
 /** Phone with no wallet in the browser: reopen THIS page inside a wallet app (published deep-link formats only). */
 export const MOBILE_HANDOFF: readonly { name: string; nets: readonly Network[]; link: (u: string) => string }[] = [
-  { name: "MetaMask", nets: ["evm"], link: (u) => `https://metamask.app.link/dapp/${u.replace(/^https?:\/\//, "")}` },
+  { name: "MetaMask", nets: ["evm"], link: (u) => `https://link.metamask.io/dapp/${u.replace(/^https?:\/\//, "")}` }, // (the form its docs give, 2026-12-22)
   { name: "Phantom", nets: ["solana", "evm", "sui"], link: (u) => `https://phantom.app/ul/browse/${encodeURIComponent(u)}?ref=${encodeURIComponent(new URL(u).origin)}` },
   { name: "OKX Wallet", nets: ["evm", "solana", "sui", "aptos", "starknet"], link: (u) => `https://www.okx.com/download?deeplink=${encodeURIComponent(`okx://wallet/dapp/url?dappUrl=${encodeURIComponent(u)}`)}` },
   { name: "Trust Wallet", nets: ["evm", "solana"], link: (u) => `https://link.trustwallet.com/open_url?coin_id=60&url=${encodeURIComponent(u)}` },

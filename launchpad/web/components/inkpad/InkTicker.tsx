@@ -11,7 +11,9 @@ import { InkFace, capOf, useInkTokens } from "./InkToken";
 export function InkTicker() {
   const { tokens } = useInkTokens();
   const list = useMemo(() => (tokens ? inkSort(tokens, "volume").slice(0, 24) : null), [tokens]);
-  if (!list || list.length === 0) return null;
+  // (its place is kept from the first paint on, so the page under it does not drop when the prices arrive)
+  if (!list) return <div className="ink-ticker" aria-hidden><div className="ink-ticker-band" /></div>;
+  if (list.length === 0) return null;
   // a short list is repeated so the line fills a wide screen; every copy after the first is hidden from a screen reader
   const copies = list.length > 3 ? Math.max(2, 2 * Math.ceil(12 / list.length)) : 1;
   return (

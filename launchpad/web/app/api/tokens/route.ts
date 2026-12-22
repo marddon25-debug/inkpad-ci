@@ -1,8 +1,8 @@
-import { cachedGET } from "@/lib/server/routeCache";
+import { cachedGET, PART_HEADER } from "@/lib/server/routeCache";
 import { isUnlisted } from "@/lib/unlistedTokens";
 import { hiddenFromFeeds } from "@/lib/feedHidden";
 import { NextResponse } from "next/server";
-import { listTokens } from "@/lib/server/read";
+import { feedStatus, listTokens } from "@/lib/server/read";
 import { isMoveChain, listMoveStrict } from "@/lib/server/moveRead";
 import { apiFail, callerIp } from "@/lib/server/apiError";
 import { rateLimit } from "@/lib/server/comments";
@@ -31,9 +31,14 @@ async function getUncached(req: Request) {
     // Unlisted by the owner (2026-10-17; its token page answers not found, app/api/token/[address]): off the feed too.
     const tokens = (await withReadDeadline(isMoveChain(chain) ? listMoveStrict(chain) : listTokens(chain)))
       .filter((t) => !isUnlisted(chain, t.address) && !(listed && hiddenFromFeeds(chain, t.address, t.creator)));
+    // A list the pad knows to be longer: nothing of it read = say so (the page keeps what it has and asks again); a part of
+    // it = served for seconds, never kept as the list.
+    const st = isMoveChain(chain) ? null : feedStatus(chain);
+    const short = !!st && st.served < st.known;
+    if (st && short && st.served === 0) throw Object.assign(new Error("the token list did not read just now"), { status: 503 });
     // Server-Timing surfaces the scan cost in DevTools' network panel, so a regression in
     // the feed's RPC budget shows up as a number instead of "the page feels slow".
-    return NextResponse.json({ tokens }, { headers: { ...cdnHeaders(15, 120), "server-timing": `feed;dur=${Date.now() - t0};desc="${tokens.length} tokens"` } });
+    return NextResponse.json({ tokens }, { headers: { ...(short ? { ...cdnHeaders(2, 5), [PART_HEADER]: "1" } : cdnHeaders(15, 120)), "server-timing": `feed;dur=${Date.now() - t0};desc="${tokens.length} tokens"` } });
   } catch (e: any) {
     // An Aptos test network that was reset: an empty list and the reason in words, not a 500 "read failed".
     const reset = await aptosResetState(chain).catch(() => null);

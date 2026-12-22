@@ -5,6 +5,9 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { installServerNet } = await import("./lib/server/net");
     installServerNet();
+    // A Vercel server lives for a request, not for a day: the jobs below (watchers, keepers, warmers of every site this code
+    // serves) would start again with each one, spend its CPU and the nodes' quota, and stop half way.
+    if (process.env.VERCEL) return;
     // The trade indexer (lib/server/tradeIndexer.ts) starts once the server listens.
     const { bootTradeIndexer } = await import("./lib/server/tradeBoot");
     bootTradeIndexer();

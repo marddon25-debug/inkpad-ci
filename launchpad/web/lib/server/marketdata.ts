@@ -11,7 +11,7 @@ import { multichainHomeSummary } from "./multichainHome";
 import { swrCache, MULTICALL3 } from "./cache";
 import { evmHolders } from "./evmHolders";
 import { inkHeld, inkPlatformHolders } from "../inkpad/server/heldBy";
-import { UNREAD_HOLDERS, UNREAD_LIQUIDITY, UNREAD_QUOTE_USD, UNREAD_TRADES } from "../unread";
+import { isUnread, UNREAD_HOLDERS, UNREAD_LIQUIDITY, UNREAD_QUOTE_USD, UNREAD_TRADES } from "../unread";
 import { holderIndexPending } from "../holderIndex";
 
 // Trading-view market data for a token: holders, holder wallet-age, liquidity, mcap, and
@@ -410,8 +410,12 @@ async function compute(chainKey: string, address: string): Promise<MarketData> {
 // snapshot instantly instead of re-running the Blockscout/holder/getTrades scan per token.
 const cached = swrCache<[string, string], MarketData>(
   (_key, chainKey, address) => compute(chainKey, address),
-  { fresh: 15_000, stale: 120_000, max: 500, kv: { key: (k) => `md:v1:${k}`, maxAgeMs: 180_000 } },
+  { fresh: 15_000, stale: 120_000, max: 500, weak: (d) => marketUnread(d as MarketData), kv: { key: (k) => `md:v1:${k}`, maxAgeMs: 180_000 } },
 );
+
+/** Whether a figure of this answer did not read (holders, liquidity, trades, or the dollar price under all of them). Such an
+ *  answer is served, with its "-", and forgotten at once: kept like a whole one, a single slow read showed "-" for minutes. */
+export const marketUnread = (m: MarketData | null | undefined): boolean => isUnread(m, UNREAD_HOLDERS, UNREAD_LIQUIDITY, UNREAD_TRADES, UNREAD_QUOTE_USD);
 
 export async function marketData(chainKey: string, address: string): Promise<MarketData> {
   // An Arc v4-launcher token's pool sits in the PoolManager behind its hook: the generic read below sees an empty hook,

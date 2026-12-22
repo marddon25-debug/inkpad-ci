@@ -4,15 +4,19 @@
 // (never an unlimited allowance) and then signs the send. "Sent" is shown only after the send's success receipt.
 import { useEffect, useMemo, useState } from "react";
 import { useAccount } from "wagmi";
-import { readContract, waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { readContract, waitForTransactionReceipt } from "wagmi/actions";
 import { erc20Abi, formatUnits } from "viem";
 import { wagmiConfig } from "@/lib/wagmi";
 import { ensureChain } from "@/lib/client/exec";
+import { chainSaidNo } from "@/lib/server/chainAnswer";
 import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
 import { ExternalLink } from "@/components/icons";
 import { INKPAD } from "@/lib/inkpad/site";
 import { INK_AIRDROP_ABI, INK_AIRDROP_MAX, inkAirdropAddress, inkAirdropArgs, inkAirdropBlocker, inkAirdropParse } from "@/lib/inkpad/airdrop";
+import { askWrite } from "@/lib/inkpad/askWallet";
+import { newTrade, tellPlan } from "@/lib/inkpad/tradeStep";
 import { inkChain, inkTxUrl } from "./inkChain";
+import { useTradeStep } from "./useTradeStep";
 
 const LABEL = "block text-[12.5px] font-medium text-fg/90";
 const HINT = "mt-1 block text-[11.5px] leading-relaxed text-mut";
@@ -30,7 +34,8 @@ export function InkAirdrop() {
   const [tokError, setTokError] = useState("");
   const [text, setText] = useState("");
   const [each, setEach] = useState("");
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState(false);
+  const says = useTradeStep(busy, "Getting ready…"); // what the send waits for, on its button
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ hash: string; wallets: number; total: bigint; symbol: string; decimals: number } | null>(null);
 
@@ -38,8 +43,9 @@ export function InkAirdrop() {
   useEffect(() => {
     setTok(null); setTokError("");
     if (!cfg || !ADDR.test(token)) return;
-    let live = true;
-    (async () => {
+    let live = true, tries = 0;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const read = async () => {
       try {
         const a = token as `0x${string}`;
         const [symbol, decimals] = await Promise.all([
@@ -50,12 +56,17 @@ export function InkAirdrop() {
         if (address) {
           try { balance = await readContract(wagmiConfig, { chainId: cfg.chainId, address: a, abi: erc20Abi, functionName: "balanceOf", args: [address] }); } catch { balance = null; }
         }
-        if (live) setTok({ symbol: String(symbol), decimals: Number(decimals), balance });
-      } catch {
-        if (live) setTokError("That address is not a token on Ink.");
+        if (live) { setTokError(""); setTok({ symbol: String(symbol), decimals: Number(decimals), balance }); }
+      } catch (e) {
+        if (!live) return;
+        // (only the chain can say it is no token; a node that did not answer is asked again)
+        const no = chainSaidNo(e);
+        setTokError(no ? "That address is not a token on Ink." : "Could not read that token just now.");
+        if (!no && ++tries <= 5) later = setTimeout(() => void read(), 2_000 * tries);
       }
-    })();
-    return () => { live = false; };
+    };
+    void read();
+    return () => { live = false; clearTimeout(later); };
   }, [cfg, token, address, done]);
 
   const list = useMemo(() => (tok ? inkAirdropParse(text, tok.decimals, each) : null), [tok, text, each]);
@@ -65,21 +76,18 @@ export function InkAirdrop() {
 
   async function send() {
     if (!cfg || !air || !address || !tok || !list || !args || busy) return;
-    setError(""); setDone(null);
+    setError(""); setDone(null); setBusy(true); newTrade();
     try {
       await ensureChain(cfg.chainId);
       const a = token as `0x${string}`;
-      setBusy("Checking the allowance");
       const allowance = await readContract(wagmiConfig, { chainId: cfg.chainId, address: a, abi: erc20Abi, functionName: "allowance", args: [address, air] });
+      tellPlan(allowance < list.total ? ["allow", "trade"] : ["trade"]);
       if (allowance < list.total) {
-        setBusy("Approve the total in your wallet");
-        const h = await writeContract(wagmiConfig, { chainId: cfg.chainId, account: address, address: a, abi: erc20Abi, functionName: "approve", args: [air, list.total] });
+        const h = await askWrite(wagmiConfig, { chainId: cfg.chainId, account: address, address: a, abi: erc20Abi, functionName: "approve", args: [air, list.total] });
         const r = await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId: cfg.chainId });
         if (r.status !== "success") throw new Error("The approval did not go through.");
       }
-      setBusy("Sign the airdrop in your wallet");
-      const hash = await writeContract(wagmiConfig, { chainId: cfg.chainId, account: address, address: air, abi: INK_AIRDROP_ABI, functionName: "send", args });
-      setBusy("Waiting for the transaction");
+      const hash = await askWrite(wagmiConfig, { chainId: cfg.chainId, account: address, address: air, abi: INK_AIRDROP_ABI, functionName: "send", args });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: cfg.chainId });
       if (receipt.status !== "success") throw new Error("The airdrop transaction failed. Nothing was sent.");
       setDone({ hash, wallets: list.rows.length, total: list.total, symbol: tok.symbol, decimals: tok.decimals });
@@ -88,7 +96,7 @@ export function InkAirdrop() {
       const m = e instanceof Error ? e.message : String(e);
       setError(/user rejected|denied/i.test(m) ? "You cancelled it in your wallet. Nothing was sent." : m.split("\n")[0].slice(0, 240));
     } finally {
-      setBusy("");
+      setBusy(false);
     }
   }
 
@@ -135,7 +143,7 @@ export function InkAirdrop() {
         {error ? <p className="text-[12.5px] text-down" role="alert">{error}</p> : null}
         {!isConnected
           ? <ConnectNetworkButton network="evm" label="Connect a wallet" fullWidth />
-          : <button type="button" className="btn-primary min-h-[48px] w-full" disabled={!args || !!busy} onClick={send} data-ink-airdrop-send>{busy || "Send airdrop"}</button>}
+          : <button type="button" className="btn-primary min-h-[48px] w-full" disabled={!args || busy} onClick={send} data-ink-airdrop-send>{busy ? says ?? "Getting ready…" : "Send airdrop"}</button>}
         <p className={HINT}>
           Your wallet first approves exactly the total, then signs one transaction that pays every wallet. If any line is wrong the whole airdrop is refused and nothing is sent. A token with a transfer tax delivers each amount less that tax.
         </p>

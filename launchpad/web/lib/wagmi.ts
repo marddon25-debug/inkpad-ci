@@ -7,6 +7,7 @@ import { SOURCE_CHAINS } from "./assets";
 import { ARC_CHAIN_ID, ARC_EXPLORER, ARC_PUBLIC_RPC, RPC_ALTERNATES } from "./cctp";
 import { CCTP_SOURCE_CHAINS } from "./generated/cctpChains";
 import { withBase } from "./basePath";
+import { INK_CHAIN_ID, inkNodes } from "./inkpad/nodes";
 
 // The wallet must know every chain it may switch to: the launchpad chains PLUS the
 // bridge-only chains (Mode/Zora + the EVM mainnets), or switchChain/readContract fail
@@ -134,6 +135,9 @@ const transports = Object.fromEntries(allChains.map((c) => {
     : c.id === ELYSIUM_CHAIN_ID && ELYSIUM_PROXY ? [ELYSIUM_PROXY]
     : [c.rpc, ...(EXTRA_RPCS[c.id] ?? [])];
   const mk = (u: string) => http(u, { fetchOptions: { cache: "no-store" } });
+  // Ink: its public nodes as one line, where a silent one is waited for once and not by every read on the page. (A test's
+  // own node stands alone there: the public ones know nothing of what happened on it.)
+  if (c.id === INK_CHAIN_ID) return [c.id, inkNodes(c.rpc)];
   return [c.id, urls.length > 1 ? fallback(urls.map(mk), { rank: false }) : mk(urls[0])];
 }));
 

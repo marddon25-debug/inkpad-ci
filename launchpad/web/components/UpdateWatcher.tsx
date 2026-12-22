@@ -18,7 +18,8 @@ export function UpdateWatcher() {
     let dead = false;
     const check = async () => {
       try {
-        const d = await (await fetch(withBase(`/api/health?_=${Date.now()}`), { cache: "no-store" })).json();
+        // (one address for everybody, kept by the CDN for half a minute: a new release starts with an empty one)
+        const d = await (await fetch(withBase("/api/health"), { cache: "no-store" })).json();
         if (!dead && d?.build && d.build !== MINE) { stale = true; setReady(true); }
       } catch { /* offline: check again later */ }
     };

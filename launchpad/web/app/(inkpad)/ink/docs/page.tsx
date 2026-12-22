@@ -5,6 +5,7 @@ import { InkPageHead } from "@/components/inkpad/InkPageHead";
 import { InkPadFactsTable } from "@/components/inkpad/InkPadFacts";
 import { inkChain } from "@/components/inkpad/inkChain";
 import { inkPadKeepsDevShare } from "@/lib/inkpad/devShare";
+import { PERMIT2, UNI_ROUTER } from "@/lib/inkpad/oneStep";
 import { INKPAD } from "@/lib/inkpad/site";
 
 export const metadata: Metadata = {
@@ -23,7 +24,9 @@ export default function InkDocsPage() {
   const contracts: [string, string | undefined, string][] = [
     ["Launchpad", c.launchpad, "Creates tokens and sets their rules"],
     ["Pool venue", c.router, "Opens each token's Uniswap v4 pool at launch, holds its liquidity, and trades it"],
-    ["Fee router", c.padFeeRouter, "Adds the app fee to a trade made here"],
+    ["Fee router", c.padFeeRouter, "Sets the site fee, and carries a trade in any pair but ETH"],
+    ["Uniswap router", c.router && UNI_ROUTER, "Uniswap's own router. A pool token paired with ETH is bought and sold through it in one transaction, with the same fees"],
+    ["Permit2", c.router && PERMIT2, "Uniswap's allowance contract. The first sell of a token asks your wallet for two allowances: the token to Permit2, and the Uniswap router in it for 30 days. After that a sell is one confirmation"],
     ["WETH", c.weth, "Wrapped ETH, the coin an ETH-paired token trades against"],
   ];
   const shown = contracts.filter((r): r is [string, string, string] => isAddr(r[1]));
@@ -48,7 +51,7 @@ export default function InkDocsPage() {
       <section className="space-y-3">
         <h2 className={H2}>The pool</h2>
         <p className={P}>
-          Every token trades on its own Uniswap v4 pool on {INKPAD.chainLabel}. The pool&apos;s own fee is 0%. A trade pays the platform fee in the table below and the token&apos;s creator tax where one is set, both taken by the pad&apos;s contract on the pool. A trade made on this site also pays a 0.3% site fee through the site&apos;s fee router (read from that contract on 18 December 2026). The trade box lists each fee before you sign.
+          Every token trades on its own Uniswap v4 pool on {INKPAD.chainLabel}. The pool&apos;s own fee is 0%. A trade pays the platform fee in the table below and the token&apos;s creator tax where one is set, both taken by the pad&apos;s contract on the pool. A trade made on this site also pays a 0.3% site fee, the rate set in the site&apos;s fee router (read from that contract on 18 December 2026). The trade box lists each fee before you sign.
         </p>
       </section>
 

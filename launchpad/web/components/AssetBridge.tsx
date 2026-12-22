@@ -70,7 +70,8 @@ export function AssetBridge({ embedded = false, fromId: fromIdProp, toId: toIdPr
 
   const [amount, setAmount] = useState("");
   const [recipient, setRecipient] = useState("");
-  const [bal, setBal] = useState<bigint>(0n);
+  const [bal, setBal] = useState<bigint | null>(null); // null = not read (yet), shown as "-", never as 0
+  const have = bal ?? 0n;
   const [quote, setQuote] = useState<AssetQuote | null>(null);
   // The last real quote's rate for this pair: LI.FI answers in ~1.8 s p50 / ~2.8 s p95 (measured 2026-10-30), so a new
   // amount shows "≈ amount × that rate" at once while the real quote loads. Indicative only; sends use a real quote.
@@ -132,9 +133,9 @@ export function AssetBridge({ embedded = false, fromId: fromIdProp, toId: toIdPr
   // A failed read keeps the last good balance rather than flashing 0.
   const tick = useLiveTick();
   const balFor = fromToken && address ? `${fromId}:${fromToken.address}:${address}`.toLowerCase() : "";
-  useEffect(() => { setBal(0n); }, [balFor]);
+  useEffect(() => { setBal(null); }, [balFor]);
   const loadBal = useCallback(async () => {
-    if (!fromToken || !address) return setBal(0n);
+    if (!fromToken || !address) return setBal(null);
     try { setBal(await assetBalance(fromId, fromToken.address, address)); } catch { /* keep the last good read */ }
   }, [fromToken, address, fromId]);
   useEffect(() => { loadBal(); }, [loadBal, tick]);
@@ -146,7 +147,7 @@ export function AssetBridge({ embedded = false, fromId: fromIdProp, toId: toIdPr
   const effRecipient = (recipientBad ? "" : recipient.trim())
     || (toChain.type === "EVM" ? address || "" : defaultRecipient && isValidAddressFor(toChain.type, defaultRecipient) ? defaultRecipient : "");
   const amountRaw = (() => { try { return fromToken && amount ? parseUnits(amount, fromToken.decimals) : 0n; } catch { return 0n; } })();
-  const overBal = isConnected && amountRaw > 0n && amountRaw > bal;
+  const overBal = isConnected && bal !== null && amountRaw > 0n && amountRaw > bal;
   // 20% / 50% / Max spend what's left after the network fee when the token IS the gas coin (a
   // chain's native coin, or USDC on Arc): spending all of it leaves nothing to pay for the send.
   const gasKeep = (() => {
@@ -154,9 +155,9 @@ export function AssetBridge({ embedded = false, fromId: fromIdProp, toId: toIdPr
     if (!a) return 0n;
     if (fromId === ARC_ID && a === ARC_USDC_ERC20) return 50_000n; // 0.05 USDC (6-dp)
     if (a !== NATIVE) return 0n;
-    return GAS_TOPUP[fromId] ? GAS_TOPUP[fromId] / 2n : bal / 50n; // else keep 2%
+    return GAS_TOPUP[fromId] ? GAS_TOPUP[fromId] / 2n : have / 50n; // else keep 2%
   })();
-  const spendable = bal > gasKeep ? bal - gasKeep : 0n;
+  const spendable = have > gasKeep ? have - gasKeep : 0n;
 
   // LIVE QUOTE - only once BOTH sides resolved on their own chains (no cross-chain address).
   // Keyed on the token ADDRESSES, not the token objects: an object prop rebuilt on a parent
@@ -248,10 +249,10 @@ export function AssetBridge({ embedded = false, fromId: fromIdProp, toId: toIdPr
         <AmountField value={amount} onChange={setAmount} bad={overBal} label={`Amount of ${symbol}`}
           token={<>{fromToken && <Logo src={fromToken.logoURI} alt={symbol} size={18} />}{symbol}</>}
           foot={<>
-            {isConnected && fromToken ? <span>Balance <b className="text-fg">{fmtAmt(bal, fromToken.decimals)}</b></span> : <span>Connect to see your balance</span>}
+            {isConnected && fromToken ? <span>Balance <b className="text-fg">{bal === null ? "-" : fmtAmt(bal, fromToken.decimals)}</b></span> : <span>Connect to see your balance</span>}
             {overBal && <span className="text-warn">more than you hold</span>}
             {sourceList && !fromToken && !searching && <span className="text-warn">{symbol} isn’t on {fromChain.name}</span>}
-            {isConnected && fromToken && bal > 0n && <Presets onPct={(p) => setAmount(formatUnits((spendable * BigInt(p)) / 100n, fromToken.decimals))} />}
+            {isConnected && fromToken && have > 0n && <Presets onPct={(p) => setAmount(formatUnits((spendable * BigInt(p)) / 100n, fromToken.decimals))} />}
           </>} />
 
         {showTo && (
@@ -331,7 +332,7 @@ export function AssetBridge({ embedded = false, fromId: fromIdProp, toId: toIdPr
       <div className="relative">
         <div className="mb-1 flex items-center justify-between">
           <span className="label">Send</span>
-          {isConnected && fromToken && bal > 0n && (
+          {isConnected && fromToken && have > 0n && (
             <div className="flex items-center gap-2 text-[11px]">
               {[20, 50].map((p) => (
                 <button key={p} onClick={() => setAmount(formatUnits((spendable * BigInt(p)) / 100n, fromToken.decimals))} className="text-acc hover:underline">{p}%</button>
@@ -361,7 +362,7 @@ export function AssetBridge({ embedded = false, fromId: fromIdProp, toId: toIdPr
           onPick={(t) => { setSymbol(t.symbol); setDestSymbol(t.symbol); }} onSearch={setSrcQuery}
           placeholder="Search name, symbol or paste an address…" render={tokenRow} selected={(t) => t.symbol === symbol} />}
         <div className="mt-1 text-[11px] text-mut">
-          {isConnected && fromToken ? <>balance <b className="text-fg">{fmtAmt(bal, fromToken.decimals)} {symbol}</b> on {fromChain.name}</>
+          {isConnected && fromToken ? <>balance <b className="text-fg">{bal === null ? "-" : fmtAmt(bal, fromToken.decimals)} {symbol}</b> on {fromChain.name}</>
             : <>Connect to see your balance.</>}
           {overBal && <span className="ml-1 text-warn">· more than you hold</span>}
           {sourceList && !fromToken && !searching && <span className="ml-1 text-warn">· {symbol} isn’t on {fromChain.name}</span>}

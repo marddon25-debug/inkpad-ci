@@ -69,7 +69,8 @@ export class RelayError extends Error {
 }
 
 async function post<T>(body: Record<string, unknown>, extraHeaders: Record<string, string> = {}): Promise<T> {
-  const r = await fetch(withBase("/api/relay"), { method: "POST", headers: { "content-type": "application/json", ...extraHeaders }, body: JSON.stringify(body), cache: "no-store" });
+  const r = await fetch(withBase("/api/relay"), { method: "POST", headers: { "content-type": "application/json", ...extraHeaders }, body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(45_000) })
+    .catch((e: { name?: string }) => { throw e?.name === "TimeoutError" ? new RelayError("Relay took too long to answer. Try again.") : e; });
   const j = (await r.json().catch(() => ({}))) as T & { error?: string; fallback?: boolean; requote?: boolean };
   if (!r.ok || j.error) throw new RelayError(j.error ?? `Relay quote failed (${r.status})`, { fallback: j.fallback, requote: j.requote });
   return j;

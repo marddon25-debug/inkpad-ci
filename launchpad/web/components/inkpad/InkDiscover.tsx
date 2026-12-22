@@ -150,7 +150,7 @@ export function InkDiscover({ title }: { title?: React.ReactNode }) {
           {list && q.trim() ? <p className="lq-soft num px-4 pb-2 text-[13px]" role="status" data-ink-matches>{list.length} {list.length === 1 ? "match" : "matches"}</p> : null}
 
           {!list ? (
-            <div className={view === "grid" ? "lq-tokens" : "space-y-2 px-3 pb-3"}>{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className={view === "grid" ? "h-[300px] !rounded-[28px]" : "h-[66px] !rounded-[20px]"} />)}</div>
+            <div className={view === "grid" ? "lq-tokens" : "space-y-2 px-3 pb-3"}>{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className={view === "grid" ? "h-[300px] !rounded-[36px]" : "h-[66px] !rounded-[34px]"} />)}</div>
           ) : list.length === 0 ? (
             <p className="lq-soft py-12 text-center text-[15px]">No token matches that search.</p>
           ) : view === "grid" ? (

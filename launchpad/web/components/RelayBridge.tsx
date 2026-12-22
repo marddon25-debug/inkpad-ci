@@ -17,6 +17,7 @@ import { ArrowUpDown, Check, Info } from "@/components/icons";
 import { useToast } from "@/components/Toast";
 import { withBase } from "@/lib/basePath";
 import { shortAddr } from "@/lib/format";
+import { INKPAD_SITE } from "@/lib/inkpad/site";
 import { openWalletSheet } from "@/lib/client/wallets/hub";
 import { useHub } from "@/lib/client/wallets/useWallets";
 import { NETWORK_META } from "@/lib/client/wallets/core";
@@ -103,7 +104,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
   // Solana pays its network fee in SOL. Without it Phantom fails its simulation and shows "you don't have
   // enough SOL" plus a red "this dApp could be malicious" banner (2026-10-25): check BEFORE opening the wallet.
   const [solGas, setSolGas] = useState<bigint | null>(null);
-  const live = useLiveTick();
+  const live = Math.floor(useLiveTick() / (INKPAD_SITE ? 4 : 1)); // (INK: every 10 s, and at once after a send; each read is a call to its host)
   useEffect(() => { setBal(null); setSolGas(null); }, [payer, origin.chainId, origin.currency]);
   useEffect(() => {
     if (!payer) return;
@@ -112,9 +113,11 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
     fetchBridgeBalances({ owner: isSol ? undefined : payer, solOwner: isSol ? payer : undefined, chains: [origin.chainId] })
       .then((b) => {
         if (dead) return;
+        // A chain that did not answer comes back empty, a token that did not read is left out of its rows: the last figure
+        // then stays (the first time "-"). It showed as a balance of 0.
         const rows = b[origin.chainId] || [];
-        const row = rows.find((x) => x.currency.toLowerCase() === origin.currency.toLowerCase()); setBal(row ? BigInt(row.raw) : 0n);
-        if (isSol) { const sol = rows.find((x) => x.currency === SOL_NATIVE); setSolGas(sol ? BigInt(sol.raw) : 0n); }
+        const row = rows.find((x) => x.currency.toLowerCase() === origin.currency.toLowerCase()); if (row) setBal(BigInt(row.raw));
+        if (isSol) { const sol = rows.find((x) => x.currency === SOL_NATIVE); if (sol) setSolGas(BigInt(sol.raw)); }
       })
       .catch(() => { if (!dead) setBal(null); });
     return () => { dead = true; };
@@ -259,7 +262,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
         <AmountField value={amount} onChange={setAmount} label={`Amount of ${origin.symbol}`}
           token={<><TokenAvatar src={bridgeTokenLogo(origin)} symbol={origin.symbol} address={origin.currency} size={18} />{origin.symbol}</>}
           foot={<>
-            {payer && bal !== null ? <span>Balance <b className="text-fg">{fmtIn(bal)}</b></span> : !payer ? <span>Connect to see your balance</span> : null}
+            {payer && bal !== null ? <span>Balance <b className="text-fg">{fmtIn(bal)}</b></span> : !payer ? <span>Connect to see your balance</span> : <span>Balance <b className="text-fg">-</b></span>}
             {payer && bal !== null && spend > 0n && <Presets onPct={(p) => setAmount(formatUnits(p >= 100 ? spend : (spend * BigInt(p)) / 100n, origin.decimals))} />}
           </>} />
 

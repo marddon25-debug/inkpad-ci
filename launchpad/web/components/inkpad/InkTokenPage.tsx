@@ -15,7 +15,7 @@ import { usePoll } from "@/lib/client/poll";
 import { useChartRate } from "@/lib/client/useChartRate";
 import { fromPadTrades } from "@/lib/chartAdapters";
 import { Skeleton } from "@/components/ui";
-import { ArrowLeft, Check, Copy, ExternalLink, Globe, Telegram, XLogo } from "@/components/icons";
+import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, Globe, Telegram, XLogo } from "@/components/icons";
 import type { TokenSummary } from "@/components/TokenCard";
 import type { Trade } from "@/lib/server/read";
 import type { MarketData } from "@/lib/server/marketdata";
@@ -39,7 +39,7 @@ import { inkAgo, InkChange, InkChip, InkProgress } from "./inkBits";
 import { InkCoin } from "./InkCoin";
 import { InkScene } from "./InkStage";
 import { InkSpin } from "./InkToken";
-import { InkTradeDock } from "./InkTradeDock";
+import { InkSheetTop, InkTradeDock } from "./InkTradeDock";
 import { useInkBead } from "./useInkBead";
 
 const TokenChart = dynamic(() => import("@/components/TokenChart").then((m) => m.TokenChart), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full rounded-2xl" /> });
@@ -68,6 +68,28 @@ function Price({ text, title, value }: { text: string; title?: string; value: nu
   const [last, setLast] = useState<{ v: number; dir?: "up" | "down" }>({ v: 0 });
   if (value > 0 && value !== last.v) setLast({ v: value, dir: last.v > 0 ? (value > last.v ? "up" : "down") : undefined });
   return <div key={text} data-dir={last.dir} className="lq-num lq-roll text-[22px] leading-none sm:text-[40px]" title={title || "Price"} data-ink-price>{text}</div>;
+}
+
+/** What never changes about a token. The server writes it into the page (and the terminal's list has it), so its name and
+ *  logo are there from the first paint, long before a phone has loaded the scripts and read the figures. */
+export type InkKnown = Pick<TokenSummary, "address" | "name" | "symbol" | "logo" | "quote" | "quoteSymbol">;
+
+/** The coin, the name, the ticker and the pair: the first half of the token's header, with whatever chips follow. */
+function Who({ t, children }: { t: InkKnown; children?: React.ReactNode }) {
+  return (<>
+    <div className="[grid-area:coin]"><InkSpin address={t.address} symbol={t.symbol} logo={t.logo} size={84} className="lq-tk-coin" /></div>
+    <div className="min-w-0 [grid-area:name]">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+        <h1 className="lq-h3 line-clamp-2 max-w-full pb-0.5 !text-[19px] [overflow-wrap:anywhere] max-[374px]:!text-[17px] sm:!text-[28px]">{t.name || "-"}</h1>
+        {/* (what has no room beside a long ticker goes under it: the pair, then the chips) */}
+        <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-mut max-[374px]:text-[12px]" data-ink-pairline>
+          <bdi dir="ltr" className="num min-w-0 truncate">${t.symbol || "-"}</bdi>
+          {t.quoteSymbol ? <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">/ <InkCoin address={t.quote} symbol={t.quoteSymbol} size={14} /> {inkCoinName(t.quoteSymbol)}</span> : null}
+          {children}
+        </span>
+      </div>
+    </div>
+  </>);
 }
 
 function Fact({ k, children }: { k: string; children: React.ReactNode }) {
@@ -124,7 +146,7 @@ function About({ text }: { text: string }) {
 }
 
 /** `embedded`: shown inside the terminal, beside its token list, so the page leaves out its own way back. */
-export function InkTokenPage({ address, embedded = false }: { address: string; embedded?: boolean }) {
+export function InkTokenPage({ address, embedded = false, known }: { address: string; embedded?: boolean; known?: InkKnown | null }) {
   const { address: me } = useAccount();
   const { data: wallet } = useWalletClient();
   const [watch, setWatch] = useState<"" | "asked" | "added" | "failed">("");
@@ -265,6 +287,12 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
   const copy = () => {
     void navigator.clipboard?.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1_500); }, () => {});
   };
+  const shown = token?.address ?? known?.address ?? address;
+  const copyBtn = (
+    <button key="copy" type="button" onClick={copy} className={ICON_BTN} aria-label="Copy the token address">
+      {copied ? <Check size={14} /> : <Copy size={14} />}<span className="num">{copied ? "Copied" : <><span className="min-[390px]:hidden">{`${shown.slice(0, 4)}…${shown.slice(-4)}`}</span><span className="max-[389px]:hidden">{shortAddr(shown)}</span></>}</span>
+    </button>
+  );
 
   if (!cfg) return null;
   if (!ok) return <Notice title="That is not a token address.">A {INKPAD.chainLabel} token address is 0x followed by 40 characters.</Notice>;
@@ -274,7 +302,16 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
       <div className="space-y-4" aria-busy="true">
         {embedded ? null : <Back />}
         {tq.error ? <p role="alert" className="text-[12.5px] text-mut">Could not read this token from {INKPAD.chainLabel} just now. Retrying.</p> : null}
-        <Skeleton className="h-[72px] w-full rounded-2xl" />
+        {known ? (
+          <header key="head" className="lq-card lq-tk" data-wet="0" data-ink-known>
+            <div className="lq-tk-in">
+              <Who t={known} />
+              <div className="lq-num shrink-0 text-right text-[22px] leading-none [grid-area:price] sm:text-[40px]" aria-hidden>-</div>
+              <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-x-1.5 [grid-area:acts]">{copyBtn}</div>
+              <div className="lq-figs [grid-area:figs]">{["Market cap", "Liquidity", "Volume 24h", "Holders", "Trades"].map((k) => <Figure key={k} k={k} v="-" />)}</div>
+            </div>
+          </header>
+        ) : <Skeleton className="h-[72px] w-full rounded-2xl" />}
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_312px]"><Skeleton className="h-[460px] rounded-2xl" /><Skeleton className="h-[460px] rounded-2xl" /></div>
       </div>
     );
@@ -306,29 +343,18 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
     <div className="space-y-4" data-ink-token={token.address}>
       {embedded ? null : <Back />}
 
-      <header className="lq-card lq-tk" data-wet="0">
+      <header key="head" className="lq-card lq-tk" data-wet="0">
         <div className="lq-tk-in">
-          <div className="[grid-area:coin]"><InkSpin address={token.address} symbol={token.symbol} logo={token.logo} size={84} className="lq-tk-coin" /></div>
-          <div className="min-w-0 [grid-area:name]">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-              <h1 className="lq-h3 line-clamp-2 max-w-full pb-0.5 !text-[19px] [overflow-wrap:anywhere] max-[374px]:!text-[17px] sm:!text-[28px]">{token.name || "-"}</h1>
-              {/* (what has no room beside a long ticker goes under it: the pair, then the chips) */}
-              <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-mut max-[374px]:text-[12px]" data-ink-pairline>
-                <bdi dir="ltr" className="num min-w-0 truncate">${token.symbol || "-"}</bdi>
-                {token.quoteSymbol ? <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">/ <InkCoin address={token.quote} symbol={token.quoteSymbol} size={14} /> {inkCoinName(token.quoteSymbol)}</span> : null}
-                {onCurve && <InkChip tone="acc">Curve</InkChip>}
-                {token.currentTaxBps > 0 && <InkChip tone={token.currentTaxBps > token.taxBps ? "warn" : "mut"} title="The token's own tax on a trade right now, read from the token">Tax {fmtBps(token.currentTaxBps)}</InkChip>}
-              </span>
-            </div>
-          </div>
+          <Who t={token}>
+            {onCurve && <InkChip tone="acc">Curve</InkChip>}
+            {token.currentTaxBps > 0 && <InkChip tone={token.currentTaxBps > token.taxBps ? "warn" : "mut"} title="The token's own tax on a trade right now, read from the token">Tax {fmtBps(token.currentTaxBps)}</InkChip>}
+          </Who>
           <div className="shrink-0 text-right [grid-area:price]">
             <Price text={price.text} title={price.title} value={spot * (qUsd || 1)} />
             {change24 !== null ? <div className="mt-2 flex items-center justify-end gap-1.5 text-[12px] text-mut"><InkChange pct={change24} className="lq-change" /> 24h</div> : null}
           </div>
           <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-x-1.5 [grid-area:acts]" data-ink-actions>
-            <button type="button" onClick={copy} className={ICON_BTN} aria-label="Copy the token address">
-              {copied ? <Check size={14} /> : <Copy size={14} />}<span className="num">{copied ? "Copied" : <><span className="min-[390px]:hidden">{`${token.address.slice(0, 4)}…${token.address.slice(-4)}`}</span><span className="max-[389px]:hidden">{shortAddr(token.address)}</span></>}</span>
-            </button>
+            {copyBtn}
             {explorer && <a href={explorer} target="_blank" rel="noopener noreferrer" className={ICON_BTN} aria-label="View on the explorer" title="Explorer"><ExternalLink size={14} /></a>}
             {me && wallet ? (
               <button type="button" className={ICON_BTN} data-ink-add-wallet title="A wallet does not list a new token by itself. This asks your wallet to show it" onClick={() => {
@@ -455,10 +481,14 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
         </div>
 
         <aside ref={setSide} className="ink-side contents [&>*]:order-3 md:block md:min-w-0 md:space-y-4">
-          <div id="ink-trade" className="trade-panel !order-2"><TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={spot} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote} /></div>
-          <Link href={`${INKPAD.home}/bundle?token=${token.address}`} prefetch={false} className="ink-card !order-2 flex min-h-[48px] items-center justify-between gap-3 rounded-[16px] px-4 py-2.5 text-[13px]" data-ink-bundle-link>
+          <div className="!order-2"><div id="ink-trade" className="trade-panel">
+            <InkSheetTop address={token.address} symbol={token.symbol} logo={token.logo} price={price.text} change={change24} />
+            <TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={spot} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote}
+              quoteUsd={qUsdRead ? qUsd : 0} sellPays={token.mode !== "CURVE" && facts.v4Venue === true && (token.quote ?? "").toLowerCase() === String(cfg.contracts.weth ?? "").toLowerCase() ? cfg.nativeSymbol : undefined} />
+          </div></div>
+          <Link href={`${INKPAD.home}/bundle?token=${token.address}`} prefetch={false} className="ink-card !order-2 flex min-h-[48px] items-center justify-between gap-3 !rounded-full px-5 py-2.5 text-[13px]" data-ink-bundle-link>
             <span><span className="font-semibold text-fg">Bundle ${token.symbol}</span><span className="block text-[11.5px] text-mut">Buy and sell from many of your wallets at once</span></span>
-            <span aria-hidden className="text-mut">&rarr;</span>
+            <ArrowRight aria-hidden size={18} className="shrink-0 text-mut" />
           </Link>
           {/^0x[0-9a-fA-F]{40}$/.test(String(cfg.contracts.weth ?? "")) && cfg.baseIsWrappedNative !== false ? (
             <InkUnwrap chainId={cfg.chainId} weth={cfg.contracts.weth as `0x${string}`} owner={me} tradeTick={tradeTick} />
@@ -488,7 +518,7 @@ export function InkTokenPage({ address, embedded = false }: { address: string; e
           </section>
         </aside>
       </div>
-      <InkTradeDock symbol={token.symbol} price={price.text} change={change24} />
+      <InkTradeDock symbol={token.symbol} price={price.text} change={change24} landed={tradeTick} />
     </div>
   );
 }

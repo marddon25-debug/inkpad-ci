@@ -30,7 +30,8 @@ export function inkPrices(tokens: readonly { address: string; priceUsd: number; 
 }
 
 /** ETH as text (native + wrapped, when both read) and its value, the token rows largest value first, their total, and
- *  what did not read. The total is null while any token's value is unknown: a sum with a hole in it is not a total. */
+ *  what did not read. A value is null while any part of it is unknown (wrapped ETH, one token's price): a sum with a hole
+ *  in it is not a total. */
 export function inkPortfolioRows(w: InkWallet, prices: InkPrices = { usd: {}, ethUsd: null }): { eth: string; ethUsd: number | null; tokensUsd: number | null; rows: InkHoldingRow[]; unreadHoldings: boolean; more: number } {
   const unread = new Set(w.unread ?? []);
   const native = unread.has("native") || !fin(w.ethBalance) ? null : w.ethBalance;
@@ -47,5 +48,5 @@ export function inkPortfolioRows(w: InkWallet, prices: InkPrices = { usd: {}, et
     .sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1) || b.balance - a.balance || a.address.localeCompare(b.address));
   const known = rows.every((r) => r.valueUsd !== null);
   const tokensUsd = unread.has("holdings") || !known ? null : rows.reduce((t, r) => t + (r.valueUsd ?? 0), 0);
-  return { eth, ethUsd: ethNum !== null && prices.ethUsd !== null ? ethNum * prices.ethUsd : null, tokensUsd, rows, unreadHoldings: unread.has("holdings"), more: fin(w.more) && w.more > 0 ? w.more : 0 };
+  return { eth, ethUsd: ethNum !== null && wrapped !== null && prices.ethUsd !== null ? ethNum * prices.ethUsd : null, tokensUsd, rows, unreadHoldings: unread.has("holdings"), more: fin(w.more) && w.more > 0 ? w.more : 0 };
 }

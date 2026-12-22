@@ -5,7 +5,7 @@ import { stockLogoPngPath } from "../stockLogo";
 import { BASE_PATH } from "../basePath";
 import { CHAINS, quotesFor, requireChain, v2DexId, v2DexLabel, type LaunchpadChain } from "../chains";
 import { clientsFor } from "./client";
-import { getToken, listTokens, type TokenSummary } from "./read";
+import { getToken, getTokenLookup, listTokens, type TokenSummary } from "./read";
 import { isUnread, UNREAD_ANTISNIPE, UNREAD_KYC, UNREAD_QUOTE_USD } from "../unread";
 import { mapLimited, swrCache } from "./cache";
 import { logGate } from "./logSweep";
@@ -438,7 +438,10 @@ function buildInfo(cfg: LaunchpadChain, t: TokenSummary, launchedAt: number | nu
 async function computeInfo(key: string): Promise<TokenInfo | null> {
   const [chainKey, address] = key.split("|");
   const cfg = requireChain(chainKey);
-  const t = await getToken(chainKey, address);
+  const found = await getTokenLookup(chainKey, address);
+  // (a read that did not come back is not an unknown token: the last record is served, or the caller says "try again")
+  if (found.state === "unread") throw new Error("the token did not read just now");
+  const t = found.token;
   if (!t) return null;
   const [times, src] = await Promise.all([
     // .catch covers a rejection but not a hang; the budget covers both. The scan keeps

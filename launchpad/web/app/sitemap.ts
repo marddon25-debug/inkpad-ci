@@ -61,7 +61,7 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: Freq }[]
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   // starkpad.fun: STARKPad's own pages and its launches' token pages, at its own origin.
-  const host = ((await headers()).get("host") ?? "").split(":")[0].toLowerCase();
+  const host = INKPAD_SITE ? "" : ((await headers()).get("host") ?? "").split(":")[0].toLowerCase(); // (asking would cancel the caching)
   if (isStarkpadHost(host)) {
     const bp = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/$/, "");
     const o = `${STARKPAD_ORIGIN}${bp}`;

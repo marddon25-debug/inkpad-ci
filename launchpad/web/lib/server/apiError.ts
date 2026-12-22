@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { nodeAway } from "./chainAnswer";
 
 /**
  * Read + parse a JSON request body with a hard byte cap. Route handlers (unlike
@@ -63,6 +64,13 @@ const PROXY_HOPS = Math.max(1, Math.trunc(Number(process.env.TRUSTED_PROXY_HOPS 
  * one host could then drive unbounded Sourcify recompiles and RPC-amplifying calls.
  */
 export function callerIp(req: Request): string {
+  // ON VERCEL the platform writes X-Forwarded-For itself, over anything the caller sent
+  // (https://vercel.com/docs/headers/request-headers); CF-Connecting-IP there is only what the caller typed, so it was a
+  // fresh budget per request, and everyone without it shared one.
+  if (process.env.VERCEL) {
+    const seen = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim();
+    return ipBucket((seen || "local").slice(0, 64));
+  }
   // CLOUDFLARE FIRST (audit 2026-12-07 HIGH-3): Cloudflare overwrites any client-sent CF-Connecting-IP with the peer
   // it saw. The self-host (127.0.0.1 behind the Cloudflare tunnel) is reachable ONLY through Cloudflare, so there the
   // header is always Cloudflare's. On Fly the machine is also reachable directly (*.fly.dev), so the header counts only
@@ -138,7 +146,9 @@ export function ipBucket(ip: string): string {
  *   don't leak RPC URLs, addresses, revert data, or node versions to callers.
  */
 export function apiFail(scope: string, e: any, extra: Record<string, unknown> = {}) {
-  const status = Number.isInteger(e?.status) ? (e.status as number) : 500;
+  // A chain node that did not answer is "come back in a moment". Its own error carries ITS status (a 429, a 403) and its
+  // address and question in the text: read as ours, the caller was told off for the node's quota and shown all of it.
+  const status = nodeAway(e) ? 503 : Number.isInteger(e?.status) ? (e.status as number) : 500;
   if (status >= 500) {
     // Viem errors contain the full ABI, RPC body and nested stack at every cause. Logging the
     // object produced multi-page server logs for a routine 429. Production keeps the useful

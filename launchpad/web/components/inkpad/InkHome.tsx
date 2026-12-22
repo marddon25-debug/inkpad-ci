@@ -68,7 +68,7 @@ function Hero({ facts }: { facts: InkPadFacts }) {
   return (
     <div className="lq-top">
       <section className="lq-hero" aria-labelledby="ink-h1">
-        <InkSea quiet="#ink-h1" />
+        <InkSea quiet=".lq-hero-in" />
         <Adrift />
         <div className="lq-hero-in">
           <p className="lq-tag">Token launchpad on {INKPAD.chainLabel}</p>
@@ -138,7 +138,7 @@ function Trending() {
         </div>
       </div>
       <div ref={row} className="lq-row" data-slides={slides ? "on" : "off"} data-ink-trend-row>
-        {top ? top.map((t, i) => <TrendCard key={t.address} t={t} i={i} />) : Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="lq-ride !h-[330px] !rounded-[30px]" />)}
+        {top ? top.map((t, i) => <TrendCard key={t.address} t={t} i={i} />) : Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="lq-ride !h-[330px] !rounded-[36px]" />)}
       </div>
     </section>
   );

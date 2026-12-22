@@ -66,7 +66,7 @@ export function InkPortfolio() {
         {head}
         {error
           ? <p role="alert" className="py-10 text-center text-sm text-mut">Could not read your wallet on {INKPAD.chainLabel}. Retrying.</p>
-          : <div className="space-y-2">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-[68px] !rounded-[22px]" />)}</div>}
+          : <div className="space-y-2">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-[68px] !rounded-[34px]" />)}</div>}
       </div>
     );
   }

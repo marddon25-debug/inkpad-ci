@@ -6,11 +6,16 @@
 // on a machine with no graphics chip: there the still stays. ?motion=force starts it anyway (the browser tests).
 import { useEffect, useRef } from "react";
 import clsx from "clsx";
-import { withBase } from "@/lib/basePath";
+import { usePathname, useRouter } from "next/navigation";
+import { BASE_PATH, withBase } from "@/lib/basePath";
+import { artOf } from "@/lib/inkpad/art";
+import { isInkpadPath } from "@/lib/inkpad/site";
 import type { Scene } from "@/lib/inkpad/motion/goo";
 import type { SceneName } from "@/lib/inkpad/motion/scenes";
 import type { SolidName } from "@/lib/inkpad/motion/solid";
 import { mountSwell, mountWet } from "@/lib/inkpad/motion/ui";
+import { breathe, mountPress } from "@/lib/inkpad/motion/press";
+import { mountTyping } from "@/lib/inkpad/typing";
 
 const loadEngine = () => Promise.all([import("@/lib/inkpad/motion/goo"), import("@/lib/inkpad/motion/scenes")]).then(([goo, scenes]) => ({ ...goo, ...scenes }));
 export type InkEngine = Awaited<ReturnType<typeof loadEngine>>;
@@ -29,6 +34,17 @@ const settled = (run: () => void): (() => void) => {
   if (typeof window.requestIdleCallback === "function") { const id = window.requestIdleCallback(run, { timeout: 1200 }); return () => window.cancelIdleCallback(id); }
   const id = window.setTimeout(run, 200); return () => window.clearTimeout(id);
 };
+
+/** One of INK Launcher's own pictures: AVIF for the browsers of today, WebP (about half as much again) for older ones. */
+function Art({ at, ...img }: { at: string } & React.ImgHTMLAttributes<HTMLImageElement>) {
+  return (
+    <picture className="contents">
+      <source className="hidden" type="image/avif" srcSet={withBase(artOf(`${at}.avif`))} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={withBase(artOf(`${at}.webp`))} alt="" decoding="async" draggable={false} {...img} />
+    </picture>
+  );
+}
 
 /** A picture by name (lib/inkpad/motion/scenes.ts). `make` plays the same engine with the page's own numbers; it is read
  *  once, so it should look its figures up through a ref. Children marked data-pin="…" ride on the picture's shapes. */
@@ -55,8 +71,7 @@ export function InkScene({ name, still, make, className, eager = false, children
   const pic = still ?? name;
   return (
     <span ref={host} aria-hidden className={clsx("lq-pic", className)} data-ink-scene={name ?? still ?? "own"}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {pic ? <img className="lq-still" src={withBase(`/ink-stills/${pic}.webp`)} alt="" decoding="async" loading={eager ? "eager" : "lazy"} draggable={false} /> : null}
+      {pic ? <Art at={`/ink-stills/${pic}`} className="lq-still" loading={eager ? "eager" : "lazy"} /> : null}
       <canvas />
       {children}
     </span>
@@ -83,20 +98,18 @@ export function InkSolid({ name, className, eager = false }: { name: SolidName; 
   }, [name]);
   return (
     <span ref={host} aria-hidden className={clsx("lq-solid", className)} data-ink-scene={name}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="lq-still" src={withBase(`/ink-icons/${name}.webp`)} alt="" width={448} height={448} decoding="async" loading={eager ? "eager" : "lazy"} draggable={false} />
+      <Art at={`/ink-icons/${name}`} className="lq-still" width={448} height={448} loading={eager ? "eager" : "lazy"} />
       <canvas />
     </span>
   );
 }
 /** The same icon small and still, for a row or a menu. */
 export function InkIcon({ name, size = 40, className }: { name: SolidName; size?: number; className?: string }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={withBase(`/ink-icons/${name}-s.webp`)} alt="" aria-hidden width={size} height={size} decoding="async" draggable={false} className={clsx("shrink-0 select-none", className)} />;
+  return <Art at={`/ink-icons/${name}-s`} aria-hidden width={size} height={size} className={clsx("shrink-0 select-none", className)} />;
 }
 
-/** The home's first picture: the mark standing in its pool, with ink rising from it. `quiet` names the element the ink
- *  keeps clear of (the headline). The mark sits low in the picture, larger on a wide screen. */
+/** The home's first picture: the mark standing in its pool, with ink rising from it. `quiet` names the element whose
+ *  words and buttons the ink keeps clear of. The mark sits low in the picture, larger on a wide screen. */
 export function InkSea({ quiet }: { quiet: string }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -105,11 +118,16 @@ export function InkSea({ quiet }: { quiet: string }) {
     let stop: (() => void) | null = null, dead = false;
     const idle = settled(() => void import("@/lib/inkpad/motion/hero").then(({ mountInkHero }) => {
       if (dead) return;
-      const words = document.querySelector<HTMLElement>(quiet);
+      const words = [...(document.querySelector(quiet)?.children ?? [])];
       stop = mountInkHero(cv, {
         force: forced(),
         mark: () => { const w = cv.clientWidth, h = cv.clientHeight, wide = w >= 900, r = wide ? Math.min(w * 0.15, h * 0.285 + Math.max(0, h - 780) * 0.1, 270) : Math.min(w * 0.335, h * 0.225); return { x: w / 2, y: h - r * (wide ? 0.8 : 0.86), r }; },
-        quiet: () => { if (!words) return null; const a = words.getBoundingClientRect(), b = cv.getBoundingClientRect(); return { x: a.left - b.left + a.width * 0.04, y: a.top - b.top, w: a.width * 0.92, h: a.height }; },
+        quiet: () => {
+          const all = words.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0), b = cv.getBoundingClientRect();
+          if (all.length === 0) return null;
+          const x = Math.min(...all.map((r) => r.left)), y = Math.min(...all.map((r) => r.top)), w = Math.max(...all.map((r) => r.right)) - x;
+          return { x: x - b.left + w * 0.04, y: y - b.top, w: w * 0.92, h: Math.max(...all.map((r) => r.bottom)) - y };
+        },
         onLive: () => { el.dataset.live = "on"; },
         onStill: () => { el.dataset.live = "still"; },
       });
@@ -119,19 +137,46 @@ export function InkSea({ quiet }: { quiet: string }) {
   return (
     <div ref={host} aria-hidden className="lq-hero-pic" data-ink-sea>
       {/* a frame of the moving picture itself: it shows from the first paint, and the drawing takes over at this very moment */}
-      <picture>
-        <source type="image/avif" srcSet={withBase("/ink-stills/hero.avif")} />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="lq-hero-still" src={withBase("/ink-stills/hero.webp")} alt="" width={1187} height={775} decoding="async" fetchPriority="high" draggable={false} />
-      </picture>
+      <Art at="/ink-stills/hero" className="lq-hero-still" width={1187} height={775} fetchPriority="high" />
       <canvas />
     </div>
   );
 }
 
-/** What the pointer does to a page's cards and buttons (lib/inkpad/motion/ui.ts): once, for every INK page. */
+/** Once, for every INK page: what the pointer does to its cards (lib/inkpad/motion/ui.ts), and buttons and links that answer
+ *  at the touch (motion/press.ts). A link's page is fetched as soon as a finger is on it or the pointer rests on it, before
+ *  the press is over; a pressed link shows that it has been pressed until its page is there. */
 export function InkTouch() {
-  useEffect(() => { const root = document.querySelector<HTMLElement>(".ink-shell"); return root ? mountWet(root) : undefined; }, []);
+  const router = useRouter(), path = usePathname(), arrived = useRef<() => void>(() => {});
+  useEffect(() => { arrived.current(); }, [path]);
+  useEffect(() => {
+    const root = document.querySelector<HTMLElement>(".ink-shell");
+    if (!root) return;
+    const wet = mountWet(root), press = mountPress(), typing = mountTyping();
+    let rest = 0, stop = 0, calm: (() => void) | null = null, going: HTMLElement | null = null;
+    const link = (e: Event) => {
+      const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
+      if (!a || a.origin !== location.origin || (a.target && a.target !== "_self") || !isInkpadPath(a.pathname) || a.pathname === location.pathname) return null;
+      return { a, href: (BASE_PATH && a.pathname.startsWith(`${BASE_PATH}/`) ? a.pathname.slice(BASE_PATH.length) : a.pathname) + a.search };
+    };
+    const ahead = (e: Event) => { const l = link(e); if (l) try { router.prefetch(l.href); } catch { /* the press fetches it */ } };
+    const over = (e: PointerEvent) => { window.clearTimeout(rest); if (e.pointerType === "mouse") rest = window.setTimeout(() => ahead(e), 60); };
+    const clear = () => { window.clearTimeout(stop); calm?.(); calm = null; going?.removeAttribute("data-going"); going = null; };
+    arrived.current = clear;
+    const go = (e: MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const l = link(e);
+      if (!l) return;
+      clear();
+      going = l.a; going.setAttribute("data-going", ""); if (!going.matches(".ink-tab")) calm = breathe(going); stop = window.setTimeout(clear, 8000);
+    };
+    root.addEventListener("pointerover", over, { passive: true });
+    root.addEventListener("pointerdown", ahead, { passive: true });
+    root.addEventListener("focusin", ahead);
+    root.addEventListener("click", go);
+    window.addEventListener("pageshow", clear);
+    return () => { wet(); press(); typing(); window.clearTimeout(rest); clear(); root.removeEventListener("pointerover", over); root.removeEventListener("pointerdown", ahead); root.removeEventListener("focusin", ahead); root.removeEventListener("click", go); window.removeEventListener("pageshow", clear); };
+  }, [router]);
   return null;
 }
 

@@ -38,5 +38,12 @@ export function inkUsdToCoinText(usdText: string, coinUsd: number, decimals: num
   return out.includes(".") ? out.replace(/0+$/, "").replace(/\.$/, "") : out;
 }
 
+/** The other way round: an amount typed in the coin, in dollars (whole ones from $100 up). "" when it does not read. */
+export function inkCoinToUsdText(coinText: string, coinUsd: number): string {
+  const usd = Number(coinText) * coinUsd;
+  if (!/^\d*\.?\d*$/.test(coinText) || !(usd > 0) || !(coinUsd > 0) || usd > 1e14) return "";
+  return usd >= 100 ? String(Math.round(usd)) : String(Number(usd.toFixed(2)));
+}
+
 /** The name a coin is shown under: wrapped ETH is shown as ETH (the site wraps and unwraps for the person; they hold ETH). */
 export const inkCoinName = (symbol: string | null | undefined): string => (symbol && symbol.toUpperCase() === "WETH" ? "ETH" : symbol ?? "");

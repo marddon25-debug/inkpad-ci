@@ -3,13 +3,14 @@
 // received. The buy itself was inside the launch transaction (nobody could buy ahead of it); this is the hand-over,
 // through the multisender that is already deployed. Two wallet prompts: approve, then send. Nothing is reported as
 // sent before its success receipt.
-import { readContract, waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { readContract, waitForTransactionReceipt } from "wagmi/actions";
 import { erc20Abi, type Address } from "viem";
 import { wagmiConfig } from "@/lib/wagmi";
 import { settledAllowance } from "@/lib/client/settledAllowance";
 import { INK_AIRDROP_ABI, inkAirdropAddress } from "@/lib/inkpad/airdrop";
 import { inkDevTaken } from "@/lib/inkpad/devShare";
 import { inkPoolShares, inkSendGuard, type InkSharePlan } from "@/lib/inkpad/pool";
+import { askWrite } from "@/lib/inkpad/askWallet";
 
 export interface InkDistributed { txHash: `0x${string}`; wallets: number; total: bigint }
 
@@ -46,13 +47,13 @@ export async function inkSendShares(chainId: number, owner: Address, token: Addr
   if (guard) throw new Error(guard);
   const allowance = () => readContract(wagmiConfig, { chainId, address: token, abi: erc20Abi, functionName: "allowance", args: [owner, air] });
   if ((await allowance()) < plan.total) {
-    const h = await writeContract(wagmiConfig, { chainId, account: owner, address: token, abi: erc20Abi, functionName: "approve", args: [air, plan.total] });
+    const h = await askWrite(wagmiConfig, { chainId, account: owner, address: token, abi: erc20Abi, functionName: "approve", args: [air, plan.total] });
     const r = await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId });
     if (r.status !== "success") throw new Error("The approval did not go through, so nothing was sent on. The tokens are in your wallet.");
     if ((await settledAllowance(allowance, plan.total)) < plan.total) throw new Error("The approval is not showing yet, so nothing was sent on. The tokens are in your wallet.");
   }
   const args = [token, plan.rows.map((r) => r.wallet as Address), plan.rows.map((r) => r.amount), plan.total] as const;
-  const hash = await writeContract(wagmiConfig, { chainId, account: owner, address: air, abi: INK_AIRDROP_ABI, functionName: "send", args });
+  const hash = await askWrite(wagmiConfig, { chainId, account: owner, address: air, abi: INK_AIRDROP_ABI, functionName: "send", args });
   const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId });
   if (receipt.status !== "success") throw new Error("The send did not go through. The tokens are still in your wallet.");
   return { txHash: hash, wallets: plan.rows.length, total: plan.total };

@@ -8,9 +8,16 @@ import { m } from "framer-motion";
 import clsx from "clsx";
 import { formatUnits, parseUnits } from "viem";
 import { useAccount } from "wagmi";
-import { getBalance, readContract } from "wagmi/actions";
+import { getBalance, getGasPrice, readContract } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
-import { fmtBase, fmtCompact, unitsToInput } from "@/lib/format";
+import { fmtBase, fmtCompact, fmtWei, unitsToInput } from "@/lib/format";
+import { gasRoom, tooMuch, unitsOf } from "@/lib/inkpad/spend";
+import { newTrade } from "@/lib/inkpad/tradeStep";
+import { useTradeStep } from "@/components/inkpad/useTradeStep";
+import { InkGetEth } from "@/components/inkpad/InkGetEth";
+import { InkPayWith } from "@/components/inkpad/InkPayWith";
+import { INK_ORIGINS, useInkFunds } from "@/components/inkpad/useInkFunds";
+import { payable, payFrom } from "@/lib/inkpad/funds";
 // The quote/sign code (lib/client/exec, arcSwap, directSell + their viem actions) loads on first need, warmed when the
 // page is idle and on the amount field's focus/hover: it is not in the token page's first load (lib/client/tradeConsts.ts).
 import { DEFAULT_SLIPPAGE_BPS, HIGH_IMPACT_BPS, clampSlippageBps, loadArcSwap, loadDirectSell, loadExec, warmTradeCode, warmTradeCodeWhenIdle } from "@/lib/client/tradeConsts";
@@ -76,8 +83,12 @@ function fmtAmount(wei: bigint, decimals: number): string {
   return n.toLocaleString("en-US", { maximumSignificantDigits: 4 });
 }
 
-export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, onDone, quick = true, antiSnipe, orders = true }: {
+export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, onDone, quick = true, antiSnipe, orders = true, sellPays, quoteUsd: pairUsd = 0 }: {
   token: string; symbol: string; quoteSymbol?: string; priceBase?: number;
+  /** What a sell really pays, when that is not the pair's own coin (INK Launcher's pool tokens pay plain ETH). */
+  sellPays?: string;
+  /** What the pairing coin is worth in dollars (0 = not read): how much of another chain's USDC buys how much of it. */
+  quoteUsd?: number;
   /** The order-type bar (Limit, TWAP, Advanced). Off = market swaps only: for a page whose layout carries no order
    *  alerts or runner (ZKPad, app/(zkpad)), where a resting order would trigger with nobody told. */
   orders?: boolean;
@@ -121,9 +132,10 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
   // hype, doesn't need to be whype"). Not where the gas coin IS the base (Arc's USDC) or the base has no deposit().
   const payNative = side === "buy" && !viaUsdc && nativePair && cfg.baseIsWrappedNative !== false
     && cfg.nativeSymbol !== (quoteSymbol ?? cfg.baseSymbol) && /^0x[0-9a-fA-F]{40}$/.test(String(cfg.contracts.weth ?? ""));
-  const payAsset = viaUsdc ? "USDC" : payNative ? cfg.nativeSymbol : quoteSymbol ?? cfg.nativeSymbol; // buy pays in the token's quote
+  const payAsset = viaUsdc ? "USDC" : payNative ? cfg.nativeSymbol : (side === "sell" && sellPays) || (quoteSymbol ?? cfg.nativeSymbol); // buy pays in the token's quote
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
+  const waiting = useTradeStep(busy); // what the trade waits for, on its button
   // The viewer's own in-flight trade, shown optimistically the instant they submit (pending →
   // confirmed on success, failed on a revert/rejection). Display only; money path unchanged.
   const [opt, setOpt] = useState<OptimisticTrade | null>(null);
@@ -137,6 +149,8 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
   // The balance stays a bigint end to end. Held as a float, the 25% preset on a dust bag
   // stringifies as "7.5e-8" and parseEther throws a raw viem error at the user.
   const [holdingWei, setHoldingWei] = useState(0n);
+  // whether the two balances were really read: only then is "0" or "not enough" said
+  const [read, setRead] = useState({ buy: false, sell: false });
   // What the connected wallet can actually spend on a BUY, in the pay asset's own units.
   // Read on chain rather than taken from /api/wallet, which reports the shared dev wallet
   // when nobody is connected - and a percentage preset computed off someone else's balance
@@ -175,7 +189,8 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
   const defaultSource = useDefaultSource(cfg.chainId, relayOk);
   const [picked, setPicked] = useState<PaySource | null>(null);
   const relayable = needsWallet && cfg.kind !== "move";
-  const source: PaySource = relayable ? picked ?? defaultSource : "direct";
+  const ink = chain === "ink-mainnet";
+  const source: PaySource = relayable && !(ink && !isConnected) ? picked ?? defaultSource : "direct";
   const relayOrigin = side === "buy" && source !== "direct" && !viaUsdc ? RELAY_ORIGINS.find((o) => originKey(o) === source) ?? null : null;
 
   // The phone's sticky Buy / Sell bar (token page) picks the side here. UI only: it changes
@@ -183,11 +198,11 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<"buy" | "sell">).detail;
-      if (d === "buy" || d === "sell") { setSide(d); setAmount(""); }
+      if ((d === "buy" || d === "sell") && d !== side) { setSide(d); setAmount(""); }
     };
     window.addEventListener("trade:side", on);
     return () => window.removeEventListener("trade:side", on);
-  }, []);
+  }, [side]);
 
   // A triggered conditional order's "Execute now": switch to Market, prefill, and remember the id
   // so a successful fill closes it (or advances a DCA round). Non-custodial — the user still signs.
@@ -272,12 +287,12 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
           functionName: "balanceOf",
           args: [address],
         })) as bigint;
-        if (alive()) setHoldingWei(bal);
+        if (alive()) { setHoldingWei(bal); setRead((r) => (r.sell ? r : { ...r, sell: true })); }
         return;
       } catch {
         // A connected user must NEVER fall through to the dev-wallet balance (that would
         // misprice the sell presets). Show 0 and stop; the next poll retries.
-        if (alive()) setHoldingWei(0n);
+        if (alive()) { setHoldingWei(0n); setRead((r) => ({ ...r, sell: false })); }
         return;
       }
     }
@@ -366,7 +381,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
   // nobody is connected, and a "50%" preset computed off someone else's balance is worse
   // than no preset. Quiet on failure - the presets simply disable rather than guess.
   useEffect(() => {
-    if (!isConnected || !address) { setSpendWei(0n); return; }
+    if (!isConnected || !address) { setSpendWei(0n); setRead({ buy: false, sell: false }); return; }
     let dead = false;
     // the asset the buy actually spends: USDC (Arc's 0x3600… / the chain's base) or, for a Uni-stock pair paid in
     // the pair, that Uni stock (it showed the USDC balance labelled as the Uni stock before)
@@ -384,13 +399,13 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
         // paying in the gas coin: the wrapped balance plus the native one, less a little for the trade's own gas
         let spend = bal as bigint;
         if (payNative) {
-          const native = (await getBalance(wagmiConfig, { chainId: cfg.chainId, address }).catch(() => null))?.value ?? 0n;
-          const reserve = 10n ** 15n; // 0.001 of the gas coin
+          const [{ value: native }, price] = await Promise.all([getBalance(wagmiConfig, { chainId: cfg.chainId, address }), getGasPrice(wagmiConfig, { chainId: cfg.chainId }).catch(() => 0n)]);
+          const reserve = gasRoom(price);
           spend += native > reserve ? native - reserve : 0n;
         }
-        if (!dead) { setSpendWei(spend); setSpendDecimals(Number(dec)); }
+        if (!dead) { setSpendWei(spend); setSpendDecimals(Number(dec)); setRead((r) => (r.buy ? r : { ...r, buy: true })); }
       })
-      .catch(() => { if (!dead) setSpendWei(0n); });
+      .catch(() => { if (!dead) { setSpendWei(0n); setRead((r) => ({ ...r, buy: false })); } });
     return () => { dead = true; };
   }, [isConnected, address, cfg.chainId, cfg.contracts.weth, busy, live, uniPair, payUsdc, payNative]);
 
@@ -461,7 +476,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
   const receiveText = quoteIsCurrent && quote
     ? `${fmtAmount(snipeNet(quote.receiveOut), quote.outDecimals)} ${outSymbol}`
     : estimateNum !== null && estimateNum > 0
-      ? `${estimateNum.toLocaleString("en-US", { maximumFractionDigits: estimateNum >= 1000 ? 2 : 6 })} ${outSymbol} (estimate)`
+      ? `${estimateNum >= 1000 ? fmtCompact(estimateNum) : estimateNum.toLocaleString("en-US", { maximumSignificantDigits: 4 })} ${outSymbol} (estimate)`
       : null; // an older amount's quote never stands in for this one: the box shows its loading state
   const minReceive = quote ? (snipeNet(quote.receiveOut) * BigInt(10000 - slippageBps)) / 10000n : 0n;
   const highImpact = !!quote && quote.impactBps > HIGH_IMPACT_BPS;
@@ -485,6 +500,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
     const amt = Number(amount);
     if (!amt || amt <= 0) {
       toast({ kind: "err", text: "Enter an amount." });
+      document.getElementById("trade-amount")?.focus(); // (on a phone this opens its number pad)
       return;
     }
     if (!isConnected && needsWallet) {
@@ -492,6 +508,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
       return;
     }
     setOpt({ stage: "pending", side, symbol, amount: amount.trim() || undefined });
+    newTrade();
     setBusy(true);
     // the trade's hash, for a TWAP slice this ticket fills (recorded only once the server reads its receipt)
     let tradeHash: string | undefined;
@@ -561,7 +578,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
           // someone hunting a bug in the pad when the fix is in their wallet - nothing ever
           // reached the contract. Same mapping the swap page uses.
           : await explainWriteError(e, chain);
-      resolveOpt({ stage: "failed", side, symbol, note: String(nice).slice(0, 80) });
+      resolveOpt({ stage: "failed", side, symbol, note: String(nice).slice(0, 200) }); // (it wraps: a reason cut short helps nobody)
       toast({ kind: "err", text: nice });
     } finally {
       setUniStep(null);
@@ -570,12 +587,23 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
   }
 
   const inSymbol = side === "buy" ? payAsset : `$${symbol}`;
+  // more than the wallet holds: said on the button, before the wallet is asked
+  const lacks = isConnected && !viaUsdc && !relayOrigin && (side === "buy" ? tooMuch(amount, read.buy ? spendWei : null, spendDecimals, "buy") : tooMuch(amount, read.sell ? holdingWei : null, 18, "sell"));
+  // INK: what the wallet holds on other chains, asked once it matters
+  const [askFunds, setAskFunds] = useState(false), [paid, setPaid] = useState(0);
+  const short = ink && payNative && isConnected && read.buy && (lacks || spendWei === 0n);
+  const funds = useInkFunds(ink && relayOk ? address : undefined, side === "buy" && (askFunds || short || !!relayOrigin), paid);
+  const there = ink && relayOrigin ? funds.get(originKey(relayOrigin)) ?? null : null;
+  const other = short && !relayOrigin ? payFrom(INK_ORIGINS, funds, unitsOf(amount, 18) ?? 0n, pairUsd) : null;
+  const preset = (p: number): bigint => (ink && relayOrigin ? (payNative ? payable(relayOrigin, there ?? 0n, p, pairUsd) : 0n) : buyAmountFor(p));
+  // read, and there is nothing to take a part of: no 25/50/75/Max that do nothing
+  const nothing = ink && isConnected && (side === "buy" ? (relayOrigin ? there !== null : read.buy) && preset(100) === 0n : read.sell && holdingWei === 0n);
   const balanceNote = isConnected
     ? side === "sell"
-      ? `${fmtCompact(holding)} held`
+      ? read.sell ? `${fmtCompact(holding)} held` : "-"
       : spendWei > 0n
         ? `${fmtAmount(spendWei, spendDecimals)} ${payAsset}`
-        : "connected"
+        : read.buy ? `0 ${payAsset}` : "-"
     : needsWallet
       ? "connect a wallet"
       : side === "buy"
@@ -643,12 +671,12 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
           {uniStep === "token" ? `Step 2 of 2: buying $${symbol} with your ${uniPair!.stock.mirrorSymbol}…` : `Step 1 of 2: buying ${uniPair!.stock.mirrorSymbol} with USDC…`}
         </p>
       )}
-      {side === "buy" && relayable && !viaUsdc && (
+      {ink ? (side === "buy" && relayable && isConnected && relayOk ? <InkPayWith value={source} onChange={setPicked} own={read.buy ? fmtWei(spendWei, spendDecimals) : "-"} coin={payAsset} funds={funds} ethUsd={payNative ? pairUsd : 0} onOpen={() => setAskFunds(true)} /> : null) : side === "buy" && relayable && !viaUsdc && (
         <PaySourcePicker destChainId={cfg.chainId} destLabel={cfg.label} destKey={chain} payAsset={payAsset} value={source} onChange={setPicked} relayOk={relayOk} />
       )}
       <div className="mb-1.5 flex items-center justify-between">
         <label className="text-[13px] font-medium text-mut" htmlFor="trade-amount">{side === "buy" ? "You pay" : "You sell"}</label>
-        <span className="num text-[12px] text-mut" title={side === "buy" ? "Spendable balance" : "Your balance"}>{relayOrigin ? `${payAsset} worth, paid from ${relayOrigin.chain}` : balanceNote}</span>
+        <span className="num text-[12px] text-mut" title={side === "buy" ? "Spendable balance" : "Your balance"}>{relayOrigin ? (ink ? (there === null ? "-" : `${fmtWei(there, relayOrigin.decimals, relayOrigin.symbol)} on ${relayOrigin.chain}`) : `${payAsset} worth, paid from ${relayOrigin.chain}`) : balanceNote}</span>
       </div>
       <div className="amount-box">
         <input
@@ -666,7 +694,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
         <span className="shrink-0 rounded-full border border-white/[0.09] bg-white/[0.05] px-2.5 py-1 font-mono text-[13px] font-semibold text-white">{inSymbol}</span>
       </div>
 
-      <div className="mt-2 grid grid-cols-4 gap-1.5">
+      <div className={clsx("mt-2 grid grid-cols-4 gap-1.5", nothing && "!hidden")}>
         {side === "buy"
           ? buyPresets.map((p) => (
               // bigint all the way, same as the sell side: (balance * p) / 100 in the pay
@@ -674,8 +702,8 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
               // error - then rendered once by formatUnits.
               <button
                 key={p}
-                disabled={buyAmountFor(p) === 0n}
-                onClick={() => setAmount(unitsToInput(buyAmountFor(p), spendDecimals))}
+                disabled={preset(p) === 0n}
+                onClick={() => setAmount(unitsToInput(preset(p), spendDecimals))}
                 className="btn-ghost btn-sm px-0 text-[13px] disabled:opacity-40"
               >
                 {p === 100 ? "Max" : `${p}%`}
@@ -716,22 +744,25 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
 
       {relayOrigin ? (
         <RelayBuyBox chainKey={chain} chainLabel={cfg.label} chainId={cfg.chainId} token={token} symbol={symbol} amount={amount}
-          slippageBps={delayedSlipBps} onSlippage={(b) => setSlippage(String(b / 100))} origin={relayOrigin} payAsset={payAsset} onDone={() => { setAmount(""); loadWallet(); onDone?.(); }} />
+          slippageBps={delayedSlipBps} onSlippage={(b) => setSlippage(String(b / 100))} origin={relayOrigin} payAsset={payAsset} held={there} onDone={() => { setAmount(""); setPaid((n) => n + 1); loadWallet(); onDone?.(); }} />
       ) : !isConnected && needsWallet ? (
         <div className="mt-3"><ConnectWallet fullWidth /></div>
       ) : (
-      <button onClick={submit} disabled={busy} className={clsx("btn-lg mt-3 w-full", side === "buy" ? "btn-primary" : "btn-danger")}>
+      <div className="ink-go"><button onClick={submit} disabled={busy || lacks} data-ink-trade-go className={clsx("btn-lg mt-3 w-full", side === "buy" ? "btn-primary" : "btn-danger")}>
         {busy ? (
-          <span className="flex items-center gap-2">
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> Confirming…
+          <span className="flex items-center gap-2" aria-live="polite">
+            <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" /> {waiting ?? "Getting the price…"}
           </span>
+        ) : lacks ? (
+          `Not enough ${inSymbol}`
         ) : side === "buy" ? (
           `Buy $${symbol}`
         ) : (
           `Sell $${symbol}`
         )}
-      </button>
+      </button></div>
       )}
+      {short && !relayOrigin && <InkGetEth from={other} onPay={other ? () => setPicked(originKey(other)) : undefined} />}
       <TradeStatus trade={opt} onDismiss={() => setOpt(null)} />
       {side === "sell" && directSell && isConnected && (
         <div className="mt-3 rounded-xl border border-warn/30 bg-warn/[0.06] p-3 text-[12px] leading-relaxed">

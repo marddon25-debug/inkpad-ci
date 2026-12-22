@@ -2,6 +2,7 @@ import { getAddress, maxUint256, type Address, type Hex, type TransactionReceipt
 import { getAccount, getPublicClient } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
 import { isLocalDevChain } from "@/lib/devWallet";
+import { askingWallet } from "@/lib/inkpad/tradeStep";
 
 const changed = () => new Error("The wallet account, connector or network changed. Restore the selected wallet and network, then retry.");
 
@@ -43,7 +44,8 @@ export function walletWriteGuard(chainId: number, expectedOwner?: Address) {
       await assert();
       // No asynchronous work between the last snapshot and invoking the bound write.
       assertLocal();
-      return action(binding);
+      const answered = askingWallet(); // (the trade box says what it waits for)
+      try { const r = await action(binding); answered(true); return r; } catch (e) { answered(false); throw e; }
     },
   };
 }

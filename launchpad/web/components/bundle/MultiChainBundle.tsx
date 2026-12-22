@@ -34,6 +34,7 @@ import { putMultisendPrefill } from "@/lib/client/snMultisendPrefill";
 import { STARKNET_TOOLS } from "@/lib/starknet/toolsFlag";
 import { visiblePoll } from "@/lib/client/visibleInterval";
 import { fmtAmount, fmtUsd } from "@/lib/format";
+import { isUnread, UNREAD_QUOTE_USD } from "@/lib/unread";
 
 // Arc's chart + tape (components/bundle/BundleMarket.tsx), for chains whose launches the site reads (Elysium's pad)
 const BundleMarket = dynamic(() => import("@/components/bundle/BundleMarket").then((m) => m.BundleMarket), { ssr: false });
@@ -169,7 +170,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     const t = token.token;
     const load = () => {
       void fetch(withBase(`/api/token/${t}/market?chain=${chain}`), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
-        .then((d) => { if (!dead && d?.market) setMkt({ priceBase: Number(d.market.priceBase) || 0, quoteUsd: Number(d.market.quoteUsd) || 0, pool: "" }); }).catch(() => {});
+        .then((d) => { if (!dead && d?.market) setMkt({ priceBase: Number(d.market.priceBase) || 0, quoteUsd: isUnread(d.market, UNREAD_QUOTE_USD) ? 0 : Number(d.market.quoteUsd) || 0, pool: "" }); }).catch(() => {});
       void fetch(withBase(`/api/token/${t}/trades?chain=${chain}`), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (dead || !Array.isArray(d?.trades)) return;
@@ -427,15 +428,20 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   const plOf = (addr: string, b?: WalletBalances) => {
     const k = books.get(addr.toLowerCase());
     if (!mkt || !token) return null;
-    const heldQ = b?.ok ? Number(formatUnits(b.tokens, token.decimals)) * mkt.priceBase : 0;
+    // What the wallet holds now, or the price, may not have read: its worth is then unknown ("-"), never 0, which showed
+    // everything it had bought as a loss.
+    const heldT = b?.ok ? Number(formatUnits(b.tokens, token.decimals)) : null;
+    const heldQ = heldT === null ? null : heldT === 0 ? 0 : mkt.priceBase > 0 ? heldT * mkt.priceBase : null;
     if (!k && heldQ === 0) return null;
     const buyQ = k?.buyQ ?? 0, sellQ = k?.sellQ ?? 0;
-    return { buyQ, sellQ, heldQ, pnl: sellQ + heldQ - buyQ };
+    return { buyQ, sellQ, heldQ, pnl: heldQ === null ? null : sellQ + heldQ - buyQ };
   };
   const pnlTotal = (() => {
     const rows = wallets.map((w) => plOf(w.address, balOf(w.address))).filter((x): x is NonNullable<ReturnType<typeof plOf>> => !!x);
     if (!rows.length) return null;
-    return rows.reduce((a, r) => ({ buyQ: a.buyQ + r.buyQ, sellQ: a.sellQ + r.sellQ, heldQ: a.heldQ + r.heldQ, pnl: a.pnl + r.pnl }), { buyQ: 0, sellQ: 0, heldQ: 0, pnl: 0 });
+    // (a sum with a hole in it is not a total)
+    const add = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
+    return rows.reduce<{ buyQ: number; sellQ: number; heldQ: number | null; pnl: number | null }>((a, r) => ({ buyQ: a.buyQ + r.buyQ, sellQ: a.sellQ + r.sellQ, heldQ: add(a.heldQ, r.heldQ), pnl: add(a.pnl, r.pnl) }), { buyQ: 0, sellQ: 0, heldQ: 0, pnl: 0 });
   })();
   /** The loaded wallets' keys as a CSV the owner saves (the Arc desk's export): nothing leaves the browser. */
   const exportKeys = () => {
@@ -513,7 +519,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
                         aria-label={`Buy amount for ${short(w.address)}`} className="w-20 rounded border border-white/10 bg-black/30 px-1.5 py-0.5 text-right text-fg outline-none" />
                     )}
                     <span className="ml-auto text-mut">{b ? (b.ok ? `${fmt(b.quote, qd)} ${ad.limits.quoteSymbol} · ${fmt(b.tokens, token.decimals)} $${token.symbol}` : "unread") : "-"}</span>
-                    {pl && <span className={`w-28 text-right ${pl.pnl >= 0 ? "text-up" : "text-down"}`} title={`bought ${fmtAmount(pl.buyQ)} · sold ${fmtAmount(pl.sellQ)} ${ad.limits.quoteSymbol} · held worth ${fmtAmount(pl.heldQ)}`}>{signed(pl.pnl)}</span>}
+                    {pl && <span className={`w-28 text-right ${pl.pnl === null ? "text-mut" : pl.pnl >= 0 ? "text-up" : "text-down"}`} title={`bought ${fmtAmount(pl.buyQ)} · sold ${fmtAmount(pl.sellQ)} ${ad.limits.quoteSymbol} · held worth ${pl.heldQ === null ? "-" : fmtAmount(pl.heldQ)}`}>{pl.pnl === null ? "-" : signed(pl.pnl)}</span>}
                   </label>
                 ); })}
               </div>
@@ -521,8 +527,8 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
                 <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-mut">
                   <span>Bought <b className="text-fg">{fmtAmount(pnlTotal.buyQ)}</b> {ad.limits.quoteSymbol}</span>
                   <span>Sold <b className="text-fg">{fmtAmount(pnlTotal.sellQ)}</b></span>
-                  <span>Held worth <b className="text-fg">{fmtAmount(pnlTotal.heldQ)}</b></span>
-                  <span>P&amp;L <b className={pnlTotal.pnl >= 0 ? "text-up" : "text-down"}>{signed(pnlTotal.pnl)} {ad.limits.quoteSymbol}{mkt?.quoteUsd ? ` (${fmtUsd(pnlTotal.pnl * mkt.quoteUsd)})` : ""}</b></span>
+                  <span>Held worth <b className="text-fg">{pnlTotal.heldQ === null ? "-" : fmtAmount(pnlTotal.heldQ)}</b></span>
+                  <span>P&amp;L {pnlTotal.pnl === null ? <b className="text-fg">-</b> : <b className={pnlTotal.pnl >= 0 ? "text-up" : "text-down"}>{signed(pnlTotal.pnl)} {ad.limits.quoteSymbol}{mkt?.quoteUsd ? ` (${fmtUsd(pnlTotal.pnl * mkt.quoteUsd)})` : ""}</b>}</span>
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-2">

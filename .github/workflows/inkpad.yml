@@ -91,7 +91,10 @@ jobs:
           NEXT_PUBLIC_BASE_PATH: /launchpad
           NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
           NODE_OPTIONS: --max-old-space-size=6144
-        run: npx next build 2>&1 | tail -60
+        run: |
+          # (why a build failed is printed first: it can stand far above its last lines)
+          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -60 "$RUNNER_TEMP/build.log"
       - name: the built site carries no trace of the old brand name (chunks, pages, public files)
         working-directory: launchpad/web
         run: |
@@ -378,7 +381,10 @@ jobs:
           FOLLOW_RPC_INK_MAINNET: http://127.0.0.1:8641
           BACKFILL_RPC_INK_MAINNET: http://127.0.0.1:8641
           NODE_OPTIONS: --max-old-space-size=6144
-        run: npx next build 2>&1 | tail -40
+        run: |
+          # (why a build failed is printed first: it can stand far above its last lines)
+          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -40 "$RUNNER_TEMP/build.log"
       - name: browser e2e on the fork (pool launch for two wallets, buy, sell, every page, wallet prompts)
         working-directory: launchpad/web
         env:
@@ -411,8 +417,8 @@ jobs:
           NEXT_PUBLIC_BASE_PATH: /launchpad
           NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
           NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
-          # the browser test's trades on its token: the opening buy (in the launch), buy, sell, larger buy, larger sell
-          INK_EXPECT_TRADES: "45" # 5 on the token page, then the bundler round: 20 buys and 20 sells
+          # the browser test's trades on its token: the opening buy (in the launch), buy, two sells, larger buy, larger sell
+          INK_EXPECT_TRADES: "48" # 6 on the token page, 2 on the phone, then the bundler round: 20 buys and 20 sells
           SHOTS: ${{ runner.temp }}/shots
         run: |
           TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)
@@ -430,7 +436,7 @@ jobs:
           NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
           NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
           TRADE_INDEXER: "off"
-          INK_EXPECT_TRADES: "45" # 5 on the token page, then the bundler round: 20 buys and 20 sells
+          INK_EXPECT_TRADES: "48" # 6 on the token page, 2 on the phone, then the bundler round: 20 buys and 20 sells
           SHOTS: ${{ runner.temp }}/shots
         run: |
           TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)

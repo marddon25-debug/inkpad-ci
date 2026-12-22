@@ -35,6 +35,17 @@ const STARKPAD_CSP_REPORT_ONLY = [
   "object-src 'none'",
   "form-action 'self'",
 ].join("; ");
+/** INK Launcher's own build: it serves Ink and nothing else, on any host. */
+const inkOnlyBuild = (served) => served.length === 1 && served[0] === "ink-mainnet";
+/** The API that INK Launcher's pages use. This code also serves other sites, and their routes (some open to anybody and
+ *  heavy, some with another site's name in the answer) are not INK's to answer: on INK's own build everything that is not
+ *  named here is a plain 404. scripts/inkpad-server.test.mjs walks INK's pages and fails when they name a route that is
+ *  neither here nor on its list of what INK does not have. */
+const INK_API = ["account", "account-value", "arc/rpc", "bridge", "cctp", "client-error", "dev-wallets", "dev/price", "elysium/exit-delay", "elysium/fastexit",
+  "elysium/rpc", "fee-model", "health", "ink-board", "ink-token", "live/conditions", "logo", "pad/exempt", "pairing/price", "referral", "relay",
+  "starknet/balances", "starknet/route", "starknet/rpc", "starknet/tx", "sui/bridge", "token", "tokens", "viewer-role", "wallet"];
+/** Who asks for a token page only to show a link to it: X, Telegram, Discord, search engines, scripts. */
+const LINK_READERS = ".*(?:[Bb]ot|[Cc]rawl|[Ss]pider|[Ss]lurp|[Pp]review|facebookexternalhit|facebookcatalog|Facebot|WhatsApp|Viber|Yeti|Google-|-Google|GoogleOther|Lighthouse|ia_archiver|bitly|tumblr|vkShare|quora|[Ee]mbedly|[Oo]pen[Gg]raph|[Uu]nfurl|curl/|[Ww]get|python|axios|node|undici|okhttp|Go-http|Java/).*";
 const nextConfig = {
   reactStrictMode: true,
   // The site's CSS (~30 KB gz, Tailwind) goes into the HTML instead of a render-blocking <link>. Measured 2026-11-11 on
@@ -128,6 +139,9 @@ const nextConfig = {
           ].join("; "),
         }],
       }] : []),
+      // INK Launcher's own pictures carry a mark of their content in the address (?v=, lib/inkpad/art.ts): a changed picture
+      // is a new address, so a browser keeps each one for good instead of asking about it on every visit.
+      ...["/ink-icons/:path*", "/ink-stills/:path*"].map((source) => ({ source, has: [{ type: "query", key: "v" }], headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] })),
       // The logo proxy serves third-party image bytes: sandboxed, no scripts, even if an SVG is
       // opened directly (a later matching rule overrides the site CSP above for this path).
       {
@@ -196,12 +210,17 @@ const nextConfig = {
     // page of its own opens that page and every other one opens INK's home. API routes, build files and public files
     // (a path with a dot) are untouched. Checked in a browser run by ci/inkpad-e2e.mjs.
     const inkHosts = (process.env.NEXT_PUBLIC_INKPAD_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => /^[a-z0-9.-]+$/.test(h));
-    const inkBuild = served.length === 1 && served[0] === "ink-mainnet";
+    const inkBuild = inkOnlyBuild(served);
     const inkHas = inkBuild ? {} : { has: [{ type: "host", value: inkHosts.map((h) => h.replace(/\./g, "\\.")).join("|") }] };
     const inkOnly = inkBuild || inkHosts.length ? [
       ...(inkBuild ? [{ source: "/", destination: `${basePath}/ink`, basePath: false, permanent: false }] : []),
-      // short links outside the basePath (inklauncher.fun/launch)
-      { source: "/:page(launch|terminal|bridge|tools|docs|portfolio|bundle)", ...inkHas, destination: `${basePath}/ink/:page`, basePath: false, permanent: false },
+      // what people type outside the basePath: inklauncher.fun/launch, /ink/launch, /token/0x…, /0x…, and anything mistyped
+      ...(basePath ? [
+        { source: "/:page(launch|terminal|bridge|tools|docs|portfolio|bundle|airdrop)", destination: `${basePath}/ink/:page` },
+        { source: "/ink/:rest*", destination: `${basePath}/ink/:rest*` },
+        ...["/token/:addr(0x[0-9a-fA-F]{40})", "/:addr(0x[0-9a-fA-F]{40})"].map((source) => ({ source, destination: `${basePath}/ink/token/:addr` })),
+        { source: `/:path((?!${basePath.slice(1)}(?:/|$)|_next(?:/|$)|_vercel(?:/|$)|api(?:/|$))[^.]+)`, destination: `${basePath}/ink` },
+      ].map((r) => ({ ...r, ...inkHas, basePath: false, permanent: false })) : []),
       { source: "/", ...inkHas, destination: "/ink", permanent: false },
       { source: "/token/:addr(0x[0-9a-fA-F]{40})", ...inkHas, destination: "/ink/token/:addr", permanent: false },
       { source: "/create", ...inkHas, destination: "/ink/launch", permanent: false },
@@ -327,6 +346,23 @@ const nextConfig = {
     const homeChain = (process.env.NEXT_PUBLIC_HOME_CHAIN ?? "").trim();
     const served = (process.env.NEXT_PUBLIC_CHAINS ?? "").split(",").map((x) => x.trim());
     const homeChainDest = /^[a-z0-9-]+$/.test(homeChain) && served.includes(homeChain) ? `/chain/${homeChain}` : "/unipad";
+    if (inkOnlyBuild(served)) {
+      return {
+        beforeFiles: [
+          // (the shared file at this address describes another site)
+          ...["/llms.txt", "/llms-full.txt"].map((source) => ({ source, destination: "/ink/llms.txt" })),
+          { source: `/api/:path((?!(?:${INK_API.join("|")})(?:/|$)).+)`, destination: "/api/closed" },
+          // not an address at all
+          { source: "/ink/token/:path((?!0x[0-9a-fA-F]{40}(?:/|$)).+)", destination: "/ink/lost" },
+          // A token page is one kept copy for people. A link preview gets the token as it reads at that moment: X keeps the
+          // first one it sees for days, and a link is often shared a second after the launch.
+          { source: "/ink/token/:address(0x[0-9a-fA-F]{40})", has: [{ type: "header", key: "user-agent", value: LINK_READERS }], destination: "/ink/token/:address/preview" },
+        ],
+        afterFiles: [],
+        // Nothing matched (a mistyped address, an old link): INK Launcher's own "not found" page, with a 404.
+        fallback: [{ source: "/:path((?!api/|_next/).*)", destination: "/ink/lost" }],
+      };
+    }
     const guard = "https://drainer-guard.vercel.app";
     // (same hosts as redirects() above and lib/site.ts STARKPAD_HOST_RE)
     const starkpad = [{ type: "host", value: "(?:www\\.)?starkpad\\.fun|starkpad\\.unipad\\.club" }];
@@ -343,7 +379,7 @@ const nextConfig = {
         { source: "/llms.txt", has: starkpad, destination: "/starkpad-llms.txt" },
         { source: "/llms-full.txt", has: starkpad, destination: "/starkpad-llms.txt" },
       ],
-      afterFiles: [
+      afterFiles: inkOnlyBuild(served) ? [] : [
         { source: "/guard", destination: `${guard}/guard`, basePath: false },
         { source: "/guard/:path*", destination: `${guard}/guard/:path*`, basePath: false },
       ],

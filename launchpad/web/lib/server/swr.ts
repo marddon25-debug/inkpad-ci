@@ -1,4 +1,5 @@
 import "server-only";
+import { behind } from "./behind";
 
 // Stale-while-revalidate memo for slow server reads: a fresh answer comes from memory; a stale one is
 // returned at once while ONE refresh runs in the background; only a cold key waits. Concurrent callers
@@ -38,7 +39,12 @@ function evict(now: number) {
   while (slots.size > MAX || (total > SWR_MAX_BYTES && slots.size > 1)) drop(slots.keys().next().value!);
 }
 
-export async function swr<T>(key: string, freshMs: number, staleMs: number, load: () => Promise<T>): Promise<T> {
+/** How long an answer with a part unread is kept: long enough for one crowd, short enough to heal by the next poll. */
+export const WEAK_MS = 2_000;
+
+/** `weak` says an answer has a part that did not read. It is kept for WEAK_MS and never served stale, and it does not take
+ *  the place of a whole answer that may still be shown. */
+export async function swr<T>(key: string, freshMs: number, staleMs: number, load: () => Promise<T>, weak?: (v: T) => boolean): Promise<T> {
   const now = Date.now();
   let s = slots.get(key) as Slot<T>;
   if (s && s.until <= now) { drop(key); s = undefined; }
@@ -48,7 +54,10 @@ export async function swr<T>(key: string, freshMs: number, staleMs: number, load
     if (!f) {
       f = load().then((v) => {
         const at = Date.now();
-        touch(key, { at, v, bytes: swrWeight(v), until: at + Math.max(freshMs, staleMs) });
+        const thin = !!weak && weak(v);
+        const had = slots.get(key) as Slot<T>;
+        if (thin && had && had.until > at && !weak!(had.v)) return had.v;
+        touch(key, { at, v, bytes: swrWeight(v), until: at + (thin ? WEAK_MS : Math.max(freshMs, staleMs)) });
         evict(at);
         return v;
       }).finally(() => flights.delete(key));
@@ -57,7 +66,7 @@ export async function swr<T>(key: string, freshMs: number, staleMs: number, load
     return f;
   };
   if (s && age < freshMs) { touch(key, s); return s.v; }
-  if (s && age < staleMs) { refresh().catch(() => {}); return s.v; }
+  if (s && age < staleMs) { behind(refresh()); return s.v; }
   return refresh();
 }
 

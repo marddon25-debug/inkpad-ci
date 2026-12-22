@@ -10,7 +10,7 @@
 //   SellHelp         the sell side's way home: switch network in one click, or bring gas.
 import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { formatUnits, getAddress, isAddress } from "viem";
+import { formatUnits, getAddress, isAddress, parseUnits } from "viem";
 import { useAccount, useBalance } from "wagmi";
 import { switchChain } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
@@ -47,8 +47,11 @@ export function useRelayServes(chainId: number): boolean | null {
   const [v, setV] = useState<boolean | null>(null);
   useEffect(() => {
     let alive = true;
-    relayPadChains().then((l) => { if (alive) setV(l.some((c) => c.chainId === chainId && c.relay)); }, () => { if (alive) setV(false); });
-    return () => { alive = false; };
+    let again: ReturnType<typeof setTimeout> | undefined;
+    // (the question did not get through: not known, asked again; it is no "no")
+    const ask = (n: number) => { relayPadChains().then((l) => { if (alive) setV(l.some((c) => c.chainId === chainId && c.relay)); }, () => { if (alive && n < 5) again = setTimeout(() => ask(n + 1), 3_000 * n); }); };
+    ask(1);
+    return () => { alive = false; clearTimeout(again); };
   }, [chainId]);
   return v;
 }
@@ -144,7 +147,9 @@ const STATE_TEXT: Record<FillState, string> = { waiting: "Waiting for your depos
  * the direct buy), so the minimum-out and the on-chain fees are exactly the direct buy's; the
  * paying chain is charged that plus Relay's fee, shown before signing.
  */
-export function RelayBuyBox({ chainKey, chainLabel, chainId, token, symbol, amount, slippageBps, onSlippage, origin, payAsset, onDone, compact = false }: {
+export function RelayBuyBox({ chainKey, chainLabel, chainId, token, symbol, amount, slippageBps, onSlippage, origin, payAsset, onDone, compact = false, held = null }: {
+  /** what the paying wallet holds of `origin`'s coin; null = not known, and then nothing is claimed */
+  held?: bigint | null;
   chainKey: string; chainLabel: string; chainId: number; token: string; symbol: string; amount: string; slippageBps: number;
   /** Shows the slippage gear; the caller keeps the default and the clamp. */
   onSlippage?: (bps: number) => void;
@@ -261,6 +266,9 @@ export function RelayBuyBox({ chainKey, chainLabel, chainId, token, symbol, amou
     { label: "App fee", bps: appFeeCharged ? appFeeLive.bps : 0, amount: appFeeCharged ? `${fmtUnits(q.appFee!, inputs.qdec)} ${payAsset}` : undefined },
     { label: "Platform fee", bps: onchain ? onchain.platformBps : null },
   ] : null;
+  // (the same coin on both sides: what is typed is what is paid, known before any quote)
+  const over = () => { try { return origin.symbol === payAsset && parseUnits(amount, origin.decimals) > held!; } catch { return false; } };
+  const lacks = held !== null && (q ? BigInt(q.in.amount) > held : over());
   const relayUsd = q && (q.fees.relayerUsd !== null || q.fees.gasUsd !== null) ? usd((q.fees.relayerUsd ?? 0) + (q.fees.gasUsd ?? 0)) : null;
 
   if (!payer) {
@@ -319,9 +327,9 @@ export function RelayBuyBox({ chainKey, chainLabel, chainId, token, symbol, amou
           <SwitchToChain chainId={chainId} chainLabel={chainLabel} reason="buy" />
         )
       ) : (
-        <button type="button" onClick={() => void buy()} disabled={!q || !!busy || loading} className="btn-primary btn-lg mt-3 w-full">
+        <button type="button" onClick={() => void buy()} disabled={!q || !!busy || loading || lacks} className="btn-primary btn-lg mt-3 w-full">
           {busy ? <span className="flex items-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> {busy}</span>
-            : `Pay with ${origin.symbol} on ${origin.chain}`}
+            : lacks ? `Not enough ${origin.symbol} on ${origin.chain}` : `Pay with ${origin.symbol} on ${origin.chain}`}
         </button>
       )}
       <span hidden>{payAsset}</span>

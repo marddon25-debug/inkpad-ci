@@ -28,20 +28,6 @@ function pins(host: HTMLElement) {
 }
 const withPins = (f: (s: Stage, pin: ReturnType<typeof pins>) => ReturnType<Scene>): Scene => { let p: ReturnType<typeof pins> | null = null; return (s) => f(s, (p ??= pins(s.host))); };
 
-/** Bridge: drops cross from one shore to the other. */
-export const bridgeScene = (): Scene => withPins(({ w, h, t }, pin) => {
-  const R = Math.min(34, h * 0.20), a = { x: w * 0.15, y: h * 0.62 }, b = { x: w * 0.85, y: h * 0.62 }, shapes: Shape[] = [];
-  let inb = 0;
-  for (let i = 0; i < 7; i++) {
-    const p = (t * 0.20 + i / 7) % 1, e = p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p), x = mix(a.x, b.x, e), y = mix(a.y, b.y, e) - Math.sin(e * 3.1416) * h * 0.34;
-    shapes.push({ x, y, r: h * (0.03 + 0.045 * Math.sin(p * 3.1416)), k: 22, tint: 0.2 + 0.8 * e });
-    inb += Math.exp(-Math.pow((p - 0.97) * 14, 2));
-  }
-  shapes.push({ x: a.x, y: a.y, r: R * 0.92, k: 30, tint: 0 }, { x: b.x, y: b.y, r: R + inb * 3.5, k: 30, tint: 0 });
-  pin("from", a.x, a.y); pin("to", b.x, b.y, 1, 1 + inb * 0.06);
-  return { shapes, bevel: 18, glow: 0.3 };
-});
-
 /** Radii (as a part of the picture's height) for a list of weights: each drop's AREA is its share, so a wallet with twice
  *  as much is twice as big, not four times. A very small one is kept big enough to see. */
 export function dropRadii(weights: readonly number[], max = 12): number[] {
@@ -151,6 +137,6 @@ export const keysScene = (): Scene => {
 
 /** The pictures a page can name, and the moment each one's still shows (public/ink-stills): the live picture starts there,
  *  so it takes over from the still without a jump. */
-export const SCENES = { bridge: bridgeScene, keys: keysScene };
+export const SCENES = { keys: keysScene };
 export type SceneName = keyof typeof SCENES;
-export const STILL_AT: Record<SceneName, number> = { bridge: 2.1, keys: 1.6 };
+export const STILL_AT: Record<SceneName, number> = { keys: 1.6 };

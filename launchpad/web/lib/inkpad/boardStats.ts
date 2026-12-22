@@ -4,12 +4,13 @@ export const INK_BOARD_MAX = 60;
 export interface InkBoardStat { volume24hUsd: number | null; holders: number | null; createdAt: number | null; changePct: number | null }
 
 export function inkBoardStat(
-  m: { volume24hUsd: number; holders: number; priceChange24hPct: number; tradesUnread: boolean; holdersUnread: boolean } | null,
+  /** `usdUnread`: there were trades, but what the coin they were paid in is worth did not read */
+  m: { volume24hUsd: number; holders: number; priceChange24hPct: number; tradesUnread: boolean; holdersUnread: boolean; usdUnread?: boolean } | null,
   createdAt: number | null,
 ): InkBoardStat {
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   return {
-    volume24hUsd: m && !m.tradesUnread ? num(m.volume24hUsd) : null,
+    volume24hUsd: m && !m.tradesUnread && !m.usdUnread ? num(m.volume24hUsd) : null,
     changePct: m && !m.tradesUnread ? num(m.priceChange24hPct) : null,
     holders: m && !m.holdersUnread ? num(m.holders) : null,
     createdAt: createdAt && createdAt > 0 ? createdAt : null,

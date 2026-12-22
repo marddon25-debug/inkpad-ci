@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { INKPAD } from "@/lib/inkpad/site";
 import { CHAINS } from "@/lib/chains";
 import { getTrades, listTokens, tradesUnread } from "@/lib/server/read";
-import { marketData } from "@/lib/server/marketdata";
+import { marketData, marketUnread } from "@/lib/server/marketdata";
 import { swr } from "@/lib/server/swr";
 import { mapLimited } from "@/lib/server/cache";
 import { cdnHeaders } from "@/lib/server/cdnCache";
@@ -22,8 +22,8 @@ const HELD_MS = 8_000;
 /**
  * GET /api/ink-board: the figures a board card shows that the token list does not carry: 24 h volume, 24 h price
  * change, holders and launch time, for the newest INK_BOARD_MAX tokens. Each token's figures are the same read its
- * own page uses (kept 20 s, served up to 5 minutes old while one refresh runs); a figure that did not read is null
- * and the card shows "-". Holders and launch times are counted from the tokens' own transfers, all tokens in one pass.
+ * own page uses (kept 20 s, served up to 5 minutes old while one refresh runs); a figure that did not read is null,
+ * the card shows "-", and such an answer is kept for seconds only. Holders and launch times are counted from the tokens' own transfers, all tokens in one pass.
  */
 export async function GET() {
   const cfg = CHAINS.find((c) => c.key === INKPAD.chainKey);
@@ -36,7 +36,7 @@ export async function GET() {
     const stats: Record<string, ReturnType<typeof inkBoardStat>> = {};
     await mapLimited(tokens, 6, async (t) => {
       const a = t.address.toLowerCase();
-      const market = await swr(`market:${INKPAD.chainKey}:${a}`, 20_000, 300_000, () => marketData(INKPAD.chainKey, t.address)).catch(() => null);
+      const market = await swr(`market:${INKPAD.chainKey}:${a}`, 20_000, 300_000, () => marketData(INKPAD.chainKey, t.address), marketUnread).catch(() => null);
       const bornAt = t.createdAt > 0 ? t.createdAt : await inkBornAt(a, held.get(a)).catch(() => null);
       // The market read stops waiting for a token's trades after 2.5 s, and on a host that sleeps between requests that
       // answer stayed: the card's volume read "-" for good (live 2026-12-22, 3 of 4 tokens). The trades are then read here.
@@ -46,11 +46,12 @@ export async function GET() {
         if (rows && !(rows.length === 0 && tradesUnread(INKPAD.chainKey, t.address))) tape = inkTape24h(rows, Math.floor(Date.now() / 1000));
       }
       stats[a] = inkBoardStat(
-        market ? { volume24hUsd: tape ? tape.volumeBase * market.quoteUsd : market.volume24hUsd, holders: market.holders, priceChange24hPct: tape ? tape.changePct : market.priceChange24hPct, tradesUnread: !tape && isUnread(market, UNREAD_TRADES), holdersUnread: isUnread(market, UNREAD_HOLDERS) } : null,
+        market ? { volume24hUsd: tape ? tape.volumeBase * market.quoteUsd : market.volume24hUsd, holders: market.holders, priceChange24hPct: tape ? tape.changePct : market.priceChange24hPct, tradesUnread: !tape && isUnread(market, UNREAD_TRADES), holdersUnread: isUnread(market, UNREAD_HOLDERS), usdUnread: market.txns24h > 0 && isUnread(market, UNREAD_QUOTE_USD) } : null,
         bornAt,
       );
     });
-    return NextResponse.json({ stats }, { headers: cdnHeaders(10, 60) });
+    const part = Object.values(stats).some((s) => s.volume24hUsd === null || s.changePct === null || s.holders === null);
+    return NextResponse.json({ stats }, { headers: part ? cdnHeaders(3, 10) : cdnHeaders(10, 60) });
   } catch {
     return NextResponse.json({ stats: {} }, { status: 503, headers: { "cache-control": "no-store" } });
   }

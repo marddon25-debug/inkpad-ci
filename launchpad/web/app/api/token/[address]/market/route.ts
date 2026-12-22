@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { swr } from "@/lib/server/swr";
-import { marketData } from "@/lib/server/marketdata";
+import { marketData, marketUnread } from "@/lib/server/marketdata";
 import { arcLauncherMarket } from "@/lib/server/arcLauncherRead";
 import { isMoveChain } from "@/lib/server/moveRead";
 import { apiFail, callerIp } from "@/lib/server/apiError";
@@ -38,8 +38,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
     const market = await swr(`market:${chain}:${address.toLowerCase()}`, chain === "arc-mainnet" ? 3_000 : 10_000, 120_000, async () => {
       const arc = chain === "arc-mainnet" ? await arcLauncherMarket(address).catch(() => null) : null;
       return arc ?? (await marketData(chain, address));
-    });
-    return NextResponse.json({ market }, { headers: cdnHeaders(30, 300) });
+    }, marketUnread);
+    // (an answer with a "-" in it lives for seconds on the CDN too: enough for a crowd, gone by the next poll)
+    return NextResponse.json({ market }, { headers: marketUnread(market) ? cdnHeaders(2, 5) : cdnHeaders(30, 300) });
   } catch (e: any) {
     return apiFail("read", e, { market: null });
   }

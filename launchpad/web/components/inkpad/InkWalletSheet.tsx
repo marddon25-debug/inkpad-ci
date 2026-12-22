@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { ArrowRight, Check, Close, Copy, ExternalLink, Refresh } from "@/components/icons";
+import { ArrowRight, CaretDown, Check, Close, Copy, ExternalLink, Refresh } from "@/components/icons";
 import { withBase } from "@/lib/basePath";
 import { usePoll } from "@/lib/client/poll";
 import { cancelConnect, checkStillConnected, connectOne, disconnectNet, discoverAll, rescan } from "@/lib/client/wallets/adapters";
@@ -15,7 +15,9 @@ import { CATALOG, evmCovers, shortAddress, walletBrand, type Network, type Walle
 import { closeWalletSheet, setSheet, type HubState } from "@/lib/client/wallets/hub";
 import { useHub, useWalletGroups } from "@/lib/client/wallets/useWallets";
 import { fmtUsdCompact } from "@/lib/format";
+import { artOf } from "@/lib/inkpad/art";
 import { mountWet } from "@/lib/inkpad/motion/ui";
+import { holdWindow, mountPull } from "@/lib/inkpad/motion/window";
 import type { SolidName } from "@/lib/inkpad/motion/solid";
 import { inkPortfolioRows, inkPrices, type InkWallet } from "@/lib/inkpad/portfolio";
 import { INKPAD } from "@/lib/inkpad/site";
@@ -34,7 +36,7 @@ const GET = ["metamask", "rabby", "okx", "coinbase", "trust", "bitget"];
 
 /** The logos of the wallets this window can name before one has shown its own picture (public/ink-icons/wallets). */
 const LOGOS = new Set(["metamask", "okx", "trust", "coinbase", "rabby", "bitget", "phantom", "rainbow", "zerion", "backpack", "walletconnect"]);
-const logoOf = (brand: string) => (LOGOS.has(brand) ? withBase(`/ink-icons/wallets/${brand}.webp`) : undefined);
+const logoOf = (brand: string) => (LOGOS.has(brand) ? withBase(artOf(`/ink-icons/wallets/${brand}.webp`)) : undefined);
 
 /** A wallet's own picture, or its first letter. */
 function Face({ src, name, size = 44 }: { src?: string; name: string; size?: number }) {
@@ -53,7 +55,7 @@ export function InkWalletSheet() {
   // showed "Connected" and no wallet to pick.
   const [old] = useState(() => (/connecting|pending/.test(hub.progress?.steps[NET]?.state ?? "") ? null : hub.progress));
   const flow = hub.progress === old ? null : hub.progress, landed = flow?.steps[NET]?.state === "done";
-  const panel = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null), top = useRef<HTMLDivElement>(null);
   // where it opened, it stays: the header's own button opens it under itself, any other button in the middle
   const [at] = useState(account ? "right" : "mid");
   // wallets that arrive late are looked for while it is open; a wallet locked elsewhere is asked again
@@ -62,34 +64,15 @@ export function InkWalletSheet() {
   useEffect(() => {
     const el = panel.current;
     if (!el) return;
-    const prev = document.activeElement as HTMLElement | null;
-    el.focus({ preventScroll: true });
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return closeWalletSheet();
-      if (e.key !== "Tab") return;
-      const all = [...el.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), summary")].filter((x) => x.offsetParent !== null);
-      const edge = e.shiftKey ? all[0] : all[all.length - 1];
-      if (all.length && (document.activeElement === edge || !el.contains(document.activeElement) || (e.shiftKey && document.activeElement === el))) { e.preventDefault(); (e.shiftKey ? all[all.length - 1] : all[0]).focus(); }
-    };
-    document.addEventListener("keydown", key);
-    const { overflow } = document.body.style;
-    document.body.style.overflow = "hidden";
-    const wet = mountWet(el);
-    return () => { wet(); document.removeEventListener("keydown", key); document.body.style.overflow = overflow; prev?.focus?.({ preventScroll: true }); };
+    const free = holdWindow(el, closeWalletSheet), wet = mountWet(el), pull = top.current ? mountPull(top.current, el, closeWalletSheet) : () => {};
+    return () => { pull(); wet(); free(); };
   }, []);
-  // phones: pulled down by its top, it goes
-  const pull = useRef<{ y: number; d: number } | null>(null);
-  const drag = {
-    onTouchStart: (e: React.TouchEvent) => { pull.current = { y: e.touches[0].clientY, d: 0 }; },
-    onTouchMove: (e: React.TouchEvent) => { const p = pull.current, el = panel.current; if (!p || !el) return; p.d = Math.max(0, e.touches[0].clientY - p.y); el.style.transition = "none"; el.style.translate = `0 ${p.d}px`; },
-    onTouchEnd: () => { const p = pull.current, el = panel.current; pull.current = null; if (!p || !el) return; el.style.transition = ""; if (p.d > 90) closeWalletSheet(); else el.style.translate = ""; },
-  };
   const title = account ? "Your wallet" : landed ? "Connected" : conn ? "Switch wallet" : "Connect a wallet";
   return (
     <div className="lq lq-wal" data-wallet-sheet data-ink-wallet-sheet={account ? "account" : "connect"}>
       <div className="lq-wal-veil" onClick={closeWalletSheet} aria-hidden />
       <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="lq-wal-in" data-at={at}>
-        <div className="lq-wal-top f-lit" data-wet="4" {...drag}>
+        <div ref={top} className="lq-wal-top f-lit" data-wet="4">
           <i className="lq-wal-grip" aria-hidden />
           <InkSolid key={account ? "a" : "c"} name={account ? "ether" : "wallet"} eager />
           <button type="button" onClick={closeWalletSheet} aria-label="Close" className="lq-wal-x"><Close size={17} /></button>
@@ -167,7 +150,7 @@ function Pick({ hub, flow, conn }: { hub: HubState; flow: HubState["progress"]; 
       {!here.length ? (phone ? <CopyLink /> : <Again text="Look again" />) : null}
       {conn ? <p className="lq-wal-small">Another account in {conn.name}? Pick it in {conn.name} itself.</p> : null}
       {here.length && !phone && get.length ? (
-        <details className="lq-wal-more" data-more-wallets><summary>Get another wallet <span aria-hidden>&#9662;</span></summary><Get /><Again text="Installed one just now? Look again" /></details>
+        <details className="lq-wal-more" data-more-wallets><summary>Get another wallet <CaretDown aria-hidden size={14} /></summary><Get /><Again text="Installed one just now? Look again" /></details>
       ) : null}
       <p className="lq-wal-small" data-which-chains>For {walletChainNames()}. Connecting only shares your address.</p>
     </>
@@ -193,8 +176,8 @@ function Row({ g, hub, flow, last }: { g: WalletGroup; hub: HubState; flow: HubS
 function CopyLink() {
   const [said, setSaid] = useState("");
   return (
-    <button type="button" className="lq-wal-line" onClick={() => navigator.clipboard?.writeText(window.location.href).then(() => setSaid("Copied. Paste it in your wallet's browser"), () => setSaid("Copy it from the address bar"))}>
-      <Copy size={16} />{said || "Another wallet: copy this link"}
+    <button type="button" className="lq-wal-line" onClick={() => navigator.clipboard?.writeText(window.location.href).then(() => setSaid("Copied. Paste it in your wallet"), () => setSaid("Copy it from the address bar"))}>
+      <Copy size={16} />{said || "Kraken or another app: copy link"}
     </button>
   );
 }
@@ -215,7 +198,7 @@ function Sum({ conn }: { conn: Conn }) {
   return (
     <>
       <span className="lq-wal-who"><Face src={conn.icon || logoOf(conn.brand)} name={conn.name} size={26} />{conn.name}</span>
-      {total ? <div key={total} className="lq-num lq-roll lq-wal-sum" data-ink-wallet-total>{total}</div> : <div className="skeleton my-[5px] h-[36px] w-[132px] !rounded-[14px]" />}
+      {total ? <div key={total} className="lq-num lq-roll lq-wal-sum" data-ink-wallet-total>{total}</div> : <div className="skeleton my-[5px] h-[36px] w-[132px] !rounded-full" />}
       <div className="lq-wal-eth">{held ? held.eth.replace(" (incl. wrapped)", "") : error ? "-" : "…"} on {INKPAD.chainLabel}</div>
       <div className="lq-wal-addr">
         <button type="button" aria-label="Copy your address" title={conn.address} onClick={() => navigator.clipboard?.writeText(conn.address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {})}>
@@ -230,9 +213,10 @@ function Sum({ conn }: { conn: Conn }) {
 function Account({ conn, hub }: { conn: Conn; hub: HubState }) {
   const { held } = useHeld(conn.address);
   const all = hub.values?.nets[NET];
+  const chains = all?.of && (all.read ?? all.of) < all.of ? `${all.read} of ${all.of} chains` : "all chains";
   const go: { href: string; icon: SolidName; name: string; sub: string; title?: string }[] = [
     { href: "/ink/portfolio", icon: "wallet", name: "Portfolio", sub: held && !held.unreadHoldings ? `${held.rows.length} token${held.rows.length === 1 ? "" : "s"}${held.tokensUsd === null ? "" : ` · ${fmtUsdCompact(held.tokensUsd)}`}` : "Your tokens" },
-    { href: "/ink/bridge", icon: "bridge", name: "Bridge", sub: typeof all?.usd === "number" ? `${fmtUsdCompact(all.usd)} in coins on all chains` : `Bring ETH to ${INKPAD.chainLabel}`, title: all?.detail },
+    { href: "/ink/bridge", icon: "bridge", name: "Bridge", sub: typeof all?.usd === "number" ? `${fmtUsdCompact(all.usd)} in coins on ${chains}` : `Bring ETH to ${INKPAD.chainLabel}`, title: all?.detail },
   ];
   return (
     <>

@@ -90,7 +90,9 @@ export function TokenChart({
   const net = geckoTerminalNetwork(chainId);
   // GeckoTerminal's candles are in USD: drawn only on a USD chart (with the quote's USD price unread
   // the trades stay in the quote asset, and the two would not line up).
-  const useGt = !!net && hasPool && isPool(pool) && usd;
+  // (INK: its pools live inside one Uniswap contract, so the address asked for here is the pad's hook, which has no chart
+  // of its own there. The house candles are this token's own trades from the first one on.)
+  const useGt = !!net && hasPool && isPool(pool) && usd && padCandles?.chain !== "ink-mainnet";
   const gt = useGtOhlcv(useGt ? net! : "", useGt ? pool.toLowerCase() : "", useGt ? token.toLowerCase() : "");
   const pad = usePadCandles(padCandles?.chain ?? "", token, padCandles?.k ?? 1, !useGt && !!padCandles && padCandles.k > 0);
   const hasGt = Object.values(gt.data).some((b) => b && b.length > 0) || Object.values(pad.data).some((b) => b && b.length > 0);

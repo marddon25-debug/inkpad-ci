@@ -92,7 +92,7 @@ export function InkTerminal() {
         </div>
       </aside>
       <div className="min-w-0">
-        {open ? <InkTokenPage key={open} address={open} embedded />
+        {open ? <InkTokenPage key={open} address={open} known={openTok} embedded />
           : tokens && tokens.length === 0 ? <div className="ink-panel p-8 text-center text-[14px] text-mut">No token has launched on {INKPAD.name} yet.</div>
           : <div className="space-y-4" aria-busy="true"><Skeleton className="h-[72px] w-full rounded-2xl" /><Skeleton className="h-[460px] w-full rounded-2xl" /></div>}
       </div>

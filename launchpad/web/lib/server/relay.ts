@@ -49,6 +49,8 @@ export interface RelayPadChain { key: string; chainId: number; label: string; re
 /** Our EVM pad chains, each marked by whether Relay serves it as a destination. */
 export async function relayPadChains(): Promise<RelayPadChain[]> {
   const rc = await relayChains().catch(() => []);
+  // (its list did not come: that is not "Relay serves none of them", which a page then kept for the whole visit)
+  if (!rc.length) throw bad("Relay's chain list could not be read just now.", 503);
   const ids = new Set(rc.filter((c) => c.vmType === "evm").map((c) => c.id));
   return CHAINS.filter((c) => c.kind !== "move" && c.mainnet).map((c) => ({ key: c.key, chainId: c.chainId, label: c.label, relay: ids.has(c.chainId) }));
 }

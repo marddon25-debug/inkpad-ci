@@ -3,6 +3,7 @@ import { createPublicClient, createWalletClient, defineChain, fallback, http, ty
 import { privateKeyToAccount } from "viem/accounts";
 import { requireChain, quotesFor, curveGraduatorFor, type LaunchpadChain, type QuoteAsset } from "../chains";
 import { serverRpcPolicy } from "../rpcPolicy";
+import { INK_SPARE, inkNodes } from "../inkpad/nodes";
 import { elysiumReadTransport } from "./elysiumTransport";
 
 // ---- Dev / server-signing wallet ----
@@ -116,6 +117,8 @@ const RPC_FETCH = { fetchOptions: { cache: "no-store" } } as const;
 export const READ_FALLBACKS: Record<string, string[]> = {
   // Measured 2026-10-26: Tenderly 59 ms (full history), Blockdaemon 64 ms (prunes old blocks), arc.io 81 ms.
   "arc-mainnet": ["https://arc.gateway.tenderly.co", "https://rpc.blockdaemon.mainnet.arc.io", "https://rpc.mainnet.arc.io"],
+  // Its one configured node refusing a call used to take prices, holders and token pages with it (lib/inkpad/nodes.ts).
+  "ink-mainnet": [...INK_SPARE],
 };
 
 const cache = new Map<string, ChainClients>();
@@ -159,7 +162,7 @@ export function clientsFor(chainKey: string | null | undefined): ChainClients {
   // of 12 parallel calls. It keeps only recent history (a historical call is refused there and
   // falls through to the next endpoint), so it is a fallback, never the primary.
   const extra = (READ_FALLBACKS[cfg.key] ?? []).filter((u) => u !== rpc.primary);
-  const readTransport = cfg.chainId === 99901 ? elysiumReadTransport(rpc.primary) : extra.length
+  const readTransport = cfg.chainId === 99901 ? elysiumReadTransport(rpc.primary) : cfg.key === "ink-mainnet" ? inkNodes(rpc.primary) : extra.length
     ? fallback([http(rpc.primary, { ...RPC_FETCH, retryCount: 1, retryDelay: 300 }), ...extra.map((u) => http(u, { ...RPC_FETCH, retryCount: 2, retryDelay: 300 }))])
     : http(rpc.primary, readOpts);
   const publicClient = createPublicClient({ chain, transport: readTransport }) as PublicClient;
@@ -171,7 +174,7 @@ export function clientsFor(chainKey: string | null | undefined): ChainClients {
   const logClient = cfg.blockscout
     ? (createPublicClient({ chain, transport: http(`${cfg.blockscout}/api/eth-rpc`, RPC_FETCH) }) as PublicClient)
     : cfg.logRpcUrl
-      ? (createPublicClient({ chain, transport: http(cfg.logRpcUrl, RPC_FETCH) }) as PublicClient)
+      ? (createPublicClient({ chain, transport: cfg.key === "ink-mainnet" ? inkNodes(cfg.logRpcUrl, true) : http(cfg.logRpcUrl, RPC_FETCH) }) as PublicClient)
       : archiveClient;
 
   const clients: ChainClients = {

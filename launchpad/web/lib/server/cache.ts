@@ -3,6 +3,7 @@ import type { Address } from "viem";
 import { after } from "next/server";
 import { KV_ENABLED, kvLoad, kvSave } from "./kv";
 import { isLeader } from "./leader";
+import { behind } from "./behind";
 
 /**
  * Shared server-side primitives. These three were each hand-rolled in 3-7 modules with
@@ -31,6 +32,9 @@ export async function mapLimited<T, R>(xs: T[], n: number, f: (x: T, i: number) 
   return out;
 }
 
+/** How long an answer with a part unread is kept (see SwrOptions.weak). */
+const WEAK_MS = 2_000;
+
 export type SwrOptions = {
   /** Serve straight from cache below this age (ms). */
   fresh: number;
@@ -45,6 +49,11 @@ export type SwrOptions = {
    * A genuine cold miss still throws either way - there is nothing to serve.
    */
   serveStaleOnError?: boolean;
+  /**
+   * An answer with a part that did not read. It is kept for WEAK_MS only (then the next caller waits for a new one instead
+   * of being handed the same gap), and it never takes the place of a whole answer still inside `stale`.
+   */
+  weak?: (data: unknown) => boolean;
   /**
    * Optional shared KV backing (Vercel KV). A serverless instance starts with an empty
    * in-memory map, so its first viewer pays the full cold compute; with KV set, a cold miss
@@ -79,9 +88,9 @@ export type SwrCache<A extends unknown[], R> = {
  */
 export function swrCache<A extends unknown[], R>(
   compute: (key: string, ...args: A) => Promise<R>,
-  { fresh, stale, max = 500, serveStaleOnError = false, kv }: SwrOptions,
+  { fresh, stale, max = 500, serveStaleOnError = false, kv, weak }: SwrOptions,
 ): SwrCache<A, R> {
-  const cache = new Map<string, { at: number; data: R }>();
+  const cache = new Map<string, { at: number; data: R; thin?: boolean }>();
   const inflight = new Map<string, Promise<R>>();
   const lastKvWrite = new Map<string, number>();
 
@@ -100,7 +109,8 @@ export function swrCache<A extends unknown[], R>(
 
   const read = async (key: string, ...args: A): Promise<R> => {
     const cached = cache.get(key);
-    const age = cached ? Date.now() - cached.at : Infinity;
+    const held = cached ? Date.now() - cached.at : Infinity;
+    const age = cached?.thin && held >= WEAK_MS ? Infinity : held;
     if (cached && age < fresh) return cached.data;
 
     const run = () => {
@@ -108,7 +118,10 @@ export function swrCache<A extends unknown[], R>(
       if (!p) {
         p = compute(key, ...args)
           .then((data) => {
-            cache.set(key, { at: Date.now(), data });
+            const thin = !!weak && weak(data);
+            const had = cache.get(key);
+            if (thin && had && !had.thin && Date.now() - had.at < stale) return had.data;
+            cache.set(key, { at: Date.now(), data, thin });
             if (cache.size > max) {
               const oldest = [...cache.entries()].sort((a, b) => a[1].at - b[1].at);
               for (let i = 0; i < oldest.length - max; i++) { cache.delete(oldest[i][0]); lastKvWrite.delete(oldest[i][0]); }
@@ -146,12 +159,7 @@ export function swrCache<A extends unknown[], R>(
     }
 
     if (cached && age < stale) {
-      const p = run().catch(() => {}); // see "stale never rejects" above
-      try {
-        after(() => p);
-      } catch {
-        /* not in a request */
-      }
+      behind(run()); // see "stale never rejects" above
       return cached.data;
     }
     if (cached && serveStaleOnError) return run().catch(() => cached.data);

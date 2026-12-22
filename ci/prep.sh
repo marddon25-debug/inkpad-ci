@@ -7,6 +7,9 @@
 #
 #   zsh prep.sh            assemble + scan (prints FOUND/PEM/KEYLIKE/TOKEN lines if anything looks secret)
 #   PUSH=1 zsh prep.sh     also commit and push (refused if the scan found anything)
+#   HELD=<commit> zsh prep.sh <patch ...>   the same without reading the live trees: every shared file as that pushed
+#                          commit has it, this overlay's own files, and the named patches (the ones not pushed yet).
+#                          What other work is in the middle of changing in the live trees then never gets in here.
 set -e
 setopt pipefail
 O=${0:A:h:h}                                   # the overlay root
@@ -15,6 +18,16 @@ R=${INKPAD_CI_REPO:-/Users/shinshi/inkpad-ci/repo}
 mkdir -p $R; cd $R; [[ -d .git ]] || git init -q -b main
 find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 
+if [[ -n $HELD ]]; then
+# ── what was pushed: all of it but INK Launcher's own files (deploy/hold.sh lists them), which come from the overlay below ──
+OWN=$(sed -n "s/^OWN='\(.*\)'\$/\1/p" $O/deploy/hold.sh); [[ -n $OWN ]] || { echo "deploy/hold.sh names no own files"; exit 1; }
+export GIT_INDEX_FILE=$(mktemp -d)/index
+git read-tree $HELD
+git ls-files -z | grep -zvE "$OWN" | git checkout-index -f -z --stdin
+unset GIT_INDEX_FILE
+W=launchpad/web; [[ -f $W/package.json ]] || { echo "nothing came out of $HELD"; exit 1; }
+echo "shared files as pushed in ${HELD:0:8}"
+else
 # ── contracts: Solidity, deps, the deploy kit. No env files, no build output, no non-EVM trees. ──
 mkdir -p launchpad/contracts
 rsync -a \
@@ -53,18 +66,20 @@ mkdir -p $W/cairo/scripts; for f in migration-v3-lib.mjs migration-v3-plan.mjs; 
 
 # the feature list the shared nav test reads (scripts/nav-coverage.test.mjs)
 cp $P/*_FEATURES.md launchpad/
+fi
 
 # ── the overlay: INK Launcher's own files, then its edits to shared files ──
 rsync -a --exclude '.DS_Store' $O/web/ $W/
 [[ -d $O/contracts ]] && rsync -a --exclude '.DS_Store' $O/contracts/ launchpad/contracts/
-for pf in $O/patches/*.patch(N); do
+if [[ -n $HELD ]]; then PF=($O/patches/${^@}); else PF=($O/patches/*.patch(N)); fi
+for pf in $PF; do
   git apply --directory=launchpad --whitespace=nowarn $pf || { echo "PATCH FAILED: $pf (the shared file moved; refresh the patch)"; exit 1; }
   echo "patched: ${pf:t}"
 done
 # ── the live deploy's addresses (2026-12-18): the kit's rewire.py writes them into THIS copy of the site config ──
 LIVE=${INK_LIVE_MANIFEST:-$O/deploy/live-2026-12-18/manifest.env}
 if [[ -f $LIVE ]]; then
-  python3 launchpad/contracts/ops/pad-v3.1-2026-10-09/rewire.py $LIVE --only ink-mainnet --web $W | tail -3
+  [[ -n $HELD ]] || python3 launchpad/contracts/ops/pad-v3.1-2026-10-09/rewire.py $LIVE --only ink-mainnet --web $W | tail -3
   grep -q "launchpad: \"$(grep -a '^PAD_INK_MAINNET_launchpad=' $LIVE | tail -1 | cut -d= -f2)\"" $W/lib/chains.ts || { echo "REWIRE FAILED: the live pad is not in lib/chains.ts"; exit 1; }
   echo "rewired: live Ink addresses from ${LIVE:t}"
 fi

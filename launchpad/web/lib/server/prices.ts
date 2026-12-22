@@ -2,6 +2,7 @@ import "server-only";
 import { geckoTerminalNetwork } from "@/lib/chains";
 import { mirrorByAddress } from "@/lib/mirrors";
 import { mirrorUsd } from "./mirrors";
+import { behind } from "./behind";
 
 // USD pricing for quote assets. The launchpad denominates prices in the pairing (quote)
 // asset - WETH, WBNB, WXPL or a dollar stablecoin. To show USD, convert:
@@ -58,6 +59,7 @@ const FAIL_TTL = 30_000;
  * Sanity-checked against CoinGecko on 2026-08-02: ETH $1,858 / BNB $582 / XPL $0.076.
  */
 const ASSETS: Record<string, { anchor: number; symbols: readonly string[] }> = {
+  bitcoin: { anchor: 50000, symbols: ["BTC", "KBTC"] }, // kBTC is backed 1:1 by BTC
   ethereum: { anchor: 3000, symbols: ["ETH", "WETH"] },
   binancecoin: { anchor: 600, symbols: ["BNB", "WBNB", "TBNB"] },
   plasma: { anchor: 0.1, symbols: ["XPL", "WXPL"] },
@@ -74,6 +76,23 @@ const ASSETS: Record<string, { anchor: number; symbols: readonly string[] }> = {
   near: { anchor: 5, symbols: ["NEAR", "WNEAR"] }, // NEAR pad (lib/near); verified $5.35 on 2026-10-15
   stellar: { anchor: 0.2, symbols: ["XLM"] }, // Stellar pad (lib/stellar); $0.18 on 2026-10-15
 };
+
+/** The same assets on a large exchange (Coinbase's public spot price, no key), asked FIRST. CoinGecko's free quota is
+ *  counted per address, and every site on one host shares that address: it refused often, and every dollar figure then
+ *  stood on the fixed anchor or was gone. Checked side by side on 2026-12-22: every one within 0.1% of CoinGecko. */
+const SPOT: Record<string, string> = {
+  ethereum: "ETH", bitcoin: "BTC", binancecoin: "BNB", plasma: "XPL", monad: "MON", sui: "SUI", solana: "SOL",
+  "polygon-ecosystem-token": "POL", "avalanche-2": "AVAX", hyperliquid: "HYPE", tron: "TRX", near: "NEAR", stellar: "XLM",
+};
+async function spotUsd(id: string): Promise<number> {
+  const coin = SPOT[id];
+  if (!coin) return 0;
+  const r = await fetch(`https://api.coinbase.com/v2/prices/${coin}-USD/spot`, { cache: "no-store", signal: AbortSignal.timeout(2500), headers: { accept: "application/json" } });
+  if (!r.ok) return 0;
+  const d = ((await r.json()) as { data?: { amount?: string; base?: string; currency?: string } }).data;
+  const usd = Number(d?.amount);
+  return d?.base === coin && d?.currency === "USD" && usd > 0 && Number.isFinite(usd) ? usd : 0;
+}
 
 /** quote symbol (upper-case) -> CoinGecko id. Derived from ASSETS so the two cannot drift. */
 const COIN_BY_SYMBOL = new Map<string, string>(
@@ -102,14 +121,17 @@ async function coinUsd(id: string): Promise<number> {
   // back off after a failure instead of re-asking once per token
   if (Date.now() - (lastFail.get(id) ?? 0) < FAIL_TTL) return hit?.usd || anchor;
   const started = inflight.get(id);
-  if (started) return started;
-  const p = fetchCoinUsd(id).finally(() => inflight.delete(id));
-  inflight.set(id, p);
+  const p = started ?? fetchCoinUsd(id).finally(() => inflight.delete(id));
+  if (!started) inflight.set(id, p);
+  // A price a minute or two old is still the market's: it is used while the next one is fetched, so no page waits for it.
+  if (hit && hit.usd > 0 && Date.now() - hit.at < LIVE_MAX_AGE / 2) { behind(p); return hit.usd; }
   return p;
 }
 
 async function fetchCoinUsd(id: string): Promise<number> {
   const anchor = ASSETS[id].anchor;
+  const spot = await spotUsd(id).catch(() => 0);
+  if (spot > 0) { cache.set(id, { at: Date.now(), usd: spot }); lastFail.delete(id); return spot; }
   try {
     const r = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd`, {
       // `no-store` IS THE FRESHNESS RULE. Next patches `fetch` and, left to itself, persists

@@ -85,25 +85,63 @@ const light = (path, most) => {
   assert.ok(statSync(f).size < most, `${path} is ${statSync(f).size} bytes`);
 };
 test("every liquid picture has its still, none is heavy, and no still is left over", () => {
-  const all = [...NAMES, "story", "hero"];
+  const all = [...NAMES, "story", "hero"], twice = ["hero", "keys", "story"]; // (the large ones: AVIF for today's browsers, WebP for older ones)
   for (const n of all) light(`ink-stills/${n}.webp`, 60_000);
-  light("ink-stills/hero.avif", 30_000); // the page's first picture: today's browsers get this one, older ones the webp
+  for (const n of twice) light(`ink-stills/${n}.avif`, 34_000);
   const kept = readdirSync(new URL("../public/ink-stills/", import.meta.url)).filter((f) => !f.startsWith("."));
-  assert.deepEqual(kept.sort(), ["hero.avif", ...all.map((n) => `${n}.webp`)].sort());
+  assert.deepEqual(kept.sort(), [...twice.map((n) => `${n}.avif`), ...all.map((n) => `${n}.webp`)].sort());
 });
 
-test("every solid icon has its still, large and small, and a program of its own", () => {
+test("every solid icon has its picture, large and small, and a program of its own; none is left over", () => {
   const names = Object.keys(I.SOLIDS);
   assert.ok(names.length >= 10);
   for (const n of names) {
-    light(`ink-icons/${n}.webp`, 40_000);
-    light(`ink-icons/${n}-s.webp`, 9_000);
+    light(`ink-icons/${n}.avif`, 20_000); light(`ink-icons/${n}-s.avif`, 6_000);
+    light(`ink-icons/${n}.webp`, 40_000); light(`ink-icons/${n}-s.webp`, 9_000);
     const src = I.solidSource(n), { view } = I.SOLIDS[n];
     assert.ok(src.startsWith("#version 300 es") && /void main\(\)/.test(src), `${n}: no program`);
     assert.equal((src.match(/\{/g) ?? []).length, (src.match(/\}/g) ?? []).length, `${n}: a brace is left open`);
     assert.ok(view.length === 4 && view.every(Number.isFinite) && view[3] > 0, `${n}: held at ${view}`);
   }
   assert.ok(Number.isFinite(I.SOLID_AT));
+  const kept = readdirSync(new URL("../public/ink-icons/", import.meta.url)).filter((f) => /\.(avif|webp|png|svg)$/.test(f));
+  assert.deepEqual(kept.sort(), [...names.flatMap((n) => [`${n}.avif`, `${n}.webp`, `${n}-s.avif`, `${n}-s.webp`]), "bar.avif", "bar.webp"].sort());
+});
+
+const css = readFileSync(new URL("../app/(inkpad)/ink/inkpad.css", import.meta.url), "utf8"), nav = readFileSync(new URL("../components/inkpad/InkNav.tsx", import.meta.url), "utf8");
+/** Width and height as the WebP file itself says (a picture with transparency: VP8X). */
+const webpSize = (path) => { const b = readFileSync(new URL(`../public/${path}`, import.meta.url)); assert.equal(b.toString("latin1", 12, 16), "VP8X", path); return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1]; };
+
+test("the bottom bar: one light picture holds every layer of its icons, and each icon asks for layers that are there", () => {
+  light("ink-icons/bar.avif", 24_000); light("ink-icons/bar.webp", 30_000);
+  const [w, h] = webpSize("ink-icons/bar.webp"), cells = w / h;
+  assert.ok(Number.isInteger(cells), `${w}x${h}`);
+  assert.ok(css.includes(`calc(var(--c) * 100% / ${cells - 1}) 0 / ${cells * 100}% 100%`), `the page cuts the picture into ${cells} cells`);
+  const bar = [.../const BAR: [^=]*= \{([\s\S]*?)\n\};/.exec(nav)[1].matchAll(/\["(\w+)", (\d+), (\d+)\]/g)].map((m) => ({ name: m[1], from: +m[2], n: +m[3] }));
+  assert.ok(bar.length >= 5);
+  const used = bar.flatMap((b) => Array.from({ length: b.n }, (_, i) => b.from + i));
+  assert.deepEqual([...used].sort((a, b) => a - b), Array.from({ length: cells }, (_, i) => i), "every layer belongs to one icon");
+});
+
+test("the pictures' addresses carry the mark of the very files, so a browser may keep them for good", async () => {
+  const { ART, artOf } = await import("../lib/inkpad/art.ts"), { createHash } = await import("node:crypto");
+  const m = createHash("sha256"), root = fileURLToPath(new URL("../public/", import.meta.url));
+  const under = (d) => readdirSync(root + d, { withFileTypes: true }).filter((e) => !e.name.startsWith(".")).flatMap((e) => (e.isDirectory() ? under(`${d}/${e.name}`) : e.name.includes(".") ? [`${d}/${e.name}`] : []));
+  for (const d of ["ink-icons", "ink-stills"]) for (const f of under(d).sort()) { m.update(f); m.update(readFileSync(root + f)); }
+  assert.equal(ART, m.digest("hex").slice(0, 8), "a picture changed: python3 design/pack_icons.py writes the new mark");
+  assert.equal(artOf("/ink-icons/bar.avif"), `/ink-icons/bar.avif?v=${ART}`);
+  // nobody names one of these pictures without it
+  const src = fileURLToPath(new URL("../", import.meta.url));
+  const files = ["components/inkpad", "app/(inkpad)"].flatMap(function all(d) { return readdirSync(src + d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(`${d}/${e.name}`) : /\.(tsx?|css)$/.test(e.name) ? [`${d}/${e.name}`] : [])); });
+  for (const f of files) for (const l of readFileSync(src + f, "utf8").split("\n")) if (/["'`(]\/ink-(icons|stills)\//.test(l) && !/^\s*(\/\/|\*)/.test(l)) assert.match(l, /artOf\(|<Art at=/, `${f}: ${l.trim().slice(0, 120)}`);
+});
+
+test("what is pressed gives by its size: a pill flattens, a round button shrinks, a card gives a few pixels", async () => {
+  const { give } = await import("../lib/inkpad/motion/press.ts");
+  assert.equal(give(44, 44), "0.9");
+  for (const [w, h] of [[120, 44], [343, 56], [90, 32], [70, 20]]) { const [x, y] = give(w, h).split(" ").map(Number); assert.ok(x >= 1 && (x - 1) * w <= 3.1 && y < 1 && y >= 0.91 && (1 - y) * h <= 4.1, `${w}x${h}: ${x} ${y}`); }
+  for (const [w, h] of [[343, 120], [700, 500], [120, 90]]) { const s = Number(give(w, h)); assert.ok(s >= 0.96 && s < 1 && (1 - s) * Math.max(w, h) <= 6.5, `${w}x${h}: ${s}`); }
+  assert.doesNotMatch(give(0, 0), /NaN|Infinity/);
 });
 
 test("a slow screen gets fewer pixels, but never fewer than the page itself has", async () => {

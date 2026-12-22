@@ -6,6 +6,7 @@ import "server-only";
 // read with extsload (canonical v4 has no StateView on Elysium).
 import { encodeAbiParameters, getAddress, keccak256, parseAbi, type Address, type Hex } from "viem";
 import type { ChainClients } from "./client";
+import { chainSaidNo } from "./chainAnswer";
 
 const PAD = parseAbi(["function router() view returns (address)"]);
 const VENUE = parseAbi([
@@ -35,30 +36,48 @@ async function venueOfPad(c: ChainClients, pad: Address): Promise<V4Venue> {
   return { venue: getAddress(venue), hook: getAddress(hook as Address), pm: getAddress(pm as Address) };
 }
 
-const venues = new Map<number, { at: number; v: V4Venue | null }>();
+const venues = new Map<number, { at: number; keep: number; v: V4Venue | null }>();
+const asking = new Map<number, Promise<V4Venue | null>>();
+const VENUE_KEEP_MS = 600_000;
+/** How soon the question is put again when a node left part of it unanswered. */
+const VENUE_SOON_MS = 5_000;
 const keys = new Map<string, V4Key>();
 
-/** This chain's v4 venue (pad.router() answering hook() + poolManager()), or null for a v3 / v2 pad. Cached 10 min. */
+/** This chain's v4 venue (pad.router() answering hook() + poolManager()), or null for a v3 / v2 pad. Cached 10 min.
+ *  Null is only ever the chain's own answer. A read that did not come back THROWS: kept as "no venue" for ten minutes, it
+ *  hid every token with a pool from the list and from its own page. */
 export async function v4VenueOf(c: ChainClients): Promise<V4Venue | null> {
   const id = Number(c.cfg.chainId);
   const hit = venues.get(id);
-  if (hit && Date.now() - hit.at < 600_000) return hit.v;
-  let v: V4Venue | null = null;
-  if (/^0x[0-9a-fA-F]{40}$/.test(c.addr.launchpad)) {
-    try {
-      const before = Promise.allSettled(c.addr.legacyLaunchpads.map((pad) => venueOfPad(c, pad)));
-      v = await venueOfPad(c, c.addr.launchpad as Address);
-      v.before = (await before).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-      // (a replaced pad that did not answer this time: what is known of it stays)
-      for (const x of hit?.v?.before ?? []) if (!v.before.some((y) => y.venue === x.venue)) v.before.push(x);
-    } catch {
-      // a v3 router has neither view: a v3 pad. (A transport failure lands here too; retried after the cache window,
-      // and a v3 pad's reads are unchanged by a null.)
-      if (hit) return hit.v; // keep a known venue over a blip
-    }
+  if (hit && Date.now() - hit.at < hit.keep) return hit.v;
+  let asked = asking.get(id);
+  if (!asked) {
+    asked = readVenue(c, id, hit?.v ?? null).finally(() => asking.delete(id));
+    asking.set(id, asked);
   }
-  venues.set(id, { at: Date.now(), v });
-  return v;
+  // (a pad's venue never changes: a known one answers at once while the question is put again)
+  if (hit?.v) { asked.catch(() => {}); return hit.v; }
+  return asked;
+}
+
+async function readVenue(c: ChainClients, id: number, known: V4Venue | null): Promise<V4Venue | null> {
+  const keep = (v: V4Venue | null, ms: number) => { venues.set(id, { at: Date.now(), keep: ms, v }); return v; };
+  if (!/^0x[0-9a-fA-F]{40}$/.test(c.addr.launchpad)) return keep(null, VENUE_KEEP_MS);
+  const replaced = Promise.allSettled(c.addr.legacyLaunchpads.map((pad) => venueOfPad(c, pad)));
+  let v: V4Venue;
+  try {
+    v = await venueOfPad(c, c.addr.launchpad as Address);
+  } catch (e) {
+    if (known) return keep(known, VENUE_SOON_MS); // a known venue stands over a blip
+    if (chainSaidNo(e)) return keep(null, VENUE_KEEP_MS); // a v3 router has neither view: a v3 pad
+    throw e;
+  }
+  const before = await replaced;
+  v.before = before.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  // (a replaced pad that did not answer this time: what is known of it stays, and it is asked again soon)
+  for (const x of known?.before ?? []) if (!v.before.some((y) => y.venue === x.venue)) v.before.push(x);
+  const missed = before.some((r) => r.status === "rejected" && !chainSaidNo(r.reason));
+  return keep(v, missed ? VENUE_SOON_MS : VENUE_KEEP_MS);
 }
 
 /** Whether `pool` (getLaunch(token).pool) is this chain's v4 venue hook rather than a v3 pool / v2 pair. */

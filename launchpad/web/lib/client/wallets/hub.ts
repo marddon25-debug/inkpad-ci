@@ -34,7 +34,7 @@ export interface SheetState {
   auto?: boolean;
 }
 
-export interface NetValue { usd: number | null; unread?: string; detail?: string }
+export interface NetValue { usd: number | null; unread?: string; detail?: string; /** chains read, of how many asked */ read?: number; of?: number }
 
 export interface HubState {
   conns: Partial<Record<Network, Conn>>;

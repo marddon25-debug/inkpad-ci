@@ -18,6 +18,7 @@ import { createAtaIx, tokenTransferIx } from "@/lib/solarc/tokenIx";
 import { bulkChain, type BulkChain } from "@/lib/bulk/chains";
 import { withBase } from "@/lib/basePath";
 import { inboxFailure, queueForInbox } from "@/lib/client/inbox";
+import { INK_CHAIN_ID, inkNodes } from "@/lib/inkpad/nodes";
 import { arcGasPrice, solPriorityFee, solSendAll, solUsdcAccountExists, solana, type MidWallet } from "@/lib/client/solarc";
 
 const MULTICALL3: Address = "0xcA11bde05977b3631167028862bE2a173976CA11";
@@ -51,6 +52,7 @@ export function evmClient(c: BulkChain): PublicClient {
       // order = reliability from a busy visitor IP: blockdaemon (c.rpc) and the proxy first, the 429-prone two last
       ? fallback([http(c.rpc, { retryCount: 0, timeout: 6_000 }), ...(typeof window !== "undefined" ? [http(`${window.location.origin}${withBase("/api/arc/rpc")}`, { retryCount: 0, timeout: 8_000 })] : []),
         http("https://rpc.quicknode.mainnet.arc.io", { retryCount: 0, timeout: 6_000 }), http("https://rpc.mainnet.arc.io", { retryCount: 0, timeout: 6_000 })], { retryCount: 2, retryDelay: 300 })
+      : c.chainId === INK_CHAIN_ID ? inkNodes(c.rpc)
       : http(c.rpc, { retryCount: 5, retryDelay: 600 });
     p = createPublicClient({ chain: viemChain(c), transport, ...(NO_MULTICALL.has(c.key) ? {} : { batch: { multicall: true } }) }) as PublicClient; pubs.set(c.key, p);
   }
@@ -193,7 +195,7 @@ const keyWallet = (c: BulkChain, key: Hex) => {
       }),
     });
   }
-  if (!c.inbox) return createWalletClient({ account: privateKeyToAccount(key), chain: viemChain(c), transport: http(c.rpc) });
+  if (!c.inbox) return createWalletClient({ account: privateKeyToAccount(key), chain: viemChain(c), transport: c.chainId === INK_CHAIN_ID ? inkNodes(c.rpc) : http(c.rpc) });
   const rpc = evmClient(c); // reads through the chain's read doors (Elysium: the pinned-head proxy first)
   return createWalletClient({
     account: privateKeyToAccount(key), chain: viemChain(c),

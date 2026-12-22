@@ -1,9 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
+import { CaretDown } from "@/components/icons";
 import { WalletButton } from "@/components/wallet/WalletButton";
+import { withBase } from "@/lib/basePath";
+import { artOf } from "@/lib/inkpad/art";
 import { INKPAD, INKPAD_LINKS, inkActiveTab } from "@/lib/inkpad/site";
 import type { SolidName } from "@/lib/inkpad/motion/solid";
 import { InkMark, InkName } from "./InkBrand";
@@ -16,19 +19,19 @@ const PRIMARY = ["/ink", "/ink/terminal", "/ink/launch", "/ink/bridge", "/ink/po
 
 type Item = { href: string; label: string };
 
-/** The bottom bar's own set of marks, two tones each: what the page is about in full, the rest of it lighter. */
-const soft = { opacity: 0.42 } as const;
-const line = { fill: "none", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" } as const;
-const ICON: Record<string, React.ReactNode> = {
-  "/ink": <><circle cx="12" cy="12" r="9.6" style={soft} /><path d="M17 7 13.9 13.9 7 17l3.1-6.9L17 7Z" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" /></>,
-  "/ink/terminal": <><g style={soft}><rect x="4.2" y="6.4" width="1.6" height="14" rx=".8" /><rect x="2.6" y="9.4" width="4.8" height="7.6" rx="1.7" /><rect x="18.2" y="5" width="1.6" height="13.4" rx=".8" /><rect x="16.6" y="7.6" width="4.8" height="6.6" rx="1.7" /></g><rect x="11.2" y="2.4" width="1.6" height="18" rx=".8" /><rect x="9.6" y="5.6" width="4.8" height="10.4" rx="1.7" /></>,
-  "/ink/launch": <g transform="rotate(40 12 12)"><path style={soft} d="M6.9 11.6 3.9 14.8a1.4 1.4 0 0 0-.4 1v3.4l4.2-2.1ZM17.1 11.6l3 3.2c.3.3.4.6.4 1v3.4l-4.2-2.1ZM9.7 18.8h4.6L12 23.2Z" /><path fillRule="evenodd" d="M12 .9c3.7 2.5 5.4 5.8 5.4 9.9 0 2.3-.5 4.5-1.4 6.6H8c-.9-2.1-1.4-4.3-1.4-6.6C6.6 6.7 8.3 3.4 12 .9Zm0 7a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z" /></g>,
-  "/ink/bundle": <><path {...line} style={soft} strokeWidth="2.3" d="m3.4 12.3 8.6 4.4 8.6-4.4M3.4 16.9l8.6 4.4 8.6-4.4" /><path d="M12 2.7 20.6 7.2 12 11.7 3.4 7.2 12 2.7Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></>,
-  "/ink/bridge": <><path {...line} style={soft} strokeWidth="1.8" d="M2 13.3C4.6 12.4 6.3 9.6 7 5.8c.9 3.9 2.7 5.9 5 5.9s4.1-2 5-5.9c.7 3.8 2.4 6.6 5 7.5M12 12v4M9.6 11.4V16M14.4 11.4V16" /><path {...line} strokeWidth="2.2" d="M2 16.5h20M7 5v15.5M17 5v15.5" /></>,
-  "/ink/portfolio": <><rect x="2.6" y="6.8" width="18.8" height="14" rx="3.8" style={soft} /><path d="M5.2 6.8 15.7 3a2 2 0 0 1 2.7 1.9v1.9Z" /><rect x="14" y="11.3" width="8" height="5" rx="2.5" /></>,
-  more: <><rect x="3.4" y="3.4" width="7.4" height="7.4" rx="2.5" /><rect x="13.2" y="3.4" width="7.4" height="7.4" rx="2.5" style={soft} /><rect x="3.4" y="13.2" width="7.4" height="7.4" rx="2.5" style={soft} /><rect x="13.2" y="13.2" width="7.4" height="7.4" rx="2.5" /></>,
+/** The bottom bar's own solid icons, each in a few layers that move on their own when its tab is touched. All of them are one
+ *  small picture (public/ink-icons/bar.*, drawn by design/bar.ts): the name, the first of its cells there, how many. */
+const BAR: Record<string, readonly [string, number, number]> = {
+  "/ink": ["compass", 0, 2], "/ink/terminal": ["candles", 2, 3], "/ink/launch": ["rocket", 5, 2], "/ink/bundle": ["stack", 7, 3],
+  "/ink/bridge": ["bridge", 10, 2], "/ink/portfolio": ["wallet", 12, 3], more: ["dots", 15, 4],
 };
-const TabIcon = ({ k, size = 23 }: { k: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden>{ICON[k]}</svg>;
+const BAR_ART = { "--bar-avif": `url("${withBase(artOf("/ink-icons/bar.avif"))}")`, "--bar-webp": `url("${withBase(artOf("/ink-icons/bar.webp"))}")` };
+/** `hit` = how often its tab was touched: its layers start over each time. The box itself always stays: a browser sends no
+ *  click when what was pressed is gone by the time it is let go (the layers let the finger through, inkpad.css). */
+function BarIcon({ k, hit }: { k: string; hit: number }) {
+  const [name, from, n] = BAR[k] ?? BAR.more;
+  return <span className="ink-bi" data-i={name} data-play={hit ? "" : undefined} aria-hidden>{Array.from({ length: n }, (_, i) => <i key={`${hit}.${i}`} style={{ "--c": from + i } as React.CSSProperties} />)}</span>;
+}
 
 /** The solid icon beside each entry of the More menu. */
 const MORE_ICON: Record<string, SolidName> = { "/ink/tools": "blocks", "/ink/airdrop": "plane", "/ink/referrals": "links", "/ink/docs": "page" };
@@ -76,12 +79,52 @@ function useBead(active: string) {
   return bar;
 }
 
+/** Tabs that open without a wait: their pages (ready files, all of them) are fetched one by one once this page has nothing
+ *  left to do, unless the reader saves data or is on a slow line. (Any link is also fetched as it is touched: InkTouch.) */
+function useAhead(tabs: readonly string[], path: string | null) {
+  const router = useRouter(), list = tabs.filter((h) => h !== path).join();
+  const todo = useRef(list);
+  todo.current = list;
+  useEffect(() => {
+    const net = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (net?.saveData || /2g|3g/.test(net?.effectiveType ?? "")) return;
+    let id = 0, left: string[] | null = null;
+    const step = () => { left ??= todo.current.split(","); const href = left.shift(); if (!href) return; try { router.prefetch(href); } catch { /* the tap fetches it */ } id = window.setTimeout(step, 700); };
+    const start = () => { id = window.setTimeout(step, 4000); };
+    if (document.readyState === "complete") start(); else window.addEventListener("load", start, { once: true });
+    return () => { window.clearTimeout(id); window.removeEventListener("load", start); };
+  }, [router]);
+}
+
+/** The tab under the finger is the lit one from the moment it is touched, while its page is still on the way; sliding off it
+ *  gives the light back. `hit` counts the touches, so that an icon plays again each time. */
+function useTouch(path: string | null, active: string) {
+  const [want, setWant] = useState<string | null>(null);
+  const [hit, setHit] = useState({ k: "", n: 0 });
+  const wait = useRef(0);
+  const until = (ms: number) => { window.clearTimeout(wait.current); if (ms) wait.current = window.setTimeout(() => setWant(null), ms); };
+  useEffect(() => { setWant((w) => (w === active ? null : w)); }, [path, active]);
+  useEffect(() => () => window.clearTimeout(wait.current), []);
+  return {
+    want, hit,
+    down: (k: string) => {
+      until(0);
+      setHit((h) => ({ k, n: h.n + 1 }));
+      if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(8); // (Android; before a page's first tap the browser refuses it)
+      if (k !== "more") setWant(k);
+    },
+    up: () => until(250), // (a finger lifted somewhere else opens nothing)
+    off: () => { until(0); setWant(null); },
+    go: (k: string) => { until(0); if (k === active) { setWant(null); return; } setWant(k); until(6000); }, // (nor does a page that never comes stay lit)
+  };
+}
+
 function MoreMenu({ items, active, close, className }: { items: Item[]; active: string; close: () => void; className: string }) {
   return (
-    <div role="menu" className={clsx("ink-menu absolute z-50 min-w-[226px] rounded-[26px] p-2", className)} data-ink-more-menu>
+    <div role="menu" className={clsx("ink-menu absolute z-50 min-w-[232px] rounded-[36px] p-2", className)} data-ink-more-menu>
       {items.map((l) => (
         <Link key={l.href} role="menuitem" href={l.href} prefetch={false} onClick={close}
-          className={clsx("flex min-h-[56px] items-center gap-3 rounded-[20px] py-1 pl-2 pr-5 text-[15px] font-bold text-fg transition-colors", active === l.href ? "bg-white/[0.18]" : "hover:bg-white/[0.12]")}>
+          className={clsx("ink-menu-row flex min-h-[56px] items-center gap-3 rounded-full py-1 pl-2 pr-6 text-[15px] font-bold text-fg", active === l.href ? "bg-white/[0.18]" : "hover:bg-white/[0.12]")}>
           <InkIcon name={MORE_ICON[l.href] ?? "blocks"} size={44} />{l.label}
         </Link>
       ))}
@@ -109,12 +152,16 @@ export function InkNav() {
   const bottom = useMenu(path);
   const bead = useBead(moreActive ? "more" : active);
   const tabCls = (on: boolean) => clsx("ink-toptab relative inline-flex min-h-[40px] shrink-0 items-center rounded-full transition-colors [@media(pointer:coarse)]:min-h-[44px]", on ? "text-fg" : "text-mut hover:text-fg");
-  const barCls = (on: boolean) => clsx("ink-tab relative flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] text-[10px] font-semibold leading-none", on ? "ink-tab-on" : "text-mut");
+  const barCls = (on: boolean) => clsx("ink-tab relative flex min-w-0 flex-1 flex-col items-center justify-center text-[10px] font-semibold leading-none", on && "ink-tab-on");
   // phones: Launch in the very middle, three pages either side
   const bar = [...main.filter((l) => l.href !== "/ink/launch")];
   const go = main.find((l) => l.href === "/ink/launch");
   if (go) bar.splice(Math.ceil((main.length + (more.length ? 1 : 0)) / 2) - 1, 0, go);
-  const barAt = moreActive ? bar.length : Math.max(0, bar.findIndex((l) => l.href === active));
+  useAhead([...PRIMARY.slice(1), "/ink", "/ink/bundle", ...more.map((l) => l.href)], path);
+  const touch = useTouch(path, moreActive ? "more" : active);
+  // the lit tab: the open menu, else the one just touched, else the page's own
+  const lit = bottom.open ? "more" : touch.want ?? (moreActive ? "more" : active);
+  const barAt = lit === "more" ? bar.length : Math.max(0, bar.findIndex((l) => l.href === lit));
   return (
     <div className="contents" data-ink-nav>
       <header className="ink-header">
@@ -132,7 +179,7 @@ export function InkNav() {
             {more.length > 0 && (
               <div ref={top.ref} className="relative shrink-0" data-ink-more>
                 <button type="button" aria-haspopup="menu" aria-expanded={top.open} onClick={() => top.setOpen((v) => !v)} data-tab={moreActive ? "on" : ""} className={clsx(tabCls(moreActive || top.open), "gap-1")}>
-                  More <span aria-hidden className={clsx("text-[10px] transition-transform", top.open && "rotate-180")}>&#9662;</span>
+                  More <CaretDown aria-hidden size={14} className={clsx("transition-transform duration-300", top.open && "rotate-180")} />
                 </button>
                 {top.open && <MoreMenu items={more} active={active} close={() => top.setOpen(false)} className="left-0 top-[calc(100%+12px)]" />}
               </div>
@@ -142,18 +189,20 @@ export function InkNav() {
         </div>
       </header>
       {/* phones: every tab, always on screen, in thumb reach (outside the header: its blur would pin the bar to it) */}
-      <nav aria-label="Tabs" className="ink-tabbar fixed z-40 flex items-stretch md:hidden" style={{ "--n": bar.length + (more.length ? 1 : 0), "--at": barAt } as React.CSSProperties} data-mid={bar[barAt]?.href === "/ink/launch" ? "on" : undefined} data-ink-tabbar>
+      <nav aria-label="Tabs" className="ink-tabbar fixed z-40 flex items-stretch md:hidden" style={{ "--n": bar.length + (more.length ? 1 : 0), "--at": barAt, ...BAR_ART } as React.CSSProperties} data-mid={lit === "/ink/launch" ? "on" : undefined} data-lit={lit} data-ink-tabbar>
+        <span aria-hidden className="ink-bead"><i key={touch.hit.n} data-play={touch.hit.n ? "" : undefined} /></span>
         {bar.map((l) => (
-          <Link key={l.href} href={l.href} prefetch={false} aria-current={active === l.href && !moreActive ? "page" : undefined} className={clsx(barCls(active === l.href && !moreActive), l.href === "/ink/launch" && "ink-tab-go")}>
-            <span className="grid h-7 w-10 place-items-center"><TabIcon k={l.href} size={l.href === "/ink/launch" ? 27 : 23} /></span>{l.label}
+          <Link key={l.href} href={l.href} prefetch={false} aria-current={active === l.href && !moreActive ? "page" : undefined} className={clsx(barCls(lit === l.href), l.href === "/ink/launch" && "ink-tab-go")}
+            onPointerDown={() => touch.down(l.href)} onPointerUp={touch.up} onPointerLeave={(e) => { if (e.pointerType === "mouse") touch.off(); }} onPointerCancel={touch.off} onClick={() => touch.go(l.href)}>
+            <BarIcon k={l.href} hit={touch.hit.k === l.href ? touch.hit.n : 0} /><span className="ink-tab-name">{l.label}</span>
           </Link>
         ))}
         {more.length > 0 && (
           <div ref={bottom.ref} className="relative flex min-w-0 flex-1" data-ink-more>
-            <button type="button" aria-haspopup="menu" aria-expanded={bottom.open} onClick={() => bottom.setOpen((v) => !v)} className={barCls(moreActive || bottom.open)}>
-              <span className="grid h-7 w-10 place-items-center"><TabIcon k="more" /></span>More
+            <button type="button" aria-haspopup="menu" aria-expanded={bottom.open} onPointerDown={() => touch.down("more")} onClick={() => bottom.setOpen((v) => !v)} className={barCls(lit === "more")}>
+              <BarIcon k="more" hit={touch.hit.k === "more" ? touch.hit.n : 0} /><span className="ink-tab-name">More</span>
             </button>
-            {bottom.open && <MoreMenu items={more} active={active} close={() => bottom.setOpen(false)} className="bottom-[calc(100%+12px)] right-0" />}
+            {bottom.open && <MoreMenu items={more} active={active} close={() => bottom.setOpen(false)} className="bottom-[calc(100%+14px)] right-0" />}
           </div>
         )}
       </nav>

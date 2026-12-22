@@ -14,7 +14,7 @@ import { getAddress, type Address } from "viem";
 import clsx from "clsx";
 import { InkCoin } from "./InkCoin";
 import { InkSpin } from "./InkToken";
-import { inkCoinName, inkCoinUsdRef, inkUsdToCoinText } from "@/lib/inkpad/coins";
+import { inkCoinName, inkCoinToUsdText, inkCoinUsdRef, inkUsdToCoinText } from "@/lib/inkpad/coins";
 import { launchAndBuyClient, launchAndBuyV3Client, launchClient, launchCurveAndBuyClient, launchCurveClient } from "@/lib/client/exec";
 import { explainWriteError } from "@/lib/client/arcSwap";
 import { simulateBundle } from "@/lib/client/curveSim";
@@ -35,6 +35,9 @@ import {
 import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, inkBuyForShare, inkShareOfBuy, inkTidyAmount, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
 import { INK_DEV_SHARE_BPS, inkDevShareBps } from "@/lib/inkpad/devShare";
 import { inkKeptAtLaunch, inkSendShares, inkSharePlan } from "./inkDistribute";
+import { useTradeStep } from "./useTradeStep";
+import { inkTellRoute } from "@/lib/inkpad/oneStepClient";
+import { newTrade } from "@/lib/inkpad/tradeStep";
 import type { InkSharePlan } from "@/lib/inkpad/pool";
 import { inkChain, inkTxUrl } from "./inkChain";
 import { useInkPadFacts, inkLimitsFrom } from "./useInkPad";
@@ -100,6 +103,7 @@ export function InkLaunchForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Done | null>(null);
+  const says = useTradeStep(busy || !!done?.sending, "Getting ready…"); // what the launch waits for, on its button
   const [addrCopied, setAddrCopied] = useState(false);
   // the launch button is at the end of a long form: once it has landed, bring the result to the top of the screen
   const landed = done?.token;
@@ -136,11 +140,24 @@ export function InkLaunchForm() {
   useEffect(() => { if (pair && inkCoinUsdRef(pair.address) === null) setAdv(true); }, [pair]);
   const capInUsd = !!pair && pairUsd > 0;
   const pairDecimals = pair?.decimals ?? 18;
+  // No dollar price came back: the cap has no default then and has to be typed in the coin, so its field is brought out.
+  const capAsked = !!pair && !capInUsd && refPrice !== null && !pool.capText;
+  useEffect(() => { if (!capAsked) return; const t = setTimeout(() => setAdv(true), 5_000); return () => clearTimeout(t); }, [capAsked]);
+  // A cap typed in the coin stays that cap once a dollar price does arrive (it is not put back to $5,000).
+  const inCoin = useRef({ pair: "", first: "", cap: "" });
   useEffect(() => {
-    if (!capInUsd) return;
+    if (!capInUsd) {
+      const c = inCoin.current;
+      inCoin.current = c.pair === pairAddr ? { ...c, cap: pool.capText } : { pair: pairAddr, first: pool.capText, cap: pool.capText };
+      return;
+    }
+    const was = inCoin.current;
+    inCoin.current = { pair: "", first: "", cap: "" };
+    const kept = was.pair === pairAddr && was.cap !== was.first ? inkCoinToUsdText(was.cap, pairUsd) : "";
+    if (kept) { setCapUsd(kept); return; }
     const capText = inkUsdToCoinText(capUsd, pairUsd, pairDecimals);
     setPool((s) => (s.capText === capText ? s : { ...s, capText }));
-  }, [capInUsd, capUsd, pairUsd, pairDecimals, pairAddr]);
+  }, [capInUsd, capUsd, pairUsd, pairDecimals, pairAddr, pool.capText]);
 
   const me = address ?? "";
   const isPool = market === "pool";
@@ -233,8 +250,11 @@ export function InkLaunchForm() {
     if (!cfg || !(built || poolBuilt) || !address || busy) return;
     setBusy(true);
     setError("");
+    newTrade();
     try {
       if (poolBuilt) {
+        const a = poolBuilt.args; // (how many questions the wallet will be asked, for the button's "1 of 3")
+        if (a.baseIn > 0n) await inkTellRoute({ chainId: cfg.chainId, owner: getAddress(address), side: "buy", amount: a.baseIn, coin: getAddress(a.quote || cfg.contracts.weth), spender: getAddress(cfg.contracts.launchpad), then: poolBuilt.terms.legs.length ? ["allow", "trade"] : [] });
         const r = await launchAndBuyV3Client(cfg.key, poolBuilt.args);
         // reached only after the receipt: the launch landed and the pad's Launched event named the token
         const done0: Done = { token: r.token, txHash: r.txHash, logoStripped: r.logoStripped, symbol: poolBuilt.args.symbol };
@@ -283,6 +303,7 @@ export function InkLaunchForm() {
     if (!cfg || !done?.plan || !done.owner || done.sending) return;
     const d = done;
     setDone({ ...d, sending: true });
+    newTrade();
     try {
       const s = await inkSendShares(cfg.chainId, d.owner as Address, d.token, d.plan as InkSharePlan);
       setDone({ ...d, sending: false, sendProblem: undefined, plan: undefined, sentTo: s.wallets, sendTx: s.txHash });
@@ -310,7 +331,7 @@ export function InkLaunchForm() {
         {done.sendProblem && done.plan && done.owner ? (
           <div className="space-y-2">
             <button type="button" disabled={done.sending} onClick={() => void resend()} className="btn-primary min-h-[44px] px-5 text-[14px]" data-ink-send-retry>
-              {done.sending ? "Confirm in your wallet" : `Send to the ${done.plan.rows.length} ${done.plan.rows.length === 1 ? "wallet" : "wallets"} now`}
+              {done.sending ? says ?? "Getting ready…" : `Send to the ${done.plan.rows.length} ${done.plan.rows.length === 1 ? "wallet" : "wallets"} now`}
             </button>
             <p className="text-[11.5px] leading-relaxed text-mut">Sends each wallet the share fixed at launch. It will not send twice: if tokens have already left your wallet it stops and says so. You can also send them from the Multisender page.</p>
           </div>
@@ -613,7 +634,7 @@ export function InkLaunchForm() {
             <button type="button" className="btn-primary btn-lg w-full" onClick={() => go(next.k)} data-ink-next={next.k}>{next.ask}</button>
           ) : isConnected && address ? (
             <button type="button" className="btn-primary btn-lg w-full" disabled={!!problem || busy} onClick={launch}>
-              {busy ? "Confirm in your wallet" : `Launch on ${INKPAD.chainLabel}`}
+              {busy ? says ?? "Getting ready…" : `Launch on ${INKPAD.chainLabel}`}
             </button>
           ) : (
             <ConnectNetworkButton network="evm" label="Connect a wallet to launch" fullWidth />

@@ -12,7 +12,8 @@ import { getChain } from "@/lib/chains";
 import { ARC_DYN_FEE_HOOKS } from "@/lib/arcFeeResolver";
 import { withBase } from "@/lib/basePath";
 import { fromPadTrades } from "@/lib/chartAdapters";
-import { useLiveTrades } from "@/lib/client/liveTrades";
+import { TRADES_KICK, useLiveTrades } from "@/lib/client/liveTrades";
+import { isUnread, UNREAD_QUOTE_USD } from "@/lib/unread";
 import { tapeKey } from "@/lib/bundleDesk";
 import { elysiumTapeKey, elysiumTxUrl, filterTape, mergeTape, pickElysiumTrades, type ElysiumDetail, type TapeFilter } from "@/lib/elysium/market";
 import { useOlderTrades } from "@/lib/elysium/useOlderTrades";
@@ -34,8 +35,11 @@ const termPick = (j: unknown) => { const t = (j as { trades?: TermTrade[] })?.tr
  *  "make the bundle works exactly like the arc one"). Off Arc, candles come from the tape (no GeckoTerminal pool). */
 export function BundleMarket({ token, pool, wallets, external = false, supply = 1_000_000_000, chain = "arc-mainnet" }: { token: string; pool: string; wallets: readonly string[]; external?: boolean; supply?: number; chain?: string }) {
   const cfg = getChain(chain);
+  // INK: its host counts every call. The whole tape is one answer that the CDN keeps for seconds and everybody shares, so
+  // the desk reads that one (as the token page does) instead of asking for its own newest trades every 1.5 s.
+  const ink = chain === "ink-mainnet";
   const [trades, setTrades] = useState<Trade[]>([]);
-  const [qUsd, setQUsd] = useState(1);
+  const [qUsd, setQUsd] = useState(ink ? 0 : 1); // (0 = the coin's dollar price has not read: the chart is then in the coin itself)
   const [priceUsd, setPriceUsd] = useState(0);
   // The pool's quote symbol from /market (null until read). A Uni-stock pair's pool sits behind the pair launcher's own
   // hook, which GeckoTerminal 404s (audit UI-9): only a known USDC pool may ask it for candles.
@@ -59,12 +63,17 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
       fetch(withBase(`/api/token/${token}/trades?chain=${chain}`), { cache: "no-store" }).then((r) => r.json())
         .then((d) => { if (!dead && Array.isArray(d?.trades)) setTrades(d.trades); }).catch(() => {});
       fetch(withBase(`/api/token/${token}/market?chain=${chain}`), { cache: "no-store" }).then((r) => r.json())
-        .then((d) => { if (!dead && d?.market) { setQUsd(d.market.quoteUsd || 1); setPriceUsd(d.market.priceUsd || 0); setQSym(String(d.market.quoteSymbol ?? "")); } }).catch(() => {});
+        .then((d) => { if (!dead && d?.market) { if (!ink) setQUsd(d.market.quoteUsd || 1); else if (!isUnread(d.market, UNREAD_QUOTE_USD)) setQUsd(Number(d.market.quoteUsd) || 0); setPriceUsd(d.market.priceUsd || 0); setQSym(String(d.market.quoteSymbol ?? "")); } }).catch(() => {});
     };
     load();
-    const stop = visiblePoll(load, 30_000); // full tape + price; new trades arrive through the live feed
-    return () => { dead = true; stop(); };
-  }, [token, external, chain]);
+    const stop = visiblePoll(load, ink ? 6_000 : 30_000); // full tape + price; new trades arrive through the live feed
+    if (!ink) return () => { dead = true; stop(); };
+    // a trade sent from this page: the tape is read again while it lands
+    const soon: ReturnType<typeof setTimeout>[] = [];
+    const onKick = () => { load(); soon.push(setTimeout(load, 2_000), setTimeout(load, 4_500)); };
+    window.addEventListener(TRADES_KICK, onKick);
+    return () => { dead = true; stop(); soon.forEach(clearTimeout); window.removeEventListener(TRADES_KICK, onKick); };
+  }, [token, external, chain, ink]);
 
   // New trades within ~1.5 s (only the newest blocks are asked for); the full tape above refreshes slowly.
   const elys = chain === "elysium-mainnet";
@@ -73,13 +82,14 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
     : external
     ? withBase(`/api/terminal/${token}?chain=${chain}&desk=1&live=1&since=${since}`)
     : withBase(`/api/token/${token}/trades?chain=${chain}&since=${since}${fresh ? "&fresh=1" : ""}`), [token, external, chain, elys]);
-  const live = useLiveTrades<Trade>({ url: liveUrl, base: trades, key: elys ? elysiumTapeKey : tapeKey, time: (t) => t.time, every: 1_500, pick: elys ? pickElysiumTrades : external ? termPick : undefined, optimisticToken: token });
+  const live = useLiveTrades<Trade>({ url: ink ? null : liveUrl, base: trades, key: elys ? elysiumTapeKey : tapeKey, time: (t) => t.time, every: 1_500, pick: elys ? pickElysiumTrades : external ? termPick : undefined, optimisticToken: token });
   // Elysium: the full history - the 200-trade snapshot, live trades, and older pages on demand (back to the first trade).
   const oldestLive = live.trades.length ? Math.min(...live.trades.map((t) => t.time)) : null;
   const hist = useOlderTrades(token, elys, oldestLive);
   const all = useMemo(() => (elys ? mergeTape(live.trades, hist.older) : live.trades), [elys, live.trades, hist.older]);
   const asc = useMemo(() => [...all].sort((a, b) => a.time - b.time), [all]);
-  const chartTrades = useMemo(() => fromPadTrades(asc, qUsd, qUsd), [asc, qUsd]);
+  const inUsd = !ink || qUsd > 0;
+  const chartTrades = useMemo(() => fromPadTrades(asc, inUsd ? qUsd : 1, qUsd), [asc, qUsd, inUsd]);
   const mine = useMemo(() => new Set(wallets.map((w) => w.toLowerCase())), [wallets]);
   const label = useMemo(() => new Map(wallets.map((w, i) => [w.toLowerCase(), `W${i + 1}`])), [wallets]);
   const [filter, setFilter] = useState<TapeFilter>("all");
@@ -93,7 +103,7 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
 
   return (
     <div className="glass space-y-3 p-3">
-      <TokenChart trades={chartTrades} usd chainId={cfg.chainId} pool={pool} token={token} hasPool={chain === "arc-mainnet" && (external || (qSym === "USDC" && !ARC_DYN_FEE_HOOKS.some((h) => h.toLowerCase() === pool.toLowerCase()))) /* our v4 pools: candles from our own live trades (GeckoTerminal 404s them) */} spotUsd={priceUsd} dev={mine} quote={null} supply={supply} />
+      <TokenChart trades={chartTrades} usd={inUsd} chainId={cfg.chainId} pool={pool} token={token} hasPool={chain === "arc-mainnet" && (external || (qSym === "USDC" && !ARC_DYN_FEE_HOOKS.some((h) => h.toLowerCase() === pool.toLowerCase()))) /* our v4 pools: candles from our own live trades (GeckoTerminal 404s them) */} spotUsd={priceUsd} dev={mine} quote={null} supply={supply} />
       {elys && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex rounded-lg border border-white/[0.08] p-0.5">
@@ -118,7 +128,7 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
               return (
                 <tr key={elys ? elysiumTapeKey(t) : `${t.txHash}:${t.trader}:${t.side}:${t.tokenAmount}`} data-big={isBigTrade(t.baseAmount * qUsd) ? t.side : undefined} className={`border-t border-white/[0.05] ${yours ? "bg-acc/[0.06]" : isBigTrade(t.baseAmount * qUsd) ? (t.side === "buy" ? "bg-up/[0.07]" : "bg-down/[0.07]") : ""}`}>
                   <td className={`p-2 font-semibold ${t.side === "buy" ? "text-up" : "text-down"}`}>{t.side}</td>
-                  <td className={`p-2 text-right font-mono ${isBigTrade(t.baseAmount * qUsd) ? `font-bold ${t.side === "buy" ? "text-up" : "text-down"}` : "text-fg"}`}>{fmtUsd(t.baseAmount * qUsd)}</td>
+                  <td className={`p-2 text-right font-mono ${isBigTrade(t.baseAmount * qUsd) ? `font-bold ${t.side === "buy" ? "text-up" : "text-down"}` : "text-fg"}`}>{inUsd ? fmtUsd(t.baseAmount * qUsd) : "-"}</td>
                   <td className="p-2 text-right font-mono text-mut">{Math.round(t.tokenAmount).toLocaleString("en-US")}</td>
                   <td className="p-2 font-mono text-mut">
                     {txUrl ? <a href={txUrl} target="_blank" rel="noreferrer" className="hover:text-acc">{who}</a> : who}

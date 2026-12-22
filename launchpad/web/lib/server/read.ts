@@ -3,7 +3,7 @@ import { buyRecipients, padContractSet, shownBuyer, shownTrader } from "./padAct
 import { mergeLaunchAddresses } from "@/lib/launchAddresses";
 import dns from "node:dns/promises";
 import net from "node:net";
-import { type Address, ContractFunctionRevertedError, ContractFunctionZeroDataError, getAddress } from "viem";
+import { type Address, getAddress } from "viem";
 import { clientsFor, type ChainClients } from "./client";
 import { geckoTerminalNetwork } from "../chains";
 import { isVerified, verifiedCreators } from "./verify";
@@ -16,6 +16,8 @@ import { padAbiForClient } from "../padShape";
 import { curveOfAbi, curveProgressBps, needsCurveOf, resolveCurveOf, DEFAULT_CURVE, type CurveParams } from "../curveCustom";
 import { poolAbi } from "../generated/pool.abi";
 import { MULTICALL3, mapLimited } from "./cache";
+import { behind } from "./behind";
+import { chainSaidNo } from "./chainAnswer";
 import { isRateLimitError, logGate, logSweepConcurrency, rateLimitBackoffMs } from "./logSweep";
 import { searchFirstBlock as searchDeployBlock } from "../inkpad/firstBlock"; // the same search, eight reads at a time
 import { inkTape } from "../inkpad/server/padReader";
@@ -826,7 +828,7 @@ async function enumeratePad(c: ChainClients, pad: Address): Promise<Address[]> {
   // RPCs, and a mid-loop error silently truncates - it looks identical to "past the end").
   // PAGED: a single 256-wide call silently dropped every token past the 256th once a
   // launchpad grew beyond one page.
-  try {
+  for (let tries = 0; tries < 2; tries++) try {
     const out: Address[] = [];
     for (let page = 0; out.length < MAX_TOKENS; page++) {
       const contracts = Array.from({ length: PAGE }, (_, i) => ({
@@ -843,14 +845,21 @@ async function enumeratePad(c: ChainClients, pad: Address): Promise<Address[]> {
       const results = await c.publicClient.multicall({ contracts, allowFailure: true, multicallAddress: MULTICALL3, batchSize: 0 });
       let ended = false;
       for (const r of results) {
-        if (r.status !== "success" || !r.result) { ended = true; break; } // first revert = end of array
+        if (r.status !== "success" || !r.result) {
+          // The chain's own "no such index" is the end of the list. A page that did not come back is not: taken for the end,
+          // it cut the list short after the last page that did, and that short list was then kept and shared.
+          if (r.status !== "success" && !chainRefused(r.error)) throw r.error;
+          ended = true;
+          break;
+        }
         out.push(getAddress(r.result as Address));
       }
       if (ended) break; // this page hit the end; no further page can hold anything
     }
     if (out.length > 0) return out; // got the list; if 0, Multicall3 may be absent → fall through
+    break;
   } catch {
-    /* Multicall3 not deployed on this chain (e.g. fresh local anvil) - fall through */
+    /* a page did not come back: once more, then one by one (or Multicall3 is not on this chain: a fresh local anvil) */
   }
   // Fallback: sequential (reliable on local nodes; also covers a genuinely-empty launchpad).
   // A revert means "past the end"; a TRANSPORT failure does not, and treating the two the
@@ -868,7 +877,7 @@ async function enumeratePad(c: ChainClients, pad: Address): Promise<Address[]> {
       out.push(getAddress(a));
     } catch (e: any) {
       const reverted = /revert|out of bounds|0x$/i.test(String(e?.shortMessage ?? e?.message ?? ""));
-      if (!reverted && i === 0) throw e; // let the caller retry rather than report "empty"
+      if (!reverted) throw e; // let the caller retry rather than report "empty", or a list that stops half way
       break;
     }
   }
@@ -1134,9 +1143,7 @@ const padAbiAt = (c: ChainClients, pad: Address) => padAbiForClient(c.publicClie
  * depends on a string.
  */
 function chainRefused(e: unknown): boolean {
-  const walk = (e as { walk?: (fn: (x: unknown) => boolean) => unknown })?.walk;
-  if (typeof walk !== "function") return false;
-  return !!walk.call(e, (x: unknown) => x instanceof ContractFunctionZeroDataError || x instanceof ContractFunctionRevertedError);
+  return chainSaidNo(e); // (the same typed classes, and never a node's own "internal error": lib/server/chainAnswer.ts)
 }
 
 // token -> the pad that actually launched it. Almost always the current pad; only a token
@@ -1930,6 +1937,9 @@ export function feedStatus(chainKey: string): { at: number; known: number; serve
 const recordScan = (c: ChainClients, known: number, served: number) =>
   scanStatus.set(c.cfg.key, { at: Date.now(), known, served });
 
+/** Scans in a row that came back with launches missing: after ten of them the list is read at its ordinary pace again. */
+const shortRuns = new Map<string, number>();
+
 async function scanTokens(c: ChainClients): Promise<TokenSummary[]> {
   const [addrs, verified] = await Promise.all([getAllTokenAddresses(c), verifiedSet()]);
   const directV2 = addrs.filter((a) => isDirectV2Token(c, a));
@@ -2006,8 +2016,12 @@ async function scanTokens(c: ChainClients): Promise<TokenSummary[]> {
   out.reverse(); // allTokens is oldest-first; show newest launches first
   const at = Date.now();
   recordScan(c, addrs.length, out.length);
-  listCache.set(c.cfg.key, { at, data: out });
-  writeListSnapshot(c.cfg.key, out); // share this scan so cold instances serve it instantly
+  // (a list with launches missing is read again in 3 s, and never handed to other servers)
+  const short = out.length < addrs.length;
+  const runs = short ? (shortRuns.get(c.cfg.key) ?? 0) + 1 : 0;
+  shortRuns.set(c.cfg.key, runs);
+  listCache.set(c.cfg.key, { at: short && runs <= 10 ? at - LIST_FRESH + 3_000 : at, data: out });
+  if (!short) writeListSnapshot(c.cfg.key, out); // share this scan so cold instances serve it instantly
   // Seed the single-token cache from the same work. Opening a token off the feed used to
   // re-derive a summary the scan had just computed; now it renders from this with no RPC.
   for (const s of out) {
@@ -2020,11 +2034,11 @@ async function scanTokens(c: ChainClients): Promise<TokenSummary[]> {
   void withUtilityLive(out).catch(() => {});
   // Fill the real sparklines in the background - they mutate the cached objects in place, so
   // the next poll serves them without the list ever having blocked on the log sweeps.
-  void sparkAll(c, out).catch(async () => {
+  behind(sparkAll(c, out).catch(async () => {
     await mapLimited(out, 8, async (s) => {
       s.spark = await sparkFor(c, s).catch(() => s.spark);
     });
-  });
+  }));
   return out;
 }
 
@@ -2054,7 +2068,7 @@ async function listTokensAll(chainKey: string): Promise<TokenSummary[]> {
   const age = cached ? Date.now() - cached.at : Infinity;
   if (cached && age < LIST_FRESH) return cached.data; // fresh → as-is
   if (cached && age < LIST_STALE) {
-    void refreshTokens(c).catch(() => {}); // serve stale now, refresh in background
+    behind(refreshTokens(c)); // serve stale now, refresh in background
     return cached.data;
   }
   // Cold instance (no in-memory scan yet): seed from the shared KV snapshot and serve it
@@ -2064,7 +2078,7 @@ async function listTokensAll(chainKey: string): Promise<TokenSummary[]> {
     if (snap) {
       listCache.set(c.cfg.key, { at: Date.now() - LIST_FRESH, data: snap });
       recordScan(c, snap.length, snap.length); // so feedStatus() isn't null while seeded from KV
-      void refreshTokens(c).catch(() => {});
+      behind(refreshTokens(c));
       return snap;
     }
   }
@@ -2133,7 +2147,8 @@ export async function launchedTokens(chainKey: string): Promise<TokenIdentity[]>
         return { address: t, symbol, name };
       } catch {
         missed = true;
-        return null;
+        // (a launch whose name did not read stays on the list without one: left out, a wallet's holding of it was gone)
+        return { address: t, symbol: "", name: "" };
       }
     })).filter((x): x is TokenIdentity => x !== null);
     if (!missed) identityCache.set(key, { at: Date.now(), data: out });
@@ -2229,7 +2244,7 @@ async function scanToken(c: ChainClients, key: string, address: string): Promise
     const v2 = await summarizeV2Retry(c, token);
     if (!v2) {
       const prev = tokenCache.get(key);
-      return prev ? fromCache(prev.data) : UNREAD;
+      return prev?.data ? fromCache(prev.data) : UNREAD;
     }
     void withUtilityLive([v2]).catch(() => {});
     tokenCache.set(key, { at: Date.now(), data: v2 });
@@ -2258,7 +2273,7 @@ async function scanToken(c: ChainClients, key: string, address: string): Promise
   if (raw === null) {
     // The reads failed. A cached answer is a real one and stands in.
     const prev = tokenCache.get(key);
-    if (prev) return fromCache(prev.data);
+    if (prev?.data) return fromCache(prev.data); // (an earlier "not launched here" proves nothing by now)
     // With none, ask the ONE question that decides absence. `summarize` reads eight things
     // and any of them failing lands here, but only getLaunch can say "there is no launch at
     // this address" - so a plain ERC20 that has none of a LaunchToken's views still gets its
@@ -2293,7 +2308,9 @@ export async function getTokenLookup(chainKey: string, address: string): Promise
   const key = `${c.cfg.key}:${address.toLowerCase()}`;
   const cached = tokenCache.get(key);
   const age = cached ? Date.now() - cached.at : Infinity;
-  if (cached && age < LIST_FRESH) return fromCache(cached.data);
+  // "Not launched here" is only good for a moment: a token's page is often opened a second after its launch, and a node one
+  // block behind then said so to its creator for up to two minutes. After 2 s it is always asked again.
+  if (cached && age < (cached.data ? LIST_FRESH : 2_000)) return fromCache(cached.data);
   const run = () => {
     let p = tokenInflight.get(key);
     if (!p) {
@@ -2302,8 +2319,8 @@ export async function getTokenLookup(chainKey: string, address: string): Promise
     }
     return p;
   };
-  if (cached && age < LIST_STALE) {
-    void run().catch(() => {});
+  if (cached?.data && age < LIST_STALE) {
+    behind(run());
     return fromCache(cached.data);
   }
   return run();
@@ -2411,7 +2428,7 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
   };
   if (cached && live?.fresh) return run();
   if (cached && age < LIST_STALE) {
-    void run().catch(() => {});
+    behind(run());
     return cached.data;
   }
   // Cold instance: seed the tape from the shared KV snapshot and serve it instantly, refresh behind.
@@ -2419,13 +2436,14 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
     const snap = await readTradesSnapshot(key);
     if (snap) {
       tradesCache.set(key, { at: Date.now() - TRADES_FRESH, data: snap });
-      void run().catch(() => {});
+      behind(run());
       return snap;
     }
   }
   if (live?.noWait) {
     // The live poll's whole budget is ~2 s; a cold sweep runs on behind and the next poll gets it.
     const p = run();
+    behind(p);
     return Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 1200))]);
   }
   return run();
@@ -2461,7 +2479,9 @@ async function scanTrades(c: ChainClients, chainKey: string, address: string, fr
     if (own) { wholeTapes.add(own); return own; }
   }
   const token = getAddress(address) as Address;
-  const summary = await getToken(chainKey, token);
+  const found = await getTokenLookup(chainKey, token);
+  if (found.state === "unread") throw new Error("the token did not read just now"); // not "a token without trades"
+  const summary = found.token;
   if (!summary) return [];
   const tapeKey = `${c.cfg.key}:${address.toLowerCase()}`;
   const sweep = await tapeSweepStart(c, tapeKey);

@@ -8,6 +8,7 @@ import { bridgeFeeWaived, sessionProves } from "@/lib/bridge/feeWaiver";
 import { sessionFrom } from "@/lib/server/account/session";
 import { CATALOG_SOLANA_ID, LIFI_SOLANA_ID, isTokenAddressForChain } from "@/lib/bridge/token";
 import { SLOW_TOOLS, isSlowRoute } from "@/lib/bridge/txStatus";
+import { cdnHeaders } from "@/lib/server/cdnCache";
 
 export const dynamic = "force-dynamic";
 // CACHE DIRECTIVE, NOT A PREFERENCE. `dynamic = "force-dynamic"` sets `forceDynamic` and
@@ -36,7 +37,15 @@ let lifiKeyRejectedUntil = 0;
 /** LI.FI refusing the configured key (401/403, "Unauthorized" / "Invalid API key"). */
 const keyRejected = (status: number, j: any) => status === 401 || status === 403 || /unauthori[sz]ed|invalid api key/i.test(String(j?.message ?? j?.error ?? ""));
 
+/** Until when each LI.FI endpoint is left alone after it said "too many requests". Its free quota is counted per address
+ *  and every visitor shares this server's: asking on before the quota is back only made everyone wait for the same no. */
+const restUntil = new Map<string, number>();
+const restError = (ms: number) => Object.assign(new Error(`Too many route searches right now. Try again in ${ms > 90_000 ? `about ${Math.ceil(ms / 60_000)} minutes` : "a minute"}.`), { status: 503 });
+
 async function lifi(path: string, timeoutMs = 12_000): Promise<any> {
+  const endpoint = path.split("?")[0];
+  const rest = (restUntil.get(endpoint) ?? 0) - Date.now();
+  if (rest > 0) throw restError(rest);
   // Authenticate with the integrator's API key when configured (server-only, never logged): it
   // lifts LI.FI's rate limit AND is what ties a fee-bearing quote to the integrator account whose
   // fee wallet collects. Absent, requests still work unauthenticated (public limit, no fee).
@@ -50,6 +59,13 @@ async function lifi(path: string, timeoutMs = 12_000): Promise<any> {
     lifiKeyRejectedUntil = Date.now() + 10 * 60_000;
     console.warn("[bridge] LI.FI rejected LIFI_API_KEY - going keyless for 10 min; replace the key");
     return lifi(path, timeoutMs);
+  }
+  if (r.status === 429) {
+    // (it says itself in how many seconds the quota is back; measured header 2026-12-22)
+    const s = Number(r.headers.get("ratelimit-reset") ?? r.headers.get("retry-after"));
+    const wait = 1000 * (s > 0 && Number.isFinite(s) ? Math.min(Math.max(s, 15), 1_800) : 60);
+    restUntil.set(endpoint, Date.now() + wait);
+    throw restError(wait);
   }
   if (!r.ok) {
     const msg = (j && (j.message || j.error)) || `bridge upstream ${r.status}`;
@@ -144,7 +160,8 @@ export async function GET(req: Request) {
           return bx - ax;
         });
       }
-      return NextResponse.json({ tokens: list.slice(0, 80), total: list.length });
+      // (a chain's token list is the same for everybody and changes slowly: the CDN answers it)
+      return NextResponse.json({ tokens: list.slice(0, 80), total: list.length }, { headers: list.length ? cdnHeaders(600, 86_400) : { "cache-control": "no-store" } });
     }
 
     if (action === "quote") {
@@ -218,11 +235,11 @@ export async function GET(req: Request) {
         const any = await quoteLifi({ order: "FASTEST" });
         return { ...any, slow: slowOf(any) };
       };
-      // Identical quotes (same pair, amount and addresses: a re-render, a second tab, both panels) share one LI.FI
-      // call for 2 s. Keyless LI.FI allows 75 quotes / 2 h per IP, so a duplicate is a quote nobody else gets.
+      // Identical quotes (same pair, amount and addresses: a re-render, a second tab, both panels, an amount typed back) share
+      // one LI.FI call for 15 s. Keyless LI.FI allows 75 quotes / 2 h per IP, so a duplicate is a quote nobody else gets.
       const memoKey = `${new URLSearchParams(baseParams).toString()}&waived=${feeWaived}`;
       let memo = lifiQuoteMemo.get(memoKey);
-      if (!memo || Date.now() - memo.at > 2_000) {
+      if (!memo || Date.now() - memo.at > 15_000) {
         memo = { at: Date.now(), p: quoteFast() };
         lifiQuoteMemo.set(memoKey, memo);
         memo.p.catch(() => lifiQuoteMemo.delete(memoKey));
@@ -291,7 +308,7 @@ export async function GET(req: Request) {
       if (!isTokenAddressForChain(chainId, addr)) return NextResponse.json({ error: "that doesn't look like a token address on this chain" }, { status: 400 });
       const token = await resolveToken(chainId, addr);
       if (!token) return NextResponse.json({ error: "no token found at that address" }, { status: 404 });
-      return NextResponse.json({ token });
+      return NextResponse.json({ token }, { headers: cdnHeaders(600, 86_400) });
     }
 
     return NextResponse.json({ error: "unknown action" }, { status: 400 });

@@ -23,6 +23,7 @@ import { BUNDLE_FUND_FEE_BPS, feeAt } from "@/lib/bundleFund";
 import { BUNDLE_FEE_WALLET } from "@/lib/arcWalletBundle";
 import { deriveLaunchWalletsAsync } from "@/lib/client/bundleDerive";
 import { PAD_ROUTE_CHAINS, padRouteFor } from "@/lib/client/bundle/padRoute";
+import { inkNodes } from "@/lib/inkpad/nodes";
 
 const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE" as Address;
 const MC3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as Address;
@@ -115,7 +116,7 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
   // batches these reads to its node, so 100 wallets polling is ~5 requests a second there).
   // Elysium: JSON-RPC batches of 20 (what ElysPad's /rpc serves per request): a 200-wallet burst's nonce, gas and receipt
   // reads go as ~10 requests instead of 200 (2026-11-09, owner: "it needs to be super instant")
-  const pub = () => (client ??= createPublicClient({ chain: { ...chainOf(chainKey, rpcUrl), id: chainId }, transport: http(rpcUrl, { retryCount: 2, timeout: 15_000, ...(chainId === ELYSIUM_CHAIN ? { batch: { batchSize: 20, wait: 8 } } : {}) }), batch: { multicall: { batchSize: 4_096, wait: 16 } }, ...(chainId === ELYSIUM_CHAIN ? { pollingInterval: 1_000 } : {}) }) as PublicClient);
+  const pub = () => (client ??= createPublicClient({ chain: { ...chainOf(chainKey, rpcUrl), id: chainId }, transport: chainKey === "ink-mainnet" ? inkNodes(rpcUrl) : http(rpcUrl, { retryCount: 2, timeout: 15_000, ...(chainId === ELYSIUM_CHAIN ? { batch: { batchSize: 20, wait: 8 } } : {}) }), batch: { multicall: { batchSize: 4_096, wait: 16 } }, ...(chainId === ELYSIUM_CHAIN ? { pollingInterval: 1_000 } : {}) }) as PublicClient);
   const feeBpsOf = (bps: number, routerBps = opts?.routerFeeBps ?? 0) => Math.max(0, bps - routerBps);
   /** A swap that LANDED with a success receipt: its row on the chart and the tape now (the indexed trade replaces it a
    *  moment later), and the balance change the wallet row shows until the next balance read. Estimated from the live
@@ -620,10 +621,15 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
     async resolveToken(input) {
       const a = getAddress(input);
       const p = pub();
-      const code = await p.getCode({ address: a }).catch(() => undefined);
+      const unread = { error: "That address could not be read just now. Try again." };
+      const code = await p.getCode({ address: a }).catch(() => null);
+      if (code === null) return unread; // (no answer is not "nothing there")
       if (!code || code === "0x") return { error: `Nothing is deployed at that address on ${spec.label}.` };
       const sym = await p.readContract({ address: a, abi: SYM, functionName: "symbol" }).catch(() => null);
-      if (sym !== null) return { token: a, symbol: sym, decimals: Number(await p.readContract({ address: a, abi: SYM, functionName: "decimals" }).catch(() => 18)) };
+      if (sym !== null) {
+        const dec = await p.readContract({ address: a, abi: SYM, functionName: "decimals" }).catch(() => null);
+        return dec === null ? unread : { token: a, symbol: sym, decimals: Number(dec) }; // (amounts are worked out with it: never guessed)
+      }
       const [t0, t1] = await Promise.all([p.readContract({ address: a, abi: PAIR, functionName: "token0" }).catch(() => null), p.readContract({ address: a, abi: PAIR, functionName: "token1" }).catch(() => null)]);
       if (!t0 || !t1) return { error: "That contract isn't a token or a pool. Paste the token's own address." };
       const weth = String(opts?.weth ?? getChain(chainKey).contracts?.weth ?? "").toLowerCase();
@@ -850,7 +856,7 @@ export const evmAdapter = (chainKey: string): BundleAdapter => {
       const spec = EVM_SPECS.find((s) => s.chain === chainKey)!;
       const rpc = getChain(chainKey).rpcUrl;
       let c: PublicClient | null = null;
-      const pubOf = () => (c ??= createPublicClient({ chain: chainOf(chainKey, rpc), transport: http(rpc, { retryCount: 2, timeout: 15_000 }) }) as PublicClient);
+      const pubOf = () => (c ??= createPublicClient({ chain: chainOf(chainKey, rpc), transport: chainKey === "ink-mainnet" ? inkNodes(rpc) : http(rpc, { retryCount: 2, timeout: 15_000 }) }) as PublicClient);
       a = makeEvmAdapter(chainKey, { spec, rpc, route: padRouteFor(chainKey, pubOf) });
     } else a = makeEvmAdapter(chainKey);
     cache.set(chainKey, a);

@@ -2,12 +2,13 @@
 // Buyback and burn for one INK Launcher token (PadBurner). Everyone sees what has been burned; the token's creator
 // sets it up, changes the split and runs a buyback. Every figure is read from the chain ("-" when it was not), a run
 // always carries a price floor, and "Burned" appears only after the run's success receipt.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount } from "wagmi";
 import { readContract, readContracts, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { erc20Abi, formatUnits, type Address } from "viem";
 import { wagmiConfig } from "@/lib/wagmi";
 import { ensureChain } from "@/lib/client/exec";
+import { chainSaidNo } from "@/lib/server/chainAnswer";
 import { fmtBps, shortAddr } from "@/lib/format";
 import { INK_BURNER_ABI, INK_BURNER_FACTORY_ABI, INK_BURN_VAULT_ABI, inkBurnBps, inkBurnFloor, inkBurnProblem, inkBurnSalt, inkBurnSpend, inkBurnerFactory } from "@/lib/inkpad/burn";
 import { inkAgo } from "./inkBits";
@@ -42,8 +43,13 @@ export function InkBurnPanel({ token, vault, symbol, quoteSymbol, quoteDecimals,
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ hash: string; text: string } | null>(null);
 
-  const load = useCallback(async () => {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const load = useCallback(async function read(tries = 0): Promise<void> {
     if (!cfg || !factory) return;
+    clearTimeout(timer.current);
+    const again = () => { if (tries < 6) timer.current = setTimeout(() => void read(tries + 1), 4_000); };
+    /** a node did not answer (the chain's own "no" is an answer) */
+    const lost = (r: { status: string; error?: unknown } | undefined) => !r || (r.status !== "success" && !chainSaidNo(r.error));
     const chainId = cfg.chainId;
     const ok = <T,>(r: { status: string; result?: unknown } | undefined): T | null => (r && r.status === "success" ? (r.result as T) : null);
     try {
@@ -52,7 +58,8 @@ export function InkBurnPanel({ token, vault, symbol, quoteSymbol, quoteDecimals,
         { chainId, address: vault as Address, abi: INK_BURN_VAULT_ABI, functionName: "marketing" },
         { chainId, address: vault as Address, abi: INK_BURN_VAULT_ABI, functionName: "marketingBps" },
         { chainId, address: factory, abi: INK_BURNER_FACTORY_ABI, functionName: "burnerOf", args: [token as Address] },
-      ] as never }) as readonly { status: string; result?: unknown }[];
+      ] as never }) as readonly { status: string; result?: unknown; error?: unknown }[];
+      if (lost(base[0]) || lost(base[3])) return again(); // the last figures stay
       const creator = ok<Address>(base[0]);
       const found = ok<Address>(base[3]);
       const burner = found && !ZERO.test(found) ? found : null;
@@ -64,7 +71,8 @@ export function InkBurnPanel({ token, vault, symbol, quoteSymbol, quoteDecimals,
       if (burner) {
         const r = await readContracts(wagmiConfig, { allowFailure: true, contracts: [
           ...(["burnBps", "auto_", "marketingWallet", "burnedTotal", "quoteSpentTotal", "burnCarry", "lastRun", "quote"] as const).map((functionName) => ({ chainId, address: burner, abi: INK_BURNER_ABI, functionName })),
-        ] as never }) as readonly { status: string; result?: unknown }[];
+        ] as never }) as readonly { status: string; result?: unknown; error?: unknown }[];
+        if (r.some(lost)) again();
         // the pair coin is the burner's own record of it, fixed when it was created
         const pair = ok<Address>(r[7]);
         const balance = pair ? await readContract(wagmiConfig, { chainId, address: pair, abi: erc20Abi, functionName: "balanceOf", args: [burner] }).catch(() => null) : null;
@@ -72,9 +80,9 @@ export function InkBurnPanel({ token, vault, symbol, quoteSymbol, quoteDecimals,
         Object.assign(next, { burnBps: n(ok(r[0])), auto: ok<boolean>(r[1]), wallet: ok<Address>(r[2]), burned: ok<bigint>(r[3]), spent: ok<bigint>(r[4]), carry: ok<bigint>(r[5]), lastRun: n(ok(r[6])), balance });
       }
       setS(next);
-    } catch { /* a failed read leaves the last figures; nothing is invented */ }
+    } catch { again(); /* a failed read leaves the last figures; nothing is invented */ }
   }, [cfg, factory, token, vault]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return () => clearTimeout(timer.current); }, [load]);
   // the form starts from the burner's own settings once they are read
   useEffect(() => {
     if (s.burnBps !== null) setPct(String(s.burnBps / 100));

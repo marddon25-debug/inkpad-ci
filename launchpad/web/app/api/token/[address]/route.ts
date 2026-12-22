@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { isUnlisted } from "@/lib/unlistedTokens";
 import { swr } from "@/lib/server/swr";
-import { getToken } from "@/lib/server/read";
+import { getTokenLookup, listTokens } from "@/lib/server/read";
+import { behind } from "@/lib/server/behind";
 import { arcLauncherSummary } from "@/lib/server/arcLauncherRead";
 import { isMoveChain, getMove } from "@/lib/server/moveRead";
 import { apiFail } from "@/lib/server/apiError";
@@ -11,7 +12,6 @@ import { DEFAULT_CHAIN } from "@/lib/chains";
 import { cdnHeaders } from "@/lib/server/cdnCache";
 import { lpPlatformCustody } from "@/lib/server/scanner";
 import { multichainHomeSummary } from "@/lib/server/multichainHome";
-import { discoverAnswer } from "@/lib/server/discover";
 import { aptosResetState } from "@/lib/server/aptos/resetState";
 
 export const dynamic = "force-dynamic";
@@ -70,7 +70,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
     if (partial) return NextResponse.json({ token: partial, partial: true }, { headers: { "cache-control": "no-store", "server-timing": `token;dur=${Date.now() - t0};desc="feed"` } });
   }
   try {
-    const token = early === PENDING ? await read : early;
+    if (early === PENDING) behind(read); // whatever is answered now, the read finishes and the next poll has it
+    const token = early === PENDING
+      ? await Promise.race([read, new Promise<never>((_, no) => setTimeout(() => no(UNREAD()), Math.max(0, t0 + LIMIT_MS - Date.now())))])
+      : early;
     if (!token) return NextResponse.json({ error: "not found" }, { status: 404 });
     return NextResponse.json({ token }, { headers: { ...cdnHeaders(5, 60), "server-timing": `token;dur=${Date.now() - t0}` } });
   } catch (e: any) {
@@ -79,6 +82,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
 }
 
 const BUDGET_MS = 3_000;
+/** The longest a visitor waits: past it the page is told "could not read it just now" and asks again by itself. */
+const LIMIT_MS = 9_000;
+const UNREAD = () => Object.assign(new Error("the token did not read just now"), { status: 503 });
 const PENDING = Symbol("pending");
 
 /** The full summary: the Arc launcher's own read first, then the scanner, then a multi-chain home pool. */
@@ -89,7 +95,10 @@ async function readToken(chain: string, address: string) {
   const arc = chain === "arc-mainnet" ? await swr(`tok:arc:${address.toLowerCase()}`, 4_000, 60_000, () => arcLauncherSummary(address).catch(() => null)) : null;
   if (arc) return arc;
   // (a multi-chain token whose registered home pool is not a launch of ours: its pool's own summary)
-  const token = (await getToken(chain, address)) ?? (await multichainHomeSummary(chain, address).catch(() => null));
+  const found = await getTokenLookup(chain, address);
+  const token = found.token ?? (await multichainHomeSummary(chain, address).catch(() => null));
+  // (the chain did not answer: that is not "no such token", which the page would tell the visitor as a fact)
+  if (!token && found.state === "unread") throw UNREAD();
   if (!token) return null;
   // New pads record platform custody of the LP on chain; the page then says so in one line.
   // Bounded (cached per token, 10 min) and best effort: unread leaves the lock row as read today. 400 ms, not 2.5 s:
@@ -105,10 +114,8 @@ async function readToken(chain: string, address: string) {
 
 /** This token's Discover feed entry as a summary (the card-only fields dropped), within a short wait, or null. */
 async function feedEntry(chain: string, address: string) {
-  const feed = await Promise.race([discoverAnswer().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1_500))]);
+  // (from this chain's own list, which has the same summary: the feed behind it also reads every other site's chains)
+  const list = await Promise.race([listTokens(chain).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1_500))]);
   const a = address.toLowerCase();
-  const hit = feed?.tokens.find((t) => t.chain === chain && t.address.toLowerCase() === a);
-  if (!hit) return null;
-  const { chain: _c, family: _f, href: _h, baseSymbol: _b, stats: _s, hot: _hot, trend: _t, lpUnknown: _l, ...token } = hit;
-  return token;
+  return list?.find((t) => t.address.toLowerCase() === a) ?? null;
 }

@@ -6,6 +6,7 @@ import { wagmiConfig } from "@/lib/wagmi";
 import { launchpadAbi } from "@/lib/generated/launchpad.abi";
 import { lpAfterLock, type LpAfterLock } from "@/lib/lpPolicy";
 import { graduatorLocksForPlatform } from "@/lib/client/padCustody";
+import { chainSaidNo } from "@/lib/server/chainAnswer";
 import { INK_LIMITS, type InkLaunchLimits } from "@/lib/inkpad/launch";
 import { inkChain } from "./inkChain";
 
@@ -52,12 +53,14 @@ async function readVenue(chainId: number, router: string | undefined): Promise<{
   const r = await readContracts(wagmiConfig, { allowFailure: true, contracts: [
     { chainId, address: router as Address, abi: VENUE_ABI, functionName: "LOCK_DURATION" },
     { chainId, address: router as Address, abi: VENUE_ABI, functionName: "LP_FEE" },
-  ] as never }).catch(() => null) as readonly { status: string; result?: unknown }[] | null;
+  ] as never }).catch(() => null) as readonly { status: string; result?: unknown; error?: unknown }[] | null;
   if (!r) return { v4: null, ppm: null };
   const lock = r[0]?.status === "success" ? Number(r[0].result) : null;
   const fee = r[1]?.status === "success" ? Number(r[1].result) : null;
   if (lock === 90 * 86_400 && fee !== null) return { v4: true, ppm: fee };
-  return { v4: false, ppm: null };
+  // "Not a v4 venue" is the chain's own answer (another lock, or no such view). A node that did not answer said nothing.
+  const no = lock === null ? chainSaidNo(r[0]?.error) : lock !== 90 * 86_400 || chainSaidNo(r[1]?.error);
+  return { v4: no ? false : null, ppm: null };
 }
 
 /** A bps value the pad could really hold (0..10000), else null. */
@@ -66,6 +69,9 @@ const big = (v: unknown): bigint | null => (typeof v === "bigint" && v >= 0n ? v
 // (viem hands back a number for uint32 and smaller, a bigint above: both are taken)
 const secs = (v: unknown): number | null => ((typeof v === "bigint" || typeof v === "number") && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 1e10 ? Number(v) : null);
 const addr = (v: unknown): Address | null => (typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v) && !/^0x0{40}$/.test(v) ? (v as Address) : null);
+
+/** Whether a figure the pages print is still missing. */
+const holes = (f: InkPadFacts) => f.tradeFeeBps === null || f.tokenFeeBps === null || f.creationFee === null || f.minVirtualBase === null || f.taxCapBps === null || f.platformSupplyBps === null || f.lpAfter === null;
 
 let cached: Promise<InkPadFacts> | null = null;
 function load(): Promise<InkPadFacts> {
@@ -101,8 +107,8 @@ function load(): Promise<InkPadFacts> {
         : lpAfterLock({ mode: "CURVE", v2Graduation: !!cfg.contracts.curveGraduator, padPlatformCustody: platform, arcV4: false }),
       v4Venue: venue.v4, poolFeePpm: venue.ppm,
     };
-    // a read that failed is asked again by the next page that needs it
-    if (facts.tradeFeeBps === null || facts.minVirtualBase === null || facts.lpAfter === null) cached = null;
+    // a read that failed is asked again (useInkPadFacts below), and by the next page that needs it
+    if (holes(facts)) cached = null;
     return facts;
   })();
   cached = p;
@@ -114,9 +120,15 @@ function load(): Promise<InkPadFacts> {
 export function useInkPadFacts(): { facts: InkPadFacts; loaded: boolean } {
   const [state, setState] = useState<{ facts: InkPadFacts; loaded: boolean }>({ facts: INK_FACTS_UNREAD, loaded: false });
   useEffect(() => {
-    let off = false;
-    (cached ?? load()).then((facts) => { if (!off) setState({ facts, loaded: true }); }, () => { if (!off) setState({ facts: INK_FACTS_UNREAD, loaded: true }); });
-    return () => { off = true; };
+    let off = false, tries = 0;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const ask = () => void (cached ?? load()).catch(() => { cached = null; return INK_FACTS_UNREAD; }).then((facts) => {
+      if (off) return;
+      setState({ facts, loaded: true });
+      if (holes(facts) && ++tries <= 5) later = setTimeout(ask, 3_000 * tries);
+    });
+    ask();
+    return () => { off = true; clearTimeout(later); };
   }, []);
   return state;
 }

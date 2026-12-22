@@ -24,7 +24,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   // "/launchpad/admin", so every Disallow here was a no-op in production.
   const bp = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/$/, "");
   const at = (path: string) => `${bp}${path}`;
-  const host = ((await headers()).get("host") ?? "").split(":")[0].toLowerCase();
+  const host = INKPAD_SITE ? "" : ((await headers()).get("host") ?? "").split(":")[0].toLowerCase(); // (asking would cancel the caching)
   const starkpad = isStarkpadHost(host);
   const elyspad = isElyspadHost(host);
   // INK Launcher's own site: its pages, the token cards and the token logos are for crawlers; the rest of the API is not.

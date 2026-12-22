@@ -1,11 +1,17 @@
 import type { Config } from "tailwindcss";
 import { inkCssGlobs } from "./lib/inkpad/cssFiles";
 
+const inkBuild = String(process.env.NEXT_PUBLIC_CHAINS ?? "").trim() === "ink-mainnet";
+// Everything on INK Launcher is round (owner 2026-12-22): its own scale for the shared parts' corners, where a control of up
+// to 36 px (lg) or 44 px (xl) has fully round ends. Every other build keeps Tailwind's.
+const inkRound = { sm: "10px", DEFAULT: "12px", md: "14px", lg: "18px", xl: "22px", "2xl": "28px", "3xl": "36px" };
+
 const config: Config = {
   // INK Launcher's own build: only the files its pages reach (lib/inkpad/cssFiles.ts)
   content: String(process.env.NEXT_PUBLIC_CHAINS ?? "").trim() === "ink-mainnet" ? inkCssGlobs() : ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      ...(inkBuild ? { borderRadius: inkRound } : {}),
       colors: {
         /* Pad navy family. Every neutral is a TINT OF THE BRAND NAVY rather than a pure
            grey: a neutral grey next to #052950 reads as dirty, which is what made the old

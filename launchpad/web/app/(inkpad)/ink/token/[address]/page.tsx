@@ -1,36 +1,24 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { InkGate } from "@/components/inkpad/InkGate";
 import { InkTokenPage } from "@/components/inkpad/InkTokenPage";
-import { withBase } from "@/lib/basePath";
-import { CHAINS } from "@/lib/chains";
-import { INKPAD, inkOwnHost } from "@/lib/inkpad/site";
-import { getToken } from "@/lib/server/read";
+import { inkTokenHead, inkTokenKnown } from "@/lib/inkpad/server/tokenHead";
 
-export const dynamic = "force-dynamic";
+// The page itself is the same for everybody (its figures are read by the browser), so one copy per token is kept and opens
+// at once, with the token's name and logo already in it. Link previews and search engines are sent to ./preview instead (next.config.js), which always reads the token.
+export const dynamic = "force-static";
+export const revalidate = 300;
 export const fetchCache = "force-no-store";
 
-/** The shared link's own title and picture: the token's ticker and name and its card (./card.png). A crawler waits for
- *  this read (at most 4 s); a visitor's page does not (Next streams it), and the tab keeps the ticker the page itself
- *  read (components/inkpad/InkpadTheme.tsx setInkpadTitle). */
-export async function generateMetadata({ params }: { params: Promise<{ address: string }> }): Promise<Metadata> {
-  const { address } = await params;
-  if (!/^0x[0-9a-fA-F]{40}$/.test(address) || !CHAINS.some((c) => c.key === INKPAD.chainKey)) return { title: "Token" };
-  const t = await Promise.race([getToken(INKPAD.chainKey, address).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 4_000))]);
-  if (!t?.symbol) return { title: "Token" };
-  const url = `https://${inkOwnHost()}${withBase(`/ink/token/${t.address}`)}`;
-  const title = `$${t.symbol} on ${INKPAD.name}`;
-  const description = `${t.name || t.symbol} ($${t.symbol}) on ${INKPAD.chainLabel}: live chart, landed trades, buy and sell.`;
-  const image = { url: `${url}/card.png`, width: 1200, height: 630, alt: title };
-  return {
-    title: { absolute: title },
-    description,
-    alternates: { canonical: url },
-    openGraph: { title, description, url, siteName: INKPAD.name, type: "website", images: [image] },
-    twitter: { card: "summary_large_image", site: "@INKLauncher_ink", title, description, images: [image.url] },
-  };
+type Props = { params: Promise<{ address: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  // (a short wait: a person's page is not held up for its title, which the page sets itself once the token has read)
+  return inkTokenHead((await params).address, 800);
 }
 
-export default async function InkTokenRoute({ params }: { params: Promise<{ address: string }> }) {
+export default async function InkTokenRoute({ params }: Props) {
   const { address } = await params;
-  return <InkGate><InkTokenPage address={address} /></InkGate>;
+  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) notFound();
+  return <InkGate><InkTokenPage address={address} known={await inkTokenKnown(address, 800)} /></InkGate>;
 }

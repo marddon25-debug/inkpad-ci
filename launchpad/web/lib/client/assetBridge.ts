@@ -1,5 +1,5 @@
 "use client";
-import { type Address, encodeFunctionData, maxUint256 } from "viem";
+import { type Address, encodeFunctionData } from "viem";
 import { readContract, switchChain, getAccount } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
 import { withBase } from "@/lib/basePath";
@@ -158,9 +158,12 @@ export async function executeAssetBridge(q: AssetQuote, fromToken: string, o: { 
       args: [account, q.approvalAddress as Address],
     })) as bigint;
     if (cur < need) {
+      // Exactly this transfer's amount: an unlimited allowance stays open to the bridge's contract after the transfer.
+      const allow = (v: bigint) => sendBridgeTx({ chainId, account, to: fromToken as Address, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [q.approvalAddress as Address, v] }), value: 0n, label: "approval" });
       o.onStage?.("Approve the token in your wallet…");
-      const data = encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [q.approvalAddress as Address, maxUint256] });
-      await sendBridgeTx({ chainId, account, to: fromToken as Address, data, value: 0n, label: "approval" });
+      // (Ethereum's USDT takes a new allowance only once the old one is back at zero)
+      if (cur > 0n && chainId === 1 && fromToken.toLowerCase() === "0xdac17f958d2ee523a2206206994597c13d831ec7") await allow(0n);
+      await allow(need);
       approved = true;
     }
   }

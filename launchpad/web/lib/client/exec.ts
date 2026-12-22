@@ -1,5 +1,5 @@
 import { encodeFunctionData, parseUnits, formatUnits, getAddress, parseEventLogs, maxUint256, toFunctionSelector, erc20Abi as fullErc20Abi, type Address } from "viem";
-import { writeContract, readContract, simulateContract, waitForTransactionReceipt, switchChain, getAccount, getBytecode, getPublicClient, getWalletClient, call, estimateGas } from "wagmi/actions";
+import { writeContract as write, readContract, simulateContract, waitForTransactionReceipt, switchChain, getAccount, getBytecode, getPublicClient, getWalletClient, call, estimateGas } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
 import { ELYSIUM_CHAIN, ensureElysiumNetwork } from "@/lib/client/elysiumNetwork";
 import { CHAINS, getChain, requireChain, quotesFor, v4LauncherFor, v2LauncherFor, v2DividendRouterFor, hasCustomDividends, hasV2DividendRouter, v2DexName, hasV3, ARC_MAINNET_CHAIN_ID, ARC_MAINNET_USDC, type LaunchpadChain } from "@/lib/chains";
@@ -23,6 +23,8 @@ import { curveCustomMin, formatWei, virtualBaseProblem } from "@/lib/curveCustom
 import { ZKSYNC } from "@/lib/zksync/profile";
 import { curveFeeBps, padV32 } from "@/lib/client/padFee";
 import { venueHookOf, v4ExactInQuote, v4FeeBps } from "@/lib/client/v4Venue";
+import { inkOneStep, inkTellRoute } from "@/lib/inkpad/oneStepClient";
+import { telling, whileSwitching } from "@/lib/inkpad/tradeStep";
 import { RouterSellBlocked, directSellEligible } from "@/lib/client/directSell";
 import { SKIP_APP_FEE_ONCHAIN } from "@/lib/onchainFeeFlag";
 // PadFeeRouter: the app fee taken atomically in the trade, where one is configured (lib/feeRouter.ts).
@@ -110,8 +112,9 @@ export async function ensureChain(chainId: number) {
   // Elysium: added to the wallet first when it has never seen it (any wallet's "unknown chain" shape)
   if (chainId === ELYSIUM_CHAIN) return ensureElysiumNetwork();
   const a = getAccount(wagmiConfig);
-  if (a.chainId !== chainId) await switchChain(wagmiConfig, { chainId });
+  if (a.chainId !== chainId) await whileSwitching(() => switchChain(wagmiConfig, { chainId }));
 }
+const writeContract = telling(write); // (INK Launcher: the pressed button says when the wallet is asked and when it has answered)
 import { settledAllowance } from "./settledAllowance";
 async function wait(chainId: number, hash: `0x${string}`) {
   return waitForTransactionReceipt(wagmiConfig, { hash, chainId });
@@ -2573,7 +2576,7 @@ export async function tradeClient(
   const guard = opts.guard ?? walletWriteGuard(cfg.chainId);
   // Switch first: a rejected switch should cost nothing, and every read below is pointless
   // until the wallet is on the right chain. (An injected guard has no wallet network to switch.)
-  if (!opts.guard && getAccount(wagmiConfig).chainId !== cfg.chainId) await switchChain(wagmiConfig, { chainId: cfg.chainId, connector: guard.binding.connector });
+  if (!opts.guard && getAccount(wagmiConfig).chainId !== cfg.chainId) await whileSwitching(() => switchChain(wagmiConfig, { chainId: cfg.chainId, connector: guard.binding.connector }));
   await guard.assert();
   const owner = guard.binding.account;
   const c = await tradeContext(chainKey, tokenAddr);
@@ -2728,6 +2731,16 @@ async function tradeViaFeeRoute(
 ): Promise<{ txHash: `0x${string}`; soldTokens: number; expectedOut: bigint; minOut: bigint; appFee: bigint }> {
   const chainId = c.cfg.chainId;
   const owner = guard.binding.account;
+  // INK Launcher: a pool token paired with ETH trades in one confirmation, through Uniswap's own router
+  // (lib/inkpad/oneStep.ts). null = it cannot go that way: the route below carries it, as before.
+  if (route.venue === "v4") {
+    const venue = getAddress(route.targets.venue);
+    const one = await inkOneStep({
+      chainId, guard, side, amount: exactTradeAmount(amount, 18), slippageBps, deadline: dl, token: getAddress(c.token), quote: getAddress(c.quote), weth: getAddress(c.weth), venue,
+      fee: { bps: route.router.bps, recipient: route.router.recipient }, price: (coin, n) => v4ExactInQuote(chainId, venue, c.token, coin, n), wait: (h) => wait(chainId, h),
+    });
+    if (one) return one;
+  }
   let amt: bigint;
   let soldTokens = 0;
   if (side === "buy") {
@@ -2735,6 +2748,7 @@ async function tradeViaFeeRoute(
       throw new Error("Could not read this pairing asset's decimals, so the amount cannot be scaled - not sending a trade off a guess. Try again in a moment.");
     }
     amt = exactTradeAmount(amount, c.qdec);
+    await inkTellRoute({ chainId, owner, side, amount: amt, coin: getAddress(c.quote), spender: getAddress(route.router.at) });
     await tradeFunding(c, guard, amt);
     // FEE IN USDC: a v4 pool's hook takes its fee on the swap's UNSPECIFIED side, so a BUY must be exact-OUTPUT (USDC
     // in) for the platform+creator fee to land in USDC rather than the token. Only when UniRouter is live for the chain
@@ -2757,6 +2771,7 @@ async function tradeViaFeeRoute(
     if (amt > bal) amt = bal;
     if (amt === 0n) throw new Error("nothing to sell");
     soldTokens = Number(formatUnits(amt, 18));
+    await inkTellRoute({ chainId, owner, side, amount: amt, coin: getAddress(c.token), spender: getAddress(feeRouterApproval(route.venue, side, route.router.at, route.targets).spender) });
   }
   const ap = feeRouterApproval(route.venue, side, route.router.at, route.targets);
   await tradeApproval(guard, getAddress(ap.asset), getAddress(ap.spender), amt);

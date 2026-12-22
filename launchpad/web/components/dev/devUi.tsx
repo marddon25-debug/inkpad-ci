@@ -18,17 +18,22 @@ export function useNativeUsd(symbol: string) {
   useEffect(() => {
     let off = false;
     setPrice(null);
-    const read = () => fetch(withBase(`/api/dev/price?symbol=${encodeURIComponent(symbol)}`), { cache: "no-store" })
+    // no live price yet: asked again after 2, 4, 8, 16 s, then every minute like the rest (a launch waits for it)
+    let wait = 2_000;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const again = () => { if (off || wait > 16_000) return; clearTimeout(later); later = setTimeout(read, wait); wait *= 2; };
+    const read = (): Promise<void> => fetch(withBase(`/api/dev/price?symbol=${encodeURIComponent(symbol)}`), { cache: "no-store" })
       .then((r) => r.json()).then((j) => {
         if (off) return;
+        if (j?.usd > 0 && j.live) wait = 2_000; else again();
         if (j?.usd > 0) setPrice({ usd: Number(j.usd), live: !!j.live });
         // An answer with no price is "unavailable", not "still loading" - say so on the page.
         else setPrice((p) => p ?? { usd: 0, live: false });
       })
-      .catch(() => { if (!off) setPrice((p) => p ?? { usd: 0, live: false }); });
-    read();
+      .catch(() => { if (!off) { setPrice((p) => p ?? { usd: 0, live: false }); again(); } });
+    void read();
     const t = visibleInterval(read, 60_000);
-    return () => { off = true; clearInterval(t); };
+    return () => { off = true; clearInterval(t); clearTimeout(later); };
   }, [symbol]);
   return price;
 }

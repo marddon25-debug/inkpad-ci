@@ -53,7 +53,8 @@ function Foot({ host }: { host: string }) {
 /** Served again after five minutes: a price on a shared card may be a few minutes old. */
 const CACHE = { "cache-control": "public, max-age=300, s-maxage=300, stale-while-revalidate=86400" };
 
-export function inkSiteCard(host: string): ImageResponse {
+/** `keep` false: this card stands in for a token that did not read just now, so nobody stores it. */
+export function inkSiteCard(host: string, keep = true): ImageResponse {
   return new ImageResponse(
     (
       <div style={frame}>
@@ -66,7 +67,7 @@ export function inkSiteCard(host: string): ImageResponse {
         <Foot host={host} />
       </div>
     ),
-    { ...INK_CARD_SIZE, headers: CACHE },
+    keep ? { ...INK_CARD_SIZE, headers: CACHE } : { ...INK_CARD_SIZE, headers: { "cache-control": "no-store" } },
   );
 }
 

@@ -39,7 +39,7 @@ import { balanceKey, fmtBalance, hasBalance } from "@/lib/bridge/balances";
 import { useLiveTick } from "@/lib/client/useLiveTick";
 
 /** Full held-coins re-read period while the tab is visible (the selected token's own line is 2.5 s). */
-const BAL_EVERY_MS = 10_000;
+const BAL_EVERY_MS = INKPAD_SITE ? 30_000 : 10_000; // (INK: 16 chains in one call to its host, which counts them)
 
 const key = (t: BridgeToken) => `${t.chainId}:${t.symbol.toUpperCase()}:${t.currency.toLowerCase()}`;
 /** The engines consume an explicit token as a LI.FI-shaped AssetToken; build one from a catalog token. */
@@ -246,7 +246,8 @@ export function UnifiedBridge() {
     const chain = balances[t.chainId];
     if (chain === undefined || chain === null) return { unknown: true };
     const hit = chain.find((x) => x.key === balanceKey(t));
-    return { raw: hit?.raw ?? "0", unknown: false };
+    if (!hit) return { unknown: true }; // (a token whose balance did not read is left out of the answer: not a 0)
+    return { raw: hit.raw, unknown: false };
   }, [balances]);
 
   const openChain = (side: "from" | "to") => { setPick(pick?.side === side && pick.kind === "chain" ? null : { side, kind: "chain" }); setQuery(""); };

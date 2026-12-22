@@ -3,6 +3,7 @@
 // INK Launcher's bundler: the shared multi-chain bundle desk (components/bundle/MultiChainBundle.tsx), fixed to Ink.
 // The desk makes its wallets in the browser from one signature of the connected wallet; no server holds a key.
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import type { TokenSummary } from "@/components/TokenCard";
 import { InkPageHead } from "@/components/inkpad/InkPageHead";
 import { inkCoinName } from "@/lib/inkpad/coins";
@@ -16,7 +17,9 @@ const Desk = dynamic(() => import("@/components/bundle/MultiChainBundle").then((
 const loadable = (t: TokenSummary) => (t.mode !== "CURVE" || t.graduated === true) && inkCoinName(t.quoteSymbol) === "ETH";
 const inDesk = (address: string) => `/ink/bundle?token=${address}`;
 
-export function InkBundle({ initialToken }: { initialToken?: string }) {
+export function InkBundle() {
+  const asked = useSearchParams().get("token") ?? "";
+  const initialToken = /^0x[0-9a-fA-F]{40}$/.test(asked) ? asked : undefined;
   return (
     <div className="space-y-5" data-ink-bundle-desk>
       <InkPageHead icon="stack" title="Many wallets," accent="one click." chips={["Up to 300 wallets", "1% on buys and sells"]} className="mx-auto w-full max-w-[1100px]" />

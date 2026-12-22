@@ -112,7 +112,7 @@ float wave(vec2 p){
 void main(){
   vec2 f = uv*uRes, s = (f-uM.xy)/uM.z; vec3 rd = normalize(vec3(s,0.)-RO);
   vec4 c = inkAt(uv);
-  vec2 qd = max(abs(f-uQ.xy)-uQ.zw,0.)/(uRes.y*.10); float hush = 1.-smoothstep(0.,1.,length(qd)); c *= 1.-.60*hush;
+  vec2 qd = max(abs(f-uQ.xy)-uQ.zw,0.)/(uRes.y*.10); float hush = 1.-smoothstep(0.,1.,length(qd)); c *= 1.-.70*hush;
   float ds = length(s-vec2(0.,uBob));
   { float gl = .34*exp(-1.7*max(ds-.86,0.)); c += vec4(vec3(.70,.53,1.)*gl, gl*.8)*(1.-c.a); }   // light around the glass
   float tp = rd.y < -.002 ? (PL-RO.y)/rd.y : 99.;
