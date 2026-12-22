@@ -938,8 +938,22 @@ async function main() {
   await section("Moving pictures", async () => {
     const c = await browser.newContext({ viewport: { width: 1024, height: 720 } });
     try {
-      const pg = await c.newPage(), bad = [];
+      const pg = await c.newPage(), bad = [], took = { n: 0, empty: [] };
       pg.on("pageerror", (e) => bad.push(String(e).slice(0, 160)));
+      // every picture is looked at in the very moment it takes over from its still: it must be drawn by then, or the page blinks
+      await pg.addInitScript(() => {
+        window.__took = { n: 0, empty: [] };
+        new MutationObserver((ms) => { for (const { target: el } of ms) {
+          if (el.dataset.live !== "on" || el.__seen) continue;
+          el.__seen = true; window.__took.n++;
+          const w = 120, y = document.createElement("canvas"); y.width = w; y.height = w;
+          const x = y.getContext("2d"); x.drawImage(el.querySelector("canvas"), 0, 0, w, w);
+          const a = x.getImageData(0, 0, w, w).data; let ink = 0;
+          for (let i = 3; i < a.length; i += 4) if (a[i] > 8) ink++;
+          if (ink < w * w * 0.01) window.__took.empty.push(el.dataset.inkScene || "the home's first picture");
+        } }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-live"] });
+      });
+      const tally = async () => { const r = await pg.evaluate(() => window.__took); took.n += r.n; took.empty.push(...r.empty); };
       await pg.goto(`${BASE}/ink`, { waitUntil: "load" });
       await pg.locator('[data-ink-bento="Bundler"]').scrollIntoViewIfNeeded();
       const still = await waitFor(async () => { const r = await pg.locator("[data-ink-bento] .lq-still").evaluateAll((els) => els.slice(0, 5).map((e) => e.complete && e.naturalWidth > 0 && Number(getComputedStyle(e).opacity) > 0.9)); return r.length >= 5 && r.every(Boolean) ? r.length : null; }, 30_000, "stills").catch(() => 0);
@@ -967,7 +981,8 @@ async function main() {
       const moves = async (where, sel) => {
         const cv = pg.locator(sel).first();
         await cv.scrollIntoViewIfNeeded().catch(() => {});
-        if (!(await live(`${sel}[data-live="on"]`, 60_000))) return check(false, `Pictures: ${where} is drawn live`);
+        // (this picture, not just any on the page: a page holds several and they start in the order they are ready)
+        if (!(await waitFor(async () => (await cv.getAttribute("data-live")) === "on", 60_000, `${where} live`).catch(() => false))) return check(false, `Pictures: ${where} is drawn live`);
         const frame = () => cv.locator("canvas").evaluate((e) => { const x = e.getContext("2d"), d = x ? x.getImageData(0, 0, e.width, e.height).data : []; let ink = 0, sum = 0; for (let i = 3; i < d.length; i += 4) { if (d[i] > 8) ink++; sum = (sum * 31 + d[i] + d[i - 1]) >>> 0; } return { ink: d.length ? ink / (d.length / 4) : 0, sum }; });
         const f1 = await frame();
         await pg.waitForTimeout(1200);
@@ -977,11 +992,14 @@ async function main() {
       for (const t of ["Launch a token", "Terminal", "Bundler", "Bridge", "Portfolio", "Tools"]) await moves(`the ${t} tile`, `[data-ink-bento="${t}"] [data-ink-scene]`);
       await moves("the fee picture", "[data-ink-fees] [data-ink-scene]");
       await pg.screenshot({ path: `${SHOTS}/motion-home-fees.png` });
+      await tally();
       for (const p of ["launch", "bundle", "bridge", "tools", "docs"]) {
         await pg.goto(`${BASE}/ink/${p}?motion=force`, { waitUntil: "load" });
         await moves(`the ${p} page's picture`, "main [data-ink-scene]");
         await pg.screenshot({ path: `${SHOTS}/motion-${p}.png` });
+        await tally();
       }
+      check(took.n >= 12 && took.empty.length === 0, `Pictures: each of the ${took.n} pictures was drawn when it took over from its still (empty: ${took.empty.join(", ") || "none"})`);
       check(bad.length === 0, `Pictures: no script error while they play (${bad.slice(0, 2).join(" | ") || "none"})`);
     } finally { await c.close(); }
     // a visitor who asked for less motion: nothing plays, nothing is missing
