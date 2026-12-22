@@ -24,9 +24,9 @@ const config: Config = {
         acc2: "rgb(var(--acc2-rgb) / <alpha-value>)", // active chain secondary
         cyan: "#22d3ee",
         pink: "#ff5db1",
-        up: "#14f195",
-        down: "#ff5f6d",
-        warn: "#ffb020",
+        up: "#3da667",
+        down: "#ec6d6d",
+        warn: "#e7954a",
         danger: "#ff5f6d",
       },
       fontFamily: {

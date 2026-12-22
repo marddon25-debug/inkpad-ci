@@ -7,8 +7,8 @@ export type BootTf = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
 export const BOOT_TF_SEC: Record<BootTf, number> = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
 export interface BootAnswer { candles: ChartCandle[]; more?: boolean; asOf?: number; initial?: string }
 
-export const BOOT_UP = "#14f195";
-export const BOOT_DOWN = "#ff5f6d";
+export const BOOT_UP = "#3da667";
+export const BOOT_DOWN = "#ec6d6d";
 /** PriceChart: price scale margins (top 8 %, bottom 26 %), the volume pane in the bottom 18 %, the time axis, the right
  *  price axis, 120 newest bars + 3 bars of right offset when there are more than 150 (else all of them). */
 export const BOOT = { top: 0.08, bottom: 0.26, volTop: 0.82, timeAxis: 28, priceAxis: 66, recent: 120, offset: 3, fitBelow: 150, minSpan: 0.1 };

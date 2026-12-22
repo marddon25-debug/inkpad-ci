@@ -1,8 +1,8 @@
 "use client";
 import { memo, useId, useMemo } from "react";
 
-const UP = "#14f195";
-const DOWN = "#ff5f6d";
+const UP = "#3da667";
+const DOWN = "#ec6d6d";
 const FLAT = "#828b9e";
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);

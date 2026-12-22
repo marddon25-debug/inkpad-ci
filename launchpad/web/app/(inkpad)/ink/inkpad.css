@@ -113,7 +113,7 @@ html[data-inkpad] .ink-lead { border-color: rgb(174 134 255 / 0.4); background: 
 
 /* the "live" marker */
 .ink-eyebrow { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 9999px; border: 1px solid rgb(174 134 255 / 0.3); background: rgb(113 50 245 / 0.14); color: #d9c8ff; }
-.ink-eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 9999px; background: #14f195; }
+.ink-eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 9999px; background: #3da667; }
 
 /* the board's order pills: the picked one is filled in Ink's purple */
 .ink-pill { border: 1px solid transparent; }
@@ -297,9 +297,9 @@ html[data-inkpad] .ink-bento:hover { transform: translateY(-2px); }
 html[data-inkpad] .ink-bento-lead { background: radial-gradient(120% 80% at 85% 0%, rgb(113 50 245 / 0.28), transparent 60%), var(--ink-glass-fill, rgb(255 255 255 / 0.03)) !important; }
 html[data-inkpad] .ink-bento-ico { border: 1px solid rgb(255 255 255 / 0.1); }
 html[data-inkpad] .ink-ico-acc { background: rgb(113 50 245 / 0.2); color: #d9c8ff; }
-html[data-inkpad] .ink-ico-up { background: rgb(20 241 149 / 0.12); color: #7ff5c2; }
-html[data-inkpad] .ink-ico-sky { background: rgb(90 200 250 / 0.12); color: #9fdcfb; }
-html[data-inkpad] .ink-ico-warm { background: rgb(242 201 76 / 0.12); color: #f5da86; }
+html[data-inkpad] .ink-ico-up { background: rgb(61 166 103 / 0.14); color: #8fd4a9; }
+html[data-inkpad] .ink-ico-sky { background: rgb(138 97 255 / 0.14); color: #c4adff; }
+html[data-inkpad] .ink-ico-warm { background: rgb(231 149 74 / 0.12); color: #f0b583; }
 html[data-inkpad] button.ink-step { border: 1px solid transparent !important; background: transparent !important; box-shadow: none !important; color: inherit !important; }
 html[data-inkpad] button.ink-step:hover { background: rgb(255 255 255 / 0.025) !important; }
 html[data-inkpad] button.ink-step.ink-step-on { border-color: rgb(174 134 255 / 0.35) !important; background: linear-gradient(180deg, rgb(113 50 245 / 0.14), rgb(255 255 255 / 0.02)) !important; box-shadow: 0 18px 40px -24px rgb(113 50 245 / 0.7) !important; }
@@ -337,3 +337,19 @@ html[data-inkpad] #main-content::before {
 html[data-inkpad] #main-content:has(.ink-home)::before { display: none; }
 /* small uppercase labels on the panels read as the home's mono kickers */
 html[data-inkpad] main .text-\[11px\].font-semibold.uppercase { font-family: var(--font-mono), ui-monospace, monospace; letter-spacing: 0.14em; }
+
+/* ── 2026-12-22 Ink's own status colours (owner: "colors needs to be matching ink colors") ──
+   Read from inkonchain.com's dark theme: success #3DA667, error #EC6D6D, alert #E7954A, secondary text #8A61FF.
+   The INK build's charts, sparklines and the up/down/warn utilities take these through patches/web-zz-ink-colours.patch;
+   the shared material's own green glows are re-tinted here. */
+html[data-snpad][data-inkpad] { --aurora-up: 61 166 103 !important; --aurora-vio: 113 50 245 !important; }
+html[data-inkpad] .chip-live::before { box-shadow: 0 0 0 0 rgb(61 166 103 / .6); animation-name: inkLiveRing; }
+@keyframes inkLiveRing { 0% { box-shadow: 0 0 0 0 rgb(61 166 103 / .55); } 70%, 100% { box-shadow: 0 0 0 5px rgb(61 166 103 / 0); } }
+@keyframes inkTickUp { 0% { color: #3da667; text-shadow: 0 0 18px rgb(61 166 103 / .45); } 100% { color: inherit; text-shadow: none; } }
+@keyframes inkTickDown { 0% { color: #ec6d6d; text-shadow: 0 0 18px rgb(236 109 109 / .45); } 100% { color: inherit; text-shadow: none; } }
+html[data-inkpad] .tick-up { animation-name: inkTickUp; }
+html[data-inkpad] .tick-down { animation-name: inkTickDown; }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-buy > td { background-color: rgb(61 166 103 / 0.05); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-buy:hover > td { background-color: rgb(61 166 103 / 0.1); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] tr.tp-buy.tp-big > td { background-color: rgb(61 166 103 / 0.12); }
+html[data-look="modern"][data-snpad][data-inkpad] table[data-tape-table] [data-tape-size][class*="bg-up"] { background: rgb(61 166 103 / 0.5); }

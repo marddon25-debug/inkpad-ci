@@ -237,7 +237,7 @@ export function InkLaunchForm() {
         <h2 className="font-display text-[22px] font-bold text-fg">${done.symbol} is live on {INKPAD.chainLabel}</h2>
         <p className="num break-all text-[13px] text-mut">{done.token}</p>
         {done.sentTo ? <p className="text-[13px] text-fg/90" data-ink-sent>Sent to {done.sentTo} other {done.sentTo === 1 ? "wallet" : "wallets"}.</p> : null}
-        {done.sendProblem ? <p className="text-[12.5px] text-[#f2c94c]" role="alert" data-ink-send-problem>{done.sendProblem}</p> : null}
+        {done.sendProblem ? <p className="text-[12.5px] text-[#e7954a]" role="alert" data-ink-send-problem>{done.sendProblem}</p> : null}
         {done.sendProblem && done.plan && done.owner ? (
           <div className="space-y-2">
             <button type="button" disabled={done.sending} onClick={() => void resend()} className="btn-primary min-h-[44px] px-5 text-[14px]" data-ink-send-retry>
@@ -246,7 +246,7 @@ export function InkLaunchForm() {
             <p className="text-[11.5px] leading-relaxed text-mut">Sends each wallet the share fixed at launch. It will not send twice: if tokens have already left your wallet it stops and says so. You can also send them from the Multisender page.</p>
           </div>
         ) : done.sendProblem ? <p className="text-[11.5px] leading-relaxed text-mut">Send them from the Multisender page.</p> : null}
-        {done.logoStripped && <p className="text-[12.5px] text-[#f2c94c]">The logo was too large for the launch transaction and was left out. A token&apos;s details cannot be changed after launch.</p>}
+        {done.logoStripped && <p className="text-[12.5px] text-[#e7954a]">The logo was too large for the launch transaction and was left out. A token&apos;s details cannot be changed after launch.</p>}
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           {href && <Link href={href} prefetch={false} className="btn-primary min-h-[44px] px-5 text-[14px]">Open its page</Link>}
           <Link href={`${INKPAD.home}/bundle?token=${done.token}`} prefetch={false} className="btn-ghost min-h-[44px] px-5 text-[14px]" data-ink-launched-bundle>Bundle it</Link>
@@ -291,7 +291,7 @@ export function InkLaunchForm() {
               </label>
             </div>
           </div>
-          {logoErr && <p className="text-[12px] text-[#f2c94c]" role="alert">{logoErr}</p>}
+          {logoErr && <p className="text-[12px] text-[#e7954a]" role="alert">{logoErr}</p>}
           <label className="block"><span className={LABEL}>Description <span className="font-normal text-mut">(optional)</span></span>
             <textarea className="input mt-1 h-20 w-full text-sm" maxLength={INK_DESCRIPTION_MAX} value={d.description} onChange={(e) => set("description", e.target.value)} />
           </label>
@@ -517,7 +517,7 @@ export function InkLaunchForm() {
           <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 text-[12px] leading-relaxed text-mut" data-ink-lp-line>
             You also pay the network fee for the transaction.
           </p>
-          {problem && (d.name || d.symbol) ? <p className="rounded-xl border border-[#f2c94c]/30 px-3 py-2.5 text-[12.5px] text-[#f2c94c]" role="alert">{problem}</p> : null}
+          {problem && (d.name || d.symbol) ? <p className="rounded-xl border border-[#e7954a]/30 px-3 py-2.5 text-[12.5px] text-[#e7954a]" role="alert">{problem}</p> : null}
           {error && <p className="rounded-xl border border-down/40 px-3 py-2.5 text-[12.5px] text-down" role="alert">{error}</p>}
           {isConnected && address ? (
             <button type="button" className="btn-primary btn-lg w-full" disabled={!!problem || busy} onClick={launch}>

@@ -40,8 +40,8 @@ export interface Candle {
   volume: number;
 }
 
-const UP = "#14f195";
-const DOWN = "#ff5f6d";
+const UP = "#3da667"; // Ink's own success green (inkonchain.com --ink-status-success)
+const DOWN = "#ec6d6d"; // Ink's own error red (--ink-status-error)
 // Trade markers: the dev's own buys in amber, the dev's sells in a hotter red than anyone else's.
 const DEV_BUY = "#f5b941";
 const DEV_SELL = "#ff2d55";

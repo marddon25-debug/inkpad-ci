@@ -308,7 +308,7 @@ function StepArt({ i }: { i: number }) {
         ) : i === 1 ? (
           <g className="ink-art-in">
             {[0, 1, 2, 3, 4, 5, 6].map((k) => { const up = [1, 1, 0, 1, 1, 0, 1][k]; const h = [22, 34, 18, 40, 52, 26, 66][k]; const x = 128 + k * 22; const base = 176 - k * 6; return (
-              <g key={k}><line x1={x + 6} x2={x + 6} y1={base - h - 8} y2={base + 4} stroke={up ? "#14f195" : "#ff5f6d"} strokeOpacity="0.7" /><rect x={x} y={base - h} width="12" height={h} rx="2" fill={up ? "#14f195" : "#ff5f6d"} opacity="0.85" /></g>
+              <g key={k}><line x1={x + 6} x2={x + 6} y1={base - h - 8} y2={base + 4} stroke={up ? "#3da667" : "#ec6d6d"} strokeOpacity="0.7" /><rect x={x} y={base - h} width="12" height={h} rx="2" fill={up ? "#3da667" : "#ec6d6d"} opacity="0.85" /></g>
             ); })}
           </g>
         ) : i === 2 ? (
@@ -320,10 +320,10 @@ function StepArt({ i }: { i: number }) {
           </g>
         ) : (
           <g className="ink-art-in">
-            {[{ w: 120, c: "#7132f5" }, { w: 70, c: "#ae86ff" }, { w: 40, c: "#14f195" }].map((b, k) => (
+            {[{ w: 120, c: "#7132f5" }, { w: 70, c: "#ae86ff" }, { w: 40, c: "#3da667" }].map((b, k) => (
               <rect key={k} x={140} y={70 + k * 34} width={b.w} height="18" rx="9" fill={b.c} opacity="0.9" />
             ))}
-            <circle cx="200" cy="190" r="14" fill="#14f195" opacity="0.85" />
+            <circle cx="200" cy="190" r="14" fill="#3da667" opacity="0.85" />
           </g>
         )}
       </svg>
@@ -402,9 +402,9 @@ function Fees() {
   const platTaxBps = share === null ? null : taxBps * share / 10_000;
   const lines: { c: string; k: string; v: string }[] = [
     { c: "#7132f5", k: "Platform fee", v: pf === null ? "-" : eth(pf) },
-    { c: "#14f195", k: "Creator tax, to the creator", v: creatorBps === null ? "-" : eth(creatorBps) },
+    { c: "#3da667", k: "Creator tax, to the creator", v: creatorBps === null ? "-" : eth(creatorBps) },
     { c: "#ae86ff", k: "Creator tax, platform share", v: platTaxBps === null ? "-" : eth(platTaxBps) },
-    { c: "#5ac8fa", k: "Pool fee", v: pool === null ? "-" : eth(pool / 100) },
+    { c: "#8a61ff", k: "Pool fee", v: pool === null ? "-" : eth(pool / 100) },
   ];
   const total = pf === null || pool === null ? null : pf + taxBps + pool / 100;
   return (
@@ -437,7 +437,7 @@ function Fees() {
           <p className="mt-3 text-[14px] text-fg/90">A <span className="num font-semibold text-fg">{size} ETH</span> trade with a <span className="num font-semibold text-fg">{fmtBps(taxBps)}</span> creator tax:</p>
           <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
             {total !== null && total > 0 && [
-              { b: pf ?? 0, c: "#7132f5" }, { b: creatorBps ?? 0, c: "#14f195" }, { b: platTaxBps ?? 0, c: "#ae86ff" }, { b: (pool ?? 0) / 100, c: "#5ac8fa" },
+              { b: pf ?? 0, c: "#7132f5" }, { b: creatorBps ?? 0, c: "#3da667" }, { b: platTaxBps ?? 0, c: "#ae86ff" }, { b: (pool ?? 0) / 100, c: "#8a61ff" },
             ].map((x, k) => (x.b > 0 ? <span key={k} style={{ width: `${(x.b / total) * 100}%`, background: x.c }} /> : null))}
           </div>
           <ul className="mt-4 space-y-2.5">
