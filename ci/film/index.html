@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>film</title><style>body{margin:0;background:#0d0620}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+window.ready = (async () => { const C = await import("./core.js"), F = await import("./film.js"); window.C = C; window.F = F.film; await F.film.init(); return true; })();
+window.ready.catch((e) => { window.failed = String((e && e.stack) || e); });
+const gl = () => window.C.gl, settled = () => { const p = new Uint8Array(4); gl().readPixels(0, 0, 1, 1, gl().RGBA, gl().UNSIGNED_BYTE, p); };
+window.shoot = async (list, url) => { const { C, F } = window; for (const t of list) { C.render(F, t); const px = new Uint8Array(C.W * C.H * 4); gl().readPixels(0, 0, C.W, C.H, gl().RGBA, gl().UNSIGNED_BYTE, px); const r = await fetch(url, { method: "POST", body: px }); if (!r.ok) throw new Error("save " + r.status); } };
+let enc = null, out = [], bad = null, n = 0; const send = async (url) => { const l = out; out = []; if (l.length) { const r = await fetch(url, { method: "POST", body: new Blob(l) }); if (!r.ok) throw new Error("save " + r.status); } };
+const cfg = (w, h) => ({ codec: "avc1.640033", width: w, height: h, bitrate: 60e6, framerate: 30, hardwareAcceleration: "prefer-hardware", latencyMode: "quality", bitrateMode: "variable", avc: { format: "annexb" } });
+window.chipStart = async () => { const { W, H } = window.C; if ((await VideoEncoder.isConfigSupported(cfg(W, H))).supported !== true) throw new Error("no video chip"); out = []; bad = null; n = 0; enc = new VideoEncoder({ output: (k) => { const b = new Uint8Array(k.byteLength); k.copyTo(b); out.push(b); }, error: (e) => { bad = String(e); } }); enc.configure(cfg(W, H)); };
+window.chipShoot = async (list, url) => { const { C, F } = window; for (const t of list) { C.render(F, t); settled(); const f = new VideoFrame(C.canvas, { timestamp: Math.round((n * 1e6) / 30), duration: 33333 }); enc.encode(f, { keyFrame: n % 30 === 0 }); f.close(); n++; while (enc.encodeQueueSize > 2 && !bad) await new Promise((r) => setTimeout(r, 2)); if (bad) throw new Error(bad); } await send(url); };
+window.chipEnd = async (url) => { await enc.flush(); enc.close(); await send(url); if (bad) throw new Error(bad); return n; };
+</script>
