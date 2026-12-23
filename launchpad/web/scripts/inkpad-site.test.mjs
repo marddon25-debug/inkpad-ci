@@ -463,6 +463,10 @@ test("the icons nobody links to are INK's own: its purple, its white bars, and n
     await purple(bytes, `favicon.ico at ${ico[at]} px`);
   }
   assert.deepEqual(sizes.sort((a, b) => a - b), [16, 32, 48]);
+  // Next serves a picture that lies right in app/ at an address of its own (/icon.svg), whether a page names it or not
+  const byItself = readdirSync(join(pub, "../app")).filter((f) => /^(icon|apple-icon|favicon|opengraph-image|twitter-image|manifest)\d*\./.test(f));
+  assert.deepEqual(byItself, ["icon.svg"]);
+  assert.ok(readFileSync(join(pub, "../app/icon.svg")).equals(readFileSync(join(pub, "inkpad-icon.svg"))), "/icon.svg is INK's own mark");
   // what the build carries is what it serves, on INK's own domain
   const foreign = readdirSync(pub).filter((f) => !f.startsWith(".") && !/^(ink-icons|ink-stills|logos|chains|(inkpad-|favicon|apple-touch-icon).*)$/.test(f));
   assert.deepEqual(foreign, [], "public/ holds INK's own files, coin and network logos, and nothing else");

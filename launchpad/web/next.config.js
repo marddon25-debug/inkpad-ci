@@ -217,7 +217,7 @@ const nextConfig = {
     // INK Launcher's own deployment (a build that serves Ink and nothing else, on any host) and its own domain on any
     // other build: every page there is INK Launcher's. The shared pages wear another site's name, so each one with an INK
     // page of its own opens that page and every other one opens INK's home. API routes, build files and public files
-    // (a path with a dot) are untouched. Checked in a browser run by ci/inkpad-e2e.mjs.
+    // are untouched. Checked in a browser run by ci/inkpad-e2e.mjs.
     const inkHosts = (process.env.NEXT_PUBLIC_INKPAD_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => /^[a-z0-9.-]+$/.test(h));
     const inkBuild = inkOnlyBuild(served);
     const inkHas = inkBuild ? {} : { has: [{ type: "host", value: inkHosts.map((h) => h.replace(/\./g, "\\.")).join("|") }] };
@@ -235,6 +235,9 @@ const nextConfig = {
       { source: "/create", ...inkHas, destination: "/ink/launch", permanent: false },
       { source: "/:page(terminal|bridge|tools|docs|portfolio|bundle)/:rest*", ...inkHas, destination: "/ink/:page", permanent: false },
       { source: "/:path((?!ink(?:/|$)|api(?:/|$)|_next(?:/|$))[^.]+)", ...inkHas, destination: "/ink", permanent: false },
+      // A dot further on makes no file of it: /u/a.b opened another site's page here. The folders of public/ are named, and
+      // scripts/inkpad-rules.test.mjs holds this list against the folders, and this rule against every page there is.
+      { source: "/:page((?!_|(?:ink|api|chains|ink-icons|ink-stills|logos)(?:/|$))[^./]+)/:rest*", ...inkHas, destination: "/ink", permanent: false },
     ] : [];
     return [
       // www.starkpad.fun -> starkpad.fun, every path (audit 2026-12-07 L1): the STARKPad account's signed SIWE/SIWS text

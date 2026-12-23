@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { withBase } from "@/lib/basePath";
 import { justLoaded, noteLoading, partMissing, untilBack } from "@/lib/inkpad/parts";
 import { InkPageHead } from "./InkPageHead";
-import { InkpadTheme } from "./InkpadTheme";
+import { GLASS, InkPlain, MILK } from "./InkPlain";
 
 type Broken = Error & { digest?: string };
 const store = () => window.sessionStorage;
@@ -24,7 +24,8 @@ function report(e: Broken) {
   } catch { /* the page matters more */ }
 }
 
-/** `bare`: the frame of the site broke as well, so this stands without it. */
+/** `bare`: the frame of the site broke as well, so this stands without it and leans on nothing that went with it, the look on <html>
+ *  above all: what breaks in an effect of this page is handed back to this page, and React draws it fifty times over. */
 export function InkCrash({ error, bare = false }: { error: Broken; bare?: boolean }) {
   const missing = partMissing(error), left = useRef(false);
   const [waits, setWaits] = useState(false), [used, setUsed] = useState(false);
@@ -41,18 +42,26 @@ export function InkCrash({ error, bare = false }: { error: Broken; bare?: boolea
     return () => { left.current = true; };
   }, [error]);
 
-  const page = (
-    <div className="mx-auto max-w-3xl" role="alert" data-ink-crash={missing ? "missing" : "broken"}>
-      <InkPageHead icon={bare ? undefined : "page"} title="This page" accent={missing ? "did not load." : "stopped."} chips={used ? ["Sent something? Check your wallet first"] : undefined}>
+  const kind = missing ? "missing" : "broken", note = used ? "Sent something? Check your wallet first" : undefined;
+  if (bare) return (
+    <div role="alert" data-ink-crash={kind}>
+      <InkPlain title={missing ? "This page did not load." : "This page stopped."} note={note}>
+        <button type="button" onClick={anew} style={MILK} data-ink-crash-again>{waits ? "Waiting for the connection…" : "Load it again"}</button>
+        <a href={withBase("/ink")} style={GLASS}>Discover tokens</a>
+      </InkPlain>
+    </div>
+  );
+  return (
+    <div className="mx-auto max-w-3xl" role="alert" data-ink-crash={kind}>
+      <InkPageHead icon="page" title="This page" accent={missing ? "did not load." : "stopped."} chips={note ? [note] : undefined}>
         <div className="mt-5 flex flex-wrap gap-2.5">
           <button type="button" onClick={anew} className="btn-primary min-h-[46px] px-5 text-[14.5px]" data-ink-crash-again>
             {waits ? <><span aria-hidden className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" /> Waiting for the connection…</> : "Load it again"}
           </button>
           {/* (loaded whole, like the button's: what failed here stays failed until then) */}
-          <a href={withBase(bare ? "/ink" : "/ink/portfolio")} className="btn-ghost min-h-[46px] px-5 text-[14.5px]">{bare ? "Discover tokens" : "Portfolio"}</a>
+          <a href={withBase("/ink/portfolio")} className="btn-ghost min-h-[46px] px-5 text-[14.5px]">Portfolio</a>
         </div>
       </InkPageHead>
     </div>
   );
-  return !bare ? page : <div className="ink-shell lq"><InkpadTheme /><main id="main-content" className="mx-auto min-h-[100svh] max-w-7xl px-3 py-5 sm:px-4 sm:py-7">{page}</main></div>;
 }

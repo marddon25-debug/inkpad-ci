@@ -1779,6 +1779,39 @@ async function main() {
     await connect.tap();
     check(await x.pg.locator('[data-ink-wallet-sheet="connect"] [role="dialog"]').waitFor({ timeout: 30_000 }).then(() => true, () => false), `${what}: the next press on "Connect wallet" opens it`);
     await x.c.close();
+
+    // Pages of INK's that lean on nothing: in the place of the outermost frame when that broke (the providers in the root layout); of the
+    // frame round INK's pages; of INK's crash page, when it cannot be drawn either (an error it cannot read); and for an address outside
+    // the app. The first three are broken on purpose, by what each writes on <html> first; the next load finds everything whole again.
+    for (const [which, how, kind] of [["the outermost frame broken", "root", "last"], ["the frame round INK's pages broken", "frame", "crash"], ["that frame and INK's crash page broken", "crash", "last"], ["an address outside the app", "lost", "lost"]]) {
+      const c = await browser.newContext({ serviceWorkers: "block", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }), pg = await c.newPage();
+      if (how !== "lost") await pg.addInitScript((how) => {
+        if (sessionStorage.getItem("whole")) return;
+        const e = new Error("broken on purpose, by the test"), no = () => { throw e; };
+        if (how === "crash") Object.defineProperty(e, "message", { get() { throw new Error("nor can it be read, by the test"); } });
+        if (how === "root") { const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "dataset"); Object.defineProperty(HTMLElement.prototype, "dataset", { ...d, get() { return this === document.documentElement ? new Proxy(d.get.call(this), { set: (o, k, v) => (k === "theme" ? no() : Reflect.set(o, k, v)) }) : d.get.call(this); } }); }
+        else { const set = Element.prototype.setAttribute; Element.prototype.setAttribute = function (k, v) { if (k === "data-inkpad" && this === document.documentElement) no(); return set.call(this, k, v); }; }
+      }, how);
+      await pg.goto(how === "lost" ? new URL("/nope.b", BASE).href : `${BASE}/ink/terminal`, { waitUntil: "domcontentloaded" });
+      const last = pg.locator("[data-ink-plain]");
+      const there = await last.waitFor({ timeout: 60_000 }).then(() => true, () => false), said = (await (there ? last : pg.locator("body")).innerText()).replace(/\s+/g, " ").slice(0, 200);
+      const g = await pg.evaluate(() => {
+        const e = document.querySelector("[data-ink-plain]"), r = e?.getBoundingClientRect(), b = [...(e?.querySelectorAll("button, a") ?? [])].map((x) => x.getBoundingClientRect()), m = e?.querySelector("svg")?.getBoundingClientRect();
+        return { kind: e?.closest("[data-ink-last]") ? "last" : e?.closest("[data-ink-crash]") ? "crash" : "lost", whole: !!r && innerWidth === 390 && r.width === innerWidth && r.height === innerHeight, purple: /rgb\(98, 41, 230\)/.test(e ? getComputedStyle(e).backgroundImage : ""),
+          hit: b.length === 2 && b.every((x) => x.height >= 44 && x.left >= 0 && x.right <= innerWidth), mid: !!m && Math.abs(m.left + m.width / 2 - innerWidth / 2) < 1.5, over: !!e && e.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2)) };
+      });
+      check(there && g.kind === kind && g.whole && g.purple && g.hit && g.mid && g.over && !OTHER_NAMES.test(`${said} ${await pg.title()}`), `A page that stands alone: ${which}, it fills the screen in INK's purple (${JSON.stringify(g)}, "${said}")`);
+      await pg.screenshot({ path: `${SHOTS}/alone-${how}-mobile.png` });
+      if (how !== "lost") {
+        check(!/Nothing was sent/i.test(said) && (how === "frame" || /Check your wallet first/.test(said)), `A page that stands alone: ${which}, it claims nothing about the wallet`);
+        if (there) {
+          await pg.evaluate(() => sessionStorage.setItem("whole", "1"));
+          await pg.locator("[data-ink-last-again], [data-ink-crash-again]").tap();
+        }
+        check(there && await pg.locator("[data-ink-tabbar]").waitFor({ timeout: 60_000 }).then(() => true, () => false) && await pg.locator("#trade-amount").first().waitFor({ state: "attached", timeout: 60_000 }).then(() => true, () => false) && (await last.count()) === 0, `A page that stands alone: ${which}, one press loads the page whole again`);
+      }
+      await c.close();
+    }
   });
 
   await section("Typed early", async () => {
@@ -2023,10 +2056,20 @@ async function main() {
     check(wrong.length === 0, `Own domain: every page of the shared app opens INK Launcher instead (${got.length} asked; ${wrong.join(", ") || "none left"})`);
     if (token) check(got[got.length - 1][1].to.toLowerCase().endsWith(`/ink/token/${token.toLowerCase()}`), `Own domain: a shared token link opens INK's page of that token (${got[got.length - 1][1].to})`);
     {
+      // a dot in the address is no way past that (a name such as vitalik.eth has one); scripts/inkpad-rules.test.mjs asks for every page
+      const dots = ["/u/vitalik.eth", "/token/a.b", "/terminal/a.b", "/chain/a.b", "/stocks/a.b/a.b", "/r/a.b", "/products/a.b", "/upcoming/a.b", "/near/a.b", "/starknet/l1/tx/a.b", "/zk/token/a.b"];
+      const open = (await Promise.all(dots.map(async (p) => [p, await ask(bp + p)]))).filter(([, r]) => !(r.status === 307 && new RegExp(`^(https?://[^/]+)?${bp}/ink(/|$)`).test(r.to))).map(([p, r]) => `${p} ${r.status} ${r.to}`);
+      check(open.length === 0, `Own domain: nor is one of them open under an address with a dot in it (${dots.length} asked; ${open.join(", ") || "none"})`);
+    }
+    {
       // what people type: addresses at the root of the domain, short ones and mistyped ones
       const roots = [["/launch", "/ink/launch"], ["/portfolio", "/ink/portfolio"], ["/airdrop", "/ink/airdrop"], ["/ink/launch", "/ink/launch"], ["/nope", "/ink"], ...(token ? [[`/token/${token}`, `/ink/token/${token}`], [`/${token}`, `/ink/token/${token}`]] : [])];
       const off = (await Promise.all(roots.map(async ([p, to]) => [p, to, await ask(p)]))).filter(([, to, r]) => !(r.status === 307 && r.to.replace(/^https?:\/\/[^/]+/, "").toLowerCase() === `${bp}${to}`.toLowerCase())).map(([p, , r]) => `${p} ${r.status} ${r.to}`);
       check(off.length === 0, `Own domain: short and mistyped addresses at its root lead to the right page (${roots.length} asked; ${off.join(", ") || "all right"})`);
+      // outside the app's own path a name with a dot might be a file: a 404, in INK's look and with INK's link preview (on Vercel the
+      // platform answers these itself, with a line of text)
+      const far = await ask("/nope.b"), farSaid = far.body.toString(), farNames = ["<title>([^<]*)", 'property="og:title" content="([^"]*)', 'property="og:image" content="([^"]*)', 'name="twitter:image" content="([^"]*)'].map((x) => (new RegExp(x).exec(farSaid) || [])[1] || "none");
+      check(far.status === 404 && /data-ink-plain/.test(farSaid) && /Nothing here\./.test(farSaid) && farNames.every((x) => /INK Launcher|\/ink\/card\.png/.test(x)), `Own domain: an address outside the app is a 404 in INK's look (${far.status}, ${farNames.join(" | ")})`);
       // an address that is nothing: INK's own page says so, with the status that says so to a search engine
       for (const p of ["/ink/nope", "/ink/token/0x123", "/ink/portfolio/x"]) {
         const r = await ask(bp + p), t = (/<title>([^<]*)<\/title>/.exec(r.body.toString()) || [])[1] || "";
@@ -2049,8 +2092,8 @@ async function main() {
     {
       // the icons that browsers and wallets ask for by themselves, whatever the page names: INK's own files (that they show its
       // mark is in scripts/inkpad-site.test.mjs), under the app's address and at the root of the domain
-      const files = ["favicon.ico", "favicon-16.png", "favicon-32.png", "apple-touch-icon.png"];
-      const off = (await Promise.all(files.map(async (f) => [f, await ask(`${bp}/${f}`)]))).filter(([f, r]) => !(r.status === 200 && r.body.equals(fs.readFileSync(`public/${f}`)))).map(([f, r]) => `${f} ${r.status}, ${r.body.length} bytes`);
+      const files = ["favicon.ico", "favicon-16.png", "favicon-32.png", "apple-touch-icon.png", "icon.svg"]; // (the last one lies in app/)
+      const off = (await Promise.all(files.map(async (f) => [f, await ask(`${bp}/${f}`)]))).filter(([f, r]) => !(r.status === 200 && r.body.equals(fs.readFileSync(`public/${f === "icon.svg" ? "inkpad-icon.svg" : f}`)))).map(([f, r]) => `${f} ${r.status}, ${r.body.length} bytes`);
       const tops = [["/favicon.ico", "/favicon.ico"], ["/apple-touch-icon.png", "/apple-touch-icon.png"], ["/apple-touch-icon-precomposed.png", "/apple-touch-icon.png"]];
       const lost = (await Promise.all(tops.map(async ([q, to]) => [q, to, await ask(q)]))).filter(([, to, r]) => !(r.status === 308 && r.to.replace(/^https?:\/\/[^/]+/, "") === `${bp}${to}`)).map(([q, , r]) => `${q} ${r.status} ${r.to}`);
       check(off.length === 0 && lost.length === 0, `Own domain: the icons nobody links to are INK's own (${[...off, ...lost].join("; ") || `${files.length} files, ${tops.length} addresses at the root`})`);

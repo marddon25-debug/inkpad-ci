@@ -77,6 +77,29 @@ test("both places have INK Launcher's own page, which claims nothing about the w
   assert.doesNotMatch(page, /next\/link/);
 });
 
+test("the last page of all leans on nothing that may be missing, and claims nothing about the wallet either", () => {
+  for (const f of ["app/error.tsx", "app/global-error.tsx"]) {
+    const t = read(f);
+    assert.match(t, /^"use client";/, f);
+    assert.match(t, /<InkLast error=\{error\} \/>/, f);
+    assert.doesNotMatch(t, /reset|nothing was sent|className/i, f);
+  }
+  assert.match(read("app/global-error.tsx"), /<meta name="viewport" content="width=device-width/);
+  const page = read("components/inkpad/InkLast.tsx");
+  const frame = read("components/inkpad/InkPlain.tsx"), from = (t) => [...t.matchAll(/^import (?!type ).*from "([^"]+)";$/gm)].map((m) => m[1]);
+  assert.deepEqual(from(page), ["react", "@/lib/basePath", "./InkPlain"]);
+  assert.deepEqual(from(frame), []);
+  for (const t of [page, frame, read("app/not-found.tsx")]) assert.doesNotMatch(t, /nothing was sent|className|var\(--/i);
+  assert.match(page, /Check your wallet first/);
+  assert.match(page, /window\.location\.reload\(\)/);
+  // the site's stylesheet makes every picture a block of its own, which put INK's mark at the edge
+  assert.match(frame, /<svg [^>]*style=\{\{ display: "block", margin: "0 auto" \}\}/);
+  // nor does the page that takes the place of the frame round INK's pages lean on that frame's look
+  const crash = read("components/inkpad/InkCrash.tsx");
+  assert.match(crash, /if \(bare\) return \(\s*<div role="alert" data-ink-crash=\{kind\}>\s*<InkPlain /);
+  assert.doesNotMatch(crash, /InkpadTheme|ink-shell/);
+});
+
 test("every late part of INK's pages is fetched that way, the wallet's window too", () => {
   const under = (dir) => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? under(`${dir}/${d.name}`) : /\.tsx$/.test(d.name) ? [`${dir}/${d.name}`] : []));
   let late = 0;

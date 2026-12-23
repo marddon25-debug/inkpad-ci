@@ -60,6 +60,22 @@ test("whatever is typed after inklauncher.fun leads somewhere on INK Launcher", 
   for (const p of ["/nope.png", "/_vercel/insights/script.js", "/_next/static/a.js", "/launchpad/ink", "/launchpad/ink/launch", `/launchpad/ink/token/${A}`, "/launchpad/api/tokens"]) assert.equal(at(p), null, p);
 });
 
+test("no page of the shared app has an address on INK's build, with or without a dot in it, and no file is lost to that rule", () => {
+  const under = (dir, found, at = "") => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? under(path.join(dir, e.name), found, found(at, e.name)) : [[at, e.name]])).filter(([a]) => a !== null);
+  // app/: a folder in brackets is no part of the address, one in square brackets takes anything ("a.b" here)
+  const files = under(path.join(ROOT, "app"), (at, d) => (at === null || (at === "" && (d === "api" || d === "(inkpad)")) ? null : /^\(/.test(d) ? at : `${at}/${/^\[/.test(d) ? "a.b" : d}`));
+  const pages = [...new Set(files.filter(([, f]) => /^(page|route)\.[jt]sx?$/.test(f)).map(([a]) => a))];
+  assert.ok(pages.length > 60 && pages.filter((p) => p.includes("a.b")).length >= 10, `${pages.length} pages of the shared app were found`);
+  const own = /\.(txt|xml|json|webmanifest)$/; // (a file that a route writes: robots, the sitemap, the texts for AI readers)
+  const open = pages.filter((p) => !own.test(p)).filter((p) => !/^\/launchpad\/ink(\/|$)/.test(ink.sentTo(`/launchpad${p}`) ?? ""));
+  assert.deepEqual(open, [], "these addresses open a page of the shared app");
+  for (const p of ["u/vitalik.eth", `token/${A}/a.b`, "starknet/icon-1a2b3c.svg", "u/a.b/c"]) assert.equal(ink.sentTo(`/launchpad/${p}`), "/launchpad/ink", p);
+  const kept = under(path.join(ROOT, "public"), (at, d) => `${at}/${d}`).map(([a, f]) => `${a}/${f}`);
+  assert.ok(kept.length > 40, `${kept.length} files in public/`);
+  assert.deepEqual(kept.filter((f) => ink.sentTo(`/launchpad${f}`) !== null), [], "these files are sent away");
+  for (const p of ["robots.txt", "sitemap.xml", "llms.txt", "icon.svg", "ink.rsc", "ink/launch.rsc", `ink/token/${A}.rsc`, "ink.segments/_tree.segment.rsc", "api/a.b", "api/logo/a.png", "_next/static/chunks/a.b.js", "_next/image"]) assert.equal(ink.sentTo(`/launchpad/${p}`), null, p);
+});
+
 test("an address without a page is INK Launcher's own \"not found\"", () => {
   assert.equal(ink.whenNothingIsThere("/launchpad/ink/nope"), "/launchpad/ink/lost");
   assert.equal(ink.whenNothingIsThere("/launchpad/nope.png"), "/launchpad/ink/lost");
