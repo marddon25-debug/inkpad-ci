@@ -1,0 +1,44 @@
+name: weigh
+# What each page of INK Launcher loads in the browser, module by module, as the site's own bundler puts it together.
+# Read only: nothing is started, signed or published. Runs only on the side branch "weigh".
+on:
+  push: { branches: [weigh] }
+concurrency: { group: inkpad-weigh, cancel-in-progress: true }
+permissions: { contents: read }
+defaults:
+  run:
+    shell: bash
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  NEXT_PUBLIC_CHAINS: ink-mainnet
+  NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+  NEXT_PUBLIC_BASE_PATH: /launchpad
+  NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+  NEXT_PUBLIC_INK_AIRDROP: "0x7d8089cb104325656f28d40aea8cf309866bf167"
+  VERCEL: "1"
+jobs:
+  weigh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: web deps
+        working-directory: launchpad/web
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: the bundles, module by module
+        working-directory: launchpad/web
+        env: { NODE_OPTIONS: --max-old-space-size=6144 }
+        run: |
+          npx next analyze --output --snapshot now 2>&1 | tail -12
+          du -sh .next/diagnostics/analyze
+          mkdir -p $RUNNER_TEMP/w
+          for r in /ink /ink/terminal "/ink/token/[address]" /ink/launch /ink/bridge /ink/bundle /ink/portfolio; do
+            n=$(echo "$r" | sed 's#^/##; s#[^a-z]#-#g')
+            npx next analyze export --snapshot now --route "$r" > $RUNNER_TEMP/w/$n.jsonl || echo "no $r"
+            ls -la $RUNNER_TEMP/w/$n.jsonl; head -c 600 $RUNNER_TEMP/w/$n.jsonl; echo
+          done
+          gzip -9 $RUNNER_TEMP/w/*.jsonl
+      - uses: actions/upload-artifact@v4
+        with: { name: weigh, path: "${{ runner.temp }}/w", retention-days: 1, compression-level: 0 }
