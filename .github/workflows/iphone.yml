@@ -1,0 +1,162 @@
+name: iphone
+# INK Launcher's pages in the real iPhone and iPad Safari (the iOS Simulator on GitHub's Mac) and in Safari's and Firefox's
+# engines on Linux, read only: the live contracts, no wallet, nothing signed. Runs only on the side branch "iphone".
+on:
+  push: { branches: [iphone] }
+concurrency: { group: inkpad-iphone, cancel-in-progress: true }
+permissions: { contents: read }
+defaults:
+  run:
+    shell: bash
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  NEXT_PUBLIC_CHAINS: ink-mainnet
+  NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+  NEXT_PUBLIC_BASE_PATH: /launchpad
+  NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+  NEXT_PUBLIC_INK_AIRDROP: "0x7d8089cb104325656f28d40aea8cf309866bf167"
+  VERCEL: "1"
+jobs:
+  # the site, built once as a server that carries all it needs: the Mac spent half an hour on its own build
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: web deps
+        working-directory: launchpad/web
+        run: npm ci --no-audit --no-fund --loglevel=error || npm ci --cache "$RUNNER_TEMP/npm-again" --no-audit --no-fund --loglevel=error
+      - name: build
+        working-directory: launchpad/web
+        env: { NEXT_OUTPUT: standalone, NEXT_SKIP_TYPECHECK: "1", NODE_OPTIONS: --max-old-space-size=6144 }
+        run: |
+          npx next build 2>&1 | tail -8
+          S=$(dirname "$(find .next/standalone -maxdepth 5 -name server.js -not -path '*/node_modules/*' | head -1)"); echo "server in $S"
+          mkdir -p "$S/.next"; cp -R .next/static "$S/.next/static"; cp -R public "$S/public"
+          tar -czf $RUNNER_TEMP/site.tgz -C "$S" .; ls -la $RUNNER_TEMP/site.tgz
+      - uses: actions/upload-artifact@v4
+        with: { name: iphone-site, path: "${{ runner.temp }}/site.tgz", retention-days: 1, compression-level: 0 }
+  # the pages in Safari's engine on a machine that is always free: no graphics chip and not Apple's own build, but the
+  # layout, the styles and the scripts are read by the engine every iPhone browser uses
+  webkit:
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env: { SHOTS: "${{ github.workspace }}/iphone-shots" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - uses: actions/download-artifact@v4
+        with: { name: iphone-site, path: "${{ runner.temp }}/pack" }
+      - name: the site
+        run: bash ci/iphone-site.sh
+      - name: the pages in Safari's engine
+        timeout-minutes: 35
+        run: |
+          mkdir -p $RUNNER_TEMP/pw && cd $RUNNER_TEMP/pw && npm init -y >/dev/null && npm i --no-audit --no-fund --loglevel=error playwright@1
+          npx playwright install --with-deps webkit >/dev/null
+          node $GITHUB_WORKSPACE/ci/iphone.mjs webkit webkit all | tee $RUNNER_TEMP/iphone.txt
+          node $GITHUB_WORKSPACE/ci/iphone.mjs webkit webkit-small short | tee -a $RUNNER_TEMP/iphone.txt
+          node $GITHUB_WORKSPACE/ci/iphone.mjs webkit webkit-tiny short | tee -a $RUNNER_TEMP/iphone.txt
+          node $GITHUB_WORKSPACE/ci/iphone.mjs webkit webkit-tablet wide | tee -a $RUNNER_TEMP/iphone.txt
+          node $GITHUB_WORKSPACE/ci/iphone.mjs webkit webkit-side wide | tee -a $RUNNER_TEMP/iphone.txt
+      - name: the site's own errors
+        if: ${{ always() }}
+        run: grep -vE '^\s*$' $RUNNER_TEMP/next.log | tail -20 | cut -c1-240
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with: { name: iphone-webkit, path: iphone-shots, retention-days: 1, if-no-files-found: ignore }
+      - name: what it saw (a first look, read by hand; it is no release check and does not fail the run)
+        if: ${{ always() }}
+        run: echo "passed $(grep -c '^PASS' $RUNNER_TEMP/iphone.txt), failed $(grep -c '^FAIL' $RUNNER_TEMP/iphone.txt)"; grep '^FAIL' $RUNNER_TEMP/iphone.txt || true
+  # and in Firefox: as a phone and as a desk
+  firefox:
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env: { SHOTS: "${{ github.workspace }}/iphone-shots" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - uses: actions/download-artifact@v4
+        with: { name: iphone-site, path: "${{ runner.temp }}/pack" }
+      - name: the site
+        run: bash ci/iphone-site.sh
+      - name: the pages in Firefox
+        timeout-minutes: 35
+        run: |
+          mkdir -p $RUNNER_TEMP/pw && cd $RUNNER_TEMP/pw && npm init -y >/dev/null && npm i --no-audit --no-fund --loglevel=error playwright@1
+          npx playwright install --with-deps firefox >/dev/null
+          node $GITHUB_WORKSPACE/ci/iphone.mjs firefox firefox all | tee $RUNNER_TEMP/iphone.txt
+          node $GITHUB_WORKSPACE/ci/iphone.mjs firefox firefox-desk wide | tee -a $RUNNER_TEMP/iphone.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with: { name: iphone-firefox, path: iphone-shots, retention-days: 1, if-no-files-found: ignore }
+      - name: what it saw (a first look, read by hand; it is no release check and does not fail the run)
+        if: ${{ always() }}
+        run: echo "passed $(grep -c '^PASS' $RUNNER_TEMP/iphone.txt), failed $(grep -c '^FAIL' $RUNNER_TEMP/iphone.txt)"; grep '^FAIL' $RUNNER_TEMP/iphone.txt || true
+  iphone:
+    if: ${{ contains(github.event.head_commit.message, '[mac]') }} # (GitHub had no free Mac all day on 2026-12-22: only when a commit asks for it)
+    needs: site
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    continue-on-error: true
+    env: { SHOTS: "${{ github.workspace }}/iphone-shots" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - uses: actions/download-artifact@v4
+        with: { name: iphone-site, path: "${{ runner.temp }}/pack" }
+      - name: two iPhones and an iPad
+        run: |
+          xcodebuild -version; sysctl -n hw.memsize hw.ncpu
+          cat > $RUNNER_TEMP/pick.py <<'PY'
+          import json, re, subprocess, sys
+          d = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
+          key = lambda r: tuple(int(x) for x in re.findall(r"\d+", r.split("iOS")[-1]))
+          rows = [(key(r), x["name"], x["udid"]) for r, l in d.items() if "iOS" in r for x in l]
+          for want in sys.argv[1:]:
+              hit = sorted([x for x in rows if re.fullmatch(want, x[1])], reverse=True)
+              if hit: print(hit[0][2], hit[0][1], ".".join(map(str, hit[0][0])), sep="|"); break
+          PY
+          BIG=$(python3 $RUNNER_TEMP/pick.py 'iPhone 17' 'iPhone 16' 'iPhone 1[5-7].*' 'iPhone.*')
+          SMALL=$(python3 $RUNNER_TEMP/pick.py 'iPhone SE.*' 'iPhone 1[23] mini' 'iPhone 1[67]e' 'iPhone.*')
+          PAD=$(python3 $RUNNER_TEMP/pick.py 'iPad Air 11.*' 'iPad Air.*' 'iPad \(.*' 'iPad.*')
+          echo "big $BIG"; echo "small $SMALL"; echo "pad $PAD"
+          echo "BIG=${BIG%%|*}" >> $GITHUB_ENV; echo "SMALL=${SMALL%%|*}" >> $GITHUB_ENV; echo "PAD=${PAD%%|*}" >> $GITHUB_ENV
+          xcrun simctl boot ${BIG%%|*} || true
+      - name: the site
+        run: bash ci/iphone-site.sh
+      - name: the pages on an iPhone
+        timeout-minutes: 35
+        run: |
+          xcrun simctl bootstatus $BIG -b | tail -1
+          node ci/iphone.mjs $BIG iphone all | tee $RUNNER_TEMP/iphone.txt
+      - name: the main pages on an iPad
+        if: ${{ always() }}
+        timeout-minutes: 20
+        run: |
+          xcrun simctl shutdown $BIG || true
+          xcrun simctl boot $PAD || true; xcrun simctl bootstatus $PAD -b | tail -1
+          node ci/iphone.mjs $PAD ipad wide | tee -a $RUNNER_TEMP/iphone.txt
+      - name: the main pages on the smallest iPhone
+        if: ${{ always() }}
+        timeout-minutes: 15
+        run: |
+          xcrun simctl shutdown $PAD || true
+          xcrun simctl boot $SMALL || true; xcrun simctl bootstatus $SMALL -b | tail -1
+          node ci/iphone.mjs $SMALL small short | tee -a $RUNNER_TEMP/iphone.txt
+      - name: the site's own errors
+        if: ${{ always() }}
+        run: grep -vE '^\s*$' $RUNNER_TEMP/next.log | tail -20 | cut -c1-240
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with: { name: iphone-mac, path: iphone-shots, retention-days: 1, if-no-files-found: ignore }
+      - name: what it saw (a first look, read by hand; it is no release check and does not fail the run)
+        if: ${{ always() }}
+        run: echo "passed $(grep -c '^PASS' $RUNNER_TEMP/iphone.txt), failed $(grep -c '^FAIL' $RUNNER_TEMP/iphone.txt)"; grep '^FAIL' $RUNNER_TEMP/iphone.txt || true
