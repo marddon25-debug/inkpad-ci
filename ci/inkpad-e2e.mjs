@@ -1702,18 +1702,21 @@ async function main() {
   // itself anew once, and not while it is being used; what stands there meanwhile is INK Launcher's own page in its own frame.
   if (token) await section("A part that does not come", async () => {
     const what = "A part that does not come";
-    const open = async (path, line = true) => {
+    // (`look`: whether the test itself looks into the page. Each such look counts as a press there: Playwright asks a page with
+    // `userGesture`, and the browser takes the page as used from then on)
+    const open = async (path, line = true, look = true) => {
       const at = `${BASE}${path}`, named = [...new Set((await (await fetch(at)).text()).match(/\/_next\/static\/[^"'\\ )]+?\.js/g))];
-      const c = await browser.newContext({ serviceWorkers: "block", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }), pg = await c.newPage(), v = { c, pg, shut: true, line, pages: 0, refused: 0, crash: pg.locator("[data-ink-crash]") };
+      const c = await browser.newContext({ serviceWorkers: "block", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }), pg = await c.newPage(), v = { c, pg, shut: true, line, pages: 0, refused: 0, last: 0, crash: pg.locator("[data-ink-crash]") };
       pg.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === pg.mainFrame()) v.pages++; });
       await pg.route((u) => u.pathname.endsWith("/api/health"), (r) => (v.line ? r.continue() : r.abort()));
       await pg.route((u) => u.pathname.includes("/_next/static/") && u.pathname.endsWith(".js"), (r) => {
         const { pathname } = new URL(r.request().url());
         if (!v.shut || named.some((n) => pathname.endsWith(n))) return r.continue();
-        v.refused++;
+        v.refused++; v.last = Date.now();
         return r.abort();
       });
       await pg.goto(at, { waitUntil: "domcontentloaded" });
+      if (!look) return v;
       // (a press before React has taken the page over is an ordinary link's)
       await pg.waitForFunction(() => { const a = document.querySelector("[data-ink-tabbar] a"); return !!a && Object.keys(a).some((k) => k.startsWith("__reactProps")); }, null, { timeout: 60_000 });
       return v;
@@ -1732,15 +1735,16 @@ async function main() {
     check((await box(l.pg)) && held && l.pages === 1, `${what}: without a line it is waited for, and stands there ${Date.now() - back} ms after the line is back (${l.refused} files refused, ${l.pages} time loaded)`);
     await l.c.close();
 
-    // gone for good, on a page that nobody has touched
-    const v = await open(`/ink/token/${token}`);
+    // gone for good, on a page that nobody has touched: watched by what it asks for alone, until it has long stopped asking
+    const v = await open(`/ink/token/${token}`, true, false);
+    await waitFor(async () => v.pages >= 2, 60_000, "the page to load itself anew");
+    const before = v.refused;
+    await waitFor(async () => v.refused > before && Date.now() - v.last > 10_000, 90_000, "the page to stop asking for what is gone");
+    const alone = v.pages;
     await broke(v);
-    await waitFor(async () => v.pages >= 2, 30_000, "the page to load itself anew");
     await v.pg.waitForTimeout(1_000);
-    await broke(v);
-    await v.pg.waitForTimeout(4_000);
     const f = await frame(v.pg);
-    check(v.pages === 2 && (await v.crash.count()) === 1, `${what}: the page loads itself anew once and then stands still (${v.pages} times loaded, ${v.refused} files refused)`);
+    check(alone === 2 && v.pages === 2 && (await v.crash.count()) === 1, `${what}: the page loads itself anew once and then stands still (${v.pages} times loaded, ${v.refused} files refused)`);
     check(f.look && f.bar && f.head && f.inside && /This page did not load\./.test(f.title), `${what}: the header, the tab bar and the look stay ("${f.title}", ${JSON.stringify(f)})`);
     await v.pg.screenshot({ path: `${SHOTS}/crash-mobile.png` });
     v.shut = false;
