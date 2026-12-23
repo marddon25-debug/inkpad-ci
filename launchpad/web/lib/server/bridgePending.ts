@@ -17,12 +17,18 @@ async function lifiTransfers(wallet: string, since: number): Promise<unknown[]> 
   const key = process.env.LIFI_API_KEY?.trim();
   let r = await getJson(url, key ? { "x-lifi-api-key": key } : {});
   if (key && (r.status === 401 || r.status === 403)) r = await getJson(url); // a key LI.FI refuses: keyless
-  return r.ok && Array.isArray(r.j?.transfers) ? r.j.transfers : [];
+  return listOf(r, r.j?.transfers);
 }
 
 async function relayRequests(wallet: string): Promise<unknown[]> {
   const r = await getJson(`https://api.relay.link/requests/v2?user=${wallet}&limit=50`);
-  return r.ok && Array.isArray(r.j?.requests) ? r.j.requests : [];
+  return listOf(r, r.j?.requests);
+}
+
+/** An answer without its list (429, 5xx) is no answer: "nothing is open" would make a transfer that is still owed vanish. */
+function listOf(r: { ok: boolean; status: number }, list: unknown): unknown[] {
+  if (r.ok && Array.isArray(list)) return list;
+  throw new Error(`no answer (${r.status})`);
 }
 
 /** Unfinished transfers for an EVM wallet (both providers; one failing doesn't hide the other). */

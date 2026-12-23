@@ -34,13 +34,17 @@ function knownDesc(a: number | null | undefined, b: number | null | undefined): 
   return ka ? -1 : kb ? 1 : 0;
 }
 
-/** The rows a search keeps: a name or ticker that contains the text, or an address that starts with it (a pasted
- *  address matches exactly one row). Empty text keeps everything. */
+/** The rows a search keeps: a name or ticker that contains the text, or an address that starts with it (a name may start
+ *  with 0x too). A whole address, alone or inside a link, is that one token. */
 export function inkFilter<T extends Pick<InkRow, "address" | "name" | "symbol">>(rows: readonly T[], query: string): T[] {
   const q = query.trim().toLowerCase().replace(/^\$/, "");
   if (!q) return [...rows];
-  const asAddr = /^0x[0-9a-f]{2,40}$/.test(q);
-  return rows.filter((t) => (asAddr ? t.address.toLowerCase().startsWith(q) : (t.name ?? "").toLowerCase().includes(q) || (t.symbol ?? "").toLowerCase().includes(q)));
+  const whole = /0x([0-9a-f]{40})(?![0-9a-f])/.exec(q) ?? /(?:^|[^0-9a-z])([0-9a-f]{40})(?![0-9a-z])/.exec(q);
+  const one = whole ? rows.filter((t) => t.address.toLowerCase() === `0x${whole[1]}`) : [];
+  if (one.length) return one;
+  // (without its 0x an address is only taken for one from six characters on: short words are written with the same letters)
+  const start = /^0x[0-9a-f]{2,40}$/.test(q) ? q : /^[0-9a-f]{6,40}$/.test(q) ? `0x${q}` : "";
+  return rows.filter((t) => (t.name ?? "").toLowerCase().includes(q) || (t.symbol ?? "").toLowerCase().includes(q) || (!!start && t.address.toLowerCase().startsWith(start)));
 }
 
 /** The board's order. Ties (and every unknown) fall back to newest first, then the address, so rows never jump. */
@@ -112,24 +116,48 @@ export function inkChangePct(pts: readonly number[] | null | undefined): number 
   return ((v[v.length - 1] - v[0]) / v[0]) * 100;
 }
 
-/** Buys, sells and the price move of landed trades inside each look-back window. `trades` is oldest first.
- *  The move compares the last price at or before the window's start (else the window's first trade) with the
- *  newest price; null when the window holds no trade. */
-export interface InkWindow { k: string; buys: number; sells: number; changePct: number | null }
-export function inkWindows(trades: readonly { time: number; side: string; priceBase?: number; baseAmount: number; tokenAmount: number }[], now: number): InkWindow[] {
-  // the pool's price right after the trade, as the board and the chart count it. The average a trade was filled at
-  // stands well off that on a large one (a sale of half the supply read +31% here while the board said +17%).
-  const px = (t: { priceBase?: number; baseAmount: number; tokenAmount: number }) => (t.priceBase && t.priceBase > 0 ? t.priceBase : t.tokenAmount > 0 && t.baseAmount > 0 ? t.baseAmount / t.tokenAmount : 0);
-  const last = [...trades].reverse().find((t) => px(t) > 0);
-  return ([["5M", 300], ["1H", 3600], ["6H", 21600], ["24H", 86400]] as const).map(([k, sec]) => {
-    const from = now - sec;
-    const inWin = trades.filter((t) => t.time >= from && t.time <= now + 60);
-    const before = [...trades].reverse().find((t) => t.time < from && px(t) > 0);
-    const first = before ?? inWin.find((t) => px(t) > 0);
-    const changePct = inWin.length > 0 && first && last ? ((px(last) - px(first)) / px(first)) * 100 : null;
-    return { k, buys: inWin.filter((t) => t.side === "buy").length, sells: inWin.filter((t) => t.side !== "buy").length, changePct };
+type InkFill = { time: number; side?: string; priceBase?: number; baseAmount: number; tokenAmount?: number };
+// the pool's price right after the trade, as the chart counts it. The average a trade was filled at stands well off that
+// on a large one (a sale of half the supply read +31% here while the board said +17%).
+const priceLeft = (t: InkFill): number => (t.priceBase && t.priceBase > 0 ? t.priceBase : t.tokenAmount && t.tokenAmount > 0 && t.baseAmount > 0 ? t.baseAmount / t.tokenAmount : 0);
+
+export interface InkSpan { buys: number; sells: number; /** in the pair coin */ volumeBase: number; /** in percent; null when it is not known */ changePct: number | null; /** the list does not go back that far: more happened than was counted */ cut?: true }
+/** What a token's landed trades, oldest first, say about the time from `from` to `until`: the one sum behind the board, the
+ *  token's page and its market read. The move is measured against the price at `from`, the one the last trade before it
+ *  left; a token that had not traded yet has none and is measured from its first trade. No trade since: the price has not
+ *  moved. `whole`: the list goes back to the token's first trade. */
+export function inkSpan(trades: readonly InkFill[], from: number, until: number, whole = true): InkSpan {
+  let buys = 0, sells = 0, volumeBase = 0, first = 0, last = 0, before = 0, i = trades.length;
+  // from the newest one back, so that a busy token's older trades are not gone through each time
+  for (; i > 0 && trades[i - 1].time >= from; i--) {
+    const t = trades[i - 1], p = priceLeft(t);
+    if (p > 0) { first = p; if (!last) last = p; }
+    if (t.time > until) continue;
+    if (t.side === "buy") buys++; else sells++;
+    if (t.baseAmount > 0) volumeBase += t.baseAmount;
+  }
+  if (i === 0 && trades.length > 0 && !whole) return { buys, sells, volumeBase, changePct: null, cut: true };
+  for (; i > 0 && !before; i--) before = priceLeft(trades[i - 1]);
+  const ref = before || first, now = last || before;
+  return { buys, sells, volumeBase, changePct: !trades.length ? 0 : ref > 0 ? (now / ref - 1) * 100 : null };
+}
+export const INK_DAY_S = 86_400;
+
+/** As many trades as a token's page asks for: a list this long may have been cut at its old end. */
+export const INK_TAPE_ROWS = 2_000;
+/** Buys, sells and the price move of landed trades inside each look-back window. `trades` is oldest first. `day`: the last
+ *  24 hours as the server counted them over every trade, sent when the list had to be cut. */
+export interface InkWindow { k: string; buys: number; sells: number; changePct: number | null; cut?: true }
+export function inkWindows(trades: readonly { time: number; side: string; priceBase?: number; baseAmount: number; tokenAmount: number }[], now: number, day?: Omit<InkWindow, "k"> | null): InkWindow[] {
+  return ([["5M", 300], ["1H", 3600], ["6H", 21600], ["24H", INK_DAY_S]] as const).map(([k, sec]) => {
+    const { volumeBase: _, ...w } = inkSpan(trades, now - sec, now + 60, trades.length < INK_TAPE_ROWS);
+    return w.cut && k === "24H" && day ? { k, buys: day.buys, sells: day.sells, changePct: day.changePct } : { k, ...w };
   });
 }
+
+/** "Now" for the look-back windows: the device's clock, but never earlier than the newest landed trade. On a phone whose
+ *  clock runs minutes behind, a trade made just now would otherwise lie in the future, and the windows count 0. */
+export const inkNow = (clock: number, trades: readonly { time: number }[]): number => (clock > 0 ? Math.max(clock, trades[trades.length - 1]?.time ?? 0) : 0);
 
 /** The quote-asset volume of the landed trades in the last 24 h (0 with none, or before `now` is known). The token
  *  page shows the larger of this and the market read's figure: that read is cached, so right after a trade it can

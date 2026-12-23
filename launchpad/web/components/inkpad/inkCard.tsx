@@ -4,6 +4,8 @@
 import { ImageResponse } from "next/og";
 import { INK_COIN_ART, INK_SITE_ART } from "@/lib/inkpad/cardArt";
 import { INKPAD } from "@/lib/inkpad/site";
+import { inkCardText } from "@/lib/inkpad/tokenMeta";
+import { within } from "@/lib/within";
 
 export const INK_CARD_SIZE = { width: 1200, height: 630 };
 const FG = "#FFFFFF";
@@ -53,8 +55,38 @@ function Foot({ host }: { host: string }) {
 /** Served again after five minutes: a price on a shared card may be a few minutes old. */
 const CACHE = { "cache-control": "public, max-age=300, s-maxage=300, stale-while-revalidate=86400" };
 
+const png = (bytes: ArrayBuffer, keep: boolean) => new Response(bytes, { headers: { "content-type": "image/png", ...(keep ? CACHE : { "cache-control": "no-store" }) } });
+
+/** The last cards drawn, for as long as nothing on them changes: a picture costs far more of the server's time than any
+ *  other answer, and every address nobody launched asks for the site's. */
+const drawn = new Map<string, Promise<ArrayBuffer>>();
+function once(key: string, card: () => ImageResponse): Promise<ArrayBuffer> {
+  const had = drawn.get(key);
+  if (had) return had;
+  if (drawn.size > 19) drawn.delete(drawn.keys().next().value!);
+  const p = card().arrayBuffer();
+  drawn.set(key, p);
+  p.catch(() => drawn.delete(key));
+  return p;
+}
+
 /** `keep` false: this card stands in for a token that did not read just now, so nobody stores it. */
-export function inkSiteCard(host: string, keep = true): ImageResponse {
+export async function inkSiteCard(host: string, keep = true): Promise<Response> {
+  return png(await once("", () => siteCard(host)), keep);
+}
+
+type Token = { symbol: string; name: string; logo: string; stats: { k: string; v: string }[] };
+
+/** Drawn whole before anything is answered. Letters the card's one face lacks (an emoji, Chinese …) are asked of two other
+ *  sites while it is drawn: four seconds for those, then the same card without them. */
+export async function inkTokenCard(t: Token, host: string): Promise<Response> {
+  const key = JSON.stringify([t.symbol, t.name, t.stats, t.logo.length]);
+  const whole = await within(once(key, () => tokenCard(t, host)), 4_000).catch(() => { drawn.delete(key); return null; });
+  if (whole) return png(whole, true);
+  return png(await once(`${key} plain`, () => tokenCard({ ...t, symbol: inkCardText(t.symbol) || "TOKEN", name: inkCardText(t.name) }, host)), false);
+}
+
+function siteCard(host: string): ImageResponse {
   return new ImageResponse(
     (
       <div style={frame}>
@@ -67,11 +99,11 @@ export function inkSiteCard(host: string, keep = true): ImageResponse {
         <Foot host={host} />
       </div>
     ),
-    keep ? { ...INK_CARD_SIZE, headers: CACHE } : { ...INK_CARD_SIZE, headers: { "cache-control": "no-store" } },
+    INK_CARD_SIZE,
   );
 }
 
-export function inkTokenCard(t: { symbol: string; name: string; logo: string; stats: { k: string; v: string }[] }, host: string): ImageResponse {
+function tokenCard(t: Token, host: string): ImageResponse {
   const ticker = `$${t.symbol.slice(0, 14)}`, name = t.name.length > 32 ? `${t.name.slice(0, 31)}…` : t.name;
   const long = t.stats.reduce((n, s) => n + s.v.length, 0), fig = long > 30 ? 32 : long > 24 ? 38 : 46; // (a long price stays clear of the coin)
   return new ImageResponse(
@@ -99,6 +131,6 @@ export function inkTokenCard(t: { symbol: string; name: string; logo: string; st
         <Foot host={host} />
       </div>
     ),
-    { ...INK_CARD_SIZE, headers: CACHE },
+    INK_CARD_SIZE,
   );
 }

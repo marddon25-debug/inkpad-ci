@@ -68,10 +68,17 @@ function explainInvalidParams(detail: string, method: string): string {
   return `The wallet or network refused the request${why ? ` (${why})` : ""}. Reload the page and try again; if it repeats, make sure your wallet is on the right network.`;
 }
 
+/** Ink's nodes say "EVM error: OutOfFunds", under an error number for which viem only has "Transaction creation failed.". */
+function outOfFunds(e: unknown): boolean {
+  for (let x = e as { details?: unknown; message?: unknown; cause?: unknown } | null | undefined, i = 0; x && i < 8; x = x.cause as typeof x, i++) if (/OutOfFunds/i.test(`${x.details ?? ""} ${x.message ?? ""}`)) return true;
+  return false;
+}
+
 /** The message to show for a failed trade: a known revert in plain words, else the wallet/RPC's own short text. */
 export function explainTradeError(e: unknown): string {
   const sel = revertSelector(e);
   if (sel) return KNOWN[sel];
+  if (outOfFunds(e)) return "Not enough balance for this transaction plus its gas. Lower the amount or add funds, then try again.";
   const bad = invalidParamsDetail(e);
   if (bad !== null) {
     // viem's long message carries the request body: name the method, so a report says which request it was

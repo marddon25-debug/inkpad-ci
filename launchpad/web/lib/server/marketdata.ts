@@ -10,7 +10,6 @@ import { withRemoteFills } from "./remoteFills";
 import { multichainHomeSummary } from "./multichainHome";
 import { swrCache, MULTICALL3 } from "./cache";
 import { evmHolders } from "./evmHolders";
-import { inkHeld, inkPlatformHolders } from "../inkpad/server/heldBy";
 import { isUnread, UNREAD_HOLDERS, UNREAD_LIQUIDITY, UNREAD_QUOTE_USD, UNREAD_TRADES } from "../unread";
 import { holderIndexPending } from "../holderIndex";
 
@@ -240,14 +239,6 @@ async function compute(chainKey: string, address: string): Promise<MarketData> {
     const none: Holders = { holders: 0, avgHolderAgeDays: 0, youngHolderPct: 0, topHolderPct: 0, sampledHolders: 0, topHolders: [] };
     // Robinhood Chain / BNB Chain: no keyless holder index (lib/holderIndex.ts). Unread, never a partial count.
     if (holderIndexPending(c.cfg.key)) return { v: none, unread: true };
-    // Ink: counted from the token's own transfers to the head (its explorer refuses servers). All of them or unread.
-    if (c.cfg.key === "ink-mainnet") {
-      const [held, cut] = await Promise.all([inkHeld(token).catch(() => null), inkPlatformHolders().catch(() => [] as string[])]);
-      if (!held) return { v: none, unread: true };
-      const real = held.holders.filter((h) => !system.has(h.address) && !cut.includes(h.address));
-      const pct = (raw: bigint) => (Number(raw / 10n ** 12n) / 1e6 / SUPPLY) * 100;
-      return { v: { ...none, holders: real.length, topHolderPct: real[0] ? pct(real[0].raw) : 0, topHolders: real.slice(0, 12).map((h) => ({ address: getAddress(h.address), pct: pct(h.raw), ageDays: 0 })) }, unread: false };
-    }
     // NO HOLDER INDEX ON THIS CHAIN AT ALL - measured from the chain config, not guessed.
     // `lib/chains.ts` leaves `blockscout` unset on BNB Chain, Plasma and Stable and explains
     // why at each one. Every holder figure below is therefore unobtainable here, permanently,
@@ -427,6 +418,8 @@ export async function marketData(chainKey: string, address: string): Promise<Mar
     const arc = await arcLauncherMarket(address).catch(() => null);
     if (arc) return arc;
   }
+  // Ink: all of it comes out of the pad's one history (lib/inkpad/server/figures.ts); a store of its own only made it older.
+  if (chainKey === "ink-mainnet") return (await import("../inkpad/server/figures")).inkMarket(address);
   const c = clientsFor(chainKey);
   return cached(`${c.cfg.key}:${address.toLowerCase()}`, chainKey, address);
 }

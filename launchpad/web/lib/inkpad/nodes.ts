@@ -10,8 +10,26 @@
 import { createTransport, http, keccak256, shouldThrow, type Hex, type Transport } from "viem";
 
 export const INK_CHAIN_ID = 57073;
+/** Ink's first block stands at second 1,733,498,412, and there has been one a second ever since. */
+export const timeOfBlock = (block: number): number => 1_733_498_411 + block;
 /** Ink's public nodes besides the one the chain list names. Measured 2026-12-22: 0.15, 0.13-0.18, 0.38 s a call. */
 export const INK_SPARE = ["https://rpc-qnd.inkonchain.com", "https://ink.gateway.tenderly.co", "https://ink.drpc.org"] as const;
+/** The one that shows the block while it is being built. Its newest finished block is a second older than the others' (1.1 s
+ *  after the block's own time, the others 0.1 s, 24 blocks on 2026-12-22), so a balance read there right after a trade was
+ *  the one from before it. Asked for "pending" it is ahead of all of them. */
+export const INK_EARLY = "https://rpc-gel.inkonchain.com";
+/** The questions about how things stand now, and where each names its block. */
+const STATE: Readonly<Record<string, number>> = { eth_call: 1, eth_estimateGas: 1, eth_getBalance: 1, eth_getTransactionCount: 1, eth_getCode: 1, eth_simulateV1: 1 };
+/** The same question put to the block being built, where the node has one and no other block was named. */
+export function asOfNow(url: string, args: { method: string; params?: unknown }): { method: string; params?: unknown } {
+  const at = STATE[args.method];
+  if (at === undefined || url !== INK_EARLY || !Array.isArray(args.params)) return args;
+  const tag = args.params[at];
+  if (tag !== undefined && tag !== "latest") return args;
+  const params = [...args.params];
+  params[at] = "pending";
+  return { ...args, params };
+}
 /** The one of them that also answers for 9,000 blocks of history at once: the same logs in 12 of 12 windows, 2026-12-22. */
 const LOG_SPARE = "https://ink.gateway.tenderly.co";
 
@@ -42,6 +60,9 @@ const resting = new Map<string, number>(); // node -> until when
 const back = (url: string, ms: number) => { resting.set(url, Date.now() + ms); };
 /** The node has these very bytes already: sent. */
 const KNOWN = /already known|known transaction|already imported/i;
+/** The sender's number is used up: by these very bytes, when a node before this one took them and its answer was lost. */
+const USED = /nonce too low|nonce is too low|nonce has already been used/i;
+const words = (e: unknown) => `${(e as { details?: string }).details} ${(e as Error).message}`;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Everybody refused: twice more, after these pauses. */
 const AGAIN_MS = [300, 900];
@@ -54,7 +75,9 @@ export function nodesOf(urls: readonly string[], o: NodesOptions = {}): Transpor
       const now = Date.now(), until = (n: { url: string }) => { const t = resting.get(n.url) ?? 0; return t > now ? t : 0; };
       return [...nodes].sort((a, b) => until(a) - until(b)); // (those awake keep their order)
     };
-    const once = (args: { method: string; params?: unknown }, options?: { signal?: AbortSignal }): Promise<unknown> => new Promise((yes, no) => {
+    /** Whether one of the nodes has this transaction. */
+    const has = async (hash: Hex) => { for (const n of line()) if (await n.ask.request({ method: "eth_getTransactionByHash", params: [hash] } as never).catch(() => null)) return true; return false; };
+    const once = (args: { method: string; params?: unknown }, options: { signal?: AbortSignal } | undefined, given: { away: boolean }): Promise<unknown> => new Promise((yes, no) => {
       const order = line(), silent = new Set<string>(), sending = args.method === "eth_sendRawTransaction";
       let next = 0, over = false, timer: ReturnType<typeof setTimeout> | undefined;
       const end = (f: () => void) => { over = true; clearTimeout(timer); f(); };
@@ -63,7 +86,7 @@ export function nodesOf(urls: readonly string[], o: NodesOptions = {}): Transpor
         const mine = next++, node = order[mine];
         silent.add(node.url);
         if (next < order.length && !sending) timer = setTimeout(ask, moveOnMs);
-        node.ask.request(args as never, options as never).then(
+        node.ask.request(asOfNow(node.url, args) as never, options as never).then(
           (answer) => {
             silent.delete(node.url);
             if (over) return;
@@ -73,8 +96,12 @@ export function nodesOf(urls: readonly string[], o: NodesOptions = {}): Transpor
           (e) => {
             silent.delete(node.url);
             const out = nodeIsOut(e);
-            if (out) back(node.url, restMs);
+            if (out) { back(node.url, restMs); given.away = true; }
             if (over) return;
+            if (sending && given.away && USED.test(words(e))) {
+              const hash = keccak256((args.params as [Hex])[0]);
+              return void has(hash).then((there) => end(() => (there ? yes(hash) : no(e))));
+            }
             if (shouldThrow(e as Error) || (sending && !out)) end(() => no(e));
             else if (next < order.length) ask();
             else if (!silent.size) end(() => no(e));
@@ -86,10 +113,11 @@ export function nodesOf(urls: readonly string[], o: NodesOptions = {}): Transpor
     return createTransport({
       key: "nodes", name: "Nodes", type: "nodes", retryCount: 0, // (the line asks again by itself)
       async request(args: { method: string; params?: unknown }, options?: { signal?: AbortSignal }) {
+        const given = { away: false }; // (a node broke while these bytes were with it: it may have them)
         for (let n = 0; ; n++) {
-          try { return await once(args, options); }
+          try { return await once(args, options, given); }
           catch (e) {
-            if (args.method === "eth_sendRawTransaction" && KNOWN.test(`${(e as { details?: string }).details} ${(e as Error).message}`)) return keccak256((args.params as [Hex])[0]);
+            if (args.method === "eth_sendRawTransaction" && KNOWN.test(words(e))) return keccak256((args.params as [Hex])[0]);
             // refused by all: a moment later one of them has room again. All silent: waiting that long again helps nobody.
             if (n >= AGAIN_MS.length || (e as Error).name === "TimeoutError" || !nodeIsOut(e) || options?.signal?.aborted) throw e;
             await pause(AGAIN_MS[n]);

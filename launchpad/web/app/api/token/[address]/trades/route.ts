@@ -1,6 +1,6 @@
 import { tapeWindow } from "@/lib/server/tokenCandles";
 import { NextResponse } from "next/server";
-import { getTrades, tradesUnread } from "@/lib/server/read";
+import { getTrades, tradesStaleSince, tradesUnread } from "@/lib/server/read";
 import { isMoveChain, moveTrades } from "@/lib/server/moveRead";
 import { apiFail, callerIp } from "@/lib/server/apiError";
 import { rateLimit } from "@/lib/server/comments";
@@ -28,9 +28,9 @@ const liveHeaders = { "cache-control": "no-store" };
 // ?limit=<n> (no `since`): the tape's newest trades within the last 24 h, at most n, plus `total` (the full history's count,
 // so "Trades 157" still says 157). The chart reads its history as candles (/candles?tf=) instead of the whole tape: UNIPAD's
 // full tape was 9,059 trades = 778 KB gz on every load and every 15 s (2026-11-11).
-function windowed<T extends { trades: { time: number }[] }>(body: T, limit: number | null): T & { total?: number } {
+function windowed<T extends { trades: { time: number }[] }>(body: T, limit: number | null, ink = false): T & { total?: number } {
   if (limit === null) return body;
-  return { ...body, trades: tapeWindow(body.trades, limit, Math.floor(Date.now() / 1000)), total: body.trades.length };
+  return { ...body, trades: tapeWindow(body.trades, limit, Math.floor(Date.now() / 1000), ink), total: body.trades.length };
 }
 
 export async function GET(req: Request, { params }: { params: Promise<{ address: string }> }) {
@@ -59,7 +59,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
   }
   if (!move && !evmAppChain(chain)) return NextResponse.json({ error: "unknown chain" }, { status: 400 });
   try {
-    if (storeReady()) {
+    if (chain !== "ink-mainnet" && storeReady()) { // (Ink's one source is the pad's history: read.ts getTrades)
       if (fresh) { kickFollow(chain); if (!move) kickStream(chain, address); }
       // (a live poll merges remote fills over a wider window, then keeps what is new: an older fill must find its own
       // replay, not a newer one with the same amounts)
@@ -79,7 +79,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
     if (tape.length === 0 && tradesUnread(chain, address)) {
       return NextResponse.json({ error: "The trade history could not be read just now.", unread: true }, { status: 503, headers: liveHeaders });
     }
-    return NextResponse.json(windowed({ trades: await withRemoteFills(homeId, address, tape) }, limit), { headers: cdnHeaders(3, 30) });
+    // Ink: a copy that is at most 5 s old, so that a page asking every 6 s gets a new one each time (with 30 s of grace it
+    // was handed the last one, and saw a trade a poll late). Where the nodes have been away for minutes the answer says so.
+    const ink = chain === "ink-mainnet", late = tradesStaleSince(chain);
+    const body = windowed({ trades: await withRemoteFills(homeId, address, tape), ...(late ? { stale: true, asOf: late } : {}) }, limit, ink);
+    return NextResponse.json(body, { headers: ink ? cdnHeaders(3, 2) : cdnHeaders(3, 30) });
   } catch (e: any) {
     return apiFail("read", e, { trades: [] });
   }

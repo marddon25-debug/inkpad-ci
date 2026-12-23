@@ -67,7 +67,7 @@ export function BridgeHistory() {
   const rows: Row[] = [...cctp, ...relayLifi].sort((a, b) => b.at - a.at);
 
   if (rows.length === 0) {
-    return <div className="glass p-6 text-center text-sm text-mut">No bridges yet. Your transfers, to and from any chain, will show here.</div>;
+    return <div className="glass p-6 text-center text-sm text-mut">Nothing from before in this browser.</div>;
   }
 
   return (

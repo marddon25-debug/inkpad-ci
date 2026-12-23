@@ -176,7 +176,7 @@ export async function executeAssetBridge(q: AssetQuote, fromToken: string, o: { 
     });
   } catch (e) {
     // "Approved but nothing moved" must never be silent.
-    if (approved && e instanceof BridgeTxError && !e.hash) throw new BridgeTxError(`Your approval went through, but the bridge transaction wasn't sent: ${e.message}`, e.kind, e.chainId);
+    if (approved && e instanceof BridgeTxError && !e.hash && e.kind !== "unknown") throw new BridgeTxError(`Your approval went through, but the bridge transaction wasn't sent: ${e.message}`, e.kind, e.chainId);
     throw e;
   }
 }
@@ -192,14 +192,15 @@ export function lifiScanUrl(txHash: string): string {
 }
 
 /** The connected wallet's unfinished transfers, from LI.FI's and Relay's own records (POST: the
- *  address rides the body). Never throws: an unreadable answer is { pending: [], checked: false }. */
-export async function fetchPendingTransfers(wallet: string): Promise<{ pending: import("@/lib/bridge/pending").PendingTransfer[]; checked: boolean }> {
+ *  address rides the body). Never throws; `checked` says which of the two answered. */
+export async function fetchPendingTransfers(wallet: string): Promise<{ pending: import("@/lib/bridge/pending").PendingTransfer[]; checked: { lifi: boolean; relay: boolean } }> {
+  const unread = { pending: [], checked: { lifi: false, relay: false } };
   try {
     const r = await fetch(withBase("/api/bridge"), { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ action: "pending", wallet }), signal: AbortSignal.timeout(30_000) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) return { pending: [], checked: false };
-    return { pending: Array.isArray(d.pending) ? d.pending : [], checked: !!(d.checked?.lifi || d.checked?.relay) };
+    if (!r.ok || !Array.isArray(d.pending)) return unread;
+    return { pending: d.pending, checked: { lifi: !!d.checked?.lifi, relay: !!d.checked?.relay } };
   } catch {
-    return { pending: [], checked: false };
+    return unread;
   }
 }

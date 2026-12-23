@@ -4,7 +4,7 @@
 // browser's history, and CCTP burns not yet minted - with plain status text, the links to check it,
 // and the next step: Finish (a CCTP mint, in History), Track (follow it here), or the provider page
 // when the provider still owes the payout. Re-checks every 20 s while anything is open.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { useHub } from "@/lib/client/wallets/useWallets";
 import { fetchPendingTransfers } from "@/lib/client/assetBridge";
@@ -38,22 +38,29 @@ export function PendingTransfers({ onOpenHistory }: { onOpenHistory?: () => void
   const [remote, setRemote] = useState<PendingTransfer[]>([]);
   const [cctpOpen, setCctpOpen] = useState(0);
   const [tick, setTick] = useState(0);
+  const [missed, setMissed] = useState(false); // a provider gave no answer: asked again, more slowly
 
-  const load = useCallback(async () => {
+  useEffect(() => { setRemote([]); }, [wallet]); // another account: what is open belongs to the one before
+  useEffect(() => {
+    let dead = false;
     try { setCctpOpen(loadTransfers().filter((t) => !isTerminal(t.phase) && t.phase !== "minted").length); } catch { /* blocked storage */ }
-    if (!wallet) { setRemote([]); return; }
-    const r = await fetchPendingTransfers(wallet);
-    if (r.checked) setRemote(r.pending);
-  }, [wallet]);
-  useEffect(() => { void load(); }, [load, tick]);
+    if (wallet) void fetchPendingTransfers(wallet).then((r) => {
+      if (dead) return;
+      setMissed(!r.checked.lifi || !r.checked.relay);
+      // Of a provider that did not answer the rows stay: not read is not "nothing open".
+      setRemote((was) => [...r.pending, ...was.filter((p) => !r.checked[p.provider] && !r.pending.some((n) => n.id === p.id || (!!p.srcHash && n.srcHash?.toLowerCase() === p.srcHash.toLowerCase())))]);
+    });
+    return () => { dead = true; };
+  }, [wallet, tick]);
 
   const localOpen = useMemo(() => local.filter((e) => e.state && !isFinal(e.state)), [local]);
   const anyOpen = remote.some((p) => !isFinal(p.state)) || localOpen.length > 0 || cctpOpen > 0;
+  const every = anyOpen ? REFRESH_MS : wallet && missed ? 3 * REFRESH_MS : 0;
   useEffect(() => {
-    if (!anyOpen) return;
-    const id = setInterval(() => { if (document.visibilityState === "visible") setTick((n) => n + 1); }, REFRESH_MS);
+    if (!every) return;
+    const id = setInterval(() => { if (document.visibilityState === "visible") setTick((n) => n + 1); }, every);
     return () => clearInterval(id);
-  }, [anyOpen]);
+  }, [every]);
 
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];

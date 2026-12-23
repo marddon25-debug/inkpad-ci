@@ -1,0 +1,574 @@
+{
+ "base-ink-eth": {
+  "ask": {
+   "from": 8453,
+   "coin": "0x0000000000000000000000000000000000000000",
+   "to": 57073,
+   "get": "0x0000000000000000000000000000000000000000",
+   "amount": "10000000000000000",
+   "owner": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+   "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369"
+  },
+  "status": 200,
+  "body": {
+   "steps": [
+    {
+     "id": "deposit",
+     "kind": "transaction",
+     "requestId": "0x179797533745b094204d03b7286269266589eda455e60d82d9a3b92479dd06fa",
+     "items": [
+      {
+       "data": {
+        "from": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+        "to": "0x4cd00e387622c35bddb9b4c962c136462338bc31",
+        "data": "0x49290c1c000000000000000000000000e1264b8009ea92244bcf861ccbdab28d81db9369d1ffaeb13df39f87b512c808c1cbb385d570a31e8d2058468e21f5fd634337f8",
+        "value": "10000000000000000",
+        "chainId": 8453,
+        "gas": "32714"
+       }
+      }
+     ]
+    }
+   ],
+   "protocol": {
+    "v2": {
+     "orderId": "0xd1ffaeb13df39f87b512c808c1cbb385d570a31e8d2058468e21f5fd634337f8",
+     "orderData": {
+      "version": "v1",
+      "solverChainId": "base",
+      "solver": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+      "salt": "0x56c8871943120393096a4eee8b62000f144333e32e4df57c62d742b2469bb9eb",
+      "inputs": [
+       {
+        "payment": {
+         "chainId": "base",
+         "currency": "0x0000000000000000000000000000000000000000",
+         "amount": "10000000000000000",
+         "weight": "1"
+        },
+        "refunds": [
+         {
+          "chainId": "base",
+          "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+          "currency": "0x0000000000000000000000000000000000000000",
+          "minimumAmount": "0",
+          "deadline": 1798580137,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+         },
+         {
+          "chainId": "ink",
+          "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+          "currency": "0x0000000000000000000000000000000000000000",
+          "minimumAmount": "0",
+          "deadline": 1798580137,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+         }
+        ]
+       }
+      ],
+      "output": {
+       "chainId": "ink",
+       "payments": [
+        {
+         "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+         "currency": "0x0000000000000000000000000000000000000000",
+         "minimumAmount": "9776313811196324",
+         "expectedAmount": "9975830419588085"
+        }
+       ],
+       "calls": [],
+       "deadline": 1798580137,
+       "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+      },
+      "fees": []
+     }
+    }
+   },
+   "details": {
+    "currencyIn": {
+     "amount": "10000000000000000",
+     "amountUsd": "15.394925"
+    },
+    "currencyOut": {
+     "amount": "9975830419588085",
+     "minimumAmount": "9776313811196324",
+     "amountUsd": "15.357716"
+    },
+    "timeEstimate": 1
+   }
+  }
+ },
+ "base-ink-usdc-friend": {
+  "ask": {
+   "from": 8453,
+   "coin": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+   "to": 57073,
+   "get": "0x2D270e6886d130D724215A266106e6832161EAEd",
+   "amount": "10000000",
+   "owner": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+   "recipient": "0x47e7c9deDB17403F712cb62de71306Fb654154F1"
+  },
+  "status": 200,
+  "body": {
+   "steps": [
+    {
+     "id": "approve",
+     "kind": "transaction",
+     "requestId": "0x1797975723a302147f25d6548bb3e6892e2eaaa05016257747246e25c4366c49",
+     "items": [
+      {
+       "data": {
+        "from": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+        "to": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+        "data": "0x095ea7b30000000000000000000000004cd00e387622c35bddb9b4c962c136462338bc310000000000000000000000000000000000000000000000000000000000989680",
+        "value": "0",
+        "chainId": 8453,
+        "gas": "73112"
+       }
+      }
+     ]
+    },
+    {
+     "id": "deposit",
+     "kind": "transaction",
+     "requestId": "0x1797975723a302147f25d6548bb3e6892e2eaaa05016257747246e25c4366c49",
+     "items": [
+      {
+       "data": {
+        "from": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+        "to": "0x4cd00e387622c35bddb9b4c962c136462338bc31",
+        "data": "0xe8017952000000000000000000000000e1264b8009ea92244bcf861ccbdab28d81db9369000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda029130000000000000000000000000000000000000000000000000000000000989680a11e4b694a8693c1989295673a21032ffb3ff9eb0609722025d172fae2c1bc35",
+        "value": "0",
+        "chainId": 8453,
+        "gas": "76195"
+       }
+      }
+     ]
+    }
+   ],
+   "protocol": {
+    "v2": {
+     "orderId": "0xa11e4b694a8693c1989295673a21032ffb3ff9eb0609722025d172fae2c1bc35",
+     "orderData": {
+      "version": "v1",
+      "solverChainId": "base",
+      "solver": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+      "salt": "0x201cad89d77b92f65001af0e70e99ed79d4554f327f52f2f51f045877ce44948",
+      "inputs": [
+       {
+        "payment": {
+         "chainId": "base",
+         "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+         "amount": "10000000",
+         "weight": "1"
+        },
+        "refunds": [
+         {
+          "chainId": "base",
+          "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+          "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "minimumAmount": "0",
+          "deadline": 1798580523,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+         },
+         {
+          "chainId": "ink",
+          "recipient": "0x47e7c9deDB17403F712cb62de71306Fb654154F1",
+          "currency": "0x2d270e6886d130d724215a266106e6832161eaed",
+          "minimumAmount": "0",
+          "deadline": 1798580523,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+         }
+        ]
+       }
+      ],
+      "output": {
+       "chainId": "ink",
+       "payments": [
+        {
+         "recipient": "0x47e7c9deDB17403F712cb62de71306Fb654154F1",
+         "currency": "0x2d270e6886d130d724215a266106e6832161eaed",
+         "minimumAmount": "9778497",
+         "expectedAmount": "9978058"
+        }
+       ],
+       "calls": [],
+       "deadline": 1798580523,
+       "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+      },
+      "fees": []
+     }
+    }
+   },
+   "details": {
+    "currencyIn": {
+     "amount": "10000000",
+     "amountUsd": "9.997420"
+    },
+    "currencyOut": {
+     "amount": "9978058",
+     "minimumAmount": "9778497",
+     "amountUsd": "9.974895"
+    },
+    "timeEstimate": 1
+   }
+  }
+ },
+ "base-usdc-ink-eth": {
+  "ask": {
+   "from": 8453,
+   "coin": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+   "to": 57073,
+   "get": "0x0000000000000000000000000000000000000000",
+   "amount": "10000000",
+   "owner": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+   "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369"
+  },
+  "status": 200,
+  "body": {
+   "steps": [
+    {
+     "id": "approve",
+     "kind": "transaction",
+     "requestId": "0x1797975733d2135d41162a9ac687300e6f1116f70811ec28290967769fc8b975",
+     "items": [
+      {
+       "data": {
+        "from": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+        "to": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+        "data": "0x095ea7b30000000000000000000000004cd00e387622c35bddb9b4c962c136462338bc310000000000000000000000000000000000000000000000000000000000989680",
+        "value": "0",
+        "chainId": 8453,
+        "gas": "73112"
+       }
+      }
+     ]
+    },
+    {
+     "id": "deposit",
+     "kind": "transaction",
+     "requestId": "0x1797975733d2135d41162a9ac687300e6f1116f70811ec28290967769fc8b975",
+     "items": [
+      {
+       "data": {
+        "from": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+        "to": "0x4cd00e387622c35bddb9b4c962c136462338bc31",
+        "data": "0xe8017952000000000000000000000000e1264b8009ea92244bcf861ccbdab28d81db9369000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000009896807bb52bbacfe0a1f55d20ac62b8e6624d589c6f6b375c947baa0e9779f0ae22d8",
+        "value": "0",
+        "chainId": 8453,
+        "gas": "76195"
+       }
+      }
+     ]
+    }
+   ],
+   "protocol": {
+    "v2": {
+     "orderId": "0x7bb52bbacfe0a1f55d20ac62b8e6624d589c6f6b375c947baa0e9779f0ae22d8",
+     "orderData": {
+      "version": "v1",
+      "solverChainId": "base",
+      "solver": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+      "salt": "0x4cdf7b6546024bb19aefacf457f37debaa3146ff09151358c314661dd9098684",
+      "inputs": [
+       {
+        "payment": {
+         "chainId": "base",
+         "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+         "amount": "10000000",
+         "weight": "1"
+        },
+        "refunds": [
+         {
+          "chainId": "base",
+          "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+          "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "minimumAmount": "0",
+          "deadline": 1798580533,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+         },
+         {
+          "chainId": "ink",
+          "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+          "currency": "0x0000000000000000000000000000000000000000",
+          "minimumAmount": "0",
+          "deadline": 1798580533,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+         }
+        ]
+       }
+      ],
+      "output": {
+       "chainId": "ink",
+       "payments": [
+        {
+         "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+         "currency": "0x0000000000000000000000000000000000000000",
+         "minimumAmount": "6331827511689868",
+         "expectedAmount": "6461048481316192"
+        }
+       ],
+       "calls": [],
+       "deadline": 1798580533,
+       "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+      },
+      "fees": []
+     }
+    }
+   },
+   "details": {
+    "currencyIn": {
+     "amount": "10000000",
+     "amountUsd": "9.997690"
+    },
+    "currencyOut": {
+     "amount": "6461048481316192",
+     "minimumAmount": "6331827511689868",
+     "amountUsd": "9.947288"
+    },
+    "timeEstimate": 1
+   }
+  }
+ },
+ "ink-kbtc-eth-kbtc": {
+  "ask": {
+   "from": 57073,
+   "coin": "0x73E0C0d45E048D25Fc26Fa3159b0aA04BfA4Db98",
+   "to": 1,
+   "get": "0x73E0C0d45E048D25Fc26Fa3159b0aA04BfA4Db98",
+   "amount": "100000",
+   "owner": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+   "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369"
+  },
+  "status": 200,
+  "body": {
+   "steps": [
+    {
+     "id": "approve",
+     "kind": "transaction",
+     "requestId": "0x1797975742eef6847494b1eb6ae4040c605751588292b93c3e93c621b8b18427",
+     "items": [
+      {
+       "data": {
+        "from": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+        "to": "0x73e0c0d45e048d25fc26fa3159b0aa04bfa4db98",
+        "data": "0x095ea7b30000000000000000000000004cd00e387622c35bddb9b4c962c136462338bc3100000000000000000000000000000000000000000000000000000000000186a0",
+        "value": "0",
+        "chainId": 57073,
+        "gas": "67162"
+       }
+      }
+     ]
+    },
+    {
+     "id": "deposit",
+     "kind": "transaction",
+     "requestId": "0x1797975742eef6847494b1eb6ae4040c605751588292b93c3e93c621b8b18427",
+     "items": [
+      {
+       "data": {
+        "from": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+        "to": "0x4cd00e387622c35bddb9b4c962c136462338bc31",
+        "data": "0xe8017952000000000000000000000000e1264b8009ea92244bcf861ccbdab28d81db936900000000000000000000000073e0c0d45e048d25fc26fa3159b0aa04bfa4db9800000000000000000000000000000000000000000000000000000000000186a0111c336d0a8864b7fe44cd3bb179b181d4938df0d268768b1b527c84d7669d82",
+        "value": "0",
+        "chainId": 57073,
+        "gas": "77083"
+       }
+      }
+     ]
+    }
+   ],
+   "protocol": {
+    "v2": {
+     "orderId": "0x111c336d0a8864b7fe44cd3bb179b181d4938df0d268768b1b527c84d7669d82",
+     "orderData": {
+      "version": "v1",
+      "solverChainId": "base",
+      "solver": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+      "salt": "0xb434e5c68662a2fd91921602f01c4235b110bdea2535d955671ab0ca51afab93",
+      "inputs": [
+       {
+        "payment": {
+         "chainId": "ink",
+         "currency": "0x73e0c0d45e048d25fc26fa3159b0aa04bfa4db98",
+         "amount": "100000",
+         "weight": "1"
+        },
+        "refunds": [
+         {
+          "chainId": "ink",
+          "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+          "currency": "0x73e0c0d45e048d25fc26fa3159b0aa04bfa4db98",
+          "minimumAmount": "0",
+          "deadline": 1798580542,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+         },
+         {
+          "chainId": "ethereum",
+          "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+          "currency": "0x73e0c0d45e048d25fc26fa3159b0aa04bfa4db98",
+          "minimumAmount": "0",
+          "deadline": 1798580542,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+         }
+        ]
+       }
+      ],
+      "output": {
+       "chainId": "ethereum",
+       "payments": [
+        {
+         "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+         "currency": "0x73e0c0d45e048d25fc26fa3159b0aa04bfa4db98",
+         "minimumAmount": "97657",
+         "expectedAmount": "99649"
+        }
+       ],
+       "calls": [],
+       "deadline": 1798580542,
+       "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+      },
+      "fees": []
+     }
+    }
+   },
+   "details": {
+    "currencyIn": {
+     "amount": "100000",
+     "amountUsd": "47.668471"
+    },
+    "currencyOut": {
+     "amount": "99649",
+     "minimumAmount": "97657",
+     "amountUsd": "47.521212"
+    },
+    "timeEstimate": 4
+   }
+  }
+ },
+ "dead": {
+  "ask": {
+   "from": 8453,
+   "coin": "0x0000000000000000000000000000000000000000",
+   "to": 57073,
+   "get": "0x0000000000000000000000000000000000000000",
+   "amount": "10000000000000000",
+   "owner": "0x000000000000000000000000000000000000dEaD",
+   "recipient": "0x000000000000000000000000000000000000dEaD"
+  },
+  "status": 200,
+  "body": {
+   "steps": [
+    {
+     "id": "deposit",
+     "kind": "transaction",
+     "requestId": "0x1797976629ccf9799e5cf6a16b76082cf5a01d117a2a43a968d74d813b53f9c6",
+     "items": [
+      {
+       "data": {
+        "from": "0x000000000000000000000000000000000000dEaD",
+        "to": "0x4cd00e387622c35bddb9b4c962c136462338bc31",
+        "data": "0x49290c1c000000000000000000000000000000000000000000000000000000000000deadfc8e95f38057859ee8a155b70923d90963b29d6231b14c515198c908c8894133",
+        "value": "10000000000000000",
+        "chainId": 8453,
+        "gas": "32433"
+       }
+      }
+     ]
+    }
+   ],
+   "protocol": {
+    "v2": {
+     "orderId": "0xfc8e95f38057859ee8a155b70923d90963b29d6231b14c515198c908c8894133",
+     "orderData": {
+      "version": "v1",
+      "solverChainId": "base",
+      "solver": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+      "salt": "0x337621190fc2b63fc918ec1772dbf200202dd83ac0d621042c5c4db19dd2362a",
+      "inputs": [
+       {
+        "payment": {
+         "chainId": "base",
+         "currency": "0x0000000000000000000000000000000000000000",
+         "amount": "10000000000000000",
+         "weight": "1"
+        },
+        "refunds": [
+         {
+          "chainId": "ink",
+          "recipient": "0x000000000000000000000000000000000000dEaD",
+          "currency": "0x0000000000000000000000000000000000000000",
+          "minimumAmount": "0",
+          "deadline": 1798581429,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+         }
+        ]
+       }
+      ],
+      "output": {
+       "chainId": "ink",
+       "payments": [
+        {
+         "recipient": "0x000000000000000000000000000000000000dEaD",
+         "currency": "0x0000000000000000000000000000000000000000",
+         "minimumAmount": "9926071450549307",
+         "expectedAmount": "9975951206582218"
+        }
+       ],
+       "calls": [],
+       "deadline": 1798581429,
+       "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+      },
+      "fees": []
+     }
+    }
+   },
+   "details": {
+    "currencyIn": {
+     "amount": "10000000000000000",
+     "amountUsd": "15.485759"
+    },
+    "currencyOut": {
+     "amount": "9975951206582218",
+     "minimumAmount": "9926071450549307",
+     "amountUsd": "15.448518"
+    },
+    "timeEstimate": 1
+   }
+  }
+ },
+ "tiny": {
+  "ask": {
+   "from": 8453,
+   "coin": "0x0000000000000000000000000000000000000000",
+   "to": 57073,
+   "get": "0x0000000000000000000000000000000000000000",
+   "amount": "1000",
+   "owner": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+   "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369"
+  },
+  "status": 400,
+  "body": {
+   "message": "Swap output amount is too small to cover fees required to execute swap",
+   "errorCode": "AMOUNT_TOO_LOW",
+   "requestId": "0x1797976635505ea5439f9c9f262ecb5a1904bf46f537197c388cca8220e9d8fd"
+  }
+ },
+ "huge": {
+  "ask": {
+   "from": 57073,
+   "coin": "0x0000000000000000000000000000000000000000",
+   "to": 8453,
+   "get": "0x0000000000000000000000000000000000000000",
+   "amount": "1000000000000000000000000",
+   "owner": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369",
+   "recipient": "0xE1264B8009EA92244bCF861ccBdaB28D81DB9369"
+  },
+  "status": 400,
+  "body": {
+   "message": "Insufficient liquidity for swap. Requested amount exceeds provisioned liquidity.",
+   "errorCode": "INSUFFICIENT_LIQUIDITY",
+   "requestId": "0x17979766428ba1ab882409f87138d9626a7aeea09bfb4737f88fe4aa67c654b6"
+  }
+ }
+}

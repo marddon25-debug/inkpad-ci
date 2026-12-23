@@ -12,6 +12,7 @@ import { doneRestoring, forget, getHub, report, setValues, type NetValue } from 
 import { brandFromEthFlags, catalogEntry, walletBrand, NETWORKS, type DetectedWallet, type Network } from "@/lib/client/wallets/core";
 import { useHub } from "@/lib/client/wallets/useWallets";
 import { withBase } from "@/lib/basePath";
+import { INKPAD_SITE } from "@/lib/inkpad/site";
 import { siteNameHere } from "@/lib/site";
 import dynamic from "next/dynamic";
 
@@ -47,6 +48,8 @@ export function WalletHost() {
   const { disconnectAsync } = useDisconnect();
   const live = useRef(connectors);
   live.current = connectors;
+  const inUse = useRef(connector);
+  inUse.current = connector;
   useEffect(() => {
     if (!mounted) return;
     const eth = (window as unknown as { ethereum?: Record<string, unknown> }).ethereum;
@@ -67,10 +70,13 @@ export function WalletHost() {
         web: c.id === "walletConnect",
       }));
     registerEvm({
-      connect: async (uid) => {
-        const c = live.current.find((x) => x.uid === uid);
+      connect: async (uid, instead) => {
+        const c = live.current.find((x) => x.uid === uid), was = instead ? inUse.current : undefined;
         if (!c) throw new Error("That wallet is no longer available.");
+        if (was?.uid === c.uid) await disconnectAsync(); // (wagmi refuses to connect the one in use)
         const r = await connectAsync({ connector: c });
+        // (wagmi holds both until now; the last one that connected is the one in use)
+        if (was && was.uid !== c.uid) await disconnectAsync({ connector: was }).catch(() => {});
         return { name: c.id === "injected" ? legacyName : c.name, icon: String((c as { icon?: string }).icon ?? ""), address: String(r.accounts[0] ?? "") };
       },
       disconnect: async () => { await disconnectAsync(); },
@@ -118,6 +124,7 @@ export function WalletHost() {
   }, [mounted]);
 
   // ── What the connected accounts hold, in USD (server-read; addresses only) ───────────────────
+  const readFor = useRef<Partial<Record<Network, string>>>({}); // whose the values are
   const key = useMemo(() => NETWORKS.map((n) => `${n}:${hub.conns[n]?.address ?? ""}`).join("|"), [hub.conns]);
   const sheetOpen = hub.sheet.open;
   useEffect(() => {
@@ -128,15 +135,18 @@ export function WalletHost() {
     // One request per network, so a slow chain (Starknet's token sweep) never holds back the rest.
     const merged: Partial<Record<Network, NetValue>> = {};
     const prev = getHub().values?.nets ?? {};
-    for (const n of nets) if (prev[n]) merged[n] = prev[n];
+    // (another account picked in the wallet: the last one's dollars are not shown beside its address)
+    for (const n of nets) if (prev[n] && readFor.current[n] === hub.conns[n]!.address) merged[n] = prev[n];
     setValues({ at: Date.now(), nets: { ...merged } });
+    // INK Launcher shows them in the wallet window alone: not read before it is open.
+    if (INKPAD_SITE && !sheetOpen) return;
     const one = (n: Network) => fetch(withBase("/api/account-value"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ [n]: getHub().conns[n]?.address }) })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((j: { nets?: Partial<Record<Network, NetValue>> }) => j.nets?.[n] ?? { usd: null, unread: "no answer" })
       .catch(() => ({ usd: null, unread: "value service unreachable" }) as NetValue)
-      .then((v) => { if (!alive) return; merged[n] = v; setValues({ at: Date.now(), nets: { ...merged } }); });
+      .then((v) => { if (!alive) return; merged[n] = v; readFor.current[n] = hub.conns[n]!.address; setValues({ at: Date.now(), nets: { ...merged } }); });
     const load = () => nets.forEach((n) => void one(n));
-    const t = setTimeout(load, 400);
+    const t = setTimeout(load, INKPAD_SITE ? 0 : 400);
     // Refresh while someone is looking at it.
     const stop = sheetOpen ? visiblePoll(load, 60_000) : null;
     return () => { alive = false; clearTimeout(t); stop?.(); };

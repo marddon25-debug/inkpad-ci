@@ -30,6 +30,8 @@ export interface BridgeHistoryEntry {
   dstChainId?: number;
   /** The source transaction's hash (EVM) or signature (Solana), as soon as it is sent. */
   srcHash?: string;
+  /** Solana: the block height after which the signed payment can no longer get in. */
+  lastValid?: number;
   /** Relay's request id (its status key). */
   requestId?: string;
   /** The destination fill's transaction, when the provider reports it. */
@@ -77,7 +79,9 @@ export function updateBridge(id: string, patch: Partial<BridgeHistoryEntry>): vo
   const i = list.findIndex((x) => x.id === id);
   if (i >= 0) { list[i] = { ...list[i], ...patch }; write(list); }
 }
-export function clearBridgeHistory(): void { write([]); }
+/** What is still under way stays: the watcher and the card of open transfers live from this list. (Two weeks is the longest
+ *  anything is watched.) */
+export function clearBridgeHistory(): void { write(read().filter((e) => e.status === "pending" && Date.now() - e.at < 14 * 86_400_000)); }
 export function loadBridgeHistory(): BridgeHistoryEntry[] { return read(); }
 
 /** Live view of the Relay/LI.FI history; re-reads on any change in this or another tab. */

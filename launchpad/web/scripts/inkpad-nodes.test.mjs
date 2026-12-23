@@ -5,7 +5,7 @@ import { beforeEach, test } from "node:test";
 import { register } from "node:module";
 register(new URL("./inkpad-server-hook.mjs", import.meta.url));
 const { createPublicClient, keccak256, parseAbi } = await import("viem");
-const { inkNodes, nodeIsOut, nodesOf, ownNode, wakeAll } = await import("../lib/inkpad/nodes.ts");
+const { asOfNow, INK_EARLY, INK_SPARE, inkNodes, nodeIsOut, nodesOf, ownNode, wakeAll } = await import("../lib/inkpad/nodes.ts");
 const { chainSaidNo } = await import("../lib/server/chainAnswer.ts");
 
 const NODES = ["https://one.test", "https://two.test", "https://three.test"];
@@ -164,4 +164,14 @@ test("Ink's line: the build's own node first, history from the two that keep it,
 test("a test's own node is told apart from a public one", () => {
   for (const u of ["http://127.0.0.1:8641", "http://localhost:8641/rpc", "http://localhost", "http://[::1]:8641"]) assert.equal(ownNode(u), true, u);
   for (const u of ["https://rpc-gel.inkonchain.com", "https://localhost.example.com", "https://127.example.com"]) assert.equal(ownNode(u), false, u);
+});
+
+test("how things stand now is asked of the block being built, at the node that has one, and nowhere else", () => {
+  const call = { method: "eth_call", params: [{ to: "0x1" }, "latest"] };
+  assert.deepEqual(asOfNow(INK_EARLY, call).params, [{ to: "0x1" }, "pending"]);
+  assert.deepEqual(call.params, [{ to: "0x1" }, "latest"], "the question handed in is not changed: another node may get it next");
+  assert.deepEqual(asOfNow(INK_EARLY, { method: "eth_estimateGas", params: [{ to: "0x1" }] }).params, [{ to: "0x1" }, "pending"]);
+  for (const url of [...INK_SPARE, "http://127.0.0.1:8641", "https://one.test"]) assert.equal(asOfNow(url, call), call, url);
+  for (const q of [{ method: "eth_call", params: [{}, "0x10"] }, { method: "eth_getLogs", params: [{ toBlock: "latest" }] }, { method: "eth_blockNumber" }, { method: "eth_getBlockByNumber", params: ["latest", false] }]) assert.equal(asOfNow(INK_EARLY, q), q, q.method);
+  assert.deepEqual(asOfNow(INK_EARLY, { method: "eth_call", params: [{}, "latest", { a: 1 }] }).params, [{}, "pending", { a: 1 }], "what follows the block stays");
 });

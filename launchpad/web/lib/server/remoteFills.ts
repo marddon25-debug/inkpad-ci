@@ -155,7 +155,7 @@ export async function withRemoteFills<T extends TapeTrade>(homeChainId: number |
   if (homeChainId == null) return trades;
   await Promise.race([refreshRegistry(), new Promise((r) => setTimeout(r, WAIT_MS))]);
   const ms = marketsFor(homeChainId, token);
-  if (!ms.length) return trades;
+  if (!ms.length) return since === null ? trades : trades.filter((t) => t.time >= since);
   // (a market never read yet waits longer: an answer before its first read would show replays as the keeper's trades)
   const wait = ms.some((m) => m.at === 0) ? FIRST_WAIT_MS : WAIT_MS;
   await Promise.race([Promise.all(ms.map(refresh)), new Promise((r) => setTimeout(r, wait))]);

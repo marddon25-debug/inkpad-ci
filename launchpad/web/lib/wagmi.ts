@@ -1,4 +1,4 @@
-import { createConfig, createConnector, fallback, http } from "wagmi";
+import { createConfig, createConnector, createStorage, fallback, http } from "wagmi";
 import { defineChain, type Chain } from "viem";
 import { injected } from "wagmi/connectors/injected";
 import { walletConnect } from "wagmi/connectors/walletConnect";
@@ -7,7 +7,7 @@ import { SOURCE_CHAINS } from "./assets";
 import { ARC_CHAIN_ID, ARC_EXPLORER, ARC_PUBLIC_RPC, RPC_ALTERNATES } from "./cctp";
 import { CCTP_SOURCE_CHAINS } from "./generated/cctpChains";
 import { withBase } from "./basePath";
-import { INK_CHAIN_ID, inkNodes } from "./inkpad/nodes";
+import { INK_CHAIN_ID, inkNodes, nodesOf, ownNode } from "./inkpad/nodes";
 
 // The wallet must know every chain it may switch to: the launchpad chains PLUS the
 // bridge-only chains (Mode/Zora + the EVM mainnets), or switchChain/readContract fail
@@ -111,6 +111,14 @@ const viemChains = allChains.map((c) =>
 // all CORS-enabled and chain-id-checked. `rpcUrls.default` above stays the single official URL:
 // that is what a wallet receives when it adds the network.
 const EXTRA_RPCS = RPC_ALTERNATES;
+// INK Launcher's bridge reads sixteen other networks from the visitor's browser, and nine of them had one node each. More
+// public ones for its build: each answered a page of the site, on the right chain, on 2026-12-23.
+const INK_BUILD = (process.env.NEXT_PUBLIC_CHAINS ?? "").trim() === "ink-mainnet";
+const INK_RPCS: Record<number, string[]> = {
+  1: ["https://rpc.mevblocker.io", "https://mainnet.gateway.tenderly.co"], 8453: ["https://base.gateway.tenderly.co", "https://mainnet.base.org"], 42161: ["https://arb1.arbitrum.io/rpc"], 10: ["https://mainnet.optimism.io"],
+  130: ["https://unichain-rpc.publicnode.com"], 56: ["https://bsc-dataseed.bnbchain.org"], 4663: ["https://robinhood.drpc.org"], 43114: ["https://api.avax.network/ext/bc/C/rpc"], 480: ["https://worldchain.drpc.org"], 59144: ["https://linea-rpc.publicnode.com"],
+  4326: ["https://megaeth.drpc.org"], 143: ["https://monad.gateway.tenderly.co", "https://rpc3.monad.xyz"], 999: ["https://rpc.hypurrscan.io"], 9745: ["https://plasma.gateway.tenderly.co"],
+};
 // Arc reads go through this app's own keyed proxy FIRST (same origin, no provider key in the
 // browser, no third-party rate limit), then the public endpoints. Browser only: the proxy URL
 // is relative to the page, and no wagmi read happens during SSR.
@@ -133,11 +141,13 @@ const transports = Object.fromEntries(allChains.map((c) => {
   const urls = c.id === ARC_CHAIN_ID
     ? [...new Set([...(ARC_PROXY ? [ARC_PROXY] : []), "https://arc.gateway.tenderly.co", c.rpc, ...(EXTRA_RPCS[c.id] ?? [])])]
     : c.id === ELYSIUM_CHAIN_ID && ELYSIUM_PROXY ? [ELYSIUM_PROXY]
-    : [c.rpc, ...(EXTRA_RPCS[c.id] ?? [])];
+    : [...new Set([c.rpc, ...(EXTRA_RPCS[c.id] ?? []), ...(INK_BUILD ? INK_RPCS[c.id] ?? [] : [])])];
   const mk = (u: string) => http(u, { fetchOptions: { cache: "no-store" } });
   // Ink: its public nodes as one line, where a silent one is waited for once and not by every read on the page. (A test's
   // own node stands alone there: the public ones know nothing of what happened on it.)
   if (c.id === INK_CHAIN_ID) return [c.id, inkNodes(c.rpc)];
+  // (and in its build the bridge's other networks too)
+  if (INK_BUILD && !ownNode(c.rpc)) return [c.id, nodesOf(urls)];
   return [c.id, urls.length > 1 ? fallback(urls.map(mk), { rank: false }) : mk(urls[0])];
 }));
 
@@ -242,8 +252,18 @@ function siteMeta() {
   return { name: "UniPad", description: "Multi-chain token launchpad and trading", url: o, icons: [`${o}/icon.svg`] };
 }
 
+/** wagmi's own store is window.localStorage, which it touches while this file loads: in a browser that refuses storage to the
+ *  site ("block all cookies") that threw, and no page worked. There the connection is remembered for the visit alone. */
+function visitStore() {
+  if (typeof window === "undefined") return undefined; // wagmi's own
+  try { if (window.localStorage !== undefined) return undefined; } catch { /* refused */ }
+  const held = new Map<string, string>();
+  return createStorage({ storage: { getItem: (k) => held.get(k) ?? null, setItem: (k, v) => void held.set(k, v), removeItem: (k) => void held.delete(k) } });
+}
+
 export const wagmiConfig = createConfig({
   chains: viemChains,
+  storage: visitStore(),
   // How often a "wait until mined" (and block watching) asks the chain. wagmi's default is 4 s: on Arc (a block
   // every ~0.5 s) every buy sat idle up to 4 s per transaction it waited on - approve + trade = up to 8 s of
   // nothing (owner, 2026-10-26: "the delay is very long to buy"). 250 ms tracks the chain.

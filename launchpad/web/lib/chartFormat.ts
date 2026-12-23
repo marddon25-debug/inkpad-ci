@@ -3,11 +3,19 @@
 // ("$17.3K"). Pure; scripts/chart-format.test.mjs sweeps 1e-12 .. 1e9 through every mode.
 
 const SUBS = "₀₁₂₃₄₅₆₇₈₉";
+/** (a formatter is costly to make and cheap to use, and the axis asks for its labels at every frame: each kind is made once) */
+const made = new Map<string, Intl.NumberFormat>();
+const say = (n: number, sig: number, group = true): string => {
+  const kind = `${sig}${group}`;
+  let f = made.get(kind);
+  if (!f) made.set(kind, (f = new Intl.NumberFormat("en-US", group ? { maximumSignificantDigits: sig } : { maximumSignificantDigits: sig, useGrouping: false })));
+  return f.format(n);
+};
 /** fmtPrice's leading-zero subscript (0.0₈21), but at a caller-chosen precision. */
 export function fmtSig(n: number, sig: number, usd: boolean): string {
   const pre = usd ? "$" : "";
   if (!Number.isFinite(n) || n <= 1e-15) return `${pre}0`; // float noise on an axis near zero
-  if (n >= 0.001) return pre + n.toLocaleString("en-US", { maximumSignificantDigits: sig });
+  if (n >= 0.001) return pre + say(n, sig);
   const exp = Math.floor(Math.log10(n));
   let zeros = -exp - 1;
   let digits = Math.round(n / Math.pow(10, exp - (sig - 1)));
@@ -16,7 +24,7 @@ export function fmtSig(n: number, sig: number, usd: boolean): string {
     digits = Math.round(digits / 10);
     zeros -= 1;
   }
-  if (zeros < 0) return pre + n.toLocaleString("en-US", { maximumSignificantDigits: sig });
+  if (zeros < 0) return pre + say(n, sig);
   return `${pre}0.0${String(zeros).split("").map((d) => SUBS[+d]).join("")}${digits}`;
 }
 
@@ -25,8 +33,8 @@ export function compactSig(n: number, sig: number): string {
   if (!Number.isFinite(n)) return "-";
   if (n < 0) return `-${compactSig(-n, sig)}`;
   const units: [number, string][] = [[1e15, "Q"], [1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
-  for (const [d, u] of units) if (n >= d) return `${(n / d).toLocaleString("en-US", { maximumSignificantDigits: sig, useGrouping: false })}${u}`;
-  if (n >= 1) return n.toLocaleString("en-US", { maximumSignificantDigits: sig, useGrouping: false });
+  for (const [d, u] of units) if (n >= d) return `${say(n / d, sig, false)}${u}`;
+  if (n >= 1) return say(n, sig, false);
   return fmtSig(n, sig, false);
 }
 

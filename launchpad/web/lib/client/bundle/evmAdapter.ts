@@ -8,9 +8,10 @@ import { postOptimisticTrades } from "@/lib/client/liveTrades";
 import { landed, watchLandings } from "@/lib/client/elysiumLanded";
 import {
   maxUint256,
-  createPublicClient, encodeFunctionData, erc20Abi, keccak256, getAddress, http, parseAbi, type Address, type Chain, type Hex, type PublicClient,
+  createClient, encodeFunctionData, erc20Abi, keccak256, getAddress, http, parseAbi, type Address, type Chain, type Hex, type PublicClient, type TransactionReceipt,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { small } from "@/lib/inkpad/small";
 import { sendTransaction, waitForTransactionReceipt } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
 import { ELYSIUM_CHAIN, ensureElysiumNetwork } from "@/lib/client/elysiumNetwork";
@@ -24,10 +25,16 @@ import { BUNDLE_FEE_WALLET } from "@/lib/arcWalletBundle";
 import { deriveLaunchWalletsAsync } from "@/lib/client/bundleDerive";
 import { PAD_ROUTE_CHAINS, padRouteFor } from "@/lib/client/bundle/padRoute";
 import { inkNodes } from "@/lib/inkpad/nodes";
+import { atMost, inkHas, inkLanding, sharedFor } from "@/lib/inkpad/bundleChain";
+import { inkFund } from "@/lib/inkpad/bundleFund";
+import { INK_GAS_KEEP, INK_LATE_ROW } from "@/lib/inkpad/bundleText";
+import { inkBundleBar } from "@/lib/inkpad/bundleToken";
+import { moved } from "@/lib/inkpad/swap/receipt";
 
 const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE" as Address;
 const MC3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as Address;
 const MC3_VALUE = parseAbi(["function aggregate3Value((address target,bool allowFailure,uint256 value,bytes callData)[] calls) payable returns ((bool success,bytes returnData)[])"]);
+const UNWRAP = parseAbi(["function withdraw(uint256)"]);
 const MC3_BAL = parseAbi(["function getEthBalance(address) view returns (uint256)"]);
 const PAIR = parseAbi(["function token0() view returns (address)", "function token1() view returns (address)"]);
 const SYM = parseAbi(["function symbol() view returns (string)", "function decimals() view returns (uint8)"]);
@@ -70,7 +77,7 @@ export type RouteTx = { to: Address; data: Hex; value: bigint; gas?: bigint };
  *  units as this swap's input); a route with a pool model floors this swap at its output AFTER them, so the bundle's
  *  own price impact never reverts its later wallets (2026-11-08: 34 of 42 sells reverted in one block, re-quoted into
  *  the next blocks: "the buys they don't land at once"). Omitted / 0: floored at its output alone. */
-export type StagedRoute = { spender: Address; pre?: RouteTx[]; main: (ahead?: bigint) => Promise<RouteTx>; after?: () => Promise<RouteTx[]>; undo?: () => Promise<RouteTx[]> };
+export type StagedRoute = { spender: Address; pre?: RouteTx[]; main: (ahead?: bigint) => Promise<RouteTx>; /** `got` (Ink): the wrapped coin its receipt says it paid */ after?: (got?: bigint) => Promise<RouteTx[]>; undo?: () => Promise<RouteTx[]> };
 export interface EvmAdapterOpts {
   spec: ChainSpec;
   rpc?: string;
@@ -116,7 +123,7 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
   // batches these reads to its node, so 100 wallets polling is ~5 requests a second there).
   // Elysium: JSON-RPC batches of 20 (what ElysPad's /rpc serves per request): a 200-wallet burst's nonce, gas and receipt
   // reads go as ~10 requests instead of 200 (2026-11-09, owner: "it needs to be super instant")
-  const pub = () => (client ??= createPublicClient({ chain: { ...chainOf(chainKey, rpcUrl), id: chainId }, transport: chainKey === "ink-mainnet" ? inkNodes(rpcUrl) : http(rpcUrl, { retryCount: 2, timeout: 15_000, ...(chainId === ELYSIUM_CHAIN ? { batch: { batchSize: 20, wait: 8 } } : {}) }), batch: { multicall: { batchSize: 4_096, wait: 16 } }, ...(chainId === ELYSIUM_CHAIN ? { pollingInterval: 1_000 } : {}) }) as PublicClient);
+  const pub = () => (client ??= small(createClient({ chain: { ...chainOf(chainKey, rpcUrl), id: chainId }, transport: chainKey === "ink-mainnet" ? inkNodes(rpcUrl) : http(rpcUrl, { retryCount: 2, timeout: 15_000, ...(chainId === ELYSIUM_CHAIN ? { batch: { batchSize: 20, wait: 8 } } : {}) }), batch: { multicall: { batchSize: 4_096, wait: 16 } }, ...(chainId === ELYSIUM_CHAIN ? { pollingInterval: 1_000 } : {}) })) as PublicClient);
   const feeBpsOf = (bps: number, routerBps = opts?.routerFeeBps ?? 0) => Math.max(0, bps - routerBps);
   /** A swap that LANDED with a success receipt: its row on the chart and the tape now (the indexed trade replaces it a
    *  moment later), and the balance change the wallet row shows until the next balance read. Estimated from the live
@@ -150,6 +157,18 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
   }
 
   const ELY = chainId === ELYSIUM_CHAIN;
+  // INK Launcher: its receipts are read by the block, its fees once for all wallets (lib/inkpad/bundleChain.ts), and ETH a wallet
+  // holds wrapped (a trade that was cut short) counts as its ETH and is ETH again before anything else is done with it
+  const INK = chainKey === "ink-mainnet";
+  const inkWeth = () => getAddress(opts?.weth ?? getChain(chainKey).contracts.weth);
+  const inkFees = sharedFor(2_000, () => pub().estimateFeesPerGas());
+  const feesNow = () => (INK ? inkFees() : pub().estimateFeesPerGas());
+  const turn = INK ? atMost(opts?.maxParallel ?? 36) : <T,>(work: () => Promise<T>) => work();
+  const wrapped = (who: Address) => pub().readContract({ address: inkWeth(), abi: erc20Abi, functionName: "balanceOf", args: [who] });
+  async function unwrapAll(w: BundleWallet): Promise<void> {
+    const has = await wrapped(getAddress(w.address));
+    if (has > 0n) await sendAll(w, [{ to: inkWeth(), data: encodeFunctionData({ abi: UNWRAP, functionName: "withdraw", args: [has] }), value: 0n }]);
+  }
   const receiptMs = opts?.receiptTimeoutMs ?? (ELY ? 300_000 : 120_000);
   // Elysium's receipts: polled every 3 s, the relay's landing push answers first in production (the tests have no push)
   const pollMs = opts?.receiptPollMs ?? 3_000;
@@ -182,29 +201,31 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
    *  so a fee that fails never turns a landed swap into a "failed" wallet that a retry would buy twice.
    *  `onSent`: called with that hash the moment it is accepted (before its receipt), so the row shows it at once. */
   // (tracked from its first read, so a sweep pressed while a fee is still being numbered waits for it too)
-  const sendAll = (w: BundleWallet, txs: { to: Address; data: Hex; value: bigint; gas?: bigint }[], onSent?: (hash: Hex) => void, bgFrom = txs.length) => track(w.address, sendAllNow(w, txs, onSent, bgFrom));
-  async function sendAllNow(w: BundleWallet, txs: { to: Address; data: Hex; value: bigint; gas?: bigint }[], onSent: ((hash: Hex) => void) | undefined, bgFrom: number): Promise<{ hash: Hex; block?: number }> {
+  type OnSent = (hash: Hex, late?: boolean) => void;
+  const sendAll = (w: BundleWallet, txs: { to: Address; data: Hex; value: bigint; gas?: bigint }[], onSent?: OnSent, bgFrom = txs.length, has?: { count?: number; eth?: bigint }) => track(w.address, sendAllNow(w, txs, onSent, bgFrom, has));
+  async function sendAllNow(w: BundleWallet, txs: { to: Address; data: Hex; value: bigint; gas?: bigint }[], onSent: OnSent | undefined, bgFrom: number, has?: { count?: number; eth?: bigint }): Promise<{ hash: Hex; block?: number; receipt?: TransactionReceipt }> {
     const p = pub();
     if (ELY) watchLandings(); // open the landing stream before sending
     const acct = privateKeyToAccount(w.secret as Hex);
-    const { hashes } = await signAndSend(p, { account: acct, chainId, txs, send: opts?.sendRaw ?? ((raw) => p.sendRawTransaction({ serializedTransaction: raw })), symbol: spec!.limits.gasSymbol });
+    const { hashes, nonces } = await signAndSend(p, { account: acct, chainId, txs, send: opts?.sendRaw ?? ((raw) => p.sendRawTransaction({ serializedTransaction: raw })), symbol: spec!.limits.gasSymbol, ...(INK ? { fees: await inkFees(), known: (h: Hex) => inkHas(h, rpcUrl), has } : {}) });
     const fg = hashes.slice(0, Math.max(1, bgFrom)), bg = hashes.slice(fg.length);
     const last = fg[fg.length - 1];
     onSent?.(last);
     // Elysium: the relay's push (~0.5 s after inclusion) races the 1 s receipt poll; the receipt itself is then read once
-    const wait = (hash: Hex) => track(w.address, waitReceipt(p, hash, { timeoutMs: receiptMs, ...(ELY ? { pollMs, pushed: landed(hash) } : {}) }));
+    const wait = (hash: Hex) => track(w.address, INK ? inkLanding(hash, rpcUrl, { from: acct.address, nonce: nonces[hashes.indexOf(hash)], onLate: () => { if (fg.includes(hash)) onSent?.(hash, true); } })
+      : waitReceipt(p, hash, { timeoutMs: receiptMs, ...(ELY ? { pollMs, pushed: landed(hash) } : {}) }));
     for (const h of bg) background(wait(h).then((rc) => { if (rc.status !== "success") throw new Error(`${h} reverted`); }), "bundle fee");
     const rcs = await Promise.all(fg.map(wait));
     const bad = rcs.findIndex((r) => r.status !== "success");
     if (bad >= 0) throw Object.assign(new Error(`${bad === rcs.length - 1 ? "last" : `#${bad + 1}`} transaction reverted`), { reverted: true });
-    return { hash: last, block: Number(rcs.at(-1)!.blockNumber) };
+    return { hash: last, block: Number(rcs.at(-1)!.blockNumber), receipt: rcs.at(-1) };
   }
 
   /** A staged route's main tx, re-quoted and re-sent up to 3 times (staggered): the wallets of one wave trade the same
    *  curve at once, so a quote can go stale before its tx lands. Only a quote that failed (its simulation, or the swap
    *  REVERTED on chain) is tried again: a swap that was sent and not yet seen included may still land, and sending
    *  another would buy twice (fork-reproduced: 3 swaps landed for one buy when inclusion outlasted the wait). */
-  async function staged(w: BundleWallet, r: StagedRoute, onSent?: (hash: Hex) => void): Promise<{ hash: Hex; block?: number }> {
+  async function staged(w: BundleWallet, r: StagedRoute, onSent?: OnSent): Promise<{ hash: Hex; block?: number; receipt?: TransactionReceipt }> {
     let last: unknown;
     for (let a = 0; a < 3; a++) {
       if (a) await new Promise((ok) => setTimeout(ok, 300 * a + Math.floor(Math.random() * 400)));
@@ -622,19 +643,24 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
       const a = getAddress(input);
       const p = pub();
       const unread = { error: "That address could not be read just now. Try again." };
-      const code = await p.getCode({ address: a }).catch(() => null);
+      const barOf = async (token: Address, symbol: string | Promise<string | null>) => (INK ? inkBundleBar(p, token, symbol).catch(() => unread) : null);
+      // all that a token's own address is asked, at once; judged one after the other
+      const name = p.readContract({ address: a, abi: SYM, functionName: "symbol" }).catch(() => null);
+      const [code, sym, dec, bar] = await Promise.all([p.getCode({ address: a }).then((c) => c ?? "0x", () => null), name, p.readContract({ address: a, abi: SYM, functionName: "decimals" }).catch(() => null), barOf(a, name)]);
       if (code === null) return unread; // (no answer is not "nothing there")
-      if (!code || code === "0x") return { error: `Nothing is deployed at that address on ${spec.label}.` };
-      const sym = await p.readContract({ address: a, abi: SYM, functionName: "symbol" }).catch(() => null);
+      if (code === "0x") return { error: `Nothing is deployed at that address on ${spec.label}.` };
       if (sym !== null) {
-        const dec = await p.readContract({ address: a, abi: SYM, functionName: "decimals" }).catch(() => null);
-        return dec === null ? unread : { token: a, symbol: sym, decimals: Number(dec) }; // (amounts are worked out with it: never guessed)
+        if (dec === null) return unread; // (amounts are worked out with it: never guessed)
+        if (INK && !bar) void import("@/lib/inkpad/bundleWave").then((m) => m.inkPoolWay(a)).catch(() => {}); // (known before the first press)
+        return bar ?? { token: a, symbol: sym, decimals: Number(dec) };
       }
       const [t0, t1] = await Promise.all([p.readContract({ address: a, abi: PAIR, functionName: "token0" }).catch(() => null), p.readContract({ address: a, abi: PAIR, functionName: "token1" }).catch(() => null)]);
       if (!t0 || !t1) return { error: "That contract isn't a token or a pool. Paste the token's own address." };
       const weth = String(opts?.weth ?? getChain(chainKey).contracts?.weth ?? "").toLowerCase();
       const token = getAddress(t0.toLowerCase() === weth ? t1 : t0);
       const s = await p.readContract({ address: token, abi: SYM, functionName: "symbol" }).catch(() => "token");
+      const no = await barOf(token, s);
+      if (no) return no;
       return { token, symbol: s, decimals: Number(await p.readContract({ address: token, abi: SYM, functionName: "decimals" }).catch(() => 18)), note: "pool → its token" };
     },
     async readBalances(token, wallets): Promise<WalletBalances[]> {
@@ -642,8 +668,8 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
       const t = getAddress(token);
       return Promise.all(wallets.map(async (a) => {
         try {
-          const [native, tokens] = await Promise.all([p.readContract({ address: MC3, abi: MC3_BAL, functionName: "getEthBalance", args: [getAddress(a)] }), p.readContract({ address: t, abi: erc20Abi, functionName: "balanceOf", args: [getAddress(a)] })]);
-          return { address: a, native, quote: native, tokens, ok: true };
+          const [native, tokens, w] = await Promise.all([p.readContract({ address: MC3, abi: MC3_BAL, functionName: "getEthBalance", args: [getAddress(a)] }), p.readContract({ address: t, abi: erc20Abi, functionName: "balanceOf", args: [getAddress(a)] }), INK ? wrapped(getAddress(a)) : 0n]);
+          return { address: a, native, quote: native + w, tokens, ok: true };
         } catch { return { address: a, native: 0n, quote: 0n, tokens: 0n, ok: false }; }
       }));
     },
@@ -658,6 +684,10 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
       if (opts?.sendBatch) return tradeBurst(p);
       const t = getAddress(p.token);
       const slip = p.slipBps ?? 500;
+      if (INK && !p.referrer) { // a token whose pool is open: one transaction per wallet
+        const { inkPoolWay, inkWave } = await import("@/lib/inkpad/bundleWave"), way = await inkPoolWay(t);
+        if (way) return inkWave({ way, side: p.side, legs: p.legs, fee: { bps: BigInt(feeBpsOf(p.feeBps)), to: getAddress(BUNDLE_FEE_WALLET) }, slipBps: slip, first: rpcUrl, fees: feesNow, say: err, onLeg: p.onLeg, send: (w, txs, onSent, has) => sendAll(w, txs, onSent, txs.length, has) });
+      }
       const states: LegResult[] = p.legs.map((l) => ({ address: l.wallet.address, phase: l.amount > 0n ? "queued" : "skipped", note: l.amount > 0n ? undefined : "nothing" }));
       const emit = () => p.onLeg?.(states.map((s) => ({ ...s })));
       emit();
@@ -675,22 +705,25 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
         const who = getAddress(l.wallet.address);
         let amount = l.amount, clamped = false;
         try {
-          states[i] = { address: who, phase: "sent" }; emit();
+          states[i] = { address: who, phase: INK ? "queued" : "sent" }; emit();
+          if (INK) await unwrapAll(l.wallet);
           let res: { hash: Hex; block?: number };
           const rBps = opts?.routerFeeBpsFor ? await opts.routerFeeBpsFor(t) : undefined;
           // accepted = SENT (Elysium: ~12 s through the inbox to land): no tape row, no balance change yet. They come
           // with the SUCCESS receipt (below); a swap that reverted or never landed is never shown as traded.
           const px = opts?.priceOf ? await opts.priceOf(t).catch(() => null) : null;
-          const accepted = (h: Hex) => {
-            states[i] = { address: who, phase: "sent", hash: h, note: "sent · landing" };
+          const accepted = (h: Hex, late = false) => {
+            states[i] = { address: who, phase: "sent", hash: h, note: late ? INK_LATE_ROW : INK ? "landing" : "sent · landing" };
             emit();
           };
+          // (Ink: what goes before the swap is only spoken of when it does not land)
+          const late: OnSent | undefined = INK ? (h, isLate) => { if (isLate) accepted(h, true); } : undefined;
           if (p.side === "buy") {
             const fee = (l.amount * BigInt(feeBpsOf(p.feeBps, rBps))) / 10_000n;
             const r = await kyber(NATIVE, t, l.amount - fee, who, slip);
             const f = feeCall(fee, p.referrer);
             if ("main" in r) {
-              if (r.pre?.length) await sendAll(l.wallet, r.pre);
+              if (r.pre?.length) await sendAll(l.wallet, r.pre, late);
               // Wallets of one wave buy the same curve at once, so a quote can go stale before its tx lands: re-quote
               // and try once more; if that fails too, `undo` gives back what `pre` wrapped (else it strands as WHYPE).
               try { res = await staged(l.wallet, r, accepted); }
@@ -714,23 +747,28 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
             const allow = await pub().readContract({ address: t, abi: erc20Abi, functionName: "allowance", args: [who, spender] });
             if (allow < amount) {
               // the approval goes first and lands alone: refuse up front when the swap after it couldn't be paid
-              const [nat, fees] = await Promise.all([pub().getBalance({ address: who }), pub().estimateFeesPerGas()]);
+              const [nat, fees] = await Promise.all([pub().getBalance({ address: who }), feesNow()]);
               const need = (80_000n + SELL_GAS_GUESS) * (fees.maxFeePerGas ?? 0n);
               if (nat < need) throw new Error(`This wallet has too little ${spec!.limits.gasSymbol} for the sell's gas (about ${Number(need) / 1e18 < 0.0001 ? "0.0001" : (Number(need) / 1e18).toPrecision(2)} needed). Top up gas, then sell.`);
             }
             // Unlimited, once per wallet: bundle wallets are local keys the owner holds, and an exact approve would add a
             // wallet tx (and its latency) before EVERY sell. Connected-wallet flows (swap card, market) approve exact.
             const approve = { to: t, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [spender, maxUint256] }), value: 0n, gas: 80_000n } as const;
-            const before = await pub().getBalance({ address: who });
-            let out: { hash: Hex; block?: number };
+            const before = INK ? 0n : await pub().getBalance({ address: who });
+            let out: { hash: Hex; block?: number; receipt?: TransactionReceipt }, paid: bigint | null = null;
             if ("main" in r) {
-              if (allow < amount) await sendAll(l.wallet, [approve]);
-              if (r.pre?.length) await sendAll(l.wallet, r.pre);
+              if (allow < amount) await sendAll(l.wallet, [approve], late);
+              if (r.pre?.length) await sendAll(l.wallet, r.pre, late);
               out = await staged(l.wallet, r, accepted);
-              if (r.after) { const x = await r.after(); if (x.length) await sendAll(l.wallet, x); }
+              if (INK && out.receipt) {
+                // (what the sale paid, from its own receipt: a balance read right after it may be from before it. The sale is
+                // done: an unwrap that does not go through is made up for by whatever this wallet does next.)
+                paid = moved(out.receipt, inkWeth(), who).got;
+                await r.after?.(paid).then((x) => (x.length ? sendAll(l.wallet, x) : undefined)).catch((e) => console.warn("[bundle] unwrap failed:", explainTradeError(e)));
+              } else if (r.after) { const x = await r.after(); if (x.length) await sendAll(l.wallet, x); }
             } else out = await sendAll(l.wallet, [...(allow < amount ? [approve] : []), { ...r }], accepted);
             // the fee on what the sell actually paid (balance delta; gas makes it a slight under-charge, never over)
-            const proceeds = (await pub().getBalance({ address: who })) - before;
+            const proceeds = paid ?? (INK ? 0n : (await pub().getBalance({ address: who })) - before);
             const fee = proceeds > 0n ? (proceeds * BigInt(feeBpsOf(p.feeBps, rBps))) / 10_000n : 0n;
             // done when the sale lands; its fee follows in the background (one round, as the buy)
             if (fee > 0n) background(track(who, sendAll(l.wallet, [feeCall(fee, p.referrer)])), "bundle fee");
@@ -748,6 +786,7 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
       // rest, one transfer each, WAVE at a time
       const live = p.legs.filter((l) => l.amount > 0n);
       if (!live.length) return [];
+      if (INK && p.feeBps === 0) return inkFund({ owner: getAddress(p.owner), legs: live, pub: pub(), say: err, onLeg: p.onLeg });
       const states: LegResult[] = live.map((l) => ({ address: l.wallet.address, phase: "queued" }));
       const emit = () => p.onLeg?.(states.map((s) => ({ ...s })));
       const sum = live.reduce((a, l) => a + l.amount, 0n);
@@ -824,22 +863,44 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
       const t = getAddress(p.token);
       const states: LegResult[] = p.wallets.map((w) => ({ address: w.address, phase: "queued" }));
       const emit = () => p.onLeg?.(states.map((s) => ({ ...s })));
-      await Promise.all(p.wallets.map(async (w, i) => {
+      // (Ink: a payment into a contract, a smart account for one, may take more than a plain wallet's 30,000)
+      // (Ink: what the wallets have earned as holders waits in the token's rewards contract: it comes into the wallet first.
+      // undefined: it could not be read)
+      const taxes = INK ? await import("@/lib/inkpad/taxes") : null;
+      const [payGas, earned] = await Promise.all([
+        !INK || !p.wallets.length ? 30_000n : pub().estimateGas({ account: getAddress(p.wallets[0].address), to: getAddress(p.to) }).then((g) => (g * 13n) / 10n > 30_000n ? (g * 13n) / 10n : 30_000n, () => 30_000n),
+        taxes ? taxes.inkEarned(getChain(chainKey), t, p.wallets.map((w) => w.address)).catch(() => undefined) : null,
+      ]);
+      const also = earned?.r.second?.address, coins = also && also !== t ? [t, also] : [t];
+      await Promise.all(p.wallets.map((w, i) => turn(async () => {
         try {
           const who = getAddress(w.address);
           // what this page still has in flight from this wallet (a sell's fee) lands first: the sweep moves ALL its HYPE
           await settle(who);
-          const [tok, nat, fees] = await Promise.all([pub().readContract({ address: t, abi: erc20Abi, functionName: "balanceOf", args: [who] }), pub().getBalance({ address: who }), pub().estimateFeesPerGas()]);
+          const mine = earned?.due.get(who.toLowerCase());
+          let left = earned === undefined ? "its rewards could not be read" : "";
+          if (earned && mine && (mine.coin > 0n || mine.second > 0n)) try { await sendAll(w, [taxes!.inkClaimTx(earned.r, who)]); } catch (e) { left = `its rewards stay in the token's contract: ${err(e)}`; }
+          if (INK) await unwrapAll(w);
+          const [held, nat, fees] = await Promise.all([Promise.all(coins.map((c) => pub().readContract({ address: c, abi: erc20Abi, functionName: "balanceOf", args: [who] }))), pub().getBalance({ address: who }), feesNow()]);
           const txs: { to: Address; data: Hex; value: bigint; gas?: bigint }[] = [];
-          if (tok > 0n) txs.push({ to: t, data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [getAddress(p.to), tok] }), value: 0n, gas: 120_000n });
-          const reserve = (BigInt(txs.length) * 120_000n + 30_000n) * (fees.maxFeePerGas ?? 0n) + GAS_KEEP;
-          if (nat > reserve) txs.push({ to: getAddress(p.to), data: "0x", value: nat - reserve, gas: 30_000n });
-          if (!txs.length) { states[i] = { address: who, phase: "skipped", note: "empty" }; emit(); return; }
-          const r = await sendAll(w, txs);
-          states[i] = { address: who, phase: "done", hash: r.hash, block: r.block };
+          let gas = payGas, stays = "";
+          for (const [k, tok] of held.entries()) if (tok > 0n) {
+            let tokGas = 120_000n, no = "";
+            const data = encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [getAddress(p.to), tok] });
+            // (Ink: a token that shares its tax with its holders takes more than that, 141,874 seen. Where it cannot be moved
+            // at all just now, the ETH goes and the row says so.)
+            if (INK) try { tokGas = ((await pub().estimateGas({ account: who, to: coins[k], data })) * 13n) / 10n; } catch (e) { if (!/revert/i.test(String((e as Error)?.message))) throw e; no = err(e); }
+            if (no) { stays = no; continue; }
+            txs.push({ to: coins[k], data, value: 0n, gas: tokGas }); gas += tokGas;
+          }
+          const reserve = gas * (fees.maxFeePerGas ?? 0n) + (INK ? INK_GAS_KEEP : GAS_KEEP);
+          if (nat > reserve) txs.push({ to: getAddress(p.to), data: "0x", value: nat - reserve, gas: payGas });
+          if (!txs.length) { states[i] = stays || left ? { address: who, phase: "failed", note: stays ? `The tokens could not be moved: ${stays}` : `Nothing was moved, ${left}` } : { address: who, phase: "skipped", note: "empty" }; emit(); return; }
+          const r = await sendAll(w, txs, INK ? (h, late) => { states[i] = { address: who, phase: "sent", hash: h, note: late ? INK_LATE_ROW : "landing" }; emit(); } : undefined);
+          states[i] = stays || left ? { address: who, phase: "failed", hash: r.hash, block: r.block, note: stays ? `The ETH was moved, the tokens not: ${stays}` : `Moved, but ${left}` } : { address: who, phase: "done", hash: r.hash, block: r.block };
         } catch (e) { states[i] = { address: w.address, phase: "failed", note: err(e) }; }
         emit();
-      }));
+      })));
       return states;
     },
   };
@@ -856,8 +917,8 @@ export const evmAdapter = (chainKey: string): BundleAdapter => {
       const spec = EVM_SPECS.find((s) => s.chain === chainKey)!;
       const rpc = getChain(chainKey).rpcUrl;
       let c: PublicClient | null = null;
-      const pubOf = () => (c ??= createPublicClient({ chain: chainOf(chainKey, rpc), transport: chainKey === "ink-mainnet" ? inkNodes(rpc) : http(rpc, { retryCount: 2, timeout: 15_000 }) }) as PublicClient);
-      a = makeEvmAdapter(chainKey, { spec, rpc, route: padRouteFor(chainKey, pubOf) });
+      const pubOf = () => (c ??= small(createClient({ chain: chainOf(chainKey, rpc), transport: chainKey === "ink-mainnet" ? inkNodes(rpc) : http(rpc, { retryCount: 2, timeout: 15_000 }) })) as PublicClient);
+      a = makeEvmAdapter(chainKey, { spec, rpc, route: padRouteFor(chainKey, pubOf), ...(chainKey === "ink-mainnet" ? { maxParallel: 36 } : {}) });
     } else a = makeEvmAdapter(chainKey);
     cache.set(chainKey, a);
   }

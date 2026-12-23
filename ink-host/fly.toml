@@ -1,4 +1,4 @@
-# INK Launcher on Fly: ONE always-on machine with a small volume for the trade history.
+# INK Launcher on Fly: ONE always-on machine with a small volume for what was read of the chain.
 # Nothing here creates anything: the owner creates the app and the volume (see ink-host/README.md).
 app = "inklauncher"
 primary_region = "cdg"
@@ -9,7 +9,7 @@ primary_region = "cdg"
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "off"     # the trade history and its timer live in this process: it must not sleep
+  auto_stop_machines = "off"     # its pages are kept ready by this process: it must not sleep
   auto_start_machines = true
   min_machines_running = 1
   [http_service.concurrency]
@@ -31,4 +31,4 @@ primary_region = "cdg"
 
 [mounts]
   source = "ink_trades"
-  destination = "/data"
+  destination = "/app/.next/cache"
