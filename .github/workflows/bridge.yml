@@ -1,0 +1,60 @@
+name: bridge
+# The bridge page alone, in a browser on forks of Ink and Base (about ten minutes instead of the whole browser test).
+# Nothing leaves the two forks. Runs only on the side branch "bridge"; its result is in the log, the job itself stays green.
+on:
+  push: { branches: [bridge] }
+concurrency: { group: inkpad-bridge, cancel-in-progress: true }
+permissions: { contents: read }
+defaults:
+  run:
+    shell: bash
+env:
+  FOUNDRY_DISABLE_NIGHTLY_WARNING: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  INK_FORK_RPC: http://127.0.0.1:8641
+  INK_MARKET_RPC: https://ink.gateway.tenderly.co
+  NEXT_PUBLIC_CHAINS: ink-mainnet
+  NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+  NEXT_PUBLIC_BASE_PATH: /launchpad
+  NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+  NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
+  NEXT_PUBLIC_INK_AIRDROP: "0x7d8089cb104325656f28d40aea8cf309866bf167"
+  VERCEL: "1"
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        timeout-minutes: 6
+        with: { version: stable, cache: false }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: both forks
+        run: |
+          (anvil --fork-url https://rpc-qnd.inkonchain.com --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-ink.log 2>&1 &)
+          for i in $(seq 1 60); do cast block-number --rpc-url $INK_FORK_RPC >/dev/null 2>&1 && break; sleep 2; done
+          echo "fork of Ink at $(cast block-number --rpc-url $INK_FORK_RPC)"
+      - name: the site, and a browser
+        working-directory: launchpad/web
+        env: { NODE_OPTIONS: --max-old-space-size=6144 }
+        run: |
+          npm ci --no-audit --no-fund --loglevel=error || npm ci --cache "$RUNNER_TEMP/npm-again" --no-audit --no-fund --loglevel=error
+          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { echo "FAIL the build stopped"; grep -nE -A14 "Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 0; }
+          npm i --no-save --no-audit --no-fund --loglevel=error playwright@1
+          npx playwright install --with-deps chromium >/dev/null
+      - name: the bridge in the browser
+        working-directory: launchpad/web
+        env:
+          BASE_FORK_RPC: http://127.0.0.1:8651
+          SHOTS: ${{ runner.temp }}/shots
+        run: |
+          (anvil --fork-url https://base-rpc.publicnode.com --port 8651 --chain-id 8453 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-base.log 2>&1 &)
+          for i in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:8651 >/dev/null 2>&1 && break; sleep 2; done
+          (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next.log 2>&1 &)
+          for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done
+          timeout 18m node ../../ci/inkpad-bridge-e2e.mjs || echo "the bridge's test ended with an error"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: bridge-shots, path: "${{ runner.temp }}/shots", retention-days: 1, if-no-files-found: ignore }
