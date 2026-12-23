@@ -29,7 +29,7 @@ export function InkpadTheme() {
     // links, so any icon that is not INK Launcher's is pointed back (and restored on leaving).
     const originals = new Map<HTMLLinkElement, { href: string | null; type: string | null }>();
     const apply = () => {
-      for (const l of document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"], link[rel="apple-touch-icon"]')) {
+      for (const l of document.head.querySelectorAll<HTMLLinkElement>('link[rel~="icon"], link[rel="apple-touch-icon"]')) {
         if ((l.getAttribute("href") ?? "").includes("/inkpad-")) continue;
         if (!originals.has(l)) originals.set(l, { href: l.getAttribute("href"), type: l.getAttribute("type") });
         const apple = l.rel === "apple-touch-icon";
@@ -43,7 +43,7 @@ export function InkpadTheme() {
     };
     apply();
     // the wallet sheet, menus and notices open outside the INK shell: they wear its face too
-    const face = getComputedStyle(document.querySelector(".ink-shell") ?? root).getPropertyValue("--font-ink-display").trim();
+    const face = getComputedStyle(document.querySelector(".ink-shell") ?? root).getPropertyValue("--lq-face").trim();
     const faces = ["--font-sans", "--font-display", "--font-mono"] as const;
     if (face) for (const f of faces) document.body.style.setProperty(f, face);
     const head = new MutationObserver(apply);

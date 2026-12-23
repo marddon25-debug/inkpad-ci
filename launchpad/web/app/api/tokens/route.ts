@@ -10,6 +10,8 @@ import { DEFAULT_CHAIN } from "@/lib/chains";
 import { withReadDeadline } from "@/lib/readDeadline";
 import { cdnHeaders } from "@/lib/server/cdnCache";
 import { aptosResetState } from "@/lib/server/aptos/resetState";
+import { INKPAD_SITE } from "@/lib/inkpad/site";
+import { inkListRow } from "@/lib/inkpad/listRow";
 
 export const dynamic = "force-dynamic";
 // CACHE DIRECTIVE, NOT A PREFERENCE. `dynamic = "force-dynamic"` sets `forceDynamic` and
@@ -38,7 +40,7 @@ async function getUncached(req: Request) {
     if (st && short && st.served === 0) throw Object.assign(new Error("the token list did not read just now"), { status: 503 });
     // Server-Timing surfaces the scan cost in DevTools' network panel, so a regression in
     // the feed's RPC budget shows up as a number instead of "the page feels slow".
-    return NextResponse.json({ tokens }, { headers: { ...(short ? { ...cdnHeaders(2, 5), [PART_HEADER]: "1" } : cdnHeaders(15, 120)), "server-timing": `feed;dur=${Date.now() - t0};desc="${tokens.length} tokens"` } });
+    return NextResponse.json({ tokens: INKPAD_SITE && listed ? tokens.map(inkListRow) : tokens }, { headers: { ...(short ? { ...cdnHeaders(2, 5), [PART_HEADER]: "1" } : INKPAD_SITE ? cdnHeaders(25, 4) : cdnHeaders(15, 120)), "server-timing": `feed;dur=${Date.now() - t0};desc="${tokens.length} tokens"` } });
   } catch (e: any) {
     // An Aptos test network that was reset: an empty list and the reason in words, not a 500 "read failed".
     const reset = await aptosResetState(chain).catch(() => null);
@@ -49,5 +51,8 @@ async function getUncached(req: Request) {
 
 // Public answer, cached briefly (lib/server/routeCache.ts): identical requests share one read.
 export async function GET(req: Request) {
+  // (INK Launcher: the list itself is held for seconds. With this store and the CDN's old copies on top of it, a token just
+  // launched stood on the site 40 s to 2 minutes later.)
+  if (INKPAD_SITE) return getUncached(req);
   return cachedGET(req, 10000, 120000, (r) => getUncached(r));
 }

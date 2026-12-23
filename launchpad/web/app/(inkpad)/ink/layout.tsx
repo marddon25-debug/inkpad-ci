@@ -2,9 +2,10 @@
 // site layout (app/(site)/layout.tsx), so no other site's header, ticker, footer or name is on them. The root layout
 // (app/layout.tsx) still provides the wallet, the chain list, toasts and the fonts.
 import { OrderAlerts } from "@/components/LazyOverlays";
+import { LIVE_ORDERS_ENABLED } from "@/lib/live/flag";
 import "./inkpad.css";
 import "./ink-motion.css";
-import { Mona_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { InkTicker } from "@/components/inkpad/InkTicker";
 import { InkTouch } from "@/components/inkpad/InkStage";
 import type { Metadata, Viewport } from "next";
@@ -13,7 +14,10 @@ import { BrandProvider } from "@/components/starknet/brand";
 import { MedalDefs } from "@/components/Medal";
 import { UpdateWatcher } from "@/components/UpdateWatcher";
 import { InkpadTheme } from "@/components/inkpad/InkpadTheme";
+import { InkEarly } from "@/components/inkpad/InkEarly";
+import { inkApi } from "@/components/inkpad/inkChain";
 import { InkNav } from "@/components/inkpad/InkNav";
+import { InkShell } from "@/components/inkpad/InkShell";
 import { InkFooter } from "@/components/inkpad/InkFooter";
 import { InkScope } from "@/components/inkpad/InkGate";
 import { ReferralCapture } from "@/components/ReferralCapture";
@@ -41,9 +45,18 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", site: "@INKLauncher_ink", title: INKPAD.title, description: INKPAD.description, images: [CARD] },
 };
 
-// INK Launcher's one face (2026-12-22 redesign): Mona Sans, a variable face that goes wide for headlines and big figures
-// (font-stretch 125%) and stays narrow for text and tables. Scoped to these pages by a CSS variable (ink-motion.css).
-const inkFace = Mona_Sans({ subsets: ["latin"], axes: ["wdth"], variable: "--font-ink-display", display: "swap" });
+// INK Launcher's one face: Mona Sans, which goes wide for headlines and big figures (font-stretch 125%) and stays narrow for
+// text and tables, cut to what these pages write (design/font.py; named Ink Sans, as its licence asks). The first file has the
+// letters of every page and comes with it; the others have the rarer ones and are fetched when one is met.
+const inkFace = localFont({ src: "./fonts/ink-sans.woff2", variable: "--ink-sans", weight: "400 800", display: "swap", adjustFontFallback: false, declarations: [{ prop: "font-stretch", value: "80% 125%" },
+  { prop: "unicode-range", value: "U+0020-007E, U+00A0, U+00A3, U+00A5, U+00A9, U+00AE, U+00B0-00B1, U+00B7, U+00D7, U+00F7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+20AC, U+2122, U+2191, U+2193, U+2212" }] });
+const inkMore = localFont({ src: "./fonts/ink-sans-more.woff2", variable: "--ink-sans-more", weight: "400 800", display: "swap", preload: false, adjustFontFallback: false, declarations: [{ prop: "font-stretch", value: "80% 125%" },
+  { prop: "unicode-range", value: "U+00A1-00A2, U+00A4, U+00A6-00A8, U+00AA-00AC, U+00AF, U+00B2-00B4, U+00B6, U+00B8-00D6, U+00D8-00F6, U+00F8-00FF, U+0102, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+201A, U+201E, U+2039-203A, U+2044" }] });
+const inkExt = localFont({ src: "./fonts/ink-sans-ext.woff2", variable: "--ink-sans-ext", weight: "400 800", display: "swap", preload: false, adjustFontFallback: false, declarations: [{ prop: "font-stretch", value: "80% 125%" },
+  { prop: "unicode-range", value: "U+0100-0101, U+0103-0130, U+0132-0137, U+0139-0148, U+014A-014D, U+0150-0151, U+0154-017E, U+0192, U+01A0-01A1, U+01AF-01B0, U+01E6-01E7, U+0218-021B, U+0237, U+02C7, U+02DD, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+20A9-20AA, U+20B8-20BA, U+20BF, U+2113" }] });
+const inkVn = localFont({ src: "./fonts/ink-sans-vn.woff2", variable: "--ink-sans-vn", weight: "400 800", display: "swap", preload: false, adjustFontFallback: false, declarations: [{ prop: "font-stretch", value: "80% 125%" },
+  { prop: "unicode-range", value: "U+1EA0-1EF1" }] });
+const FACE = `${inkFace.variable} ${inkMore.variable} ${inkExt.variable} ${inkVn.variable}`;
 
 // (viewport-fit cover: the phone tab bar sits above the home indicator by its own safe-area padding)
 export const viewport: Viewport = { themeColor: INKPAD.themeColor, width: "device-width", initialScale: 1, viewportFit: "cover" };
@@ -53,13 +66,15 @@ export default function InkpadLayout({ children }: { children: React.ReactNode }
     <>
       {/* Before first paint, so the page never flashes another site's colours. A fixed literal (lib/inkpad/site.ts). */}
       <script dangerouslySetInnerHTML={{ __html: INKPAD_PREPAINT }} />
+      {/* (the price line under the header is on every page) */}
+      <InkEarly urls={[inkApi.tokens(), withBase("/api/ink-board")]} />
       <InkpadTheme />
       <MedalDefs />
       {/* ?ref=<address> links: stored first-touch, then bound once the visitor connects (the shared referral program) */}
       {inkReferralsOn() ? <><ReferralCapture /><BindReferral /></> : null}
       <BrandProvider value={INKPAD.name}>
         <InkScope>
-          <div className={`ink-shell lq ${inkFace.variable}`}>
+          <InkShell className={`ink-shell lq ${FACE}`}>
           <InkTouch />
           <InkNav />
           {/* the live price line: every token with its logo and market cap */}
@@ -67,9 +82,10 @@ export default function InkpadLayout({ children }: { children: React.ReactNode }
           {/* at least one screen tall: the footer starts below the fold, so late data never pushes it around */}
           <main id="main-content" tabIndex={-1} className="mx-auto min-h-[100svh] max-w-7xl px-3 py-5 sm:px-4 sm:py-7">{children}</main>
           <InkFooter />
-          </div>
-          {/* resting orders: tells the visitor when one of theirs has triggered and opens the trade to sign */}
-          <OrderAlerts />
+          </InkShell>
+          {/* resting orders: tells the visitor when one of theirs has triggered and opens the trade to sign. (With orders switched
+              off it has nothing to say, and nobody downloads it.) */}
+          {LIVE_ORDERS_ENABLED ? <OrderAlerts /> : null}
         </InkScope>
         <UpdateWatcher />
       </BrandProvider>

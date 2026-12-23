@@ -2,15 +2,18 @@
 // the contracts do; a figure an owner can change is named with the page that reads it, never written down here.
 import { withBase } from "@/lib/basePath";
 import { inkChain } from "@/components/inkpad/inkChain";
+import { inkAirdropAddress } from "./airdrop";
 import { INKPAD, INKPAD_LINKS, inkOwnHost } from "./site";
 
 const WHAT: Record<string, string> = {
-  "/ink": "every token launched here, with live prices",
-  "/ink/terminal": "one token's chart, landed trades and a buy and sell box, beside the whole list",
+  "/ink": "the tokens launched here with live prices, and the tools for those who launch and trade",
+  "/ink/terminal": "the tokens that trade on Ink, launched here or elsewhere: chart, landed trades and a buy and sell box, beside the whole list",
   "/ink/launch": "launch a token: name, logo, links, the coin it pairs with, its opening market cap and an optional first buy",
   "/ink/portfolio": "the connected wallet's tokens and ETH on Ink",
-  "/ink/bridge": "move ETH or USDC between Ink and other chains",
-  "/ink/tools": "the bundler and the multisender",
+  "/ink/bridge": "move ETH, USDC and other coins between Ink and other networks",
+  "/ink/tools": "every tool on one page",
+  "/ink/bundle": "buy and sell one token from many of your own wallets at once",
+  "/ink/airdrop": "send one token to many wallets",
   "/ink/referrals": "referral links",
   "/ink/docs": "how launches, pools and fees work, with the contract addresses",
 };
@@ -18,6 +21,7 @@ const WHAT: Record<string, string> = {
 export function inkLlmsText(): string {
   const at = (p: string) => `https://${inkOwnHost()}${withBase(p)}`;
   const pad = inkChain()?.contracts.launchpad;
+  const pages = [...INKPAD_LINKS, { href: "/ink/bundle", label: "Bundler" }, ...(inkAirdropAddress() ? [{ href: "/ink/airdrop", label: "Multisender" }] : [])];
   return [
     `# ${INKPAD.name}`,
     "",
@@ -35,8 +39,8 @@ export function inkLlmsText(): string {
     "",
     "## Pages",
     "",
-    ...INKPAD_LINKS.map((l) => `- [${l.label}](${at(l.href)})${WHAT[l.href] ? `: ${WHAT[l.href]}` : ""}`),
-    ...(pad ? ["", "## Contracts", "", `- Launchpad: ${pad}`, `- All of them, with links: ${at("/ink/docs")}`] : []),
+    ...pages.map((l) => `- [${l.label}](${at(l.href)})${WHAT[l.href] ? `: ${WHAT[l.href]}` : ""}`),
+    ...(pad ? ["", "## Contracts", "", `- Launchpad: ${pad}`, `- Those that launches and trades use, with links: ${at("/ink/docs")}`] : []),
     "",
   ].join("\n");
 }

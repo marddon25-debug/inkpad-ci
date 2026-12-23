@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSnipeNow } from "@/lib/client/padAntiSnipe";
 import { AntiSnipeBuyNotice } from "@/components/AntiSnipePanel";
 import type { AntiSnipeQuote } from "@/lib/padAntiSnipeMath";
-import { m } from "framer-motion";
 import clsx from "clsx";
 import { formatUnits, parseUnits } from "viem";
 import { useAccount } from "wagmi";
@@ -12,6 +11,7 @@ import { getBalance, getGasPrice, readContract } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
 import { fmtBase, fmtCompact, fmtWei, unitsToInput } from "@/lib/format";
 import { gasRoom, tooMuch, unitsOf } from "@/lib/inkpad/spend";
+import { LAP_MS, STUCK_MS, afterFailedReading, isPriceMoved, widestStep, type Step } from "@/lib/inkpad/liveQuote";
 import { newTrade } from "@/lib/inkpad/tradeStep";
 import { useTradeStep } from "@/components/inkpad/useTradeStep";
 import { InkGetEth } from "@/components/inkpad/InkGetEth";
@@ -175,6 +175,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
   // real 979M)
   const calibAmt = useRef<{ buy?: number; sell?: number }>({});
   const [quoting, setQuoting] = useState(false);
+  const [lap, setLap] = useState(0), readingNo = useRef(0), readingOn = useRef(0), readAt = useRef(0), steps = useRef<Step[]>([]); // (INK: one amount, read again and again)
   const [quoteErr, setQuoteErr] = useState("");
   // A live pad v3 router sell that failed simulation (a fee recipient the quote asset blocklists):
   // the direct pool sell is offered instead. Cleared on any change to the trade.
@@ -188,7 +189,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
   const relayOk = useRelayServes(cfg.chainId);
   const defaultSource = useDefaultSource(cfg.chainId, relayOk);
   const [picked, setPicked] = useState<PaySource | null>(null);
-  const relayable = needsWallet && cfg.kind !== "move";
+  const relayable = needsWallet && cfg.kind !== "move" && chain !== "ink-mainnet"; // (INK pays from other chains in its own box: components/inkpad/InkTradeBox.tsx)
   const ink = chain === "ink-mainnet";
   const source: PaySource = relayable && !(ink && !isConnected) ? picked ?? defaultSource : "direct";
   const relayOrigin = side === "buy" && source !== "direct" && !viaUsdc ? RELAY_ORIGINS.find((o) => originKey(o) === source) ?? null : null;
@@ -254,7 +255,11 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
   useEffect(() => {
     if (!quote) return;
     const prev = lastRecv.current;
-    if (prev && prev.key === quoteKey && prev.out !== quote.receiveOut) setVolBps(quoteMoveBps(prev.out, quote.receiveOut));
+    if (ink) { // (one amount is read every few seconds: how far it moves is the widest of the last steps)
+      const now = Date.now();
+      steps.current = prev?.key === quoteKey ? [...steps.current.slice(-7), { at: now, bps: quoteMoveBps(prev.out, quote.receiveOut) }] : [];
+      setVolBps(widestStep(steps.current, now));
+    } else if (prev && prev.key === quoteKey && prev.out !== quote.receiveOut) setVolBps(quoteMoveBps(prev.out, quote.receiveOut));
     else if (!prev || prev.key !== quoteKey) setVolBps(0);
     lastRecv.current = { key: quoteKey, out: quote.receiveOut };
   }, [quote, quoteKey]);
@@ -335,7 +340,11 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
       return;
     }
     let cancelled = false;
-    setQuoting(true);
+    // INK: the figure on screen is for this very amount, so this is one more reading of it (lib/inkpad/liveQuote.ts), done
+    // without a word: no spinner, no estimate first, and one that fails leaves the figure for a while
+    const again = ink && !!quote && quoteFor === `${side}|${amount}`, reading = ++readingNo.current;
+    readingOn.current = Date.now();
+    if (!again) setQuoting(true);
     // Two steps: the estimate from pool / curve state first (no wallet simulation, cached context), then the
     // simulated quote replaces it. The last good number stays on screen meanwhile.
     const t = setTimeout(async () => {
@@ -343,6 +352,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
       let ex: Awaited<ReturnType<typeof loadExec>>;
       try { ex = await loadExec(); } catch {
         if (!cancelled) { setQuote(null); setQuoteErr("Could not load the trade code. Check your connection and try again."); setQuoting(false); }
+        if (readingNo.current === reading) readingOn.current = 0;
         return;
       }
       // paying USDC for a Uni-stock pair: price the token buy with the Uni stock the USDC buys (live stock price, less
@@ -353,28 +363,41 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
         if (!(px > 0)) { if (!cancelled) { setQuote(null); setQuoteErr(`No live ${uniPair.stock.mirrorSymbol} price right now.`); setQuoting(false); } return; }
         qAmount = ((amt * 0.994) / px).toFixed(Math.min(12, uniPair.stock.decimals));
       }
-      ex.quoteTrade(chain, token, side, qAmount, true)
+      if (!again) ex.quoteTrade(chain, token, side, qAmount, true)
         .then((q) => { if (!cancelled && !shown) { setQuote(q); setQuoteFor(`${side}|${amount}`); setQuoteErr(""); } })
         .catch(() => { /* the full quote below reports the error */ });
       try {
         const q = await ex.quoteTrade(chain, token, side, qAmount);
         if (!cancelled) {
           shown = true;
+          readAt.current = Date.now();
           setQuote(q);
           setQuoteFor(`${side}|${amount}`);
           setQuoteErr("");
         }
       } catch (e: any) {
-        if (!cancelled) {
+        if (!cancelled && !(again && afterFailedReading(Date.now() - readAt.current) === "keep")) {
           setQuote(null);
           setQuoteErr(e?.shortMessage ?? e?.message ?? "Could not price this trade.");
         }
       } finally {
         if (!cancelled) setQuoting(false);
+        if (readingNo.current === reading) readingOn.current = 0;
       }
-    }, 150);
+    }, again ? 0 : 150);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [amount, side, token, chain, isConnected, address, viaUsdc, uniPair]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amount, side, token, chain, isConnected, address, viaUsdc, uniPair, lap]);
+  // the next reading: every few seconds while the page is in view, at once when its price changed or the visitor is back
+  const stands = ink && !busy && !relayOrigin && Number(amount) > 0; // (paid from another chain, the box below has its own quote)
+  const nextReading = useCallback(() => { if (document.visibilityState === "visible" && Date.now() - readingOn.current > STUCK_MS) setLap((n) => n + 1); }, []);
+  useEffect(() => {
+    if (!stands) return;
+    const t = setInterval(nextReading, LAP_MS);
+    document.addEventListener("visibilitychange", nextReading);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", nextReading); };
+  }, [stands, amount, side, nextReading]);
+  useEffect(() => { if (stands) nextReading(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [priceBase]);
 
   // The pay-asset balance for a CONNECTED wallet, read on chain in its own decimals.
   // Deliberately not derived from /api/wallet: that reports the shared dev wallet when
@@ -528,7 +551,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
       } else if (isConnected) {
         // sign with the user's connected wallet
         const ex = await loadExec();
-        const r = await ex.tradeClient(chain, token, side, String(amount), { slippageBps });
+        const r = await ex.tradeClient(chain, token, side, String(amount), { slippageBps, ...(ink && quoteIsCurrent ? { seen: minReceive } : {}) });
         ex.invalidateQuoteCache(token); // the trade moved the pool: the next quote reads fresh
         // The trade is confirmed either way; a fee transfer that was rejected or failed is said so.
         if (r.appFeeError) toast({ kind: "err", text: `Trade confirmed. The ${appFeeLive.label} app fee transfer was not sent: ${r.appFeeError}` });
@@ -566,6 +589,13 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
         setOpt(null);
         setDirectSell(e);
         toast({ kind: "err", text: e.message });
+        return;
+      }
+      if (isPriceMoved(e)) { // (nothing was asked for: the box shows the new figure, and the next press is for that one)
+        const text = `The price moved, so nothing was ${side === "buy" ? "bought" : "sold"}. Check the new amount, then press ${side === "buy" ? "Buy" : "Sell"} again.`;
+        resolveOpt({ stage: "failed", side, symbol, note: text }); // (it waits under the button for a visitor who is still in the wallet's app)
+        toast({ kind: "info", text });
+        void loadExec().then((x) => { x.invalidateQuoteCache(token); setLap((n) => n + 1); });
         return;
       }
       const raw = e?.message ?? "trade failed";
@@ -643,11 +673,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
             className="relative min-h-[40px] flex-1 rounded-lg py-2 text-[15px] font-bold capitalize transition"
           >
             {side === s && (
-              <m.span
-                layoutId="trade-tab"
-                className={clsx("absolute inset-0 rounded-lg", s === "buy" ? "bg-acc" : "bg-danger")}
-                transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              />
+              <span className={clsx("absolute inset-0 rounded-lg", s === "buy" ? "bg-acc" : "bg-danger")} />
             )}
             <span className={clsx("relative", side === s ? (s === "buy" ? "text-ink" : "text-white") : "text-mut")}>{s}</span>
           </button>
@@ -763,7 +789,8 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
       </button></div>
       )}
       {short && !relayOrigin && <InkGetEth from={other} onPay={other ? () => setPicked(originKey(other)) : undefined} />}
-      <TradeStatus trade={opt} onDismiss={() => setOpt(null)} />
+      {/* INK: the button says each step and the pop-up the result; only a reason stays here, to be read again */}
+      <TradeStatus trade={ink && opt?.stage !== "failed" ? null : opt} onDismiss={() => setOpt(null)} />
       {side === "sell" && directSell && isConnected && (
         <div className="mt-3 rounded-xl border border-warn/30 bg-warn/[0.06] p-3 text-[12px] leading-relaxed">
           <p className="text-warn">{directSell.message}</p>

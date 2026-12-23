@@ -1,0 +1,279 @@
+/* The bridge page (components/inkpad/InkBridge.tsx, components/inkpad/bridge/). Loaded by that page only. The ground, the
+   glass, the white beads and the wells are the site's own (inkpad.css, ink-motion.css); here is only what the bridge adds. */
+html[data-inkpad] [data-ink-bridge].ib-page { display: grid; gap: 14px; width: 100%; max-width: 540px; margin-inline: auto; }
+html[data-inkpad] [data-ink-bridge] :is(.ib-head, .ib-main, .ib-side) { min-width: 0; }
+html[data-inkpad] [data-ink-bridge] :is(.ib-side, .ib-stack) { display: grid; gap: 12px; align-content: start; }
+@media (min-width: 1024px) {
+  html[data-inkpad] [data-ink-bridge].ib-page { grid-template: "head main" auto "side main" 1fr / minmax(0, 1fr) minmax(0, 520px); gap: 18px 24px; max-width: 1080px; align-items: start; }
+  html[data-inkpad] [data-ink-bridge] .ib-head { grid-area: head; }
+  html[data-inkpad] [data-ink-bridge] .ib-main { grid-area: main; }
+  html[data-inkpad] [data-ink-bridge] .ib-side { grid-area: side; }
+}
+html[data-inkpad] [data-ink-bridge] .ib-past { gap: 8px; min-height: 44px; margin-top: 12px; padding: 0 16px; font-size: 13.5px; }
+/* (a phone: the title in a low banner with a round button at its end, so that both figures of the card fit the screen) */
+@media (max-width: 639px) {
+  html[data-inkpad] [data-ink-bridge] .ib-head .lq-page-in { position: relative; min-height: 92px; padding: 12px 70px 12px 18px; }
+  html[data-inkpad] [data-ink-bridge] .ib-head .lq-page .lq-h2 { font-size: clamp(25px, 8cqi, 36px); }
+  html[data-inkpad] [data-ink-bridge] .ib-head .lq-solid { --w: clamp(96px, 32cqi, 132px); }
+  html[data-inkpad] [data-ink-bridge] .ib-past { position: absolute; right: 14px; top: 50%; width: 46px; min-height: 46px; margin: -23px 0 0; padding: 0; border-radius: 50%; }
+  html[data-inkpad] [data-ink-bridge] .ib-past > span { display: none; }
+}
+@media (max-width: 319px) {
+  html[data-inkpad] [data-ink-bridge] .ib-head .lq-page-in { gap: 4px; padding: 12px 66px 12px 16px; }
+  html[data-inkpad] [data-ink-bridge] .ib-head .lq-page .lq-h2 { font-size: 22px; }
+  html[data-inkpad] [data-ink-bridge] .ib-head .lq-solid { --w: 58px; }
+}
+/* (the end of the file has the rest of what small phones need) */
+
+/* the card */
+html[data-inkpad] [data-ink-bridge] .ib-card { display: grid; gap: 12px; padding: 12px; overflow: clip; container-type: inline-size; }
+html[data-inkpad] [data-ink-bridge] .ib-card > * { min-width: 0; }
+html[data-inkpad] [data-ink-bridge] .ib-hold { min-height: 220px; }
+html[data-inkpad] [data-ink-bridge] .ib-none { padding: 34px 12px; text-align: center; font-size: 15px; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-pair { display: grid; }
+html[data-inkpad] [data-ink-bridge] .ib-box { display: grid; gap: 6px; padding: 10px 10px 12px 18px; border-radius: 30px; background: var(--ink-well); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.10); transition: box-shadow 0.2s; }
+html[data-inkpad] [data-ink-bridge] .ib-box:has(.ib-in:focus-visible) { box-shadow: inset 0 0 0 1.5px #fff, 0 0 0 5px rgb(206 184 255 / 0.28); }
+html[data-inkpad] [data-ink-bridge] .ib-gets { padding-top: 18px; background: rgb(255 255 255 / 0.07); }
+html[data-inkpad] [data-ink-bridge] :is(.ib-top, .ib-row, .ib-foot) { display: flex; align-items: center; gap: 8px; min-width: 0; }
+html[data-inkpad] [data-ink-bridge] .ib-top { flex-wrap: wrap; row-gap: 0; min-height: 40px; } /* (a long network name on a small phone puts the balance on its own line: nothing is cut) */
+html[data-inkpad] [data-ink-bridge] .ib-many > .ib-top { min-height: 0; padding: 0 8px; justify-content: space-between; font-size: 13.5px; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-dir { font-size: 14px; font-weight: 650; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-net-pill { display: inline-flex; flex: none; align-items: center; gap: 8px; max-width: calc(100% - 50px); min-height: 40px; padding: 0 12px 0 7px; border: 0; border-radius: 999px; color: #fff; font-size: 15px; }
+html[data-inkpad] [data-ink-bridge] .ib-net-pill > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+html[data-inkpad] [data-ink-bridge] span.ib-net-pill { padding-inline: 0; }
+html[data-inkpad] [data-ink-bridge] :is(button.ib-net-pill, .ib-pick) { cursor: pointer; background: rgb(255 255 255 / 0.11); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13); transition: transform 0.45s cubic-bezier(0.2, 1.6, 0.35, 1), background-color 0.2s; }
+html[data-inkpad] [data-ink-bridge] .ib-bal { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-right: 8px; font-size: 13.5px; white-space: nowrap; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-bal b { font-family: inherit; font-stretch: 100%; font-weight: 650; }
+html[data-inkpad] [data-ink-bridge] .ib-row { min-height: 54px; }
+html[data-inkpad] [data-ink-bridge] .ib-in { flex: 1 1 0; width: 100%; min-width: 0; min-height: 44px; padding: 0; border: 0; outline: 0; background: none; color: #fff; font-size: 38px; line-height: 1.2; white-space: nowrap; overflow: hidden; transition: opacity 0.2s; }
+html[data-look="modern"][data-snpad][data-inkpad] [data-ink-bridge] .ib-in:focus-visible { outline: 0 !important; border: 0 !important; box-shadow: none !important; } /* (the box around it shows that it is being typed in) */
+html[data-inkpad] [data-ink-bridge] .ib-in::placeholder { color: rgb(211 198 252 / 0.55); }
+html[data-inkpad] [data-ink-bridge] .ib-in[data-none] { color: rgb(211 198 252 / 0.55); }
+html[data-inkpad] [data-ink-bridge] .ib-pick { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px 0 8px; border: 0; border-radius: 999px; color: #fff; font-size: 17px; }
+html[data-inkpad] [data-ink-bridge] .ib-pick > b { font-weight: 750; }
+html[data-inkpad] [data-ink-bridge] .ib-foot { min-height: 20px; justify-content: space-between; font-size: 13.5px; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-least { padding-right: 8px; white-space: nowrap; }
+html[data-inkpad] [data-ink-bridge] .ib-least b { font-family: inherit; font-stretch: 100%; font-weight: 650; color: inherit; }
+html[data-inkpad] [data-ink-bridge] .ib-quick { display: flex; gap: 5px; }
+html[data-inkpad] [data-ink-bridge] .ib-quick button { min-width: 46px; min-height: 40px; padding: 0 8px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 650; color: #fff; background: rgb(255 255 255 / 0.10); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); cursor: pointer; transition: transform 0.45s cubic-bezier(0.2, 1.6, 0.35, 1), background-color 0.2s; }
+html[data-inkpad] [data-ink-bridge] .ib-quick button:disabled { opacity: 0.45; cursor: default; }
+/* the round button between the two, half on each: a drop of milk that turns over (46 px less 38 leaves the gap of 8) */
+html[data-inkpad] [data-ink-bridge] .ib-turn { position: relative; z-index: 2; justify-self: center; display: grid; place-items: center; width: 46px; height: 46px; margin-block: -19px; border: 4px solid #1a0c3c; border-radius: 50%; color: var(--ink-letter); background: var(--ink-milk); background-clip: padding-box; cursor: pointer; transition: rotate 0.55s cubic-bezier(0.25, 1.5, 0.4, 1); }
+@media (hover: hover) {
+  html[data-inkpad] [data-ink-bridge] :is(button.ib-net-pill, .ib-pick, .ib-quick button):hover:not(:disabled) { background: rgb(255 255 255 / 0.2); }
+  html[data-inkpad] [data-ink-bridge] .ib-turn:hover:not(:disabled) { rotate: 180deg; }
+}
+@container (max-width: 330px) {
+  html[data-inkpad] [data-ink-bridge] .ib-box { padding-left: 14px; }
+  html[data-inkpad] [data-ink-bridge] .ib-net-pill { gap: 6px; padding: 0 10px 0 6px; font-size: 14.5px; }
+  html[data-inkpad] [data-ink-bridge] .ib-in { font-size: 31px; }
+  html[data-inkpad] [data-ink-bridge] .ib-quick button { min-width: 42px; padding: 0 4px; }
+  html[data-inkpad] [data-ink-bridge] .ib-pick { gap: 6px; padding: 0 10px 0 7px; font-size: 16px; }
+  html[data-inkpad] [data-ink-bridge] .ib-pick > :is(.ib-mark, .ib-letter) { width: 28px !important; height: 28px !important; }
+}
+/* three small drops while the bridges are asked */
+html[data-inkpad] [data-ink-bridge] .ib-think { display: inline-flex; align-items: center; gap: 7px; height: 1.2em; }
+html[data-inkpad] [data-ink-bridge] .ib-think i { width: 11px; height: 11px; border-radius: 50%; background: rgb(206 184 255 / 0.85); }
+
+/* who receives it */
+html[data-inkpad] [data-ink-bridge] .ib-to { display: grid; gap: 8px; }
+html[data-inkpad] [data-ink-bridge] .ib-chips { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+html[data-inkpad] [data-ink-bridge] .ib-chips .ink-pick { min-height: 44px; }
+html[data-inkpad] [data-ink-bridge] .ib-chips .ink-pick[aria-pressed="true"]:disabled { opacity: 0.72; color: var(--ink-letter); background: var(--ink-milk); } /* (what was chosen is still seen while it is sent) */
+html[data-inkpad] [data-ink-bridge] .ib-addr { min-height: 52px; padding-inline: 20px; border-radius: 999px; font-size: 16px; text-overflow: ellipsis; }
+html[data-inkpad] [data-ink-bridge] .ib-hint { padding: 0 12px; font-size: 13.5px; line-height: 1.35; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] :is(.ib-hint, .ib-say)[data-bad] { color: #ffc27a; }
+html[data-inkpad] [data-ink-bridge] .ib-tick { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px 10px 13px; border-radius: 28px; font-size: 13.5px; line-height: 1.35; color: #fff; background: rgb(255 194 122 / 0.14); box-shadow: inset 0 0 0 1px rgb(255 194 122 / 0.45); cursor: pointer; }
+html[data-inkpad] [data-ink-bridge] .ib-tick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+html[data-inkpad] [data-ink-bridge] .ib-tick i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: transparent; background: rgb(var(--ink-night) / 0.4); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.6); }
+html[data-inkpad] [data-ink-bridge] .ib-tick input:checked + i { color: var(--ink-letter); background: var(--ink-milk); box-shadow: var(--ink-wet-edge); }
+html[data-inkpad] [data-ink-bridge] .ib-tick:has(input:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* what it costs, how long, by whom */
+html[data-inkpad] [data-ink-bridge] .ib-facts { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 6px; } /* (thirds, but never narrower than the words) */
+html[data-inkpad] [data-ink-bridge] .ib-fact { display: grid; align-content: center; justify-items: start; gap: 1px; min-width: 0; min-height: 54px; padding: 6px 10px 6px 16px; border: 0; border-radius: 27px; text-align: left; color: #fff; background: rgb(255 255 255 / 0.06); }
+html[data-inkpad] [data-ink-bridge] .ib-fact small { font-size: 12.5px; color: rgb(var(--mut-rgb)); white-space: nowrap; }
+html[data-inkpad] [data-ink-bridge] .ib-fact b { display: flex; align-items: center; gap: 5px; max-width: 100%; font-family: inherit; font-stretch: 100%; font-size: 15px; font-weight: 700; letter-spacing: 0; white-space: nowrap; }
+html[data-inkpad] [data-ink-bridge] .ib-via:not(:disabled) { cursor: pointer; background: rgb(255 255 255 / 0.11); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13); }
+html[data-inkpad] [data-ink-bridge] .ib-via svg { transition: rotate 0.35s cubic-bezier(0.2, 1.5, 0.35, 1); }
+html[data-inkpad] [data-ink-bridge] .ib-via[aria-expanded="true"] svg { rotate: 180deg; }
+html[data-inkpad] [data-ink-bridge] .ib-routes { display: grid; gap: 6px; }
+html[data-inkpad] [data-ink-bridge] .ib-routes button { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 58px; padding: 8px 20px; border: 0; border-radius: 999px; text-align: left; color: #fff; background: rgb(255 255 255 / 0.08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.11); cursor: pointer; }
+html[data-inkpad] [data-ink-bridge] .ib-routes button > span { display: grid; min-width: 0; }
+html[data-inkpad] [data-ink-bridge] .ib-routes button > span:last-child { justify-items: end; flex: none; }
+html[data-inkpad] [data-ink-bridge] .ib-routes b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; font-stretch: 100%; font-family: inherit; }
+html[data-inkpad] [data-ink-bridge] .ib-routes small { font-size: 12.5px; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-routes [aria-pressed="true"] { box-shadow: inset 0 0 0 2px #fff; background: rgb(255 255 255 / 0.16); }
+
+/* the one button. On a phone it stays above the tab bar while the card is longer than the screen */
+html[data-inkpad] [data-ink-bridge] .ib-do { display: grid; gap: 8px; }
+html[data-inkpad] [data-ink-bridge] .ib-go { gap: 10px; width: 100%; min-height: 56px; font-size: 17px; }
+html[data-snpad][data-inkpad] [data-ink-bridge] .ib-go:disabled { background: #4a3681 !important; color: rgb(255 255 255 / 0.86) !important; }
+@media (max-width: 767px) {
+  html[data-inkpad] [data-ink-bridge] .ib-do:not([data-idle]) { position: sticky; z-index: 3; bottom: calc(var(--ink-bar) + 8px); }
+  html[data-inkpad][data-typing] [data-ink-bridge] .ib-do:not([data-idle]) { bottom: calc(var(--ink-kb, 0px) + 8px); }
+  /* (what it floats over fades out under it, down to the foot of the screen; the card keeps that inside its corners) */
+  html[data-inkpad] [data-ink-bridge] .ib-do[data-up]::before { content: ""; position: absolute; z-index: -1; inset: -16px -12px -110px; background: linear-gradient(180deg, rgb(16 7 38 / 0), rgb(16 7 38 / 0.97) 16px); pointer-events: none; }
+  html[data-inkpad] [data-ink-bridge] .ib-peek { padding: 0 8px; text-align: center; font-size: 14px; line-height: 20px; color: rgb(var(--mut-rgb)); }
+  html[data-inkpad] [data-ink-bridge] .ib-peek[data-bad] { color: #ffc27a; }
+  html[data-inkpad] [data-ink-bridge] .ib-peek b { font-size: 15px; font-stretch: 100%; font-family: inherit; }
+}
+html[data-inkpad] [data-ink-bridge] .ib-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid currentColor; border-top-color: transparent; }
+html[data-inkpad] [data-ink-bridge] .ib-say { min-height: 20px; padding: 0 8px; text-align: center; font-size: 13.5px; line-height: 20px; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-link { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; font-size: 13.5px; font-weight: 650; color: #fff; background: rgb(255 255 255 / 0.10); cursor: pointer; }
+
+/* logos: real ones, round, on white where they are see-through */
+html[data-inkpad] [data-ink-bridge] :is(.ib-net, .ib-on) { position: relative; display: inline-grid; place-items: center; flex: none; }
+html[data-inkpad] [data-ink-bridge] .ib-net { border-radius: 50%; overflow: hidden; }
+html[data-inkpad] [data-ink-bridge] .ib-mark { flex: none; border-radius: 50%; background: #fff; object-fit: cover; }
+html[data-inkpad] [data-ink-bridge] .ib-letter { display: inline-grid; place-items: center; flex: none; border-radius: 50%; font-weight: 800; color: var(--ink-letter); background: var(--ink-milk); }
+html[data-inkpad] [data-ink-bridge] .ib-on > .ib-net { position: absolute; right: -4px; bottom: -4px; box-shadow: 0 0 0 2.5px #1a0c3c; }
+
+/* the window for a coin and its network */
+html[data-inkpad] [data-ink-bridge] .ib-window-top { min-height: 104px; }
+html[data-inkpad] [data-ink-bridge] .ib-window-top > .lq-h3 { max-width: none; font-size: 26px; }
+html[data-inkpad] [data-ink-bridge] .ib-h { margin: 4px 0 -2px; padding: 0 10px; font-size: 13.5px; font-weight: 650; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-nets { display: flex; flex-wrap: wrap; gap: 7px; }
+html[data-inkpad] [data-ink-bridge] .ib-nets button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 15px 0 9px; border: 0; border-radius: 999px; font-size: 14.5px; font-weight: 650; color: #fff; background: rgb(255 255 255 / 0.10); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); cursor: pointer; }
+html[data-inkpad] [data-ink-bridge] .ib-nets [aria-pressed="true"] { color: var(--ink-letter); background: var(--ink-milk); box-shadow: var(--ink-wet-edge); }
+html[data-inkpad] [data-ink-bridge] .ib-coin { min-height: 62px; }
+html[data-inkpad] [data-ink-bridge] .ib-coin[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #fff; }
+html[data-inkpad] [data-ink-bridge] .ib-held { display: inline-flex; align-items: center; gap: 9px; padding-right: 4px; }
+html[data-inkpad] [data-ink-bridge] .ib-held > span { display: grid; justify-items: end; }
+html[data-inkpad] [data-ink-bridge] .ib-held b { font-size: 15px; font-stretch: 100%; font-family: inherit; }
+
+/* a transfer under way: a drop of ink on its arc */
+html[data-inkpad] [data-ink-bridge] .ib-track { gap: 14px; padding: 20px 16px 16px; }
+html[data-inkpad] [data-ink-bridge] .ib-arc { position: relative; height: 92px; margin: 10px calc((100% - 38px) / 4) 26px; } /* (each coin over the middle of its own sum) */
+html[data-inkpad] [data-ink-bridge] .ib-arc > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+html[data-inkpad] [data-ink-bridge] .ib-arc > svg path { fill: none; stroke: rgb(255 255 255 / 0.22); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.1 8; vector-effect: non-scaling-stroke; }
+html[data-inkpad] [data-ink-bridge] .ib-arc > .ib-arc-on { clip-path: inset(-8px 100% -8px -8px); transition: clip-path 0.9s cubic-bezier(0.3, 0, 0.2, 1); }
+html[data-inkpad] [data-ink-bridge] .ib-arc > .ib-arc-on path { stroke: #cdb4ff; stroke-dasharray: none; }
+html[data-inkpad] [data-ink-bridge] .ib-arc[data-fly="down"] > .ib-arc-on { clip-path: inset(-8px); }
+html[data-inkpad] [data-ink-bridge] .ib-arc > .ib-on { position: absolute; bottom: -27px; left: -27px; }
+html[data-inkpad] [data-ink-bridge] .ib-arc > .ib-on:last-child { left: auto; right: -27px; }
+html[data-inkpad] [data-ink-bridge] .ib-arc > .ib-on > .ib-mark { box-shadow: 0 0 0 5px rgb(255 255 255 / 0.12); }
+html[data-inkpad] [data-ink-bridge] .ib-arc[data-fly="down"] > .ib-on:last-child > .ib-mark { box-shadow: 0 0 0 5px rgb(98 224 158 / 0.6); }
+html[data-inkpad] [data-ink-bridge] .ib-drop, html[data-inkpad] [data-ink-bridge] .ib-drop > i { position: absolute; inset: 0; display: block; pointer-events: none; }
+html[data-inkpad] [data-ink-bridge] .ib-drop > i::after { content: ""; position: absolute; left: -11px; bottom: -11px; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff 0 16%, transparent 34%), linear-gradient(180deg, #c9adff, #7132f5 70%); box-shadow: inset 0 -3px 6px rgb(40 8 120 / 0.55), 0 8px 18px -4px rgb(var(--ink-night) / 0.9); }
+html[data-inkpad] [data-ink-bridge] .ib-arc:is([data-fly="wait"], [data-fly="no"], [data-fly="down"]) .ib-drop { opacity: 0; }
+/* (still, for those who asked for less motion: the drop stands at the top of its way) */
+html[data-inkpad] [data-ink-bridge] .ib-arc:is([data-fly="fly"], [data-fly="back"]) .ib-drop { transform: translateX(50%); }
+html[data-inkpad] [data-ink-bridge] .ib-arc:is([data-fly="fly"], [data-fly="back"]) .ib-drop > i { transform: translateY(-100%); }
+html[data-inkpad] [data-ink-bridge] .ib-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; text-align: center; }
+html[data-inkpad] [data-ink-bridge] .ib-sum > span { display: grid; min-width: 0; }
+html[data-inkpad] [data-ink-bridge] .ib-sum b { font-size: clamp(14px, 4.9cqi, 19px); font-stretch: 100%; white-space: nowrap; }
+html[data-inkpad] [data-ink-bridge] .ib-sum small { font-size: 13.5px; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-state { display: grid; justify-items: center; gap: 4px; padding: 4px 6px; text-align: center; }
+html[data-inkpad] [data-ink-bridge] .ib-state span { font-size: 14.5px; line-height: 1.35; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-state h2:focus { outline: none; }
+html[data-inkpad] [data-ink-bridge] .ib-state[data-tone="good"] h2 { color: #8df5bd; }
+html[data-inkpad] [data-ink-bridge] .ib-state[data-tone="bad"] h2 { color: #ffb0b0; }
+html[data-inkpad] [data-ink-bridge] .ib-steps { display: grid; gap: 2px; margin: 0; padding: 6px 14px; list-style: none; border-radius: 28px; background: var(--ink-well); }
+html[data-inkpad] [data-ink-bridge] .ib-steps li { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 46px; font-size: 15px; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-steps li + li::before { content: ""; position: absolute; left: 12px; top: -12px; width: 2px; height: 22px; border-radius: 2px; background: rgb(255 255 255 / 0.22); }
+html[data-inkpad] [data-ink-bridge] .ib-steps b { font-weight: 650; }
+html[data-inkpad] [data-ink-bridge] .ib-steps li > i { position: relative; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #1c0f3f; box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.32); }
+html[data-inkpad] [data-ink-bridge] .ib-steps [data-on] { color: #fff; }
+html[data-inkpad] [data-ink-bridge] .ib-steps [data-on] > i { color: var(--ink-letter); background: var(--ink-milk); box-shadow: var(--ink-wet-edge); }
+html[data-inkpad] [data-ink-bridge] .ib-steps [data-now] { color: #fff; }
+html[data-inkpad] [data-ink-bridge] .ib-steps [data-now] > i { box-shadow: inset 0 0 0 2px #cdb4ff; }
+html[data-inkpad] [data-ink-bridge] .ib-steps [data-now] > i::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #cdb4ff; }
+html[data-inkpad] [data-ink-bridge] .ib-age { font-size: 14px; font-stretch: 100%; font-family: inherit; }
+html[data-inkpad] [data-ink-bridge] .ib-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+html[data-inkpad] [data-ink-bridge] .ib-links:empty { display: none; }
+html[data-inkpad] [data-ink-bridge] .ib-note { align-self: center; font-size: 13.5px; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-next { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+
+/* every network around Ink, beside the card on a wide screen */
+html[data-inkpad] [data-ink-bridge] .ib-sky { position: relative; height: 352px; margin: 8px 0; container-type: inline-size; }
+html[data-inkpad] [data-ink-bridge] .ib-sky > :is(button, .ib-sun) { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; }
+html[data-inkpad] [data-ink-bridge] .ib-sky > .ib-sun { z-index: 1; translate: -50% -50%; box-shadow: 0 0 0 9px rgb(255 255 255 / 0.13), 0 0 0 22px rgb(255 255 255 / 0.06), 0 26px 50px -18px rgb(var(--ink-night) / 0.9); }
+html[data-inkpad] [data-ink-bridge] .ib-sky > button { translate: calc(-50% + var(--x) * 1cqw) calc(-50% + var(--y) * 1cqw); cursor: pointer; background: rgb(var(--ink-black) / 0.72); box-shadow: 0 0 0 3px rgb(255 255 255 / 0.16), 0 14px 26px -12px rgb(var(--ink-night) / 0.9); transition: scale 0.45s cubic-bezier(0.2, 1.7, 0.35, 1), box-shadow 0.2s; }
+html[data-inkpad] [data-ink-bridge] .ib-sky > button::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; } /* (44 px to hit) */
+html[data-inkpad] [data-ink-bridge] .ib-sky > button[aria-pressed="true"] { scale: 1.14; box-shadow: 0 0 0 3.5px #fff, 0 16px 30px -10px rgb(var(--ink-night) / 0.95); }
+@media (hover: hover) { html[data-inkpad] [data-ink-bridge] .ib-sky > button:not(:disabled):hover { scale: 1.2; } }
+html[data-inkpad] [data-ink-bridge] .ib-sky > button:disabled { cursor: default; }
+html[data-inkpad] [data-ink-bridge] .ib-sky > button:disabled:not([aria-pressed="true"]) { opacity: 0.45; }
+html[data-inkpad] [data-ink-bridge] .ib-ray { position: absolute; left: 50%; top: 50%; width: calc(var(--long) * 1cqw); height: 0; transform-origin: 0 0; rotate: var(--deg); border-top: 3px dotted rgb(255 255 255 / 0.5); }
+html[data-inkpad] [data-ink-bridge] .ib-ray > i { position: absolute; left: 0; right: 0; top: -1.5px; transform: translateX(50%); }
+html[data-inkpad] [data-ink-bridge] .ib-ray > i::after { content: ""; position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff 0 18%, transparent 40%), linear-gradient(180deg, #e6d8ff, #a77bff); box-shadow: 0 0 0 4px rgb(206 184 255 / 0.25); }
+
+/* transfers, one line each */
+html[data-inkpad] [data-ink-bridge] .ib-rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+html[data-inkpad] [data-ink-bridge] .ib-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 8px 18px 8px 12px; border: 0; border-radius: 31px; text-align: left; color: #fff; background: rgb(255 255 255 / 0.07); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09); }
+html[data-inkpad] [data-ink-bridge] .ib-line:not(:disabled) { cursor: pointer; }
+html[data-inkpad] [data-ink-bridge] .ib-two { display: flex; padding-right: 2px; }
+html[data-inkpad] [data-ink-bridge] .ib-two > :last-child { margin-left: -8px; }
+html[data-inkpad] [data-ink-bridge] :is(.ib-what, .ib-how) { display: grid; min-width: 0; }
+html[data-inkpad] [data-ink-bridge] :is(.ib-what, .ib-how) :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-inkpad] [data-ink-bridge] :is(.ib-what, .ib-how) b { font-family: inherit; font-size: 15px; font-weight: 700; font-stretch: 100%; }
+html[data-inkpad] [data-ink-bridge] :is(.ib-what, .ib-how) small { font-size: 13px; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] [data-ink-bridge] .ib-how { justify-items: end; }
+html[data-inkpad] [data-ink-bridge] .ib-how b { font-size: 13.5px; }
+html[data-inkpad] [data-ink-bridge] .ib-how[data-tone="good"] b { color: #8df5bd; }
+html[data-inkpad] [data-ink-bridge] .ib-how[data-tone="bad"] b { color: #ffb0b0; }
+html[data-inkpad] [data-ink-bridge] .ib-how[data-tone="go"] b { color: #ffd9a3; }
+@container (max-width: 330px) {
+  html[data-inkpad] [data-ink-bridge] .ib-line { gap: 10px; padding-right: 16px; }
+  html[data-inkpad] [data-ink-bridge] .ib-what small { white-space: normal; line-height: 1.25; }
+}
+@media (hover: hover) { html[data-inkpad] [data-ink-bridge] :is(.ib-line, .ib-link, .ib-routes button, .ib-nets button:not([aria-pressed="true"])):hover:not(:disabled) { background: rgb(255 255 255 / 0.17); } }
+
+/* several wallets */
+html[data-inkpad] [data-ink-bridge] .ib-many { display: grid; gap: 10px; }
+/* (a sum is as long as it is: its pill gets the room, and the coin's name goes under it before it leaves the pill) */
+html[data-inkpad] [data-ink-bridge] .ib-many .ib-facts { grid-template-columns: minmax(0, 1.5fr) minmax(max-content, 1fr) minmax(max-content, 0.8fr); }
+html[data-inkpad] [data-ink-bridge] .ib-many .ib-fact b { flex-wrap: wrap; gap: 0 5px; line-height: 1.2; }
+@media (max-width: 359px) {
+  html[data-inkpad] [data-ink-bridge] .ib-many .ib-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-inkpad] [data-ink-bridge] .ib-many .ib-fact:first-child { grid-column: 1 / -1; }
+}
+html[data-inkpad] [data-ink-bridge] .ib-list { width: 100%; min-height: 112px; padding: 14px 18px; font-size: 16px; line-height: 1.6; }
+html[data-inkpad] [data-ink-bridge] .ib-sends { max-height: 346px; overflow-y: auto; overscroll-behavior: contain; border-radius: 31px; }
+html[data-inkpad] [data-ink-bridge] .ib-no { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 13px; font-style: normal; font-stretch: 100%; background: rgb(255 255 255 / 0.12); }
+html[data-inkpad] [data-ink-bridge] .ib-stop { min-height: 46px; }
+html[data-inkpad] [data-ink-bridge] .ib-solrow { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 10px; padding-left: 8px; font-size: 14.5px; font-weight: 650; }
+html[data-inkpad] [data-ink-bridge] .ib-back { justify-self: start; min-height: 44px; gap: 8px; padding: 0 16px; font-size: 13.5px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-inkpad] [data-ink-bridge] .ib-spin { animation: ib-spin 0.8s linear infinite; }
+  html[data-inkpad] [data-ink-bridge] .ib-think i { animation: ib-think 1.05s ease-in-out infinite; }
+  html[data-inkpad] [data-ink-bridge] .ib-think i:nth-child(2) { animation-delay: 0.14s; }
+  html[data-inkpad] [data-ink-bridge] .ib-think i:nth-child(3) { animation-delay: 0.28s; }
+  /* the drop: sideways evenly, up and down like something thrown, so it stays on the drawn arc */
+  html[data-inkpad] [data-ink-bridge] .ib-arc:is([data-fly="fly"], [data-fly="back"]) .ib-drop { animation: ib-over 2.2s linear infinite; }
+  html[data-inkpad] [data-ink-bridge] .ib-arc:is([data-fly="fly"], [data-fly="back"]) .ib-drop > i { animation: ib-throw 2.2s infinite; }
+  html[data-inkpad] [data-ink-bridge] .ib-arc[data-fly="back"] .ib-drop { animation-direction: reverse; }
+  html[data-inkpad] [data-ink-bridge] .ib-arc[data-fly="wait"] > .ib-on:first-of-type > .ib-mark { animation: ib-wait 1.7s ease-in-out infinite; }
+  html[data-inkpad] [data-ink-bridge] .ib-arc[data-fly="down"] > .ib-on:last-child { animation: ib-land 0.7s cubic-bezier(0.2, 1.6, 0.35, 1); }
+  html[data-inkpad] [data-ink-bridge] .ib-ray > i { animation: ib-over 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+  html[data-inkpad] [data-ink-bridge] .ib-sky:not([data-out]) .ib-ray > i { animation-direction: reverse; }
+  html[data-inkpad] [data-ink-bridge] .ib-steps [data-now] > i::after { animation: ib-wait 1.2s ease-in-out infinite; }
+  html[data-inkpad] [data-ink-bridge] .ib-steps [data-on] > i { animation: ib-land 0.55s cubic-bezier(0.2, 1.6, 0.35, 1); }
+}
+@keyframes ib-spin { to { transform: rotate(360deg); } }
+@keyframes ib-think { 0%, 70%, 100% { transform: none; opacity: 0.55; } 35% { transform: translateY(-8px); opacity: 1; } }
+@keyframes ib-over { 0% { transform: translateX(0); opacity: 0; } 10%, 90% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+@keyframes ib-throw { 0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.333, 0.667, 0.667, 1); } 50% { transform: translateY(-100%); animation-timing-function: cubic-bezier(0.333, 0, 0.667, 0.333); } 100% { transform: translateY(0); } }
+@keyframes ib-wait { 50% { transform: scale(1.12); } }
+@keyframes ib-land { from { transform: scale(0.6); } }
+
+/* under a finger nothing is smaller than 44 px */
+@media (pointer: coarse) {
+  html[data-inkpad] [data-ink-bridge] :is(.ib-net-pill, .ib-quick button, .ib-link) { min-height: 44px; }
+}
+/* a small phone: the amounts share the width they have */
+@media (max-width: 345px) {
+  html[data-inkpad] [data-ink-bridge] .ib-quick { flex: 1 1 0; min-width: 0; gap: 2px; }
+  html[data-inkpad] [data-ink-bridge] .ib-quick button { flex: 1 1 0; min-width: 0; padding: 0; }
+  html[data-inkpad] [data-ink-bridge] .ib-fact { padding-inline: 12px 8px; }
+}
+/* the outer screen of a folding phone */
+@media (max-width: 319px) {
+  html[data-inkpad] [data-ink-bridge] .ib-facts { gap: 4px; }
+  html[data-inkpad] [data-ink-bridge] .ib-fact { padding-inline: 10px 6px; }
+  html[data-inkpad] [data-ink-bridge] .ib-fact b { font-size: 13px; }
+}
+/* the Solana card: what it says stands whole */
+html[data-inkpad] [data-ink-bridge-solana] .truncate[class~="text-[12px]"] { white-space: normal; }

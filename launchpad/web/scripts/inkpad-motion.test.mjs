@@ -2,7 +2,7 @@
 // start and from the moment its still picture shows, and must only ever ask for shapes that can be drawn. (A splash that
 // hit a column before the column had a speed once made it infinitely tall.)
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { register } from "node:module";
@@ -85,7 +85,7 @@ const light = (path, most) => {
   assert.ok(statSync(f).size < most, `${path} is ${statSync(f).size} bytes`);
 };
 test("every liquid picture has its still, none is heavy, and no still is left over", () => {
-  const all = [...NAMES, "story", "hero"], twice = ["hero", "keys", "story"]; // (the large ones: AVIF for today's browsers, WebP for older ones)
+  const all = [...NAMES, "story", "hero"], twice = ["fleet", "hero", "keys", "story"]; // (the large ones: AVIF for today's browsers, WebP for older ones)
   for (const n of all) light(`ink-stills/${n}.webp`, 60_000);
   for (const n of twice) light(`ink-stills/${n}.avif`, 34_000);
   const kept = readdirSync(new URL("../public/ink-stills/", import.meta.url)).filter((f) => !f.startsWith("."));
@@ -160,4 +160,62 @@ test("every wallet the wallet window can name has its logo, and no logo is left 
   for (const id of asked) assert.ok(logos.includes(id), `no logo for ${id}`);
   for (const id of logos) { assert.ok(C.CATALOG.some((c) => c.id === id), id); light(`ink-icons/wallets/${id}.webp`, 4_000); }
   assert.deepEqual(readdirSync(new URL("../public/ink-icons/wallets/", import.meta.url)).filter((f) => f.endsWith(".webp")).sort(), logos.map((n) => `${n}.webp`).sort());
+});
+
+test("what moves without end, or again with every new price and trade, is left to the graphics chip: transforms and opacity alone", () => {
+  const sheets = ["inkpad.css", "ink-motion.css"].map((f) => readFileSync(new URL(`../app/(inkpad)/ink/${f}`, import.meta.url), "utf8")).join("\n");
+  const named = new Set([...sheets.matchAll(/animation:\s*([\w-]+)[^;}]*\binfinite\b/g)].map((m) => m[1])), steps = (n) => { const at = sheets.indexOf(`@keyframes ${n} {`); assert.ok(at >= 0, n); let i = sheets.indexOf("{", at), deep = 0; const from = i; do { if (sheets[i] === "{") deep++; if (sheets[i] === "}") deep--; i++; } while (deep); return sheets.slice(from, i); };
+  assert.ok(named.has("ink-marquee") && named.has("lq-swing"));
+  for (const n of [...named, "lq-roll", "lq-fade", "lq-glow"]) {
+    if (n === "lq-run") continue; // (the ink in the letters of a heading: painted, thirty times a second and only while it is in view)
+    const s = steps(n);
+    for (const [, p] of s.matchAll(/([a-z-]+)\s*:/g)) assert.ok(["transform", "opacity", "translate", "rotate", "scale", "animation-timing-function"].includes(p), `${n} moves ${p}`);
+  }
+  // (the price's flash is a second price over the first, so it has to be told what it says)
+  assert.match(readFileSync(new URL("../components/inkpad/tokenParts.tsx", import.meta.url), "utf8"), /data-dir=\{last\.dir\} data-t=\{text\}/);
+});
+
+test("a movement that never ends rests while it is out of view, whenever it began, and every endless one is known", async () => {
+  const R = await import("../lib/inkpad/motion/rest.ts"), sheets = ["inkpad.css", "ink-motion.css"].map((f) => readFileSync(new URL(`../app/(inkpad)/ink/${f}`, import.meta.url), "utf8")).join("\n");
+  // (named in the sheets as "animation: <name> … infinite"; the wallet window is always on screen)
+  const named = new Set([...sheets.matchAll(/animation:\s*([\w-]+)[^;}]*\binfinite\b/g)].map((m) => m[1]));
+  assert.deepEqual([...named].filter((n) => !R.ENDLESS.has(n)).sort(), ["lq-wal-ring"]);
+  assert.match(sheets, /\[data-rest\], \[data-rest\]::before, \[data-rest\]::after \{ animation-play-state: paused !important; \}/);
+
+  class El { constructor() { this.at = new Map(); this.isConnected = true; } setAttribute(k, v) { this.at.set(k, v); } removeAttribute(k) { this.at.delete(k); } get rests() { return this.at.has("data-rest"); } }
+  const watched = new Set(), heard = {}; let see = null;
+  const was = { Element: globalThis.Element, IntersectionObserver: globalThis.IntersectionObserver };
+  Object.assign(globalThis, { Element: El, IntersectionObserver: class { constructor(f) { see = (target, isIntersecting) => f([{ target, isIntersecting }]); } observe(e) { watched.add(e); } unobserve(e) { watched.delete(e); } disconnect() { watched.clear(); } } });
+  try {
+    const old = new El(), fresh = new El(), once = new El();
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const html = new El(), page = { load: null }, awake = () => html.at.has("data-ink-awake");
+    const ownerDocument = { readyState: "loading", documentElement: html, defaultView: { addEventListener: (k, f) => { page[k] = f; }, removeEventListener: (k, f) => { if (page[k] === f) page[k] = null; } } };
+    let shown = null;
+    const root = { ownerDocument, getAttribute: (k) => (k === "data-page" ? shown : null), addEventListener: (k, f) => { heard[k] = f; }, removeEventListener: (k) => { delete heard[k]; }, getAnimations: () => [{ animationName: "lq-run", effect: { target: old } }, { animationName: "lq-rise", effect: { target: once } }] };
+    const first = R.mountRest(root);
+    heard.animationstart({ animationName: "lq-bob", target: fresh }); heard.animationstart({ animationName: "lq-drop", target: once });
+    assert.deepEqual([...watched], [old, fresh], "the endless ones alone");
+    see(old, false); assert.equal(old.rests, true); see(old, true); assert.equal(old.rests, false);
+    fresh.isConnected = false; see(fresh, false); assert.equal(watched.has(fresh), false, "one that left the page is let go");
+    // while the page opens no ink runs through the letters: only once it has come, and a moment later
+    // (the letters of the first heading fall into place at once: held back they are not to be seen, on a slow line for seconds)
+    assert.match(sheets, /html:not\(\[data-ink-awake\]\) \.lq-wet:not\(\[data-l\]\) \{ animation-play-state: paused; \}/);
+    assert.equal(sheets.match(/data-ink-awake/g).length, 1);
+    assert.match(readFileSync(new URL("../components/inkpad/InkStage.tsx", import.meta.url), "utf8"), /<i key=\{i\} data-l className=\{wet \? "lq-wet" : undefined\}/);
+    mock.timers.tick(R.AWAKE_MS * 2); assert.equal(awake(), false); page.load(); mock.timers.tick(R.AWAKE_MS - 1); assert.equal(awake(), false); mock.timers.tick(1); assert.equal(awake(), true);
+    first(); assert.equal(watched.size, 0); assert.equal(page.load, null);
+    // (when "load" never comes, all the same; and at once on a page that has come long ago)
+    html.at.clear(); let off = R.mountRest(root); mock.timers.tick(R.AWAKE_MS * R.AT_LAST - 1); assert.equal(awake(), false); mock.timers.tick(1); assert.equal(awake(), true); off();
+    html.at.clear(); ownerDocument.readyState = "complete"; off = R.mountRest(root); mock.timers.tick(R.AWAKE_MS); assert.equal(awake(), true);
+    see(old, true);
+    // letters are painted anew for every picture: a wave of ink runs through them, and then they rest
+    heard.animationiteration({ animationName: "lq-bob", target: once }); assert.equal(once.rests, false, "what is only moved goes on");
+    heard.animationiteration({ animationName: "lq-run", target: old }); assert.equal(old.rests, true, "after its wave"); see(old, true); assert.equal(old.rests, true, "and coming into view does not wake it");
+    mock.timers.tick(R.CALM_MS + 1); assert.equal(old.rests, false, "then the next one");
+    heard.animationiteration({ animationName: "lq-run", target: old }); see(old, false); mock.timers.tick(R.CALM_MS + 1); assert.equal(old.rests, true, "out of view it goes on resting"); see(old, true); assert.equal(old.rests, false);
+    // the terminal stays open for hours beside other work: its heading rests four times as long
+    shown = "terminal"; heard.animationiteration({ animationName: "lq-run", target: old }); mock.timers.tick(4 * R.CALM_MS - 1); assert.equal(old.rests, true); mock.timers.tick(1); assert.equal(old.rests, false);
+    off(); assert.equal(heard.animationstart, undefined); assert.equal(heard.animationiteration, undefined); assert.equal(watched.size, 0);
+  } finally { mock.timers.reset(); Object.assign(globalThis, was); }
 });

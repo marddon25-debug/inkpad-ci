@@ -1,5 +1,6 @@
 import "server-only";
 import { behind } from "./behind";
+import { shared } from "../within";
 
 // Stale-while-revalidate memo for slow server reads: a fresh answer comes from memory; a stale one is
 // returned at once while ONE refresh runs in the background; only a cold key waits. Concurrent callers
@@ -52,7 +53,7 @@ export async function swr<T>(key: string, freshMs: number, staleMs: number, load
   const refresh = () => {
     let f = flights.get(key) as Promise<T> | undefined;
     if (!f) {
-      f = load().then((v) => {
+      f = shared(load().then((v) => {
         const at = Date.now();
         const thin = !!weak && weak(v);
         const had = slots.get(key) as Slot<T>;
@@ -60,7 +61,7 @@ export async function swr<T>(key: string, freshMs: number, staleMs: number, load
         touch(key, { at, v, bytes: swrWeight(v), until: at + (thin ? WEAK_MS : Math.max(freshMs, staleMs)) });
         evict(at);
         return v;
-      }).finally(() => flights.delete(key));
+      })).finally(() => flights.delete(key));
       flights.set(key, f);
     }
     return f;

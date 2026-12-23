@@ -1,5 +1,6 @@
-import { encodeFunctionData, parseUnits, formatUnits, getAddress, parseEventLogs, maxUint256, toFunctionSelector, erc20Abi as fullErc20Abi, type Address } from "viem";
-import { writeContract as write, readContract, simulateContract, waitForTransactionReceipt, switchChain, getAccount, getBytecode, getPublicClient, getWalletClient, call, estimateGas } from "wagmi/actions";
+import { encodeFunctionData, parseUnits, formatUnits, getAddress, parseEventLogs, maxUint256, toFunctionSelector, erc20Abi as fullErc20Abi, type Address, type TransactionReceipt } from "viem";
+import { writeContract as write, readContract, simulateContract, waitForTransactionReceipt, switchChain, getAccount, getBytecode, getClient, getWalletClient, call, estimateGas, getBalance } from "wagmi/actions";
+import { small } from "@/lib/inkpad/small";
 import { wagmiConfig } from "@/lib/wagmi";
 import { ELYSIUM_CHAIN, ensureElysiumNetwork } from "@/lib/client/elysiumNetwork";
 import { CHAINS, getChain, requireChain, quotesFor, v4LauncherFor, v2LauncherFor, v2DividendRouterFor, hasCustomDividends, hasV2DividendRouter, v2DexName, hasV3, ARC_MAINNET_CHAIN_ID, ARC_MAINNET_USDC, type LaunchpadChain } from "@/lib/chains";
@@ -25,6 +26,13 @@ import { curveFeeBps, padV32 } from "@/lib/client/padFee";
 import { venueHookOf, v4ExactInQuote, v4FeeBps } from "@/lib/client/v4Venue";
 import { inkOneStep, inkTellRoute } from "@/lib/inkpad/oneStepClient";
 import { telling, whileSwitching } from "@/lib/inkpad/tradeStep";
+import { heldFloor } from "@/lib/inkpad/liveQuote";
+import { INK_CHAIN_ID } from "@/lib/inkpad/nodes";
+import { inkReceipt } from "@/lib/inkpad/swap/wait";
+import { isNotSeenYet, moved } from "@/lib/inkpad/swap/receipt";
+import { inkSend, type InkSending } from "@/lib/inkpad/sent";
+import { inkAhead, inkNow } from "@/lib/inkpad/launchAhead";
+import { fmtWei } from "@/lib/format";
 import { RouterSellBlocked, directSellEligible } from "@/lib/client/directSell";
 import { SKIP_APP_FEE_ONCHAIN } from "@/lib/onchainFeeFlag";
 // PadFeeRouter: the app fee taken atomically in the trade, where one is configured (lib/feeRouter.ts).
@@ -117,14 +125,35 @@ export async function ensureChain(chainId: number) {
 const writeContract = telling(write); // (INK Launcher: the pressed button says when the wallet is asked and when it has answered)
 import { settledAllowance } from "./settledAllowance";
 async function wait(chainId: number, hash: `0x${string}`) {
+  // INK Launcher: from the first node that has it, while the block is still being built. A line that breaks is no answer:
+  // viem's wait ended there, and a trade that had landed was called failed.
+  if (chainId === INK_CHAIN_ID) return inkReceipt(hash);
   return waitForTransactionReceipt(wagmiConfig, { hash, chainId });
 }
-async function ensureApproval(chainId: number, owner: Address, token: Address, spender: Address, amount: bigint, beforeWrite?: () => Promise<void>) {
-  const cur = (await readContract(wagmiConfig, { chainId, address: token, abi: erc20Abi, functionName: "allowance", args: [owner, spender] })) as bigint;
+/** A launch's own transaction, asked for and waited for. INK Launcher: for as long as it takes, and an answer of the wallet that
+ *  is an error is looked into, so that a second press never launches or pays a second time (lib/inkpad/sent.ts). */
+async function sendAndWait(chainId: number, owner: Address, to: Address, ask: () => Promise<`0x${string}`>, tell?: InkSending) {
+  if (chainId === INK_CHAIN_ID) return inkSend(owner, to, ask, tell);
+  const hash = await ask();
+  return { hash, receipt: await wait(chainId, hash) };
+}
+/** INK Launcher: it landed under another name than the wallet gave it (sped up there, or a Safe's own name for it), or it was given up:
+ *  what the chain shows says which. */
+const elsewhere = (e: unknown): Error => { if (!isNotSeenYet(e)) throw e; return e; };
+/** `known`: what is allowed now, where the caller has read it. */
+async function ensureApproval(chainId: number, owner: Address, token: Address, spender: Address, amount: bigint, beforeWrite?: () => Promise<void>, tell?: InkSending, known?: bigint) {
+  const allowed = () => readContract(wagmiConfig, { chainId, address: token, abi: erc20Abi, functionName: "allowance", args: [owner, spender] }) as Promise<bigint>;
+  const cur = known ?? (await allowed());
   if (cur < amount) {
     await beforeWrite?.();
-    const hash = await writeContract(wagmiConfig, { chainId, account: owner, address: token, abi: erc20Abi, functionName: "approve", args: [spender, maxUint256] });
-    await wait(chainId, hash);
+    const approve = (n: bigint) => writeContract(wagmiConfig, { chainId, account: owner, address: token, abi: erc20Abi, functionName: "approve", args: [spender, n] });
+    if (chainId === INK_CHAIN_ID) {
+      // INK Launcher: exactly what is spent. An unlimited one stayed for good, on every dollar the wallet would ever hold.
+      for (const n of cur > 0n ? [0n, amount] : [amount]) await sendAndWait(chainId, owner, token, () => approve(n), { ...tell, sign: async () => (await allowed()) === n }).catch(elsewhere);
+      if ((await settledAllowance(allowed, amount)) < amount) throw new Error("Your wallet allowed less than the opening buy. Allow at least that amount, then launch again.");
+      return;
+    }
+    await wait(chainId, await approve(maxUint256));
   }
 }
 
@@ -135,8 +164,9 @@ function launchWriteGuard(
   quote?: { address: string; decimals: number }, requireDividendRouter = false,
   policy?: { lockMode: boolean; elevatedLaunchPremium: boolean },
 ) {
-  const client = getPublicClient(wagmiConfig, { chainId: cfg.chainId });
-  if (!client) throw new Error(`No public RPC is configured for ${cfg.label}.`);
+  const node = getClient(wagmiConfig, { chainId: cfg.chainId });
+  if (!node) throw new Error(`No public RPC is configured for ${cfg.label}.`);
+  const client = small(node);
   const v2 = venue === "v2";
   const target: LaunchGuardTarget = {
     label: cfg.label, chainId: cfg.chainId, account, venue,
@@ -176,7 +206,10 @@ function launchWriteGuard(
     read: (input) => client.readContract(input),
     usingBigBlocks: (address) => readUsingBigBlocks(client as unknown as JsonRpcRequester, address),
   };
-  return <T,>(action: () => Promise<T>): Promise<T> => guardedLaunchAction(reader, target, () => {
+  // INK Launcher: what the checks ask is asked ahead, all at once, and is good for a minute (lib/inkpad/launchAhead.ts)
+  const ready = () => (cfg.chainId === INK_CHAIN_ID ? inkAhead(reader, target) : reader);
+  ready();
+  return <T,>(action: () => Promise<T>): Promise<T> => guardedLaunchAction(ready(), target, () => {
     // No await between this last local snapshot and the account-bound write callback.
     assertAccount();
     return action();
@@ -188,14 +221,16 @@ function launchWriteGuard(
  *  guard asks again right before the launch itself. A no-op on every other chain. */
 async function assertBigBlocksBeforeWrites(cfg: LaunchpadChain, account: Address) {
   if (!needsBigBlocks(cfg.chainId)) return;
-  const client = getPublicClient(wagmiConfig, { chainId: cfg.chainId });
+  const client = getClient(wagmiConfig, { chainId: cfg.chainId });
   const refusal = await bigBlocksRefusal(client && ((address) => readUsingBigBlocks(client as unknown as JsonRpcRequester, address)), account, cfg.label);
   if (refusal) throw new Error(`Launch blocked on ${cfg.label}: ${refusal}`);
 }
 
-/** Ensure the connected wallet holds `amount` of the pairing asset. */
-async function ensureQuote(chainId: number, owner: Address, quote: Address, weth: Address, amount: bigint) {
-  const bal = (await readContract(wagmiConfig, { chainId, address: quote, abi: erc20Abi, functionName: "balanceOf", args: [owner] })) as bigint;
+/** Ensure the connected wallet holds `amount` of the pairing asset. `known`: what it holds now, where the caller has read it;
+ *  `eth`: its ETH, likewise (a wrap it cannot pay is not put to the wallet: some say only that something failed). */
+async function ensureQuote(chainId: number, owner: Address, quote: Address, weth: Address, amount: bigint, tell?: InkSending, known?: bigint, eth?: bigint | null) {
+  const holds = () => readContract(wagmiConfig, { chainId, address: quote, abi: erc20Abi, functionName: "balanceOf", args: [owner] }) as Promise<bigint>;
+  const bal = known ?? (await holds());
   if (bal >= amount) return;
   const net = CHAINS.find((c) => c.chainId === chainId);
   // A base that is NOT a wrapper (Arc's USDC is a view of the native balance, with no deposit())
@@ -205,9 +240,12 @@ async function ensureQuote(chainId: number, owner: Address, quote: Address, weth
     throw new Error(`Not enough ${sym} in your wallet for this amount.`);
   }
   if (quote.toLowerCase() === weth.toLowerCase()) {
+    if (typeof eth === "bigint" && eth <= amount - bal) throw new Error(`Not enough ETH in your wallet: this takes ${fmtWei(amount, 18)} ETH and the network fee, it holds ${fmtWei(eth + bal, 18)} ETH.`);
     // wrap native → WETH for the shortfall
-    const hash = await writeContract(wagmiConfig, { chainId, address: weth, abi: wethAbi, functionName: "deposit", value: amount - bal });
-    await wait(chainId, hash);
+    const wrap = () => writeContract(wagmiConfig, { chainId, address: weth, abi: wethAbi, functionName: "deposit", value: amount - bal });
+    const other = await sendAndWait(chainId, owner, weth, wrap, { ...tell, sign: async () => (await holds()) >= amount }).then(() => null, elsewhere);
+    // (a node that is a block behind would call the launch unpaid)
+    if (chainId === INK_CHAIN_ID && (await settledAllowance(holds, amount).catch(() => 0n)) < amount && other) throw other;
   } else {
     // testnet mock stables expose a public mint faucet; real quotes must be pre-held
     try {
@@ -332,13 +370,20 @@ async function launchOnPad(chainKey: string, p: PadLaunchParams, virtualBase: bi
   const guarded = launchWriteGuard(cfg, owner, p.mode === 1 ? "curve" : "v3", quoteConfig, false, {
     lockMode: p.lpMode === 0, elevatedLaunchPremium: p.launchTaxBps > p.taxBps,
   });
-  const hash = await guarded(() => virtualBase !== null
+  const { hash, receipt } = await guarded(() => sendAndWait(cfg.chainId, owner, cfg.contracts.launchpad as Address, () => virtualBase !== null
     ? writeContract(wagmiConfig, { chainId: cfg.chainId, account: owner, address: cfg.contracts.launchpad as Address, abi: launchpadAbi, functionName: "launchCurve", args: [args[0], virtualBase] as any })
-    : writeContract(wagmiConfig, { chainId: cfg.chainId, account: owner, address: cfg.contracts.launchpad as Address, abi: launchpadAbi, functionName: "launch", args: args as any }));
-  const receipt = await wait(cfg.chainId, hash);
-  const parsed = parseEventLogs({ abi: launchpadAbi, eventName: "Launched", logs: receipt.logs });
-  const token = (parsed[0] as any)?.args?.token as Address;
-  return { token: getAddress(token), txHash: hash, logoStripped };
+    : writeContract(wagmiConfig, { chainId: cfg.chainId, account: owner, address: cfg.contracts.launchpad as Address, abi: launchpadAbi, functionName: "launch", args: args as any })));
+  return { token: launchedIn(receipt, owner).token, txHash: hash, logoStripped };
+}
+
+/** What a launch made, by its own receipt: the token, and what the wallet got of it. (It used to be read from the chain
+ *  afterwards: a node that had not got the block yet turned a launch that had landed into an error, and into a second one.) */
+export function launchedIn(receipt: Pick<TransactionReceipt, "logs">, owner: Address): { token: Address; symbol: string; tokensOut: bigint } {
+  const all = parseEventLogs({ abi: launchpadAbi, eventName: "Launched", logs: receipt.logs }) as unknown as { args: { token: Address; creator?: Address; symbol?: string } }[];
+  const mine = all.find((l) => l.args.creator?.toLowerCase() === owner.toLowerCase()) ?? all[0];
+  if (!mine) throw new Error("The transaction landed, but no token was launched in it. Look at it in your wallet before you try again.");
+  const token = getAddress(mine.args.token);
+  return { token, symbol: mine.args.symbol ?? "", tokensOut: moved(receipt, token, owner).got };
 }
 
 /** Launch a V3LP token AND make the creator's opening buy in ONE transaction.
@@ -361,6 +406,16 @@ export async function launchAndBuyV3Client(chainKey: string, p: {
   /** Seconds during which only allowlisted wallets may BUY. 0 = open to everyone. */
   allowlistWindow?: number;
   slippageBps?: number;
+  /** INK Launcher: something that has to be ready before the wallet is asked, waited for beside the chain's own answers. */
+  before?: Promise<void>;
+  /** INK Launcher: the wallet is asked for the launch itself now (after the wrap and the approval). */
+  onAsk?: () => void;
+  /** INK Launcher: the launch itself is on its way. */
+  onSent?: InkSending["onSent"];
+  /** INK Launcher: one of its transactions is on its way and Ink has not answered for a while; null: now it has. */
+  onLate?: InkSending["onLate"];
+  /** INK Launcher: whether the launch shows on the chain, for a wallet whose name for it no node knows. */
+  sign?: InkSending["sign"];
 }): Promise<{ token: Address; txHash: `0x${string}`; tokensOut: bigint; logoStripped: boolean }> {
   const cfg = getChain(chainKey);
   const owner = requireAccount();
@@ -374,10 +429,22 @@ export async function launchAndBuyV3Client(chainKey: string, p: {
     holdersBps: p.holdersBps, marketingBps: p.marketingBps, marketing,
   };
   const pad = cfg.contracts.launchpad as Address;
-  const deadline = BigInt(Math.floor(Date.now() / 1000) + 900);
+  let deadline = BigInt(Math.floor(Date.now() / 1000) + 900);
   const quote = getAddress(p.quote && p.quote !== ZERO ? p.quote : cfg.contracts.weth);
   const quoteConfig = quotesFor(cfg).find((q) => q.address.toLowerCase() === quote.toLowerCase());
   if (!quoteConfig) throw new Error("The selected pairing asset is not configured on this network. Refresh the form and choose an available asset.");
+  // The quote goes to the guard, so `quoteAllowed` is checked against the chain before the
+  // wallet opens. It was `undefined` here, which skipped the check on exactly the path Arc
+  // uses - and 13 of Arc's 14 listed pairing assets were not allowed on its pad.
+  const guarded = launchWriteGuard(cfg, owner, "v3", quoteConfig, false, {
+    lockMode: p.lpMode === 0, elevatedLaunchPremium: p.launchTaxBps > p.taxBps,
+  });
+  // INK Launcher: checked before the wallet is asked for anything (a wrap and an approval were paid for launches that were then
+  // refused), and all the chain has to say about it asked at once.
+  const ink = cfg.chainId === INK_CHAIN_ID;
+  const mine = async (functionName: "balanceOf" | "allowance", args: Address[]) => (p.baseIn > 0n ? readContract(wagmiConfig, { chainId: cfg.chainId, address: quote, abi: erc20Abi, functionName, args } as any) as Promise<bigint> : 0n);
+  const first = ink ? Promise.all([mine("balanceOf", [owner]), mine("allowance", [owner, pad]), guarded(async () => {}), p.before, p.baseIn > 0n ? getBalance(wagmiConfig, { chainId: cfg.chainId, address: owner }).then((b) => b.value, () => null) : null]) : null;
+  first?.catch(() => { /* told below */ });
 
   // THE OPENING CAP, IN THE PAD'S OWN UNITS. The pad prices at `count * mcapUnitOf(quote)`;
   // asking it here, at signing time, means the pool opens at exactly the amount the creator
@@ -400,13 +467,15 @@ export async function launchAndBuyV3Client(chainKey: string, p: {
     }
   }
 
+  const has = await first;
   if (p.baseIn > 0n) {
     await assertBigBlocksBeforeWrites(cfg, owner);
     // Wrap the shortfall where the pairing asset IS the wrapped gas coin (WETH/WBNB/WMON);
     // anywhere else the wallet has to hold it already, and ensureQuote says so plainly.
-    await ensureQuote(cfg.chainId, owner, quote, getAddress(cfg.contracts.weth), p.baseIn);
-    await ensureApproval(cfg.chainId, owner, quote as Address, pad, p.baseIn);
+    await ensureQuote(cfg.chainId, owner, quote, getAddress(cfg.contracts.weth), p.baseIn, { onLate: p.onLate }, has?.[0], has?.[4]);
+    await ensureApproval(cfg.chainId, owner, quote as Address, pad, p.baseIn, undefined, { onLate: p.onLate }, has?.[1]);
   }
+  if (ink) deadline = BigInt(inkNow() + 900); // (by the chain's clock, and counted from here)
 
   // Quote the whole atomic call, then re-send it with a real floor derived from that quote.
   // Simulating first also means a revert surfaces as a message instead of a paid-for failure.
@@ -423,24 +492,22 @@ export async function launchAndBuyV3Client(chainKey: string, p: {
     if (minOut <= 0n) minOut = 1n;
   }
 
-  // The quote goes to the guard, so `quoteAllowed` is checked against the chain before the
-  // wallet opens. It was `undefined` here, which skipped the check on exactly the path Arc
-  // uses - and 13 of Arc's 14 listed pairing assets were not allowed on its pad.
-  const guarded = launchWriteGuard(cfg, owner, "v3", quoteConfig, false, {
-    lockMode: p.lpMode === 0, elevatedLaunchPremium: p.launchTaxBps > p.taxBps,
-  });
-  const hash = await guarded(() => writeContract(wagmiConfig, {
+  const { hash, receipt } = await guarded(() => sendAndWait(cfg.chainId, owner, pad, () => { p.onAsk?.(); return writeContract(wagmiConfig, {
     chainId: cfg.chainId, account: owner, address: pad, abi: launchpadAbi,
     functionName: "launchAt",
     args: [params, openMcapUnits, p.allowlistWindow ?? 0, p.baseIn, minOut, deadline] as any,
-  }));
-  const receipt = await wait(cfg.chainId, hash);
-  const parsed = parseEventLogs({ abi: launchpadAbi, eventName: "Launched", logs: receipt.logs });
-  const token = getAddress((parsed[0] as any)?.args?.token as Address);
-  const tokensOut = p.baseIn > 0n
-    ? (await readContract(wagmiConfig, { chainId: cfg.chainId, address: token, abi: erc20Abi, functionName: "balanceOf", args: [owner] })) as bigint
-    : 0n;
+  }); }, { onSent: p.onSent, onLate: p.onLate, sign: p.sign }));
+  const { token, tokensOut } = launchedIn(receipt, owner);
   return { token, txHash: hash, tokensOut, logoStripped };
+}
+
+/** INK Launcher: the form is complete and the launch is near. What its checks ask is asked now, and the wallet opens at once after
+ *  the press. Nothing on any other chain. */
+export function readyLaunch(chainKey: string, p: { quote: string; lpMode: 0 | 1 }): void {
+  const cfg = getChain(chainKey), account = getAccount(wagmiConfig).address;
+  const quote = quotesFor(cfg).find((q) => q.address.toLowerCase() === (p.quote || cfg.contracts.weth || "").toLowerCase());
+  if (cfg.chainId !== INK_CHAIN_ID || !account || !quote) return;
+  try { launchWriteGuard(cfg, account, "v3", quote, false, { lockMode: p.lpMode === 0, elevatedLaunchPremium: false }); } catch { /* the press says what is wrong */ }
 }
 
 const bundleInputs = [
@@ -702,7 +769,7 @@ async function launchAndBuyOnPad(chainKey: string, p: CurveBundleParams, virtual
   const guarded = launchWriteGuard(cfg, owner, "curve", quoteConfig, false, {
     lockMode: p.lpMode === 0, elevatedLaunchPremium: p.launchTaxBps > p.taxBps,
   });
-  const hash = await guarded(() => virtualBase !== null
+  const { hash, receipt } = await guarded(() => sendAndWait(cfg.chainId, owner, cfg.contracts.launchpad as Address, () => virtualBase !== null
     ? writeContract(wagmiConfig, {
         chainId: cfg.chainId,
         account: owner,
@@ -718,11 +785,8 @@ async function launchAndBuyOnPad(chainKey: string, p: CurveBundleParams, virtual
         abi: launchpadAbi,
         functionName: "launchAndBuy",
         args: [params, p.recipients, p.amounts, deadline] as any,
-      }));
-  const receipt = await wait(cfg.chainId, hash);
-  const parsed = parseEventLogs({ abi: launchpadAbi, eventName: "Launched", logs: receipt.logs });
-  const token = (parsed[0] as any)?.args?.token as Address;
-  return { token: getAddress(token), txHash: hash, logoStripped };
+      })));
+  return { token: launchedIn(receipt, owner).token, txHash: hash, logoStripped };
 }
 
 // =============================================================================
@@ -2343,6 +2407,7 @@ function cachedRead<T>(key: string, ttl: number, read: () => Promise<T>): Promis
 export function invalidateQuoteCache(token: string): void {
   const t = token.toLowerCase();
   for (const k of [...displayCache.keys()]) if (k.includes(t)) displayCache.delete(k);
+  for (const k of [...quoteCtxCache.keys()]) if (k.includes(t)) quoteCtxCache.delete(k); // (a curve's reserves are in there)
 }
 const ckey = (c: TradeCtx, what: string, side?: string) => `${what}|${c.cfg.chainId}|${String(c.token).toLowerCase()}|${String(c.st.pool ?? "").toLowerCase()}${side ? `|${side}` : ""}`;
 const levyFor = (c: TradeCtx, side: "buy" | "sell", display: boolean) =>
@@ -2416,14 +2481,14 @@ async function priceViaFeeRoute(c: TradeCtx, route: FeeRoute, side: "buy" | "sel
 
 // DISPLAY-ONLY context cache: the panel re-quoted every keystroke through ~3 serial context reads (getLaunch, hook,
 // pad version) before any pricing. 15 s is fine for a preview; tradeClient builds its own context (never this cache).
-const quoteCtxCache = new Map<string, { at: number; p: Promise<TradeCtx> }>();
+const quoteCtxCache = new Map<string, { at: number; ttl: number; p: Promise<TradeCtx> }>();
 function quoteContext(chainKey: string, tokenAddr: string): Promise<TradeCtx> {
   const k = `${chainKey}|${tokenAddr.toLowerCase()}`;
   const hit = quoteCtxCache.get(k);
-  if (hit && Date.now() - hit.at < 15_000) return hit.p;
-  const p = tradeContext(chainKey, tokenAddr);
-  quoteCtxCache.set(k, { at: Date.now(), p });
-  p.catch(() => quoteCtxCache.delete(k));
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.p;
+  const p = tradeContext(chainKey, tokenAddr), kept = { at: Date.now(), ttl: 15_000, p };
+  quoteCtxCache.set(k, kept);
+  p.then((c) => { if (c.onCurve) kept.ttl = 3_000; }, () => quoteCtxCache.delete(k)); // (a curve is priced from the reserves in here)
   return p;
 }
 
@@ -2561,7 +2626,7 @@ export async function tradeClient(
   amount: string,
   /** `guard`: sign with something other than the connected wallet - Instant mode's in-tab key (lib/client/localWriteGuard.ts).
    *  Absent (every page today): the connected wallet, exactly as before. */
-  opts: { slippageBps?: number; guard?: WalletWriteGuard } = {},
+  opts: { slippageBps?: number; guard?: WalletWriteGuard; /** the least the page showed when the button was pressed (INK) */ seen?: bigint } = {},
 ): Promise<{
   txHash: `0x${string}`; soldTokens: number; expectedOut: bigint; minOut: bigint;
   /** The app fee charged (quote units), its transfer, and why it was not paid if it was not. */
@@ -2600,7 +2665,7 @@ export async function tradeClient(
   // A PadFeeRouter carries this venue: ONE transaction with the app fee inside it (no post-trade
   // transfer). Unset / undeployed / foreign recipient = null, and everything below runs as before.
   const route = await feeRouteFor(c, side);
-  if (route) return tradeViaFeeRoute(c, route, guard, side, amount, slippageBps, dl);
+  if (route) return tradeViaFeeRoute(c, route, guard, side, amount, slippageBps, dl, opts.seen);
 
   let hash: `0x${string}`;
   let soldTokens = 0; // ACTUAL tokens sold (post-clamp) - drives honest referral volume
@@ -2635,7 +2700,7 @@ export async function tradeClient(
     // block before signing rather than one debounce-tick before.
     quotedAt = Date.now();
     expectedOut = await bindingOut(c, "buy", amt, owner);
-    minOut = applySlippage(expectedOut, slippageBps);
+    minOut = heldFloor(expectedOut, applySlippage(expectedOut, slippageBps), opts.seen);
     hash = c.directV2
       ? await writeDirectV2(c, "buy", amt, minOut, owner, dl, guard, assertFresh)
       : await (async () => {
@@ -2674,7 +2739,7 @@ export async function tradeClient(
       }
       throw e;
     }
-    minOut = applySlippage(expectedOut, slippageBps);
+    minOut = heldFloor(expectedOut, applySlippage(expectedOut, slippageBps), opts.seen);
     hash = c.directV2
       ? await writeDirectV2(c, "sell", amt, minOut, owner, dl, guard, assertFresh)
       : await (async () => {
@@ -2727,7 +2792,7 @@ async function headroomGas(c: TradeCtx, account: Address, req: { address: Addres
  * simulated router call itself, after funding and approval, so min-out is the floor under a real net.
  */
 async function tradeViaFeeRoute(
-  c: TradeCtx, route: FeeRoute, guard: WalletWriteGuard, side: "buy" | "sell", amount: string, slippageBps: number, dl: bigint,
+  c: TradeCtx, route: FeeRoute, guard: WalletWriteGuard, side: "buy" | "sell", amount: string, slippageBps: number, dl: bigint, seen?: bigint,
 ): Promise<{ txHash: `0x${string}`; soldTokens: number; expectedOut: bigint; minOut: bigint; appFee: bigint }> {
   const chainId = c.cfg.chainId;
   const owner = guard.binding.account;
@@ -2736,7 +2801,7 @@ async function tradeViaFeeRoute(
   if (route.venue === "v4") {
     const venue = getAddress(route.targets.venue);
     const one = await inkOneStep({
-      chainId, guard, side, amount: exactTradeAmount(amount, 18), slippageBps, deadline: dl, token: getAddress(c.token), quote: getAddress(c.quote), weth: getAddress(c.weth), venue,
+      chainId, guard, side, amount: exactTradeAmount(amount, 18), slippageBps, seen, deadline: dl, token: getAddress(c.token), quote: getAddress(c.quote), weth: getAddress(c.weth), venue,
       fee: { bps: route.router.bps, recipient: route.router.recipient }, price: (coin, n) => v4ExactInQuote(chainId, venue, c.token, coin, n), wait: (h) => wait(chainId, h),
     });
     if (one) return one;
@@ -2793,7 +2858,7 @@ async function tradeViaFeeRoute(
     if (side === "sell" && route.venue === "v3" && directSellEligible(c.cfg, c.quote)) throw new RouterSellBlocked(c.cfg.key, c.token, c.quote, why);
     throw new Error(`Could not price this trade, so it was not sent (signing it would mean no slippage protection). ${why}`);
   }
-  const minOut = netMinOut(net, slippageBps);
+  const minOut = heldFloor(net, netMinOut(net, slippageBps), seen);
   const request = {
     address: route.router.at, abi: PAD_FEE_ROUTER_ABI,
     functionName: feeRouterFn(route.venue, side) as never,

@@ -11,34 +11,50 @@ import { INKPAD } from "../site";
 import { PAD_FORMAT, type PadLog, type PadPlaces, type PadPool, type PadToken } from "../padBook";
 import { makePadHistory, type PadFilter, type PadKeeper, type PadSource } from "../padHistory";
 import { padsOf } from "../../padWiring";
+import { nodeIsOut } from "../nodes";
+import { PAD_SEED } from "./padSeed.data";
+import { behind } from "../../server/behind";
+import { chainSaidNo } from "../../server/chainAnswer";
 import { clientsFor } from "../../server/client";
 import { mapLimited, MULTICALL3 } from "../../server/cache";
-import { isRateLimitError, rateLimitBackoffMs } from "../../server/logSweep";
+import { isRateLimitError } from "../../server/logSweep";
 import { padContractSet } from "../../server/padActors";
 import { chainWirings, padChainOfClients } from "../../server/padWiring";
 import type { Trade } from "../../server/read";
 
 const VENUE = parseAbi(["function hook() view returns (address)", "function poolManager() view returns (address)", "function quoteOf(address token) view returns (address)"]);
+const PAD = parseAbi(["function tokenFeeBps() view returns (uint16)"]);
 const hex = (n: number) => `0x${n.toString(16)}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const theChain = () => clientsFor(INKPAD.chainKey);
 
+const asked = (filter: PadFilter, from: number, to: number) => ({ method: "eth_getLogs", params: [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }] }) as never;
+/** Whether the nodes are away or over their limit, which more questions only make worse. (-32005 is also said of an answer
+ *  that would be too long: `nodeIsOut` reads which it is.) */
+const away = (e: unknown): boolean => nodeIsOut(e) || (isRateLimitError(e) && (e as { code?: number }).code !== -32005);
+
 async function logs(filter: PadFilter, from: number, to: number): Promise<PadLog[]> {
-  const c = theChain();
-  for (let n = 0; ; n++) {
-    try {
-      return (await c.logClient.request({ method: "eth_getLogs", params: [{ ...filter, fromBlock: hex(from), toBlock: hex(to) }] } as never)) as unknown as PadLog[];
-    } catch (e) {
-      const busy = isRateLimitError(e);
-      if (n >= (busy ? 4 : 1)) {
-        if (busy || to - from < 500) throw e;
-        // too much for one answer: half the blocks at a time
-        const mid = Math.floor((from + to) / 2), [a, b] = await Promise.all([logs(filter, from, mid), logs(filter, mid + 1, to)]);
-        return a.concat(b);
-      }
-      await sleep(rateLimitBackoffMs(n));
-    }
+  try {
+    return (await theChain().logClient.request(asked(filter, from, to))) as unknown as PadLog[];
+  } catch (e) {
+    // (the line of nodes has asked each of them three times by now: they are left alone)
+    if (away(e) || to - from < 500) throw e;
+    // too much for one answer: half the blocks at a time
+    const mid = Math.floor((from + to) / 2), a = await logs(filter, from, mid);
+    return a.concat(await logs(filter, mid + 1, to));
   }
+}
+
+/** Each log node by itself. A test's own node stands alone: what it says is the chain. */
+async function each(filter: PadFilter, from: number, to: number): Promise<(PadLog[] | null)[]> {
+  const nodes = (theChain().logClient.transport as { transports?: readonly { request(q: never): Promise<unknown> }[] }).transports;
+  if (!nodes?.length) { const got = await logs(filter, from, to); return [got, got]; }
+  const ask = (n: (typeof nodes)[number]) => n.request(asked(filter, from, to)) as Promise<PadLog[]>;
+  return Promise.all(nodes.map((n) => ask(n).catch(async (e) => {
+    if (!away(e) || (e as Error).name === "TimeoutError") return null;
+    await sleep(1_000);
+    return ask(n).catch(() => null);
+  })));
 }
 
 async function places(): Promise<PadPlaces> {
@@ -46,14 +62,19 @@ async function places(): Promise<PadPlaces> {
   // (a pad left out here would leave its trades out of what is kept for good)
   if (wired.length !== padsOf(chain).length) throw new Error("a pad's parts did not read");
   const venues = wired.map((w) => w.router);
-  const parts = await Promise.all(venues.map((address) => Promise.all([
-    c.publicClient.readContract({ address, abi: VENUE, functionName: "hook" }),
-    c.publicClient.readContract({ address, abi: VENUE, functionName: "poolManager" }),
-  ])));
+  const [parts, rates] = await Promise.all([
+    Promise.all(venues.map((address) => Promise.all([
+      c.publicClient.readContract({ address, abi: VENUE, functionName: "hook" }),
+      c.publicClient.readContract({ address, abi: VENUE, functionName: "poolManager" }),
+    ]))),
+    // (a pad from before the setting refuses the question)
+    Promise.all(wired.map((w) => c.publicClient.readContract({ address: w.pad, abi: PAD, functionName: "tokenFeeBps" }).catch((e) => { if (chainSaidNo(e)) return 0; throw e; }))),
+  ]);
   const low = (l: readonly string[]) => l.map((a) => a.toLowerCase());
   const pads = low(wired.map((w) => w.pad)), pms = [...new Set(low(parts.map((x) => x[1])))];
   if (pms.length !== 1) throw new Error("the pads trade in different pool managers");
-  return { pads: new Set(pads), venues: new Set(low(venues)), pm: pms[0], baseDecimals: c.baseDecimals, ours: new Set([...padContractSet(c.cfg), ...pads, ...low(venues), ...low(parts.map((x) => x[0]))]) };
+  const hooks = low(parts.map((x) => x[0]));
+  return { pads: new Set(pads), venues: new Set(low(venues)), pm: pms[0], hooks: new Set(hooks), baseDecimals: c.baseDecimals, rates: new Map(pads.map((pad, i) => [pad, rates[i]])), ours: new Set([...padContractSet(c.cfg), ...pads, ...low(venues), ...hooks]) };
 }
 
 async function pairs(pools: { id: string; token: string; venue: string }[]): Promise<Map<string, PadPool>> {
@@ -78,7 +99,8 @@ function kept(key: string, make: () => Promise<string>): Promise<string> {
 }
 const keeper: PadKeeper = {
   async get(key) {
-    try { return inflateRawSync(Buffer.from(await kept(key, async () => { throw missing; }), "base64")).toString("utf8"); }
+    // (what was finished when this copy of the site was made comes with it: a server that has never run answers at once)
+    try { return inflateRawSync(Buffer.from(PAD_SEED[key] ?? (await kept(key, async () => { throw missing; })), "base64")).toString("utf8"); }
     catch (e) { if (e !== missing) console.warn("[ink] kept history unread:", (e as Error)?.message); return null; }
   },
   async put(key, text) {
@@ -88,11 +110,11 @@ const keeper: PadKeeper = {
   },
 };
 
-let history: ReturnType<typeof makePadHistory> | null = null;
-function theHistory() {
+/** The pad's history as Ink's nodes tell it, its finished stretches in `store` (also: design/pad/seed.mjs, which packs them). */
+export function inkHistory(store: PadKeeper) {
   const c = theChain();
   const src: PadSource = {
-    floor: Number(c.fromBlock), step: Number(c.logStep), places, logs, pairs,
+    floor: Number(c.fromBlock), step: Number(c.logStep), places, logs, each, pairs,
     head: async () => Number(await c.logClient.getBlockNumber({ cacheTime: 0 })),
     times: async (blocks) => new Map(await mapLimited(blocks, 8, async (b) => [b, Number((await c.publicClient.getBlock({ blockNumber: BigInt(b) })).timestamp)] as [number, number])),
     signers: async (txs) => {
@@ -101,8 +123,16 @@ function theHistory() {
       return out;
     },
   };
-  return (history ??= makePadHistory(src, keeper, { name: `${PAD_FORMAT}:${c.cfg.chainId}:${padsOf(padChainOfClients(c)).map((a) => a.toLowerCase()).sort().join(",")}` }));
+  return makePadHistory(src, store, { name: `${PAD_FORMAT}:${c.cfg.chainId}:${padsOf(padChainOfClients(c)).map((a) => a.toLowerCase()).sort().join(",")}`, goesOn: behind });
 }
+/** One for the whole server: the pages' code and the routes' each hold a copy of this file. */
+const G = globalThis as { __inkHistory?: ReturnType<typeof makePadHistory> };
+const theHistory = () => (G.__inkHistory ??= inkHistory(keeper));
+
+/** When the chain was last read as a whole (ms), 0 when it was not yet. */
+export const inkReadAt = (): number => G.__inkHistory?.readAt() ?? 0;
+/** A reading begins now, unless there is a recent one: for an answer that has something else to find out first. */
+export const inkReadAhead = (): void => void theHistory().read("").catch(() => {});
 
 /** One token of the pad: launch, balances and trades. Null when it is not the pad's; throws when the chain did not answer. */
 export async function inkToken(token: string, maxAgeMs = 2_000): Promise<(PadToken & { n: number }) | null> {

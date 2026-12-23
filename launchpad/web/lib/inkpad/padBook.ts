@@ -18,9 +18,12 @@ export const PAD_TOPIC = {
   transfer: "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
   /** Uniswap v4 PoolManager: Swap(id, sender, amount0, amount1, sqrtPriceX96, liquidity, tick, fee) */
   swap: "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f",
+  /** the pools' hook, right after each swap: FeeTaken(id, token, currency, toPlatform, toCreator) */
+  feeTaken: "0x87b9d2304523b83c6e2f8a9199fd6b279818f425a761bd63fe5148f1650a8673",
 } as const;
 
 export interface PadPool { token: string; /** the token is currency0 */ isT0: boolean; /** the pair coin's decimals */ decimals: number }
+/** `baseAmount` and `tokenAmount`: what the wallet paid and got, fee and tax taken off. `priceBase`: the market's own, right after it. */
 export interface PadTrade { time: number; side: "buy" | "sell"; priceBase: number; baseAmount: number; tokenAmount: number; /** lower case; "" when nobody could be named */ trader: string; txHash: string; venue: "curve" | "pool" }
 export interface PadToken { /** the mint: the token's first transfer */ born: { block: number; time: number } | null; /** each wallet's balance, or its change within the stretch (raw units) */ bal: Map<string, bigint>; /** in the chain's own order */ trades: PadTrade[] }
 export interface PadBook { tokens: Map<string, PadToken>; pools: Map<string, PadPool> }
@@ -30,10 +33,14 @@ export interface PadPlaces {
   venues: ReadonlySet<string>;
   /** the PoolManager */
   pm: string;
+  /** the pools' hooks: right after each swap they write down what they kept of it (the pad's fee, the creator's tax) */
+  hooks?: ReadonlySet<string>;
   /** contracts that only pass tokens on: the pad's own (fee router, bundler, venue, …) */
   ours: ReadonlySet<string>;
   /** decimals of the coin curves trade against */
   baseDecimals: number;
+  /** by pad: its fee on a trade, in bps, which a token takes with it at launch */
+  rates?: ReadonlyMap<string, number>;
 }
 
 const ZERO = "0x0000000000000000000000000000000000000000", DEAD = "0x000000000000000000000000000000000000dead";
@@ -93,6 +100,18 @@ export function traderIn(moves: readonly Move[], t: { side: "buy" | "sell"; i: n
   return end === t.market || end === ZERO || end === DEAD || ours.has(end) ? null : end;
 }
 
+/** What a wallet gave for a buy on the curve. The pad writes down what went into the curve plus its own fee (`said`); what an
+ *  anti-snipe tax took on the way in is not in it. It can be worked out: the fee is a fixed share of the whole (`rate`), and the
+ *  reserves after the trade tell what went in. Believed only when the tax comes out at a whole number of bps, as the pad
+ *  sets it: a token that carries another rate keeps the pad's own figure. */
+export function paidOnCurve(said: bigint, out: bigint, vBase: bigint, vToken: bigint, rate: number): bigint {
+  if (!(rate > 0) || vToken <= 0n) return said;
+  const was = vToken + out, used = vBase - (vBase * vToken + was - 1n) / was, fee = said - used, paid = (fee * 10_000n) / BigInt(rate);
+  if (paid <= said) return said;
+  const tax = (Number(paid - said) / Number(paid - fee)) * 10_000;
+  return tax > 0.5 && Math.abs(tax - Math.round(tax)) < 1e-4 ? paid : said;
+}
+
 /** Blocks whose time the logs do not carry (Ink's log node writes it on every log; a plain node may not). */
 export function untimed(logs: readonly PadLog[]): number[] {
   return [...new Set(logs.filter((l) => !l.blockTimestamp && (l.topics[0] === PAD_TOPIC.swap || (l.topics[0] === PAD_TOPIC.transfer && who(l.topics[1] ?? "") === ZERO))).map((l) => Number(l.blockNumber)))];
@@ -108,6 +127,7 @@ export function digest(raw: readonly PadLog[], pools: ReadonlyMap<string, PadPoo
   const timeOf = (l: PadLog, block: number) => (l.blockTimestamp ? Number(l.blockTimestamp) : times.get(block) ?? 0);
   // each transaction's token moves and trades first: a trade is named from what moved around it
   const moves = new Map<string, Move[]>(), deals = new Map<string, number[]>();
+  const fees = new Map<string, { i: number; coin: string; value: bigint }[]>(); // what a pool's hook kept, by transaction and pool
   const push = <T>(m: Map<string, T[]>, k: string, v: T) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
   const tokenOf = (l: PadLog): string | null => {
     const from = l.address.toLowerCase();
@@ -117,6 +137,7 @@ export function digest(raw: readonly PadLog[], pools: ReadonlyMap<string, PadPoo
   };
   for (const { l, i } of logs) {
     if (l.topics[0] === PAD_TOPIC.transfer) { if (l.topics.length === 3) push(moves, `${l.transactionHash}:${l.address.toLowerCase()}`, { i, from: who(l.topics[1]), to: who(l.topics[2]), value: word(l.data, 0) }); continue; }
+    if (l.topics[0] === PAD_TOPIC.feeTaken) { if (p.hooks?.has(l.address.toLowerCase())) push(fees, `${l.transactionHash}:${l.topics[1].toLowerCase()}`, { i, coin: `0x${l.data.slice(26, 66)}`.toLowerCase(), value: word(l.data, 1) + word(l.data, 2) }); continue; }
     const token = tokenOf(l);
     if (token) push(deals, `${l.transactionHash}:${token}`, i);
   }
@@ -141,16 +162,24 @@ export function digest(raw: readonly PadLog[], pools: ReadonlyMap<string, PadPoo
     const lo = n > 0 ? mine[n - 1] : -1, hi = n >= 0 && n + 1 < mine.length ? mine[n + 1] : Infinity;
     let trade: PadTrade;
     if (l.topics[0] === PAD_TOPIC.curveTrade) {
-      const side = word(l.data, 0) ? "buy" as const : "sell" as const, amount = word(l.data, 2), vToken = word(l.data, 4), unit = 10 ** p.baseDecimals, named = who(l.topics[2]);
+      const side = word(l.data, 0) ? "buy" as const : "sell" as const, said = word(l.data, 1), amount = word(l.data, 2), vBase = word(l.data, 3), vToken = word(l.data, 4), unit = 10 ** p.baseDecimals, named = who(l.topics[2]);
+      // (a buy is written down with the tokens that left the curve: the wallet got what the pad sent out last before it, the
+      // creator's tax taken off)
+      const got = side === "buy" ? moves.get(key)?.filter((m) => m.from === from && m.i > lo && m.i < i).pop()?.value ?? amount : amount;
+      const base = side === "buy" ? paidOnCurve(said, amount, vBase, vToken, p.rates?.get(from) ?? 0) : said;
       // the pad names whoever called it: the wallet, or the contract that traded for it. A launch that buys for several
       // wallets records each buy under the launcher and sends the tokens to the wallet it was for.
       const found = traderIn(moves.get(key) ?? [], { side, i, lo, hi, amount, market: from, curve: true }, p.ours);
-      trade = { time: Number(word(l.data, 6)), side, priceBase: vToken > 0n ? Number((word(l.data, 3) * 10n ** 18n) / vToken) / unit : 0, baseAmount: Number(word(l.data, 1)) / unit, tokenAmount: Number(amount) / 1e18, trader: found ?? (p.ours.has(named) ? "" : named), txHash: l.transactionHash, venue: "curve" };
+      trade = { time: Number(word(l.data, 6)), side, priceBase: vToken > 0n ? Number((vBase * 10n ** 18n) / vToken) / unit : 0, baseAmount: Number(base) / unit, tokenAmount: Number(got) / 1e18, trader: found ?? (p.ours.has(named) ? "" : named), txHash: l.transactionHash, venue: "curve" };
     } else {
-      const pool = pools.get(l.topics[1].toLowerCase())!, a0 = signed(word(l.data, 0)), a1 = signed(word(l.data, 1));
-      const tokens = pool.isT0 ? a0 : a1, coins = pool.isT0 ? a1 : a0; // the swapper's own: positive = received
+      const id = l.topics[1].toLowerCase(), pool = pools.get(id)!, a0 = signed(word(l.data, 0)), a1 = signed(word(l.data, 1));
+      let tokens = pool.isT0 ? a0 : a1, coins = pool.isT0 ? a1 : a0; // the swapper's own: positive = received
       if (tokens === 0n) continue;
       const side = tokens > 0n ? "buy" as const : "sell" as const;
+      // The swap itself is written down before the hook takes its part: out of what the swapper gets, or on top of what
+      // is paid when the swapper named the amount to get.
+      const fee = fees.get(`${l.transactionHash}:${id}`)?.find((f) => f.i > i && f.i < hi);
+      if (fee?.coin === pool.token) tokens -= fee.value; else if (fee) coins -= fee.value;
       trade = { time: timeOf(l, block), side, priceBase: priceAt(word(l.data, 2), pool.isT0, pool.decimals), baseAmount: Math.abs(Number(coins) / 10 ** pool.decimals), tokenAmount: Math.abs(Number(tokens) / 1e18), trader: traderIn(moves.get(key) ?? [], { side, i, lo, hi, amount: tokens < 0n ? -tokens : tokens, market: p.pm, curve: false }, p.ours) ?? "", txHash: l.transactionHash, venue: "pool" };
     }
     if (!trade.trader) unnamed.push(trade);
@@ -184,7 +213,8 @@ export function tokenIn(settled: PadBook, tail: PadBook, token: string): PadToke
 /** Counted from the first block on, nobody can hold less than nothing: a balance below zero means transfers were missed. */
 export const whole = (t: PadToken): boolean => !!t.born && [...t.bal.values()].every((v) => v > 0n);
 
-export const PAD_FORMAT = 1;
+// (2: amounts after fee and tax. What was kept with 1 has them before, and is left behind)
+export const PAD_FORMAT = 2;
 /** A stretch as text, to keep. Traders and transactions are written once each. */
 export function pack(b: PadBook): string {
   const names: string[] = [], index = new Map<string, number>();

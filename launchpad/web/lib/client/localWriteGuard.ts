@@ -9,7 +9,7 @@
 // The key never leaves this module's caller (lib/client/instant.ts keeps it in tab memory only).
 import { getAddress, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { getPublicClient } from "wagmi/actions";
+import { getClient } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
 import type { WalletWriteGuard } from "@/lib/client/walletWriteGuard";
 
@@ -18,7 +18,7 @@ export function localWriteGuard(chainId: number, secret: Hex): WalletWriteGuard 
   const account = getAddress(local.address) as Address;
   const binding = { chainId, account, connector: undefined as unknown as WalletWriteGuard["binding"]["connector"] };
   const assert = async () => {
-    const client = getPublicClient(wagmiConfig, { chainId });
+    const client = getClient(wagmiConfig, { chainId });
     if (!client) throw new Error("No public RPC is configured for this network.");
     if (Number(await client.request({ method: "eth_chainId" })) !== chainId) throw new Error("The network's RPC answered for another chain. Nothing was sent.");
   };

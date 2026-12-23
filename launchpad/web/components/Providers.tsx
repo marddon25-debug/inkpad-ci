@@ -1,7 +1,6 @@
 "use client";
 import { WagmiProvider } from "wagmi";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { LazyMotion, MotionConfig } from "framer-motion";
 import { useEffect, useState } from "react";
 import { wagmiConfig } from "@/lib/wagmi";
 import { WalletHost } from "./wallet/WalletHost";
@@ -9,9 +8,6 @@ import { CompromisedGuard } from "./wallet/CompromisedGuard";
 import { loadAppFeeBps } from "@/lib/client/appFeeLive";
 import { replayEarly } from "@/lib/client/earlyInput";
 
-
-// The animation engine arrives after first paint; the shell's `m` components render statically until then.
-const loadMotion = () => import("@/lib/client/motionFeatures").then((m) => m.default);
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [qc] = useState(() => new QueryClient());
@@ -23,17 +19,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <WagmiProvider config={wagmiConfig}>
       <QueryClientProvider client={qc}>
-        {/* Framer Motion animations honor the OS "reduce motion" setting (CSS
-            animations are handled by the media query in globals.css). */}
-        <LazyMotion features={loadMotion}>
-          <MotionConfig reducedMotion="user">
-            {children}
-            {/* The one wallet layer: every network's connection, the shared connect sheet. */}
-            <WalletHost />
-            {/* A reported-hacked wallet is disconnected on sight (lib/compromisedWallets.ts). */}
-            <CompromisedGuard />
-          </MotionConfig>
-        </LazyMotion>
+        {children}
+        {/* The one wallet layer: every network's connection, the shared connect sheet. */}
+        <WalletHost />
+        {/* A reported-hacked wallet is disconnected on sight (lib/compromisedWallets.ts). */}
+        <CompromisedGuard />
       </QueryClientProvider>
     </WagmiProvider>
   );

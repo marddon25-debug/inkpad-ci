@@ -261,22 +261,18 @@ test("pool launch for other wallets: one opening buy for everyone, then each wal
   assert.match(P.inkPoolProblem({ ...ok, bundle: [{ wallet: W1, amountText: "4000" }] }, { capText: "5000", buyText: "1000" }, USDC, L.INK_LIMITS, ME), /as large as the whole opening market cap/);
 });
 
-test("hand-over: a retry sends the fixed plan and never after tokens have left the wallet", async () => {
+test("hand-over: the shares are fixed at the launch, and can be sent for as long as the wallet holds them", async () => {
   const P = await import("../lib/inkpad/pool.ts");
   const legs = [{ wallet: "0x" + "a".repeat(40), raw: 20n }, { wallet: "0x" + "b".repeat(40), raw: 10n }];
   const sh = P.inkPoolShares(7_000n, 40n, legs);
   assert.deepEqual(sh.rows.map((r) => r.amount), [2_000n, 1_000n]);
   assert.equal(sh.kept, 4_000n);
-  const plan = { received: 7_000n, held: 7_000n, rows: sh.rows, total: sh.total };
-  assert.equal(P.inkSendGuard(7_000n, plan), "", "balance as at launch: send");
-  assert.equal(P.inkSendGuard(9_000n, plan), "", "the creator bought more since: still safe to send the fixed amounts");
-  assert.match(P.inkSendGuard(4_000n, plan), /may already have landed/, "tokens left the wallet: refuse, so nobody is paid twice");
-  assert.match(P.inkSendGuard(7_000n, { received: 7_000n, held: 7_000n, rows: [], total: 0n }), /nothing to send/);
-  // the dev's own launch: 300,000 kept beside the 7,000 bought. A send that landed leaves far more than was bought, so
-  // the guard must compare with everything the wallet held, not with the bought tokens
-  const dev = { ...plan, held: 307_000n };
-  assert.equal(P.inkSendGuard(307_000n, dev), "");
-  assert.match(P.inkSendGuard(304_000n, dev), /may already have landed/, "the 3,000 already went out: not again");
+  assert.equal(P.inkSendGuard(7_000n, sh.total), "", "balance as at launch: send");
+  assert.equal(P.inkSendGuard(9_000n, sh.total), "", "the creator bought more since: still the same amounts");
+  // (whether they were sent already is read off the chain, never guessed from the balance: inkpad-sendbook.test.mjs)
+  assert.equal(P.inkSendGuard(3_500n, sh.total), "", "he sold some of his own: theirs are still there");
+  assert.equal(P.inkSendGuard(2_999n, sh.total), P.INK_SHARES_GONE);
+  assert.match(P.inkSendGuard(7_000n, 0n), /nothing to send/);
 });
 
 test("opening buy and share of supply: the two estimates agree with the pool formula and with each other", async () => {
@@ -343,10 +339,11 @@ test("the dev's own launches: 30% on a pad that has the rule, only for the dev's
   assert.equal(D.inkDevTaken([log(NEW, OTHER, DEV, kept)], NEW, TOKEN, DEV), 0n, "another token's neither");
   assert.equal(D.inkDevTaken([], NEW, TOKEN, DEV), 0n);
   // the estimates with 30% + 0.3% outside the pool: 0.2 into a 2.0 opening gets 8.67% (9.01% for anybody else), as the
-  // rehearsal on the Ink fork buys it (contracts/script/InkPadDevShare.s.sol)
+  // rehearsal on the Ink fork buys it (contracts/script/InkPadDevShare.s.sol). (A pool opens at the nearest step of its price
+  // scale, so an estimate from the price that was typed can be a fifth of a percent off.)
   const P = await import("../lib/inkpad/pool.ts"), E = 10n ** 18n;
-  assert.ok(Math.abs(P.inkShareOfBuy(2n * E, E / 5n, 100, 3030) - 8.669) < 0.002);
-  assert.ok(Math.abs(P.inkShareOfBuy(2n * E, E / 5n, 100, 30) - 9.006) < 0.002);
+  assert.ok(Math.abs(P.inkShareOfBuy(2n * E, E / 5n, 100, 3030) / 8.669 - 1) < 0.002);
+  assert.ok(Math.abs(P.inkShareOfBuy(2n * E, E / 5n, 100, 30) / 9.006 - 1) < 0.002);
 });
 
 test("a page that names the creator tax names both caps", () => {

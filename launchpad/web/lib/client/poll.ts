@@ -66,6 +66,7 @@ interface Rec {
   tried: number; // last attempt (success or not) - what the backoff schedules from
   err: string;
   fails: number;
+  gone?: boolean; // the last failure was an answer all the same: there is nothing at this address
   stale: boolean;
   ctrl: AbortController | null;
   timer: ReturnType<typeof setTimeout> | null;
@@ -261,7 +262,8 @@ function schedule(rec: Rec) {
   const hidden = typeof document !== "undefined" && document.hidden;
   if (hidden && !wantsBackground(rec)) return; // resumed by the visibility listener
   const backoff = rec.fails ? Math.min(2 ** rec.fails, 8) : 1;
-  const wait = Math.min(period(rec) * backoff, MAX_BACKOFF_MS);
+  // (INK Launcher reads its lists twice a minute: one that failed is asked for again sooner than that, not later)
+  const wait = INK && rec.fails && !rec.gone ? Math.min(2_500 * 2 ** Math.min(rec.fails, 5), MAX_BACKOFF_MS) : Math.min(period(rec) * backoff, MAX_BACKOFF_MS);
   if (hidden) {
     // an alert feed keeps polling in a hidden tab, on a worker timer the browser does not throttle
     rec.bgCancel = bgTimeout(() => { rec.bgCancel = null; void run(rec); }, Math.max(0, rec.tried + wait - Date.now()));
@@ -295,6 +297,14 @@ function takePre(url: string): Promise<Early> | null {
   return Date.now() - hit.at < 20_000 ? hit.p : null;
 }
 
+let INK = false; // INK Launcher's build (lib/inkpad/site.ts INKPAD_SITE)
+try { INK = process.env.NEXT_PUBLIC_CHAINS === "ink-mainnet"; } catch { /* this file on its own, in its tests: no `process` */ }
+/** INK Launcher: an answer that has not come after this long is given up like a refused one, and asked for again. Without an
+ *  end to it that one figure stood still for good, for every later turn joins the read under way. */
+const GIVE_UP_MS = INK ? 15_000 : 0;
+/** Coming back to the tab, a read begun this long ago is not waited for: the phone has slept, its connection is gone. */
+const SLEPT_MS = 5_000;
+
 async function run(rec: Rec, force = false) {
   if (!rec.subs.size && !force) return;
   if (rec.ctrl) {
@@ -305,10 +315,12 @@ async function run(rec: Rec, force = false) {
   rec.ctrl = ctrl;
   rec.tried = Date.now();
   let changed = false;
+  let late = false;
+  const limit = GIVE_UP_MS ? setTimeout(() => { late = true; ctrl.abort(); }, GIVE_UP_MS) : undefined;
   try {
     // A request the page's own head script started before any JS loaded (takePre), else a fetch.
     const early = force ? null : takePre(rec.url);
-    const res = early ? await early : await fetch(rec.url, { cache: "no-store", signal: ctrl.signal }).then(async (r) => ({ ok: r.ok, status: r.status, text: await r.text() }));
+    const res = early ? await (GIVE_UP_MS ? Promise.race([early, new Promise<never>((_, no) => ctrl.signal.addEventListener("abort", () => no(new Error("aborted"))))]) : early) : await fetch(rec.url, { cache: "no-store", signal: ctrl.signal }).then(async (r) => ({ ok: r.ok, status: r.status, text: await r.text() }));
     const text = res.text;
     if (ctrl.signal.aborted) return;
     // Identical body: skip the parse entirely, keep the previous object identity, and
@@ -327,6 +339,7 @@ async function run(rec: Rec, force = false) {
     const apiErr = body && typeof body.error === "string" && body.error ? (body.error as string) : "";
     if (!res.ok || apiErr || unreadable) {
       rec.fails++;
+      rec.gone = res.status === 404;
       const msg = apiErr || (res.ok ? "unreadable response" : `HTTP ${res.status}`);
       if (rec.err !== msg) {
         rec.err = msg;
@@ -352,14 +365,16 @@ async function run(rec: Rec, force = false) {
       }
     }
   } catch (e: any) {
-    if (ctrl.signal.aborted || e?.name === "AbortError") return;
+    if (!late && (ctrl.signal.aborted || e?.name === "AbortError")) return;
     rec.fails++;
-    const msg = String(e?.message ?? e);
+    rec.gone = false;
+    const msg = late ? "no answer in time" : String(e?.message ?? e);
     if (rec.err !== msg) {
       rec.err = msg;
       changed = true;
     }
   } finally {
+    clearTimeout(limit);
     // A newer flight (or an unsubscribe) already took ownership - it owns the schedule.
     if (rec.ctrl === ctrl) {
       rec.ctrl = null;
@@ -396,7 +411,9 @@ function wire() {
       return;
     }
     recs.forEach((r) => {
-      if (r.subs.size) kick(r);
+      if (!r.subs.size) return;
+      if (GIVE_UP_MS && r.ctrl && Date.now() - r.tried > SLEPT_MS) void run(r, true);
+      else kick(r);
     });
   };
   document.addEventListener("visibilitychange", resume);

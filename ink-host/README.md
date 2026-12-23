@@ -1,6 +1,7 @@
 # INK Launcher: the always-on host (alternative to Vercel), on Fly or on any plain Linux VM
 
-One machine that never sleeps, so the trade history (chart, trade list, 24h volume) is kept by the server itself.
+One machine that never sleeps. The trade history (chart, trade list, 24h volume) is read from the chain and kept in Next's own
+cache folder (`/app/.next/cache`), the same way as on Vercel; on a volume it survives a new image.
 Nothing in this folder creates an account, an app, a token or a machine. CI builds this image and starts it on every
 push (workflow `ink-image`), without deploying anywhere.
 
@@ -33,13 +34,16 @@ Size: the site idles at about 270 MB of memory in CI. A 1 GB machine (e2-micro) 
 
         sudo mkdir -p /srv/ink-data && sudo chmod 777 /srv/ink-data
         docker run -d --name ink --restart unless-stopped -p 8080:8080 \
-          -v /srv/ink-data:/data \
+          -v /srv/ink-data:/app/.next/cache \
+          -e TRUSTED_PROXY_HEADERS=1 \
           -e KV_REST_API_URL=... -e KV_REST_API_TOKEN=... \
           --health-cmd "node -e \"fetch('http://127.0.0.1:8080/launchpad/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"" \
           --health-interval 30s --health-timeout 5s --health-retries 3 \
           ghcr.io/marddon25-debug/inkpad-ci/inklauncher:arm64        # or :amd64
 
-   `/srv/ink-data` holds the trade history and survives restarts and new images. `--restart unless-stopped` brings the
+   `/srv/ink-data` holds what was read of the chain and survives restarts and new images (losing it costs a slower first
+   minute, nothing else). TRUSTED_PROXY_HEADERS=1: the visitor's address is taken from the proxy in front (step 3), so that
+   limits count each visitor and not the proxy; leave it out when the machine is reached directly. `--restart unless-stopped` brings the
    site back after a crash or a reboot. `docker ps` shows `healthy` when the health check passes; the same address,
    `http://<vm>:8080/launchpad/api/health`, is the one to give an uptime monitor.
 3. In front of it: HTTPS for inklauncher.fun. The simplest free way is Cloudflare (proxy on, origin port 8080 through
@@ -55,7 +59,7 @@ check, and that it answers again after a restart. Nothing has been run on a real
 Build (public, in ink.build.env): NEXT_PUBLIC_CHAINS, NEXT_PUBLIC_BASE_PATH, NEXT_PUBLIC_INKPAD_HOSTS,
 NEXT_PUBLIC_WALLET_CHAINS, NEXT_PUBLIC_SITE_URL.
 Run time (Fly secrets, or `-e` on a VM): KV_REST_API_URL, KV_REST_API_TOKEN. Optional: NEXT_PUBLIC_RPC_INK_MAINNET is a BUILD setting
-(a free Ink RPC URL for browsers). Do NOT set TRADE_INDEXER=off here: this host is the one that keeps the history.
+(a free Ink RPC URL for browsers). TRADE_INDEXER=off or CACHE_WARMER=off stops the machine from keeping its pages ready.
 No private key is needed by the site.
 
 ## Cost

@@ -17,6 +17,17 @@ export function known(n: number | null | undefined): n is number {
 
 const SUB = "₀₁₂₃₄₅₆₇₈₉";
 
+/** `toLocaleString` makes a new formatter for every single number, and making one costs a hundred times what using it does:
+ *  each kind is made once. */
+const made = new Map<string, Intl.NumberFormat>();
+const say = (n: number, o: Intl.NumberFormatOptions): string => {
+  const kind = `${o.minimumFractionDigits},${o.maximumFractionDigits},${o.maximumSignificantDigits},${o.useGrouping}`;
+  let f = made.get(kind);
+  if (!f) made.set(kind, (f = new Intl.NumberFormat(LOCALE, o)));
+  return f.format(n);
+};
+const dates: { day?: Intl.DateTimeFormat; time?: Intl.DateTimeFormat } = {};
+
 export function shortAddr(a?: string): string {
   if (!a) return "";
   return `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -27,13 +38,13 @@ export function shortAddr(a?: string): string {
 export function fmtPrice(n: number | null | undefined): string {
   if (!known(n) || n === 0) return DASH;
   if (n < 0) return `-${fmtPrice(-n)}`;
-  if (n >= 0.001) return n.toLocaleString(LOCALE, { maximumSignificantDigits: 4 });
+  if (n >= 0.001) return say(n, { maximumSignificantDigits: 4 });
   let exp = Math.floor(Math.log10(n));
   let digits = Math.round(n / Math.pow(10, exp - 2)); // 3 significant digits
   // 9.996e-7 rounds to "1000": carry into the exponent (it read 0.0₆1000, ten times too low)
   if (digits >= 1000) { digits = 100; exp += 1; }
   // ...and 0.00099999 carries all the way to 0.001: the plain branch's own form (it read 0.0₂100)
-  if (exp >= -3) return (0.001).toLocaleString(LOCALE, { maximumSignificantDigits: 4 });
+  if (exp >= -3) return say(0.001, { maximumSignificantDigits: 4 });
   const leadingZeros = -exp - 1;
   const sub = String(leadingZeros)
     .split("")
@@ -48,7 +59,7 @@ export function fmtPrice(n: number | null | undefined): string {
  *  `toPrecision` do, which is what printed "9.96644e-7" into a price input. */
 export function toInputDecimal(n: number, sig = 6): string {
   if (!Number.isFinite(n) || n === 0) return "";
-  return n.toLocaleString("en-US", { useGrouping: false, maximumSignificantDigits: sig });
+  return say(n, { useGrouping: false, maximumSignificantDigits: sig });
 }
 
 export function fmtBase(n: number | null | undefined, symbol = "ETH"): string {
@@ -56,7 +67,7 @@ export function fmtBase(n: number | null | undefined, symbol = "ETH"): string {
   if (!n) return `0 ${symbol}`;
   if (n > 0 && n < 0.001) return `<0.001 ${symbol}`; // clean dust display (no scientific notation)
   if (n < 0 && n > -0.001) return `>-0.001 ${symbol}`; // negative dust: it printed "-0"
-  return `${n.toLocaleString(LOCALE, { maximumFractionDigits: 3 })} ${symbol}`;
+  return `${say(n, { maximumFractionDigits: 3 })} ${symbol}`;
 }
 
 /** A USD price. Tiny memecoin prices get the leading-zero subscript ($0.0₈187); normal
@@ -65,7 +76,7 @@ export function fmtUsd(n: number | null | undefined): string {
   if (!known(n)) return DASH;
   if (n < 0) return `-${fmtUsd(-n)}`;
   if (n === 0) return "$0.00";
-  if (n >= 0.01) return `$${n.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: n >= 1000 ? 2 : 4 })}`;
+  if (n >= 0.01) return `$${say(n, { minimumFractionDigits: 2, maximumFractionDigits: n >= 1000 ? 2 : 4 })}`;
   return `$${fmtPrice(n).replace(/^0/, "0")}`; // reuse the subscript formatter for sub-cent prices
 }
 
@@ -112,7 +123,7 @@ export function fmtCompact(n: number | null | undefined): string {
     const s = (n / v).toFixed(2);
     return i > 0 && Number(s) >= 1000 ? `${(n / COMPACT[i - 1][0]).toFixed(2)}${COMPACT[i - 1][1]}` : `${s}${u}`;
   }
-  return n.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
+  return say(n, { maximumFractionDigits: 2 });
 }
 
 export function timeAgo(unixSec: number): string {
@@ -137,11 +148,11 @@ export function fmtAmount(n: number | null | undefined, symbol?: string): string
   if (n === 0) return `0${unit}`;
   if (n >= 1e6) return `${compactDown(n)}${unit}`;
   const frac = n >= 1000 ? 2 : n >= 1 ? 4 : 0;
-  if (frac) return `${floorTo(n, frac).toLocaleString(LOCALE, { maximumFractionDigits: frac })}${unit}`;
+  if (frac) return `${say(floorTo(n, frac), { maximumFractionDigits: frac })}${unit}`;
   if (n >= 1e-4) {
     // 4 significant digits, floored: 0.012349 -> 0.01234
     const d = 3 - Math.floor(Math.log10(n));
-    return `${floorTo(n, d).toLocaleString(LOCALE, { maximumFractionDigits: d })}${unit}`;
+    return `${say(floorTo(n, d), { maximumFractionDigits: d })}${unit}`;
   }
   // The digits come from the exponent form, not n / 10^k: that division lands on 999.999... for round amounts, so
   // 1e-6 read "0.0₅999" and 2e-7 "0.0₆1999" (up to 10x off). toExponential(12) drops the float noise; the slice
@@ -160,7 +171,7 @@ function floorTo(n: number, dp: number): number {
 
 function compactDown(n: number): string {
   for (const [v, u] of [[1e15, "Q"], [1e12, "T"], [1e9, "B"], [1e6, "M"]] as const)
-    if (n >= v) return `${floorTo(n / v, 2).toLocaleString(LOCALE, { maximumFractionDigits: 2 })}${u}`;
+    if (n >= v) return `${say(floorTo(n / v, 2), { maximumFractionDigits: 2 })}${u}`;
   return String(n);
 }
 
@@ -171,7 +182,7 @@ export function fmtPct(n: number | null | undefined, opts: { sign?: boolean; dp?
   const dp = opts.dp ?? (Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : 2);
   const lim = Math.pow(10, -dp);
   if (n !== 0 && Math.abs(n) < lim) return `${n < 0 ? ">-" : "<"}${lim}%`;
-  const body = Math.abs(n).toLocaleString(LOCALE, { minimumFractionDigits: 0, maximumFractionDigits: dp });
+  const body = say(Math.abs(n), { minimumFractionDigits: 0, maximumFractionDigits: dp });
   return `${n < 0 ? "-" : opts.sign && n > 0 ? "+" : ""}${body}%`;
 }
 
@@ -195,10 +206,11 @@ export function fmtDate(t: number | Date | null | undefined, opts: { time?: bool
   if (t == null) return DASH;
   const ms = t instanceof Date ? t.getTime() : t < 1e12 ? t * 1000 : t;
   if (!known(ms) || ms <= 0) return DASH;
-  return new Date(ms).toLocaleString(LOCALE, {
+  const f = (dates[opts.time ? "time" : "day"] ??= new Intl.DateTimeFormat(LOCALE, {
     month: "short", day: "numeric", year: "numeric",
     ...(opts.time ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}),
-  });
+  }));
+  try { return f.format(ms); } catch { return "Invalid Date"; } // (what toLocaleString says of a time no calendar has)
 }
 
 /** The string a "Max" / "50%" button puts in an amount field, from the EXACT base-unit
@@ -229,7 +241,7 @@ export function fmtWei(wei: bigint | null | undefined, decimals: number, symbol?
  *  significant digits, which also drops the float's own last-digit noise. */
 export function numberToInput(n: number, sig = 8): string {
   if (!known(n) || n <= 0) return "";
-  const s = n.toLocaleString(LOCALE, { useGrouping: false, maximumSignificantDigits: 17 });
+  const s = say(n, { useGrouping: false, maximumSignificantDigits: 17 });
   const [i, fr = ""] = s.split(".");
   const intDigits = i === "0" ? 0 : i.length;
   const lead = intDigits ? 0 : fr.length - fr.replace(/^0+/, "").length;

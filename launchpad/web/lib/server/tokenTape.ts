@@ -21,7 +21,7 @@ export function tapeTarget(chain: string, address: string): { chain: string; add
 
 export async function tokenTape(chainIn: string, addressIn: string): Promise<Tape> {
   const { chain, address, homeId } = tapeTarget(chainIn, addressIn);
-  if (storeReady()) {
+  if (chain !== "ink-mainnet" && storeReady()) { // (Ink's one source is the pad's history: read.ts getTrades)
     const a = padTrades(chain, address, null);
     const trades = await withRemoteFills(homeId, address, a.trades);
     return { chain, address, trades, syncing: a.syncing, history: a.history, settled: !a.syncing && remoteFillsSettled(homeId, address) };

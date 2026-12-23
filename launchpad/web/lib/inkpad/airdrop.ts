@@ -13,6 +13,10 @@ export interface InkAirdropList { rows: InkAirdropRow[]; total: bigint; problem:
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
 const ZERO = /^0x0{40}$/;
 
+/** The capitals in an address are its built-in spell check: one in mixed case that fails it has a typo. */
+export const inkAddressTypo = (a: string): boolean => /[A-F]/.test(a.slice(2)) && /[a-f]/.test(a.slice(2)) && !isAddress(a, { strict: true });
+export const INK_TYPO = "has a typo (its capital letters do not match). Paste it again.";
+
 /** A typed amount as raw units: digits with at most `decimals` places. Null for anything else (no rounding, no
  *  exponent, no sign), and for zero. */
 export function inkAirdropAmount(text: string, decimals: number): bigint | null {
@@ -38,17 +42,16 @@ export function inkAirdropParse(text: string, decimals: number, eachText = ""): 
     const raw = lines[i].trim();
     if (!raw) continue;
     const parts = raw.split(/[\s,;]+/).filter(Boolean);
-    const wallet = parts[0];
+    const wallet = parts[0], rest = raw.slice(wallet.length).replace(/^[\s,;]+/, "");
     if (!ADDR.test(wallet) || ZERO.test(wallet)) return fail(`Line ${i + 1}: that is not a wallet address.`);
-    // capitals in an address are its built-in spell check: a mixed-case address that fails it has a typo
-    if (/[A-F]/.test(wallet.slice(2)) && /[a-f]/.test(wallet.slice(2)) && !isAddress(wallet, { strict: true })) return fail(`Line ${i + 1}: this address has a typo (its capital letters do not match). Paste it again, or write it all in lower case.`);
+    if (inkAddressTypo(wallet)) return fail(`Line ${i + 1}: this address has a typo (its capital letters do not match). Paste it again, or write it all in lower case.`);
     const key = wallet.toLowerCase();
     if (seen.has(key)) return fail(`Line ${i + 1}: this wallet is already on the list.`);
     seen.add(key);
     let amount: bigint | null;
     if (parts.length === 1) amount = each;
     else if (parts.length === 2) amount = inkAirdropAmount(parts[1], decimals);
-    else return fail(`Line ${i + 1}: write the wallet, then the amount.`);
+    else return fail(/^\d[\d.]*(,\d[\d.]*)+$/.test(rest) ? `Line ${i + 1}: write the amount without commas.` : `Line ${i + 1}: write the wallet, then the amount.`);
     if (amount === null) return fail(parts.length === 1 ? `Line ${i + 1}: no amount. Add one, or set the amount per wallet.` : `Line ${i + 1}: enter the amount as a number above zero, with at most ${decimals} decimals.`);
     rows.push({ wallet, amount, line: i + 1 });
   }

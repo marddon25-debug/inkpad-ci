@@ -32,7 +32,7 @@ export function InkSheetTop({ address, symbol, logo, price, change }: { address:
 
 export function InkTradeDock({ symbol, price, change, landed }: { symbol: string; price: string; change: number | null; /** counts this visitor's landed trades here */ landed: number }) {
   const [away, setAway] = useState(false), [sheet, setSheet] = useState(false);
-  const shut = useRef<() => void>(() => {});
+  const shut = useRef<() => void>(() => {}), from = useRef<"buy" | "sell" | null>(null);
   useEffect(() => {
     const el = box();
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -52,6 +52,8 @@ export function InkTradeDock({ symbol, price, change, landed }: { symbol: string
     const gone = () => setSheet(false);
     const close = () => {
       if (out) return;
+      const at = document.activeElement as HTMLElement | null;
+      if (at !== el && el.contains(at)) at?.blur(); // (a phone puts its number pad away and brings its bars back)
       if (calm()) return gone();
       el.dataset.sheet = root.dataset.inkSheet = "out";
       out = window.setTimeout(gone, 210);
@@ -73,6 +75,27 @@ export function InkTradeDock({ symbol, price, change, landed }: { symbol: string
     };
   }, [sheet, symbol]);
 
+  // the tab bar, the page's foot and the pop-ups make room for it
+  const there = sheet ? "sheet" : away ? "dock" : null;
+  useLayoutEffect(() => {
+    if (!there) return;
+    const root = document.documentElement;
+    root.setAttribute("data-ink-docked", there);
+    return () => root.removeAttribute("data-ink-docked");
+  }, [there]);
+
+  // closed, the focus goes back to the button that opened the sheet: it left the page meanwhile, and comes back with the dock (on a phone once the number pad has gone)
+  useEffect(() => {
+    if (sheet || !from.current) return;
+    const back = () => {
+      const at = document.activeElement;
+      if (at === document.body || box()?.contains(at)) document.querySelector<HTMLElement>(`.ink-dock-${from.current}`)?.focus({ preventScroll: true });
+    };
+    back();
+    const t = window.setTimeout(() => { back(); from.current = null; }, 260);
+    return () => window.clearTimeout(t);
+  }, [sheet, away]);
+
   // a trade that landed: a moment to read it, then the chart and the new row; a touch in the sheet keeps it open
   const seen = useRef(landed);
   useEffect(() => {
@@ -87,7 +110,7 @@ export function InkTradeDock({ symbol, price, change, landed }: { symbol: string
 
   const open = (side: "buy" | "sell") => {
     window.dispatchEvent(new CustomEvent("trade:side", { detail: side }));
-    if (window.matchMedia(SHEET).matches) setSheet(true);
+    if (window.matchMedia(SHEET).matches) { from.current = side; setSheet(true); }
     else box()?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" });
   };
   if (sheet) return <div className="ink-sheet-veil" data-ink-sheet-veil onClick={() => shut.current()} aria-hidden />;
@@ -95,8 +118,9 @@ export function InkTradeDock({ symbol, price, change, landed }: { symbol: string
   return (
     <div className="ink-dock fixed inset-x-0 z-30 flex items-center gap-2.5 px-3 py-2" data-ink-dock>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[11px] font-semibold leading-4 text-mut"><bdi dir="ltr">${symbol || "-"}</bdi></div>
-        <div className="flex items-baseline gap-1.5"><span key={price} className="lq-num lq-roll truncate text-[19px] leading-6">{price}</span>{change !== null ? <InkChange pct={change} className="!bg-transparent !px-0 !py-0 !text-[11px]" /> : null}</div>
+        {/* (the change stands beside the ticker: beside the price it would cut the price on a 360 px phone) */}
+        <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold leading-4 text-mut"><bdi dir="ltr" className="min-w-0 truncate">${symbol || "-"}</bdi>{change !== null ? <InkChange pct={change} className="shrink-0 !bg-transparent !px-0 !py-0 !text-[11px]" /> : null}</div>
+        <div key={price} className="lq-num lq-roll truncate text-[19px] leading-6">{price}</div>
       </div>
       <button type="button" onClick={() => open("buy")} className="ink-dock-buy min-h-[44px] w-[88px] rounded-xl text-[14px] font-bold">Buy</button>
       <button type="button" onClick={() => open("sell")} className="ink-dock-sell min-h-[44px] w-[88px] rounded-xl text-[14px] font-bold">Sell</button>

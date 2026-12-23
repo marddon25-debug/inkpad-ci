@@ -4,7 +4,7 @@
 // (lib/inkpad/motion, a few KB) is loaded only when a picture is about to be seen and the page has settled, and takes
 // over from the still at that same moment. It never starts for a reader who asked for less motion or to save data, nor
 // on a machine with no graphics chip: there the still stays. ?motion=force starts it anyway (the browser tests).
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import clsx from "clsx";
 import { usePathname, useRouter } from "next/navigation";
 import { BASE_PATH, withBase } from "@/lib/basePath";
@@ -15,7 +15,8 @@ import type { SceneName } from "@/lib/inkpad/motion/scenes";
 import type { SolidName } from "@/lib/inkpad/motion/solid";
 import { mountSwell, mountWet } from "@/lib/inkpad/motion/ui";
 import { breathe, mountPress } from "@/lib/inkpad/motion/press";
-import { mountTyping } from "@/lib/inkpad/typing";
+import { mountRest } from "@/lib/inkpad/motion/rest";
+import { mountTyping, typedEarly } from "@/lib/inkpad/typing";
 
 const loadEngine = () => Promise.all([import("@/lib/inkpad/motion/goo"), import("@/lib/inkpad/motion/scenes")]).then(([goo, scenes]) => ({ ...goo, ...scenes }));
 export type InkEngine = Awaited<ReturnType<typeof loadEngine>>;
@@ -149,10 +150,12 @@ export function InkSea({ quiet }: { quiet: string }) {
 export function InkTouch() {
   const router = useRouter(), path = usePathname(), arrived = useRef<() => void>(() => {});
   useEffect(() => { arrived.current(); }, [path]);
+  // (once, as the scripts take the page over)
+  useLayoutEffect(() => queueMicrotask(typedEarly(document)), []);
   useEffect(() => {
     const root = document.querySelector<HTMLElement>(".ink-shell");
     if (!root) return;
-    const wet = mountWet(root), press = mountPress(), typing = mountTyping();
+    const wet = mountWet(root), press = mountPress(), typing = mountTyping(), sleep = mountRest(root);
     let rest = 0, stop = 0, calm: (() => void) | null = null, going: HTMLElement | null = null;
     const link = (e: Event) => {
       const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
@@ -175,7 +178,7 @@ export function InkTouch() {
     root.addEventListener("focusin", ahead);
     root.addEventListener("click", go);
     window.addEventListener("pageshow", clear);
-    return () => { wet(); press(); typing(); window.clearTimeout(rest); clear(); root.removeEventListener("pointerover", over); root.removeEventListener("pointerdown", ahead); root.removeEventListener("focusin", ahead); root.removeEventListener("click", go); window.removeEventListener("pageshow", clear); };
+    return () => { wet(); press(); typing(); sleep(); window.clearTimeout(rest); clear(); root.removeEventListener("pointerover", over); root.removeEventListener("pointerdown", ahead); root.removeEventListener("focusin", ahead); root.removeEventListener("click", go); window.removeEventListener("pageshow", clear); };
   }, [router]);
   return null;
 }

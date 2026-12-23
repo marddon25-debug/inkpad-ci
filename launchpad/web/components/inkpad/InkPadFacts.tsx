@@ -16,7 +16,7 @@ export function InkPadFactsTable() {
     ["Pool fee", f.v4Venue === true ? inkPoolFeeText(f.poolFeePpm) : "-"],
     ["Creator tax, up to", inkTaxCapText(f.taxCapBps, fmtBps)],
     ["Platform share of each new token's supply", fmtBps(f.platformSupplyBps)],
-    ["Platform share of creator tax", f.creatorTaxPlatformBps === null ? "-" : `${fmtBps(f.creatorTaxPlatformBps)} now, at most 50%`],
+    ["Platform share of creator tax", f.creatorTaxPlatformBps === null ? "-" : `${fmtBps(f.creatorTaxPlatformBps)} now. The platform can change it, and who is paid`],
   ];
   return (
     <dl className="divide-y divide-white/[0.06]" data-ink-facts>
