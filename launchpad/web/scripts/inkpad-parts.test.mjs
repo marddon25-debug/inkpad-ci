@@ -87,8 +87,8 @@ test("the last page of all leans on nothing that may be missing, and claims noth
   assert.match(read("app/global-error.tsx"), /<meta name="viewport" content="width=device-width/);
   const page = read("components/inkpad/InkLast.tsx");
   const frame = read("components/inkpad/InkPlain.tsx"), from = (t) => [...t.matchAll(/^import (?!type ).*from "([^"]+)";$/gm)].map((m) => m[1]);
-  assert.deepEqual(from(page), ["react", "@/lib/basePath", "./InkPlain"]);
-  assert.deepEqual(from(frame), []);
+  assert.deepEqual(from(page), ["react", "@/lib/basePath", "@/lib/inkpad/secrets", "./InkPlain"]);
+  for (const t of [frame, read("lib/inkpad/secrets.ts")]) assert.deepEqual(from(t), []); // (these two stand on their own)
   for (const t of [page, frame, read("app/not-found.tsx")]) assert.doesNotMatch(t, /nothing was sent|className|var\(--/i);
   assert.match(page, /Check your wallet first/);
   assert.match(page, /window\.location\.reload\(\)/);

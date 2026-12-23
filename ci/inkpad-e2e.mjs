@@ -166,7 +166,7 @@ const piecesOf = (secret) => {
 /** How many of these secrets (their pieces) stand in this text, whole or in part. */
 const secretsIn = (text, pieces) => { const low = text.toLowerCase(), plain = text.replace(/-/g, "+").replace(/_/g, "/"); return pieces.filter((p) => p.hex.some((x) => low.includes(x)) || p.as.some((x) => plain.includes(x))).length; };
 /** Everything this browser sends from now on: the address, what is in it, what stands above it. */
-const listen = (c, pg) => {
+const earOn = (c, pg) => {
   const ear = { n: 0, said: new Map(), hosts: () => [...new Set(ear.said.values())].filter(Boolean).sort(), with: (pieces) => [...ear.said].filter(([all]) => secretsIn(all, pieces) > 0).map(([, host]) => host) };
   const add = (u, all) => { let to = u; try { to = decodeURIComponent(u); } catch { /* as it is */ } ear.n++; ear.said.set(`${u}\n${to}\n${all}`, /^(https?|wss?):/.test(u) ? new URL(u).host : ""); };
   const on = (r) => add(r.url(), `${r.postDataBuffer()?.toString("latin1") ?? ""}\n${JSON.stringify(r.headers())}`), line = (w) => { add(w.url(), ""); w.on("framesent", (f) => add(w.url(), String(f.payload))); };
@@ -2295,7 +2295,7 @@ async function main() {
     check(!/Robinhood|BNB Chain|Base\b|Monad|Solana|Starknet|Sui\b|Aptos|TON\b/.test(deskText), "Bundler: no other chain is offered on the desk");
     await shot(page, "bundler");
     // (from here on every request is written down; what the wallets' keys are is known at the end, and then they are looked through)
-    const ear = listen(ctx, page), secrets = [], barred = [];
+    const ear = earOn(ctx, page), secrets = [], barred = [];
     page.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) barred.push(m.text().replace(/\s+/g, " ").slice(0, 220)); });
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(BASE).origin });
     // THE FULL ROUND on the fork: unlock, fund, buy, reload and unlock again, sell, sweep; balances read from the chain
