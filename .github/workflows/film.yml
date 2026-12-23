@@ -1,0 +1,48 @@
+name: film
+# INK Launcher's presentation film, drawn on a Mac with a graphics chip. Test pictures or the whole film, as ci/film/job.json says.
+# Nothing is published: the pictures are kept for one day as this run's files. Runs only on the side branches "film" and "film-…".
+on:
+  push: { branches: [film, "film-*"] }
+concurrency: { group: "inkpad-${{ github.ref_name }}", cancel-in-progress: true }
+permissions: { contents: read }
+defaults:
+  run:
+    shell: bash
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { jobs: "${{ steps.p.outputs.jobs }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "jobs=$(cat ci/film/job.json | tr -d '\n')" >> "$GITHUB_OUTPUT"
+  draw:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: { job: "${{ fromJSON(needs.plan.outputs.jobs) }}" }
+    name: ${{ matrix.job.name }}
+    runs-on: ${{ matrix.job.on || 'macos-15' }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: ci/film }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: the browser and the encoder
+        env: { CMDS: "${{ matrix.job.run }}", ANGLE: "${{ matrix.job.angle || 'metal' }}" }
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm i --no-audit --no-fund --loglevel=error playwright@1
+          case "$CMDS" in cap\ *) google-chrome --version; exit 0;; esac   # page pictures: the machine's own Chrome, nothing to download
+          if [ "$RUNNER_OS" = Linux ]; then case "$ANGLE" in vulkan) P=mesa-vulkan-drivers;; gl-egl) P="libegl1 libgl1-mesa-dri libegl-mesa0";; *) P=;; esac   # Mesa's drawing on the processor, with its wide instructions
+            timeout 90 sudo apt-get update -q -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- >/dev/null || true; which ffmpeg || P="$P ffmpeg"; [ -n "$P" ] && timeout 300 sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends $P >/dev/null; fi
+          if which google-chrome; then echo CHROME=chrome >> "$GITHUB_ENV"; else npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} --only-shell chromium >/dev/null; fi
+          which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet ffmpeg >/dev/null 2>&1; ffmpeg -version | head -1
+      - name: draw
+        env: { VK_DRIVER_FILES: "${{ matrix.job.angle == 'vulkan' && (runner.arch == 'ARM64' && '/usr/share/vulkan/icd.d/lvp_icd.aarch64.json' || '/usr/share/vulkan/icd.d/lvp_icd.x86_64.json') || '' }}", LIBGL_ALWAYS_SOFTWARE: "1", PW: "${{ runner.temp }}/pw", OUT: "${{ runner.temp }}/out", CMDS: "${{ matrix.job.run }}", ANGLE: "${{ matrix.job.angle || 'metal' }}" }
+        run: |
+          mkdir -p "$OUT"; while IFS= read -r l; do [ -n "$l" ] && { echo "== $l"; case "$l" in cap\ *) node ci/film/cap.mjs ${l#cap } "$OUT";; *) node ci/film/draw.mjs $l;; esac; }; done <<< "$CMDS"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with: { name: "film-${{ matrix.job.name }}", path: "${{ runner.temp }}/out", retention-days: 1 }
