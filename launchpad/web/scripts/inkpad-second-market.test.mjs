@@ -148,7 +148,7 @@ globalThis.fetch = async (input, init) => {
   if (Array.isArray(sent)) return json(sent.map((x) => ({ jsonrpc: "2.0", id: x.id, result: node(x) })));
   if (!q) return I.site ? I.site(url) : json({}, 404);
   if (I.nodes === "silent" || (I.logs === "silent" && q.method === "eth_getLogs")) return never(init);
-  await pause(I.slow || 120);
+  await pause(typeof I.slow === "function" ? I.slow(sent) : I.slow || 120);
   if (I.frozen) return never(init);
   return json({ jsonrpc: "2.0", id: q.id, result: node(q) });
 };
@@ -303,6 +303,12 @@ test("the market cap follows the number of tokens there are", async () => {
   await skip(120_000); const page = await s.inkTokenMarket(all[0]); near(page.row.cap, 2.5e6, 0.02); near(page.supply, 2.5e9);
   for (let i = 0; i < 4; i++) { await skip(620_000); await s.inkMarket(); await settled(); }
   await skip(30_000); near(row(await s.inkMarket(), all[1]).cap, 0.5e6, 0.02);
+});
+
+test("the very first list of a server that has just started counts the tokens there are now, not those there were when the site was built", async () => {
+  ink(); const all = busy(6); all.forEach((t) => said(t)); const s = await server(); // (the site is built here, with a billion of each)
+  I.tokens.get(all[0]).supply = 0.8e9; I.tokens.get(all[1]).supply = 1.25e9; I.slow = (q) => (JSON.stringify(q).includes("18160ddd") ? 600 : 120); // (six hundred of them are counted on Ink: that takes longer than the prices)
+  const first = await s.inkMarket(); near(row(first, all[0]).cap, 0.8e6, 0.02); near(row(first, all[1]).cap, 1.25e6, 0.02); near(row(first, all[2]).cap, 1e6, 0.02);
 });
 
 test("a coin that others are traded against has no volume and no liquidity of its own until all its pools were heard of", async () => {

@@ -221,13 +221,16 @@ const listen = oneOf(90_000, async (): Promise<void> => {
   board = { ...compose(board.of), at: board.at };
   behind(listenOn(asked));
 });
+/** How many of the list's tokens there are now is being read. */
+let counted: Promise<void> = Promise.resolve();
 /** A new board. The first one of all does not wait for DexScreener; later ones do, since the old one stands meanwhile. */
 const makeBoard = oneOf(90_000, async (): Promise<Board> => {
   const began = Date.now(), of = await standNow(), first = !board, asked = first ? [] : await listenFor(of.moved);
   if (board && board.at > began) return board; // (this one was given up, and another has been made since)
   board = compose(of);
   behind(first ? listen() : listenOn(asked));
-  behind(readSupplies(board.lines.map((l) => l.token), HALF_HOUR).catch((e) => console.warn("[ink] supplies unread:", (e as Error)?.message)));
+  counted = readSupplies(board.lines.map((l) => l.token), HALF_HOUR).catch((e) => console.warn("[ink] supplies unread:", (e as Error)?.message));
+  behind(counted);
   return board;
 });
 let next = 0;
@@ -279,7 +282,8 @@ const makeList = oneOf(40_000, async (): Promise<List> => {
   let b = await theBoard();
   // (the very first list: a moment for its volumes, never the time it takes when DexScreener is away)
   if (!list && b.unheard * 2 > b.of.moved.length) { await Promise.race([listen(), pause(2_500)]); b = board ?? b; }
-  const [now, young] = await Promise.all([statesOf(b.hot, true), launchedSince(b)]), dec = decimalsBy(b.of.cat), at = (p: PoolRow) => now.get(p);
+  // (and for how many of each token there are: the numbers that came with the site are as old as its build)
+  const [now, young] = await Promise.all([statesOf(b.hot, true), launchedSince(b), list ? null : Promise.race([counted, pause(1_500)])]), dec = decimalsBy(b.of.cat), at = (p: PoolRow) => now.get(p);
   const rows = b.lines.map((l) => { const t = l.token.address, price = priceBy(t, b.worth, at, dec); return lineOfList(l.token, price, l.before, b.worth.get(t)!); });
   const made: List = { at: Date.now(), of: b, eth: priceBy(WETH, b.worth, at, dec), rows: [...rows, ...young((c) => priceBy(c, b.worth, at, dec) ?? b.worth.get(c)?.usd ?? null)] };
   if (list && list.at > began) return list;
