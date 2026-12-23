@@ -1,0 +1,42 @@
+name: film-banner
+# The moving part of INK Launcher's wide header. Nothing is published: the pictures are kept for one day as this run's files.
+on:
+  push: { branches: ["film-banner*"] }
+concurrency: { group: "${{ github.ref_name }}", cancel-in-progress: true }
+permissions: { contents: read }
+defaults:
+  run:
+    shell: bash
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { jobs: "${{ steps.p.outputs.jobs }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "jobs=$(cat ci/film/job.json | tr -d '\n')" >> "$GITHUB_OUTPUT"
+  draw:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: { job: "${{ fromJSON(needs.plan.outputs.jobs) }}" }
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: the browser and the encoder
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm i --no-audit --no-fund --loglevel=error playwright@1
+          timeout 90 sudo apt-get update -q -o Acquire::http::Timeout=10 -o Acquire::Retries=4 -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- >/dev/null || true
+          P="libegl1 libgl1-mesa-dri libegl-mesa0"; which ffmpeg || P="$P ffmpeg"; for n in 1 2 3; do timeout 110 sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends -o Acquire::http::Timeout=10 -o Acquire::Retries=4 -o DPkg::Lock::Timeout=30 $P >/dev/null && break; done
+          if which google-chrome; then echo CHROME=chrome >> "$GITHUB_ENV"; else npx playwright install --with-deps --only-shell chromium >/dev/null; fi
+      - name: draw
+        env: { LIBGL_ALWAYS_SOFTWARE: "1", PW: "${{ runner.temp }}/pw", OUT: "${{ runner.temp }}/out", CMDS: "${{ matrix.job.run }}", SMOKE: "${{ matrix.job.smoke || '0' }}" }
+        run: |
+          mkdir -p "$OUT"; while IFS= read -r l; do [ -n "$l" ] && { echo "== $l"; node ci/film/frames.mjs $l; }; done <<< "$CMDS"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with: { name: "banner-${{ matrix.job.name }}", path: "${{ runner.temp }}/out", retention-days: 1, compression-level: 0 }
