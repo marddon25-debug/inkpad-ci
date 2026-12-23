@@ -911,6 +911,14 @@ async function main() {
       {
         const tick = page.locator(`[data-ink-ticker] a[href$="/token/${token}"]`);
         check((await tick.count()) >= 1, "Home: the price line under the header lists the launched token");
+        // (each coin of the line sits on a dark ground of its own: on the bare purple the violet ones went under. Measured on the page's brightest violet)
+        const bead = await tick.first().evaluate((el) => {
+          const lum = (c) => { const [r, g, b] = c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const num = (c) => (c.match(/[\d.]+/g) || []).map(Number), under = getComputedStyle(el, "::before"), [r, g, b, o = 1] = num(under.backgroundColor);
+          const ground = [r, g, b].map((v, i) => v * o + [98, 41, 230][i] * (1 - o)), price = num(getComputedStyle(el.querySelector(".num")).color).slice(0, 3);
+          return { ratio: Math.round(((lum(price) + 0.05) / (lum(ground) + 0.05)) * 10) / 10, round: parseFloat(under.borderRadius) >= 18, coin: Math.round(el.firstElementChild.getBoundingClientRect().width), high: Math.round(el.getBoundingClientRect().height) };
+        });
+        check(bead.ratio >= 7 && bead.round && bead.coin >= 24 && bead.high === 40, `Home: every coin of the price line stands out on a dark ground of its own (${JSON.stringify(bead)})`);
         check((await page.locator(`[data-ink-trend-row] a[href$="/token/${token}"]`).count()) >= 1, "Home: the Trending carousel carries the launched token");
         const bento = await page.locator("[data-ink-bento]").evaluateAll((els) => els.map((e) => [e.getAttribute("data-ink-bento"), e.getAttribute("href")]));
         const want = ["Launch a token", "Terminal", "Bundler", "Bridge", "Portfolio", "Tools", "Your launches"];

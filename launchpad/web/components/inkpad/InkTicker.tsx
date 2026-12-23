@@ -1,6 +1,6 @@
 "use client";
-// The moving price line under the header: every token with its coin and market cap. It waits under the pointer, and is
-// still (it scrolls by hand) for a reader who asked for less motion.
+// The moving price line under the header: every token with its coin and market cap, each in a dark bead of its own, so it
+// stands out on the purple. It waits under the pointer, and is still (it scrolls by hand) for a reader who asked for less motion.
 import Link from "next/link";
 import { useMemo } from "react";
 import clsx from "clsx";
@@ -24,10 +24,10 @@ export function InkTicker() {
             const href = inkTokenHref(t.address);
             if (!href) return null;
             return (
-              <Link key={`${c}${t.address}`} href={href} prefetch={false} tabIndex={c ? -1 : undefined} aria-hidden={c ? true : undefined} className="flex shrink-0 items-center gap-2 px-4 py-2 text-[13px] leading-none">
-                <InkFace address={t.address} symbol={t.symbol} logo={t.logo} size={20} alt={c ? "" : undefined} />
+              <Link key={`${c}${t.address}`} href={href} prefetch={false} tabIndex={c ? -1 : undefined} aria-hidden={c ? true : undefined} className="relative isolate flex shrink-0 items-center gap-[9px] text-[14px] leading-none">
+                <InkFace address={t.address} symbol={t.symbol} logo={t.logo} size={24} alt={c ? "" : undefined} />
                 <span className="font-bold text-fg"><bdi dir="ltr">{t.symbol || "-"}</bdi></span>
-                <span className="num text-mut">{capOf(t).text}</span>
+                <span className="num font-semibold text-[#dccdff]">{capOf(t).text}</span>
               </Link>
             );
           }))}

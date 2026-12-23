@@ -275,7 +275,8 @@ export async function steps({ p, S, rpc, connect, check, log, section, shot, spe
     const added = await p.run(() => window.__inkAdded.slice());
     check(added.length === 1 && added[0].chainId === "0x2105" && added[0].chainName === "Base" && added[0].nativeCurrency?.symbol === "ETH" && /^https:/.test(added[0].rpcUrls?.[0] ?? "") && /basescan\.org/.test(String(added[0].blockExplorerUrls)), `Into Ink: a wallet that has never heard of Base is told how to reach it (${JSON.stringify(added).slice(0, 220)})`);
     check((await asked()).length === 0, "Into Ink: nothing was asked for money yet");
-    const held = await text('[data-ink-bridge-held="from"]');
+    // (the page says "-" until the chain has answered, never 0: looked at once, this failed in a run where Base took a moment longer)
+    const held = await waitFor(async () => { const t = await text('[data-ink-bridge-held="from"]'); return /\d/.test(t) ? t : null; }, 20_000, "the balance on Base").catch(() => "-");
     check(/^(100|99\.9)/.test(held), `Into Ink: the balance on Base is beside the amount (${held} ETH)`);
     await shot?.("bridge-ready");
     const nonce = await count(BASE), before = await eth(INK), t0 = Date.now();
@@ -686,7 +687,7 @@ async function main() {
       await pg.locator("[data-ink-bridge-go]").first().click();
       const pick = pg.getByRole("button", { name: /MetaMask/ }).first();
       await waitFor(async () => { if (await pick.isVisible().catch(() => false)) await pick.click({ timeout: 5_000 }).catch(() => {}); return /[?&]from=10(:|%3A)ETH/.test(pg.url()); }, 60_000, "OP Mainnet to be chosen");
-      check(/1\.5/.test((await waitFor(() => d.peek('[data-ink-bridge-held="from"]'), 20_000, "its balance")).text), "Money elsewhere: a wallet whose ETH is on OP Mainnet starts from there, with its balance");
+      check(/1\.5/.test(await waitFor(async () => { const t = (await d.peek('[data-ink-bridge-held="from"]'))?.text ?? ""; return /\d/.test(t) ? t : null; }, 20_000, "its balance").catch(() => "-")), "Money elsewhere: a wallet whose ETH is on OP Mainnet starts from there, with its balance");
     } finally { await c.close(); }
   });
 
