@@ -150,6 +150,12 @@ const SHIM = ({ rpc, me, start, bare }) => {
 const OTHER_NAMES = new RegExp("\\b(UniPad|STARKPad|ZKPad|ElysPad|" + "ARC" + "Pad)\\b");
 let failures = 0;
 const check = (ok, what) => { log(`${ok ? "PASS" : "FAIL"} ${what}`); if (!ok) failures++; };
+/** For the log of a round of the Bundler that did not go through whole: how long it took and what the wallets were told, each reason once. */
+const whyNot = async (page, since) => {
+  const said = await page.locator('[data-desk-results] [data-leg="failed"] [title]').evaluateAll((els) => els.map((e) => e.getAttribute("title") || e.textContent || "?")).catch(() => []);
+  const times = new Map(); for (const x of said) times.set(x, (times.get(x) ?? 0) + 1);
+  log(`     after ${Math.round((Date.now() - since) / 1000)} s; ${times.size ? [...times].map(([x, n]) => `${n} x "${x}"`).join(", ") : "no wallet says that it failed"}`);
+};
 
 async function brandCheck(page, name) {
   // visible text only: comments, script bodies and hidden metadata are not what a visitor reads
@@ -319,6 +325,19 @@ async function main() {
       }
       log(`GAS ${what}: -`);
     } catch { log(`GAS ${what}: -`); }
+  };
+  /** What the network took from this wallet since a block. The fork charges some eighty times what Ink does (its node asks for
+   *  1 gwei on top), and a small sale by a costly way can bring less than that. */
+  const tollSince = async (from) => {
+    let sum = 0n;
+    for (let b = from + 1n, n = BigInt(await rpc("eth_blockNumber")); b <= n; b++) {
+      for (const x of (await rpc("eth_getBlockByNumber", ["0x" + b.toString(16), true])).transactions) {
+        if (x.from.toLowerCase() !== ME.toLowerCase()) continue;
+        const r = await rpc("eth_getTransactionReceipt", [x.hash]);
+        sum += BigInt(r.gasUsed) * BigInt(r.effectiveGasPrice) + BigInt(r.l1Fee ?? 0) + BigInt(r.operatorFee ?? 0);
+      }
+    }
+    return sum;
   };
   let clickedAt = 0;
   const trade = async (side, value, what = side) => {
@@ -1606,15 +1625,15 @@ async function main() {
       check(!!own && paid === due, `All of Ink: ${o.what}: ${byUni ? "the site's fee goes to its wallet, to the last unit" : "no site fee is taken"} (${paid} wei of ${due})`);
       for (const round of [1, 2]) {
         held = await bal(o.a, ME);
-        const eth = await pub.getBalance({ address: ME }), dec = Number(await pub.readContract({ address: o.a, abi: parseAbi(["function decimals() view returns (uint8)"]), functionName: "decimals" }));
+        const from = BigInt(await rpc("eth_blockNumber")), eth = await pub.getBalance({ address: ME }), dec = Number(await pub.readContract({ address: o.a, abi: parseAbi(["function decimals() view returns (uint8)"]), functionName: "decimals" }));
         await listen(page, "Sell $");
         await trade("sell", (Number(held / 10n ** BigInt(Math.max(0, dec - 6))) / 10 ** Math.min(6, dec) / 3).toFixed(4), `sell ${round}, ${o.what}`);
         const before = held;
         await through("sell", async () => (await bal(o.a, ME)) < before, `${o.what}: sale ${round}`, `${o.q} sold`);
         await landed(`sell ${round}, ${o.what}`);
         await page.waitForTimeout(1_200);
-        const h = await heard(page), got = (await pub.getBalance({ address: ME })) - eth;
-        check(got > 0n && (await bal(WETH, ME)) === 0n, `All of Ink: ${o.what}: sale ${round} brings plain ETH (${Number(got) / 1e18} ETH after network fees, wrapped ETH left: ${await bal(WETH, ME)})`);
+        const h = await heard(page), toll = await tollSince(from), got = (await pub.getBalance({ address: ME })) - eth + toll;
+        check(got > 0n && toll > 0n && (await bal(WETH, ME)) === 0n, `All of Ink: ${o.what}: sale ${round} brings plain ETH (${Number(got) / 1e18} ETH, and the network took ${Number(toll) / 1e18}; wrapped ETH left: ${await bal(WETH, ME)})`);
         // (a small exchange's own router is allowed exactly what is sold, each time)
         check(round === 1 ? h.n <= 3 && h.n >= 1 : h.n === (byUni ? 1 : 2), `All of Ink: ${o.what}: sale ${round} asks the wallet ${h.n} time(s) (${h.asks.join(", ")})`);
       }
@@ -2257,9 +2276,11 @@ async function main() {
         return desk.locator('label a[href*="/address/"]').evaluateAll((as) => as.map((a) => (a.getAttribute("href") || "").split("/address/")[1].split(/[?#/]/)[0]));
       };
       const landed = async (what) => {
+        const since = Date.now();
         await page.getByText(new RegExp(`Results · ${N} landed`)).first().waitFor({ timeout: 180_000 }).catch(() => {});
-        const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ");
-        check(new RegExp(`Results · ${N} landed$`).test(r.trim()), `Bundler ${what}: all ${N} wallets landed, none failed or left in flight (${r})`);
+        const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " "), whole = new RegExp(`Results · ${N} landed$`).test(r.trim());
+        check(whole, `Bundler ${what}: all ${N} wallets landed, none failed or left in flight (${r})`);
+        if (!whole) await whyNot(page, since);
         await page.waitForTimeout(1500);
       };
       const ws = await unlock();
@@ -2319,9 +2340,11 @@ async function main() {
         await desk.getByRole("button", { name: "Refresh", exact: true }).click();
         await page.waitForTimeout(2500);
         await desk.getByRole("button", { name: "Buy", exact: true }).first().click();
+        const since = Date.now();
         await page.getByText(new RegExp(`Results · ${N - 1} landed`)).first().waitFor({ timeout: 180_000 }).catch(() => {});
-        const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim();
-        check(new RegExp(`^Results · ${N - 1} landed · 1 (failed|sat out)$`).test(r), `Bundler part-way: ${N - 1} wallets bought and the one that cannot pay is reported, not hidden (${r})`);
+        const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim(), good = new RegExp(`^Results · ${N - 1} landed · 1 (failed|sat out)$`).test(r);
+        check(good, `Bundler part-way: ${N - 1} wallets bought and the one that cannot pay is reported, not hidden (${r})`);
+        if (!good) await whyNot(page, since);
         const wethOf = (a) => pub.readContract({ address: "0x4200000000000000000000000000000000000006", abi: erc20, functionName: "balanceOf", args: [a] });
         check((await eth(W3)) === 4n * 10n ** 13n && (await bal(token, W3)) === 0n && (await wethOf(W3)) === 0n, "Bundler part-way: that wallet spent nothing and holds no token and no WETH");
         await rpc("anvil_setBalance", [W3, "0x" + funded[2].toString(16)]);
@@ -2329,9 +2352,11 @@ async function main() {
         await desk.getByRole("button", { name: "Refresh", exact: true }).click();
         await desk.locator('label input[type="checkbox"]').nth(2).check();
         await desk.getByRole("button", { name: "Buy", exact: true }).first().click();
+        const again = Date.now();
         await page.getByText(/Results · 1 landed/).first().waitFor({ timeout: 120_000 }).catch(() => {});
-        const r2 = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim();
-        check(/^Results · 1 landed$/.test(r2) && (await bal(token, W3)) > 0n, `Bundler part-way: with its ETH back, a buy for that wallet alone lands (${r2})`);
+        const r2 = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim(), alone = /^Results · 1 landed$/.test(r2) && (await bal(token, W3)) > 0n;
+        check(alone, `Bundler part-way: with its ETH back, a buy for that wallet alone lands (${r2})`);
+        if (!alone) await whyNot(page, again);
         await desk.getByRole("button", { name: "None", exact: true }).click();
         await page.waitForTimeout(1000);
       }
@@ -2450,6 +2475,73 @@ async function main() {
       await back.click();
       check((await unlock()).join() === ws.join(), "Bundler: a second tap brings INK Launcher's own set back");
     } catch (e) { check(false, `Bundler: the full round ran to the end (${String(e?.message ?? e).slice(0, 300)})`); }
+    // The visitor's own wallets on the desk: two keys made here for this run, none is printed. They come in, trade there beside
+    // the others, are back after a reload with nothing but the wallet's signature, and leave when told to.
+    if (token) try {
+      const A = require("viem/accounts"), keys = [0, 1].map(() => A.generatePrivateKey()), own = keys.map((k) => A.privateKeyToAccount(k).address), eth = (a) => pub.getBalance({ address: a });
+      const desk = page.locator("[data-ink-bundle-desk]"), rows = desk.locator("label", { has: page.locator("[data-desk-own]") }), FEE_WALLET = "0xa6274c9b22C127143B201294EDdc51C344444444";
+      const names = () => rows.locator('a[href*="/address/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href").split("/address/")[1].split(/[?#/]/)[0]));
+      const same = (l) => [...l].sort().join() === [...own].sort().join(), press = (name) => desk.getByRole("button", { name, exact: true }).first().click({ timeout: 20_000 });
+      const each = (read, good, what) => waitFor(async () => { const v = await Promise.all(own.map(read)); return v.every(good) ? v : null; }, 120_000, what).catch(() => Promise.all(own.map(read)));
+      const there = () => waitFor(async () => { const l = await names(); return same(l) ? l : null; }, 60_000, "the imported wallets on the list").catch(names);
+      await page.goto(`${BASE}/ink/bundle?token=${token}`, { waitUntil: "networkidle" });
+      await desk.locator("[data-ink-own-open]").click({ timeout: 60_000 });
+      const field = desk.locator("[data-ink-own-keys]"), go = desk.locator("[data-ink-own-go]");
+      await field.fill(own.join("\n"));
+      const no = (await desk.locator("[data-ink-own-no]").innerText({ timeout: 10_000 }).catch(() => "")).trim();
+      check(/address/i.test(no) && (await go.isDisabled()), `Bundler import: a list of addresses is not taken for keys, and the page says so ("${no}")`);
+      await field.fill(keys.join("\n"));
+      const how = await field.evaluate((e) => ({ dots: getComputedStyle(e).webkitTextSecurity, off: [e.autocomplete, e.spellcheck].join() }));
+      check(how.dots === "disc" && how.off === "off,false" && /^Import 2 wallets$/.test((await go.innerText()).trim()), `Bundler import: two pasted keys are counted and shown as dots only (${JSON.stringify(how)}, "${(await go.innerText()).trim()}")`);
+      await go.click();
+      const got = await there();
+      check(same(got), `Bundler import: both wallets stand on the list, marked as imported (${got.join(", ") || "none"})`);
+      const plain = await page.evaluate((ks) => { const all = JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).toLowerCase(); return ks.filter((k) => all.includes(k.slice(2).toLowerCase())).length; }, keys);
+      check(plain === 0 && (await desk.locator("[data-ink-own-keys]").count()) === 0, `Bundler import: no key lies readable in the browser's storage, and the field is gone (${plain} readable)`);
+      // fund, buy and sell with these two alone
+      await press("Imported");
+      await desk.getByLabel("Amount per wallet").fill("0.02");
+      await press("Fund");
+      const paid = await each(eth, (b) => b === 20_000_000_000_000_000n, "the imported wallets funded");
+      check(paid.every((b) => b === 20_000_000_000_000_000n), `Bundler import: they are funded like the others (${paid.map((b) => formatEther(b)).join(", ")} ETH)`);
+      const fee0 = await eth(FEE_WALLET);
+      await press("Same amount");
+      await desk.getByLabel("Buy per wallet").fill("0.005");
+      await press("Buy");
+      const bags = await each((a) => bal(token, a), (h) => h > 0n, "the imported wallets' buys");
+      check(bags.every((h) => h > 0n), `Bundler import: both buy the token (${bags.map((h) => String(h / 10n ** 18n)).join(", ")})`);
+      const fee1 = await waitFor(async () => { const b = await eth(FEE_WALLET); return b > fee0 ? b : null; }, 20_000, "the 1% fee").catch(() => fee0);
+      check(fee1 - fee0 === 100_000_000_000_000n, `Bundler import: the same 1% fee on their buys (${formatEther(fee1 - fee0)} ETH for two buys of 0.005 ETH)`);
+      await desk.locator("[data-ink-own-open]").click();
+      await view(page, "bundler-own", "[data-ink-own]", 140);
+      await shot(page, "bundler-own-whole");
+      // a reload: the page has forgotten the keys, the browser keeps them under the wallet's signature
+      await page.reload({ waitUntil: "networkidle" });
+      check((await names()).length === 0, "Bundler import: before the wallet has signed nothing of them is shown");
+      await desk.getByRole("button", { name: /Unlock bundle wallets/i }).click({ timeout: 60_000 });
+      const back = await there();
+      check(same(back), `Bundler import: after a reload the wallet's signature brings both back (${back.join(", ") || "none"})`);
+      const before = await Promise.all(own.map(eth));
+      await press("Imported"); await press("100%"); await press("Sell");
+      const left = await each((a) => bal(token, a), (h) => h === 0n, "the imported wallets' sales");
+      const after = await each(eth, (b) => own.every((_, i) => b !== before[i]), "the ETH of the sales"), wrapped = await Promise.all(own.map((a) => bal("0x4200000000000000000000000000000000000006", a)));
+      check(left.every((h) => h === 0n) && after.every((b, i) => b > before[i]) && wrapped.every((w) => w === 0n), `Bundler import: both sell all of it for plain ETH (${after.map((b, i) => formatEther(b - before[i])).join(", ")} ETH)`);
+      const DEST = A.privateKeyToAccount(A.generatePrivateKey()).address;
+      await desk.getByLabel("Sweep destination").fill(DEST);
+      await press("Imported"); await press("Sweep");
+      const end = await each(eth, (b) => b < 3n * 10n ** 13n, "the imported wallets swept");
+      check(end.every((b) => b < 3n * 10n ** 13n) && (await eth(DEST)) > 0n, `Bundler import: they are swept like the others (${end.map((b) => formatEther(b)).join(", ")} ETH left)`);
+      // and forgotten, after a second press
+      await press("None");
+      await desk.locator("[data-ink-own-open]").click();
+      const forget = desk.locator("[data-ink-own-forget]");
+      await forget.click();
+      check((await names()).length === 2 && /key/i.test(await desk.locator("[data-ink-own-sure]").innerText().catch(() => "")), "Bundler import: the first press on forgetting them only says what it does");
+      await forget.click();
+      await waitFor(async () => (await names()).length === 0, 30_000, "the imported wallets forgotten").catch(() => {});
+      const kept = await page.evaluate(() => Object.entries({ ...localStorage }).filter(([k, v]) => k.startsWith("ink:bundle:own:") && /"ct"/.test(v)).length);
+      check((await names()).length === 0 && kept === 0, `Bundler import: once forgotten they are off the list and out of the browser (${kept} kept)`);
+    } catch (e) { check(false, `Bundler import: the round with imported wallets ran to the end (${String(e?.message ?? e).slice(0, 300)})`); }
   });
 
   await section("Portfolio", async () => {
@@ -2639,10 +2731,33 @@ async function main() {
   if (connected && token && process.env.INK_TARGET !== "fresh") await section("Tokens from before", async () => {
     const VENUE = "0xABA58478EccDEeD0d2399684fD45d9724173E8Ff", PM = "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32";
     const POOLED = "0x99C7A1C652Ee73379b0292318603de5636187743", CURVE = "0x432736fBdE322595f8CbAfa9EC4947aD96611d1B";
-    const all = ["0x27a9165A216545191aE86cAaA7eB2fD9E51A3CA4", POOLED, CURVE, "0xd4F06E0bba99C5a8BE3FC1019Ac416507DD9759E"];
+    const all = ["0x27a9165A216545191aE86cAaA7eB2fD9E51A3CA4", POOLED, CURVE, "0xd4F06E0bba99C5a8BE3FC1019Ac416507DD9759E"], SHOWN = "0x17057D3237Fb4848aF4b5822300b90eb253f7beF";
     const get = async (path) => (await fetch(`${BASE}${path}${path.includes("?") ? "&" : "?"}_=${Date.now()}`)).json();
     const listed = await waitFor(async () => { const l = ((await get("/api/tokens?chain=ink-mainnet&listed=1")).tokens ?? []).map((t) => t.address.toLowerCase()); return [...all, token].every((t) => l.includes(t.toLowerCase())) ? l : null; }, 90_000, "all of them in the list").catch(() => []);
-    check(listed.length >= 5, `Tokens from before: all four are in the list beside the new token (${listed.length} listed)`);
+    check(listed.length >= 5, `Tokens from before: the server still knows all four beside the new token (${listed.length} listed)`);
+    // (owner 2026-12-23) none of the four stands on a page's list; a page of its own each still has, and its address finds it
+    {
+      const linked = (where) => page.locator(`${where} a[href*="/token/0x"], ${where} a[href*="token=0x"]`).evaluateAll((as) => [...new Set(as.map((a) => /0x[0-9a-fA-F]{40}/.exec(a.getAttribute("href"))?.[0].toLowerCase()).filter(Boolean))]);
+      const old = (l) => all.filter((a) => l.includes(a.toLowerCase())).length, has = (l) => l.includes(token.toLowerCase());
+      for (const [what, path, where] of [["the home page", "/ink", "body"], ["the Bundler's list", "/ink/bundle", '[data-ink-bundle-desk] [data-ink-bundle-pick=""]']]) {
+        await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
+        const l = await waitFor(async () => { const x = await linked(path === "/ink" ? "body" : "[data-ink-bundle-desk]"); return has(x) ? x : null; }, 60_000, `${what} with the new token`).catch(() => []);
+        check(has(l) && old(l) === 0 && old(await linked(where)) === 0, `Tokens from before: ${what} lists the new token and none of the four (${l.length} tokens, ${old(l)} of the four)`);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`${BASE}/ink/terminal?t=${token}`, { waitUntil: "networkidle" });
+      const rows = () => page.locator("[data-ink-term-row]").evaluateAll((es) => es.map((e) => e.getAttribute("data-ink-term-row").toLowerCase())), here = page.getByRole("button", { name: "Launched here", exact: true });
+      if (await here.count()) await here.first().click();
+      const own = await waitFor(async () => { const x = await rows(); return x.includes(SHOWN.toLowerCase()) ? x : null; }, 60_000, "the terminal's own list").catch(rows);
+      check(has(own) && own.includes(SHOWN.toLowerCase()) && old(own) === 0, `Tokens from before: the terminal lists what was launched here without the four (${own.length} tokens, ${old(own)} of the four)`);
+      await page.locator("[data-ink-term-search]").fill(POOLED);
+      const found = await waitFor(async () => { const x = await rows(); return x.length === 1 && x[0] === POOLED.toLowerCase() ? x : null; }, 30_000, "one of them by its address").catch(rows);
+      check(found.length === 1 && old(found) === 1, `Tokens from before: whoever pastes the address of one finds it (${found.join(", ").slice(0, 100) || "nothing"})`);
+      await page.locator("[data-ink-term-search]").fill(SHOWN);
+      const by = await waitFor(async () => { const x = await rows(); return x.length === 1 && x[0] === SHOWN.toLowerCase() ? x : null; }, 30_000, "a listed one by its address").catch(rows);
+      check(by.length === 1, `Terminal: a token launched here is found by its address as the explorers write it (${by.length} found)`);
+      await page.setViewportSize({ width: 1280, height: 900 });
+    }
     check(listed.includes(token.toLowerCase()) && all.every((x) => listed.indexOf(x.toLowerCase()) > listed.indexOf(token.toLowerCase())), `Tokens from before: the new token is listed ahead of them (place ${listed.indexOf(token.toLowerCase()) + 1}; theirs ${all.map((x) => listed.indexOf(x.toLowerCase()) + 1).join(", ")})`);
     // the pool's own price, straight from the pool manager
     const onChain = async (t) => {
@@ -2652,10 +2767,10 @@ async function main() {
       const r = (Number(BigInt(word) & ((1n << 160n) - 1n)) / 2 ** 96) ** 2;
       return k.currency0.toLowerCase() === t.toLowerCase() ? r : 1 / r;
     };
-    for (const [t, kind] of [[POOLED, "pool"], [CURVE, "curve"]]) {
-      const tape = await waitFor(async () => { const l = (await get(`/api/token/${t}/trades?chain=ink-mainnet`)).trades ?? []; return l.length >= 4 ? l : null; }, 120_000, `the ${kind} token's trades`).catch(() => []);
-      check(tape.length >= 4, `Tokens from before: the ${kind} token lists its trades (${tape.length})`);
-      const want = kind === "pool" ? await onChain(t) : [...tape].sort((a, b) => a.time - b.time).at(-1)?.priceBase;
+    for (const [t, sort, least] of [[POOLED, "pool", 4], [CURVE, "curve", 4], [SHOWN, "listed", 1]]) {
+      const kind = sort, pooled = sort !== "curve", tape = await waitFor(async () => { const l = (await get(`/api/token/${t}/trades?chain=ink-mainnet`)).trades ?? []; return l.length >= least ? l : null; }, 120_000, `the ${kind} token's trades`).catch(() => []);
+      check(tape.length >= least, `Tokens from before: the ${kind} token lists its trades (${tape.length})`);
+      const want = pooled ? await onChain(t) : [...tape].sort((a, b) => a.time - b.time).at(-1)?.priceBase;
       const said = await waitFor(async () => { const x = (await get(`/api/token/${t}?chain=ink-mainnet`)).token; return x?.priceBase > 0 ? x.priceBase : null; }, 60_000, `the ${kind} token's price`).catch(() => 0);
       check(want > 0 && Math.abs(said / want - 1) < 0.005, `Tokens from before: the ${kind} token shows the chain's price (site ${said}, chain ${want})`);
       const liq = await waitFor(async () => { const m = (await get(`/api/token/${t}/market?chain=ink-mainnet`)).market; return m?.liquidityBase > 0 ? m : null; }, 60_000, `the ${kind} token's liquidity`).catch(() => null);
@@ -2674,12 +2789,13 @@ async function main() {
       await trade("buy", "0.01");
       await waitFor(async () => (await bal(t, ME)) > b0, 120_000, `buying the ${kind} token landed`);
       const buyAsks = await asksOf(page);
-      if (kind === "pool") check(buyAsks === 1, `Tokens from before: the pool token is bought with one confirmation (${buyAsks})`);
+      if (pooled) check(buyAsks === 1, `Tokens from before: the ${kind} token is bought with one confirmation (${buyAsks})`);
       else log(`NOTE Tokens from before: the ${kind} token's buy asked the wallet ${buyAsks} time(s)`);
-      const [cap1, line1] = await waitFor(async () => { const c = await caps(); return c[0] !== cap0 && c[0] === c[1] ? c : null; }, 5_000, "one market cap everywhere").catch(caps);
+      const shown = t === SHOWN, [cap1, line1] = await waitFor(async () => { const c = await caps(); return c[0] !== cap0 && (!shown || c[0] === c[1]) ? c : null; }, 5_000, "one market cap everywhere").catch(caps);
       // (a buy too small to move the figures it is written with proves nothing, and is not counted)
       if (cap1 === cap0) log(`NOTE Tokens from before: the buy did not move the ${kind} token's market cap (${cap0})`);
-      check(cap1 === line1 && /\d/.test(cap1), `Tokens from before: after the buy the price line says the ${kind} token's market cap as its page does (${cap0} before, page ${cap1}, line ${line1})`);
+      if (shown) check(cap1 === line1 && /\d/.test(cap1), `Tokens from before: after the buy the price line says the ${kind} token's market cap as its page does (${cap0} before, page ${cap1}, line ${line1})`);
+      else check(/\d/.test(cap1) && line1 === "", `Tokens from before: the ${kind} token's page says its market cap, and the price line does not name it (page ${cap1}, line "${line1}")`);
       b0 = await bal(t, ME);
       await trade("sell", formatEther(b0 / 2n));
       await waitFor(async () => (await bal(t, ME)) < b0, 120_000, `selling the ${kind} token landed`);

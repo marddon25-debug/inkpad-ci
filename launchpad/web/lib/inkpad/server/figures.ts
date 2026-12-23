@@ -6,7 +6,7 @@ import "server-only";
 import { getAddress } from "viem";
 import { INKPAD } from "../site";
 import { INK_DAY_S, inkSpan, type InkSpan } from "../board";
-import { inkBoardStat, type InkBoardStat } from "../boardStats";
+import { inkBoardStat, inkNoHolder, type InkBoardStat } from "../boardStats";
 import { within } from "../../within";
 import { isUnread, UNREAD_HOLDERS, UNREAD_LIQUIDITY, UNREAD_QUOTE_USD, UNREAD_TRADES } from "../../unread";
 import { clientsFor } from "../../server/client";
@@ -34,11 +34,6 @@ async function plumbing(): Promise<ReadonlySet<string>> {
   const venues = v4 ? [v4, ...(v4.before ?? [])].flatMap((v) => [v.pm, v.venue, v.hook]) : [];
   return new Set([c.addr.launchpad, c.addr.router, c.addr.locker, c.addr.weth, DEAD, ...pads, ...own, ...cut, ...venues].filter(Boolean).map((a) => a.toLowerCase()));
 }
-const apart = (skip: ReadonlySet<string>, t: TokenSummary) => {
-  const own = [t.address, t.pool, t.vault, t.quote].map((a) => a.toLowerCase());
-  return (a: string) => skip.has(a) || own.includes(a);
-};
-
 /** The pair coin in dollars, 0 when it is not known. */
 const rateOf = (t: TokenSummary) => (t.priceBase > 0 ? t.priceUsd / t.priceBase : 0);
 
@@ -72,7 +67,7 @@ export async function inkMarket(address: string): Promise<MarketData> {
   const around = plumbing(), tape = tapeOf(address);
   around.catch(() => {}); tape.catch(() => {});
   const t = await within(getToken(KEY, address), 9_000).catch(() => null);
-  const [held, rows] = t ? await Promise.all([soon<InkHolders | null>(around.then((skip) => inkHolders(address, apart(skip, t), 12))), soon(tape)]) : [null, null];
+  const [held, rows] = t ? await Promise.all([soon<InkHolders | null>(around.then((skip) => inkHolders(address, inkNoHolder(skip, t), 12))), soon(tape)]) : [null, null];
   const priceBase = t?.priceBase ?? 0, quoteUsd = t ? rateOf(t) : 0, day = rows && dayOf(rows, Math.floor(Date.now() / 1000)), liq = t ? liquidityOf(t) : null;
   const pct = (raw: bigint) => (Number(raw / 10n ** 12n) / 1e6 / SUPPLY) * 100;
   const unread = [
@@ -105,7 +100,7 @@ export async function inkBoard(list: Promise<readonly TokenSummary[]>): Promise<
   const [tokens, skip] = await Promise.all([list, around]), now = Math.floor(Date.now() / 1000);
   const stats: Record<string, InkBoardStat> = {};
   await Promise.all(tokens.map(async (t) => {
-    const [held, rows] = await Promise.all([skip ? inkHolders(t.address, apart(skip, t), 0).catch(() => null) : null, tapeOf(t.address).catch(() => null)]);
+    const [held, rows] = await Promise.all([skip ? inkHolders(t.address, inkNoHolder(skip, t), 0).catch(() => null) : null, tapeOf(t.address).catch(() => null)]);
     const day = rows && dayOf(rows, now), usd = rateOf(t);
     stats[t.address.toLowerCase()] = inkBoardStat({
       volume24hUsd: (day?.volumeBase ?? 0) * usd, holders: held?.count ?? 0, priceChange24hPct: day?.changePct ?? NaN, tradesUnread: !day, holdersUnread: !held,

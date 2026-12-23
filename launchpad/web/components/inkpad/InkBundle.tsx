@@ -27,11 +27,11 @@ export function InkBundle() {
   const others = useCallback((t: TokenSummary) => bundleable(t) && !(me && launchedBy([t], me).length > 0), [me]);
   return (
     <div className="space-y-5" data-ink-bundle-desk>
-      <InkPageHead icon="stack" title="Many wallets," accent="one click." chips={["Up to 300 wallets", "1% on buys and sells"]} className="mx-auto w-full max-w-[1100px]" />
+      <InkPageHead icon="stack" title="Many wallets," accent="one click." chips={["Up to 300 wallets", "1% on buys and sells", "Import your own"]} className="mx-auto w-full max-w-[1100px]" />
       {/* (keyed by the token: the desk reads it once, when it opens) */}
       <Desk key={initialToken ?? ""} chain={INKPAD.chainKey} initialToken={initialToken} only />
       {initialToken ? null : <>
-        <InkPick title="Your launches" href={inDesk} only={mine} wide className="mx-auto w-full max-w-[1100px]" data-ink-bundle-pick="mine" />
+        <InkPick title="Your launches" href={inDesk} only={mine} every wide className="mx-auto w-full max-w-[1100px]" data-ink-bundle-pick="mine" />
         <InkPick title="Pick a token" href={inDesk} only={others} wide className="mx-auto w-full max-w-[1100px]" data-ink-bundle-pick="" />
       </>}
     </div>

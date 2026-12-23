@@ -26,7 +26,7 @@ import { INKPAD } from "@/lib/inkpad/site";
 import { WETH } from "@/lib/inkpad/swap/route";
 import { ownRow, rowsIn, widestJump } from "@/lib/inkpad/swap/rows";
 import { worthUsing, type Trial } from "@/lib/inkpad/swap/tried";
-import { works } from "@/lib/inkpad/swap/works";
+import { DEAR, works } from "@/lib/inkpad/swap/works";
 import type { Traded } from "@/lib/inkpad/swap/client";
 import { ageOf, anyWindows, mainPriced } from "@/lib/inkpad/terminal";
 import { part } from "@/lib/inkpad/parts";
@@ -43,8 +43,6 @@ const TokenChart = dynamic(() => part(() => import("@/components/TokenChart")).t
 const InkTradeBox = dynamic(() => part(() => import("./InkTradeBox")).then((m) => m.InkTradeBox), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full !rounded-[30px]" /> });
 
 const TAPE = 60, DAY = 86_400;
-/** A round trip that leaves less than this of the money says so. */
-const DEAR = 0.75;
 
 /** What the page has read, for the list beside it: the two never say different things. */
 export interface InkSeen { address: string; price: number; change: number | null; cap: number | null; volume: number | null }

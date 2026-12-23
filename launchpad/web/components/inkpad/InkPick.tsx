@@ -8,10 +8,10 @@ import type { TokenSummary } from "@/components/TokenCard";
 import { inkSort } from "@/lib/inkpad/board";
 import { InkFace, capOf, useInkTokens, volOf } from "./InkToken";
 
-export function InkPick({ title, href, only, max = 12, wide, className, ...rest }: {
-  title: string; href: (address: string) => string | null; only?: (t: TokenSummary) => boolean; max?: number; wide?: boolean; className?: string; [data: `data-${string}`]: string | undefined;
+export function InkPick({ title, href, only, every, max = 12, wide, className, ...rest }: {
+  title: string; href: (address: string) => string | null; only?: (t: TokenSummary) => boolean; /** with those that stand on no list */ every?: boolean; max?: number; wide?: boolean; className?: string; [data: `data-${string}`]: string | undefined;
 }) {
-  const { tokens } = useInkTokens();
+  const { tokens } = useInkTokens(every);
   const list = useMemo(() => inkSort((tokens ?? []).filter((t) => !only || only(t)), "volume").slice(0, max), [tokens, only, max]);
   if (!list.length) return null;
   return (

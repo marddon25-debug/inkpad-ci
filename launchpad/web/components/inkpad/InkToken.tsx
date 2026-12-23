@@ -8,6 +8,7 @@ import { RemoteImg } from "@/components/TokenAvatar";
 import type { TokenSummary } from "@/components/TokenCard";
 import { fmtCompact, fmtUsdCompact } from "@/lib/format";
 import { readUsd } from "@/lib/usd";
+import { inkListed } from "@/lib/inkpad/hidden";
 import { isPicture, pictureAt } from "@/lib/inkpad/market";
 import { launchWatch, type LaunchWatch } from "@/lib/inkpad/justLaunched";
 import { inkLentEdition, onInkLent, withInkLent } from "@/lib/inkpad/lent";
@@ -37,19 +38,20 @@ function launches(): LaunchWatch<TokenSummary> {
 }
 
 /** One feed for the price line, the carousel and the board: the same two reads, so one request each however many of
- *  them are on the page. The board's figures (24 h volume and change, holders, launch time) join the token list. */
-export function useInkTokens(): { tokens: TokenSummary[] | null; error: string } {
+ *  them are on the page. The board's figures (24 h volume and change, holders, launch time) join the token list.
+ *  `every`: with those that stand on no list (lib/inkpad/hidden.ts), for what somebody holds, has launched or asks for by address. */
+export function useInkTokens(every = false): { tokens: TokenSummary[] | null; error: string } {
   const cfg = inkChain();
   const { data, error } = usePoll<{ tokens: TokenSummary[]; error?: string }>(cfg ? inkApi.tokens() : null, { every: 30_000, persist: true });
   const board = usePoll<{ stats: Record<string, BoardStat> }>(cfg ? withBase("/api/ink-board") : null, { every: 30_000, persist: true });
   // (and the figures a token's own page has just read go before the list's older ones)
   const lent = useSyncExternalStore(onInkLent, inkLentEdition, () => 0), born = launches(), news = useSyncExternalStore(born.on, born.edition, () => 0);
   const tokens = useMemo(() => {
-    const list = data?.tokens ? born.into(data.tokens) : null, st = board.data?.stats;
+    const all = data?.tokens ? born.into(data.tokens) : null, list = all && !every ? inkListed(all) : all, st = board.data?.stats;
     if (!list) return list;
     return withInkLent(!st ? list : list.map((t) => { const x = st[t.address.toLowerCase()]; return x ? ({ ...t, stats: { ...(t.stats ?? {}), ...x } as unknown as TokenSummary["stats"] } as TokenSummary) : t; }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `lent` says when the lent figures changed, `news` when something was launched
-  }, [data?.tokens, board.data?.stats, lent, news]);
+  }, [data?.tokens, board.data?.stats, lent, news, every]);
   return { tokens, error: error ?? "" };
 }
 

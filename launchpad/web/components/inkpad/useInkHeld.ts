@@ -42,7 +42,7 @@ export function useInkHeld(address: string | null | undefined): { held: ReturnTy
   const owner = address?.toLowerCase() ?? "", [, bump] = useState(0);
   const { data, error } = usePoll<InkWallet>(owner ? withBase(`/api/wallet?chain=${encodeURIComponent(INKPAD.chainKey)}&address=${address}`) : null, { every: 20_000 });
   // the prices: the same feeds the board and the terminal show (the wallet read has balances only)
-  const { tokens: feed } = useInkTokens(), market = useInkMarket(), rows = market.rows, now = useRef(rows), ready = !!rows;
+  const { tokens: feed } = useInkTokens(true), market = useInkMarket(), rows = market.rows, now = useRef(rows), ready = !!rows;
   now.current = rows;
   useEffect(() => {
     if (!owner || !ready) return;

@@ -235,7 +235,7 @@ export function searchTokens<T extends { symbol: string; name: string; address: 
   const byAddress = /^0x[0-9a-f]{3,40}$/.test(q), hits: { t: T; r: number }[] = [];
   for (const t of rows) {
     const s = typable(t.symbol), n = typable(t.name);
-    const r = byAddress ? (t.address.startsWith(q) ? 0 : -1) : s === q || n === q ? 0 : s.startsWith(q) ? 1 : n.startsWith(q) ? 2 : q.length > 1 && s.includes(q) ? 3 : q.length > 1 && n.includes(q) ? 4 : -1;
+    const r = byAddress ? (t.address.toLowerCase().startsWith(q) ? 0 : -1) : s === q || n === q ? 0 : s.startsWith(q) ? 1 : n.startsWith(q) ? 2 : q.length > 1 && s.includes(q) ? 3 : q.length > 1 && n.includes(q) ? 4 : -1;
     if (r >= 0) hits.push({ t, r: Math.log10(1 + Math.min(1e9, Math.max(0, depth(t)))) - r * 0.7 });
   }
   return hits.sort((x, y) => y.r - x.r).slice(0, most).map((h) => h.t);

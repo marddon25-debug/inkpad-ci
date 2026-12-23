@@ -3,7 +3,7 @@
 // go back to the platform defaults, bring any old wallet back (archived ones, or any derived #number), import your own
 // keys, and see every archived wallet with what it still holds - sweep it or copy its key. Shared by the Arc dashboard
 // and the multi-chain page; the parent owns the money paths and passes them in.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { idLabel, type WalletId } from "@/lib/bundleWalletSet";
 import { CaretDown, Copy } from "@/components/icons";
 
@@ -24,6 +24,8 @@ export function BundleWalletManager(p: {
   quoteSymbol: string; tokenSymbol: string;
   /** Import your own wallets by key (Arc). Omit to hide. */
   importer?: { onImport: (text: string) => void; remember: boolean; setRemember: (on: boolean) => void };
+  /** a site's own part of this step (INK Launcher: the visitor's own wallets) */
+  children?: ReactNode;
 }) {
   const [addN, setAddN] = useState("5");
   const [num, setNum] = useState("");
@@ -60,6 +62,7 @@ export function BundleWalletManager(p: {
         <button onClick={() => { const k = n(num); if (k >= 1) p.onRestoreNumber(k); setNum(""); }} disabled={p.busy || !room || n(num) < 1} className={btn}>Add</button>
       </div>
       {!!p.missingKeys && <p className="text-[11px] text-warn">{p.missingKeys} imported wallet{p.missingKeys === 1 ? "" : "s"} need{p.missingKeys === 1 ? "s" : ""} its key again (Import)</p>}
+      {p.children}
 
       {p.importer && (
         <div className="space-y-1.5">

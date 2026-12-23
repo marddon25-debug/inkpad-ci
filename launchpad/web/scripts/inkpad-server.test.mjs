@@ -178,6 +178,10 @@ test("INK's own figures: unknown stays unknown", async () => {
   const m = { volume24hUsd: 120, holders: 7, priceChange24hPct: 3, tradesUnread: false, holdersUnread: false };
   assert.equal(inkBoardStat(m, 1).volume24hUsd, 120);
   assert.deepEqual(inkBoardStat({ ...m, volume24hUsd: 0, usdUnread: true }, 1), { volume24hUsd: null, holders: 7, createdAt: 1, changePct: 3 });
+  // (the pads, the pool and the platform's wallets are no holders; whoever launched the token is one, also with a wallet of the platform's)
+  const { inkNoHolder } = await import("../lib/inkpad/boardStats.ts"), at = (c) => `0x${c.repeat(40)}`, t = { address: at("A"), pool: at("B"), vault: at("0"), quote: at("4"), creator: at("C") };
+  const left = (creator) => ["a", "b", "4", "c", "d", "e"].filter((x) => inkNoHolder(new Set([at("c"), at("d")]), { ...t, creator })(at(x))).join("");
+  assert.equal(left(at("C")), "ab4d"); assert.equal(left(at("E")), "ab4cd");
   const { inkPortfolioRows } = await import("../lib/inkpad/portfolio.ts");
   const w = { ethBalance: 1, wethBalance: 0, holdings: [] }, px = { usd: {}, ethUsd: 3000 };
   assert.equal(inkPortfolioRows(w, px).ethUsd, 3000);

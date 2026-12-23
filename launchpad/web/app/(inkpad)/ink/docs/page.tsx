@@ -87,7 +87,7 @@ export default function InkDocsPage() {
       <section className="space-y-3">
         <h2 className={H2}>Bundle wallets</h2>
         <p className={P}>
-          The <Link href="/ink/bundle" prefetch={false} className="font-semibold text-acc hover:underline">Bundler</Link> makes its wallets from a signature of your own wallet, so the same wallet opens them on every device. Wallets you miss there may come from an earlier signature: <Link href="/ink/bundle?old=1" prefetch={false} className="font-semibold text-acc hover:underline">open the earlier ones</Link>.
+          The <Link href="/ink/bundle" prefetch={false} className="font-semibold text-acc hover:underline">Bundler</Link> makes its wallets from a signature of your own wallet, so the same wallet opens them on every device. You can also import wallets you have by their private keys: they are tied to the address that imported them and kept encrypted in that browser only, so keep your own copy of the keys. Wallets you miss there may come from an earlier signature: <Link href="/ink/bundle?old=1" prefetch={false} className="font-semibold text-acc hover:underline">open the earlier ones</Link>.
         </p>
       </section>
 

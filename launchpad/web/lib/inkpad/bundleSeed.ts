@@ -37,11 +37,16 @@ const opened = new Map<string, InkSeed>(), chosen = new Map<string, Hex>();
 /** Forget what was unlocked: the wallet was changed or disconnected. */
 export function forgetInkSeeds(): void { opened.clear(); chosen.clear(); }
 
+const placeOf = (owner: string, text: string) => `${owner.toLowerCase()}:${keccak256(toHex(text)).slice(2, 10)}`;
+/** The seed of a signature this page has been given already, however the wallet wrote it: the same for every token. What the
+ *  visitor's own wallets are locked with (./ownWallets.ts). null: it has not been asked for yet. */
+export const inkSeedAtHand = (owner: string, text: string): Hex | null => opened.get(placeOf(owner, text))?.seed ?? null;
+
 /** The seed of one token's bundle wallets, unlocked once per page. `list`: the key this browser keeps that token's list of
  *  wallets under. `held`: whether the wallets of a seed hold anything on the chain; it throws when that could not be read, and
  *  then nothing is opened. `asking`: which signature of how many the wallet is asked for. */
 export async function inkBundleSeed(o: { owner: string; text: string; list: string; held: (seed: Hex) => Promise<boolean>; asking?: (n: number, of: number) => void }): Promise<Hex> {
-  const owner = o.owner.toLowerCase(), at = `${owner}:${keccak256(toHex(o.text)).slice(2, 10)}`, markAt = `ink:bundle:signature:${at}`;
+  const owner = o.owner.toLowerCase(), at = placeOf(owner, o.text), markAt = `ink:bundle:signature:${at}`;
   let s = opened.get(at);
   if (!s) {
     const mark = kept(markAt), of = mark ? 1 : 2;

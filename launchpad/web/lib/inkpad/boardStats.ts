@@ -18,3 +18,11 @@ export function inkBoardStat(
     createdAt: createdAt && createdAt > 0 ? createdAt : null,
   };
 }
+
+/** Which addresses (lower case) do not count as holders of `t`: `plumbing` (the pads, the pool manager, the platform's own
+ *  wallets) and the token's own contracts. The wallet that launched it counts when it holds some, also when it is one of the
+ *  platform's: those tokens were bought. */
+export function inkNoHolder(plumbing: ReadonlySet<string>, t: { address: string; pool: string; vault: string; quote: string; creator: string }): (address: string) => boolean {
+  const own = [t.address, t.pool, t.vault, t.quote].map((a) => a.toLowerCase()), maker = t.creator.toLowerCase();
+  return (a) => own.includes(a) || (a !== maker && plumbing.has(a));
+}

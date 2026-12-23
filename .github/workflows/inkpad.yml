@@ -128,7 +128,7 @@ jobs:
           ln -s $RUNNER_TEMP/v/node_modules launchpad/web/node_modules
       - name: a fork of Ink as it is now
         run: |
-          (anvil --fork-url https://rpc-qnd.inkonchain.com --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil.log 2>&1 &)
+          (anvil --fork-url https://ink.gateway.tenderly.co --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil.log 2>&1 &)
           for i in $(seq 1 60); do cast block-number --rpc-url $INK_FORK_RPC >/dev/null 2>&1 && break; sleep 2; done
           [[ "$(cast chain-id --rpc-url $INK_FORK_RPC)" == 57073 ]]
       - name: bought and sold, every kind of way
@@ -312,7 +312,7 @@ jobs:
         with: { node-version-file: launchpad/web/.nvmrc }
       - name: forks of Ink and Base as they are now
         run: |
-          (anvil --fork-url https://rpc-qnd.inkonchain.com --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-ink.log 2>&1 &)
+          (anvil --fork-url https://ink.gateway.tenderly.co --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-ink.log 2>&1 &)
           (anvil --fork-url https://base-rpc.publicnode.com --port 8651 --chain-id 8453 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-base.log 2>&1 &)
           for P in 8641 8651; do for i in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:$P >/dev/null 2>&1 && break; sleep 2; done; done
           [[ "$(cast chain-id --rpc-url http://127.0.0.1:8641)" == 57073 && "$(cast chain-id --rpc-url http://127.0.0.1:8651)" == 8453 ]]
@@ -394,7 +394,7 @@ jobs:
       - name: a fork of Ink as it is now, with the LIVE contracts (nothing deployed)
         if: ${{ matrix.target == 'live' }}
         run: |
-          (anvil --fork-url https://rpc-qnd.inkonchain.com --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-live.log 2>&1 &)
+          (anvil --fork-url https://ink.gateway.tenderly.co --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-live.log 2>&1 &)
           for i in $(seq 1 60); do cast block-number --rpc-url $INK_FORK_RPC >/dev/null 2>&1 && break; sleep 2; done
           [[ "$(cast chain-id --rpc-url $INK_FORK_RPC)" == 57073 ]]
           cp ci/live-manifest.env $RUNNER_TEMP/ink-manifest.env

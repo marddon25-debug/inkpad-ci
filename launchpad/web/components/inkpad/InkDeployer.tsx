@@ -99,7 +99,7 @@ export function useInkStop(ready: boolean) {
 
 /** The tokens this wallet launched, newest first, with the tools that work on each. */
 export function InkYours() {
-  const { address, isConnected } = useAccount(), { tokens, error } = useInkTokens();
+  const { address, isConnected } = useAccount(), { tokens, error } = useInkTokens(true);
   const mine = useMemo(() => (tokens && address ? launchedBy(tokens, address) : null), [tokens, address]);
   return (
     <div id="yours" className="scroll-mt-24 space-y-3" data-ink-yours>

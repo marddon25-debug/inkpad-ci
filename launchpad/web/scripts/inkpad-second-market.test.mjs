@@ -431,15 +431,15 @@ test("a way that no node played is asked for again at once: a worse one is not o
   const way = (n) => ({ via: "v2", token: addr(0xe1), router: addr(9), pair: addr(n), path: [WETH, addr(0xe1)] }), ways = [way(1), way(2), way(3)];
   // `back`: what each way brings back, by its place; null: refused. `silent`: which of them no node plays, turn by turn
   const run = async (back, silent, ms = 40_000) => {
-    ink(); const turns = [], seen = [];
+    ink(); const turns = [], seen = [], when = []; // (`when`: after how many turns each of `seen` was offered)
     globalThis.__testWays = async (routes) => {
       const n = turns.length, at = routes.map((r) => ways.findIndex((w) => w.pair === r.pair)), heard = at.filter((i) => !silent(n, i));
       turns.push(at.join("")); await pause(100);
       if (!heard.length) throw new Error("The node did not play the trade.");
       return heard.map((i) => ({ route: { ...ways[i] }, buys: back[i] !== null, back: back[i], no: back[i] === null ? "refused" : "" }));
     };
-    const m = { ...pageOf(pool({ token: token(addr(0xe1), "WAYS") })), ways }, { now, end } = await hook("useInkMarket", (M) => { const t = M.useInkTrials(m), s = t && t.map((x) => ways.findIndex((w) => w.pair === x.route.pair)).join(""); if (s !== null && s !== seen.at(-1)) seen.push(s); return t; });
-    await pause(ms); end(); return { turns, seen, now: now() };
+    const m = { ...pageOf(pool({ token: token(addr(0xe1), "WAYS") })), ways }, { now, end } = await hook("useInkMarket", (M) => { const t = M.useInkTrials(m), s = t && t.map((x) => ways.findIndex((w) => w.pair === x.route.pair)).join(""); if (s !== null && s !== seen.at(-1)) { seen.push(s); when.push(turns.length); } return t; });
+    await pause(ms); end(); return { turns, seen, when, now: now() };
   };
   // the deepest one is not played at first: the page goes on testing for a second, and then has all of them
   let r = await run([0.9, 0.5, 0.4], (n, i) => n === 0 && i === 0, 5_000);
@@ -447,9 +447,16 @@ test("a way that no node played is asked for again at once: a worse one is not o
   // a smaller one is not played at first: what works is offered at once
   r = await run([0.9, 0.5, 0.4], (n, i) => n === 0 && i === 2, 5_000);
   assert.deepEqual(r.turns, ["012", "2"]); assert.deepEqual(r.seen, ["01", "012"]);
-  // the deepest one never answers: the others are offered from the second look on, and it is asked for a few times, then once a minute
+  // the deepest one never answers: another that costs little is offered from the second look on, and the deepest is asked for a few
+  // times, then once a minute
+  r = await run([0.9, 0.85, 0.4], (n, i) => i === 0, 50_000);
+  assert.deepEqual(r.seen, ["12"]); assert.deepEqual(r.when, [2]); assert.ok(r.turns.length >= 5 && r.turns.length <= 7, `${r.turns.length} turns`); assert.deepEqual(r.turns.slice(1), r.turns.slice(1).map(() => "0"));
+  // it never answers, and the others keep half of the money: they are not offered before it was asked for in vain six times
   r = await run([0.9, 0.5, 0.4], (n, i) => i === 0, 50_000);
-  assert.deepEqual(r.seen, ["12"]); assert.ok(r.turns.length >= 5 && r.turns.length <= 7, `${r.turns.length} turns`); assert.deepEqual(r.turns.slice(1), r.turns.slice(1).map(() => "0"));
+  assert.deepEqual(r.seen, ["12"]); assert.deepEqual(r.when, [6], "a way that keeps half of the money was offered while the good one was still awaited");
+  // it answers at the third asking: nobody has been offered less in the meantime
+  r = await run([0.9, 0.5, 0.4], (n, i) => n < 2 && i === 0, 12_000);
+  assert.deepEqual(r.turns, ["012", "0", "0"]); assert.deepEqual(r.seen, ["012"]); assert.equal(r.now[0].back, 0.9);
   // two of them say no and one says nothing: that is no "no" yet
   r = await run([null, 0.7, null], (n, i) => n < 2 && i === 1, 8_000);
   assert.deepEqual(r.seen, ["012"]); assert.equal(r.now[1].back, 0.7);
@@ -596,4 +603,22 @@ test("on the page of a token launched here a trade counts as soon as it lands: t
   bought(p, headNow() + 1); await until(() => trades() === "501", () => `${trades()} trades`, 6_000); await until(() => asks(page) > n, "the figures behind it", 13_000);
   const box = X.all(h).find((e) => e.props?.onDone && e.props.ways !== undefined), hash = bought(p, headNow(), { who: X.ME, tokens: 77 }); box.props.onDone({ hash, who: X.ME, time: Math.floor(Date.now() / 1000), receipt: { to: addr(0x99), logs: I.trades.filter((l) => l.transactionHash === hash) } }); await pause(100);
   assert.equal(trades(), "502"); assert.match(X.text(h), /77 OWN/); X.leave(h);
+});
+
+test("the four tokens from before $INKLAUNCH stand on no list; who asks for one by its address, holds it or launched it still finds it", async () => {
+  ink(); await skip(3_600_000); const OLD = ["0x99C7A1C652Ee73379b0292318603de5636187743", "0x27a9165A216545191aE86cAaA7eB2fD9E51A3CA4", "0x432736fBdE322595f8CbAfa9EC4947aD96611d1B", "0xd4F06E0bba99C5a8BE3FC1019Ac416507DD9759E"], NEW = "0x17057D3237Fb4848aF4b5822300b90eb253f7beF", x = addr(0xa01), told = listed(low(OLD[0]), { symbol: "launcher", depth: 900_000, volume: 9e6, born: BORN + 9_000 });
+  const mine = [...OLD, NEW].map((a, i) => ownToken(a, { name: `Launcher ${i}`, symbol: `LAUNCH${i}`, creator: X.ME, mode: "V3LP", createdAt: BORN + 1_000 + i }));
+  routes({ "/api/tokens": () => json({ tokens: mine }), "/api/ink-board": () => json({ stats: {} }), "/api/ink-market/search": () => json({ rows: packed(told) }), "/api/ink-market": () => json({ at: Date.now(), eth: ETH_USD, rows: packed(told, listed(x, { symbol: "LAUNCHX", depth: 90_000, volume: 10, born: BORN + 9_000 })) }) });
+  X.setAccount(X.ME); screen(true); const links = (h) => [...new Set(X.all(h).map((e) => /\/token\/(0x[0-9a-fA-F]{40})/.exec(e.props?.href ?? "")?.[1]).filter(Boolean).map(low))].sort(), all = mine.map((t) => low(t.address)).sort();
+  for (const [file, name, props] of [["InkTicker", "InkTicker", {}], ["InkDiscover", "InkDiscover", {}], ["InkPick", "InkPick", { title: "Pick a token", href: (a) => `/ink/token/${a}` }]]) { const h = await X.draw(`components/inkpad/${file}.tsx`, name, props); await until(() => links(h).length, name); assert.deepEqual(links(h), [low(NEW)], name); X.leave(h); }
+  const yours = await X.draw("components/inkpad/InkDeployer.tsx", "InkYours"); await until(() => links(yours).length, "your launches"); assert.deepEqual(links(yours), all); X.leave(yours);
+  const own = await X.draw("components/inkpad/InkPick.tsx", "InkPick", { title: "Your launches", every: true, href: (a) => `/ink/token/${a}` }); await until(() => links(own).length, "his own in the Bundler"); assert.deepEqual(links(own), all); X.leave(own);
+  // (what the browser still has at first is the list of the test before: the terminal is opened again once it has this one)
+  const was = await X.draw("components/inkpad/InkTerminal.tsx", "InkTerminal"); await until(() => hooked(was, "data-ink-term-row").some((e) => e.props["data-ink-term-row"] === x), "this test's list", 30_000); X.leave(was);
+  const h = await X.draw("components/inkpad/InkTerminal.tsx", "InkTerminal"), rows = () => hooked(h, "data-ink-term-row").map((e) => low(e.props["data-ink-term-row"])), open = () => hooked(h, "data-ink-terminal")[0]?.props["data-ink-terminal"];
+  await until(() => open() !== "none" && [...rows()].sort().join() === [low(NEW), x].sort().join(), () => `the terminal's list: ${rows().join()}`, 30_000); assert.equal(open(), x, "the most traded one of all is a hidden one, and is not opened by itself either");
+  await X.press(h, "Launched here", 50); assert.deepEqual(rows(), [x, low(NEW)], "the open one stands on top of every list"); await X.type(h, "data-ink-term-search", "launch"); await pause(400); assert.deepEqual(rows(), [low(NEW)]); await X.press(h, "All of Ink", 50); await pause(400); assert.ok(!rows().some((a) => OLD.map(low).includes(a)), rows().join());
+  // (an address is pasted as the explorers write it, and the list has it in the same letters: found all the same)
+  await X.type(h, "data-ink-term-search", NEW); await until(() => rows().join() === low(NEW), () => `the token's own address finds ${rows().length} rows`, 5_000); await X.type(h, "data-ink-term-search", low(NEW).slice(0, 12)); await until(() => rows().join() === low(NEW), "the beginning of it", 5_000);
+  await X.type(h, "data-ink-term-search", OLD[0]); await until(() => rows().includes(low(OLD[0])), "it is found by its address"); assert.deepEqual(rows(), [low(OLD[0])]); X.leave(h); screen(false);
 });

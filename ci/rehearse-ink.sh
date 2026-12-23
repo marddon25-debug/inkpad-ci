@@ -15,6 +15,11 @@ cd $ROOT/launchpad/contracts/$K
 grep -rlI --exclude-dir=lib --exclude-dir=node_modules --exclude-dir=out --exclude-dir=cache /Users/shinshi/Desktop/Desktop/pushapp $ROOT/launchpad/contracts $ROOT/launchpad/web/scripts 2>/dev/null \
   | while read -r f; do perl -pi -e "s#/Users/shinshi/Desktop/Desktop/pushapp#$ROOT#g" "$f"; done   # (perl: the same on Linux and macOS)
 cp deploy.sh deploy-ci.sh
+# The fork reads the real chain through Tenderly's public gateway, rpc-qnd second: rpc-qnd refuses at 20 requests a second and the
+# fork then pauses 3 s and more. The Bundler's 19 buys at once took 27, 60, 61, 105 and 214 s on the fresh leg that way (at 214 s
+# most of them had run into their 40 s), and 20 s through Tenderly (2026-12-23). CI copy only.
+perl -0pi -e 's#(\nFORKSRC=\(.*?\n  ink-mainnet )https://rpc-qnd\.inkonchain\.com\n#$1"https://ink.gateway.tenderly.co https://rpc-qnd.inkonchain.com"\n#s' deploy-ci.sh
+grep -q 'ink-mainnet "https://ink.gateway.tenderly.co https://rpc-qnd.inkonchain.com"' deploy-ci.sh
 # Every smoke runs and every failure is listed (the kit stops at the first): a failed smoke is recorded, its log
 # tail printed, and the run goes on; the step still fails at the end if any did. Output filters never end a run.
 perl -pi -e 's/die "smoke v3 \$K \$3"/{ echo "FAILED: smoke v3 \$K \$3"; SMOKE_FAILED="\$SMOKE_FAILED v3:\$3"; return 0; }/; s/die "smoke \$S \$K"/{ echo "FAILED: smoke \$S\${FEE_BPS:+-\$FEE_BPS} \$K"; SMOKE_FAILED="\$SMOKE_FAILED \$S\${FEE_BPS:+-\$FEE_BPS}"; return 0; }/; s/(LC_ALL=C grep -a "SMOKE[^\n]*\| sed .s\/\^\/  \/.)$/$1 || true/; s/^(\s*)echo "SMOKE PASS \$K"$/$1if [[ -z \$SMOKE_FAILED ]]; then echo "SMOKE PASS \$K"; else echo "SMOKES FAILED \$K:\$SMOKE_FAILED"; fi/' deploy-ci.sh

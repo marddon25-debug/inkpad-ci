@@ -79,6 +79,8 @@ html[data-inkpad] .ink-picks > label > input:placeholder-shown { padding-right: 
 html[data-inkpad] .ink-picks > label > input:placeholder-shown + span { display: none; }
 html[data-inkpad] .ink-pick { min-height: 40px; border-radius: 999px; font-size: 13px; font-weight: 650; color: #fff; background: rgb(255 255 255 / 0.11); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13); transition: transform 0.45s cubic-bezier(0.2, 1.6, 0.35, 1), background-color 0.2s ease; }
 html[data-inkpad] .ink-pick:disabled { opacity: 0.5; }
+/* private keys being typed or pasted: dots, as in a password's field (what stands there before them is read as it is) */
+html[data-inkpad] .ink-secret:not(:placeholder-shown) { -webkit-text-security: disc; }
 html[data-inkpad] .ink-pick[aria-pressed="true"]:not(:disabled) { color: var(--ink-letter); background: var(--ink-milk); box-shadow: var(--ink-wet-edge); }
 @media (hover: hover) { html[data-inkpad] .ink-pick:hover:not(:disabled, [aria-pressed="true"]) { background: rgb(255 255 255 / 0.2); } }
 @media (pointer: coarse) { html[data-inkpad] :is(.ink-pick, .ink-picks > label > input) { height: 44px; min-height: 44px; } }

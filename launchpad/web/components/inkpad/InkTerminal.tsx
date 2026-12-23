@@ -11,6 +11,7 @@ import clsx from "clsx";
 import { Skeleton } from "@/components/ui";
 import { CaretDown, Search } from "@/components/icons";
 import { fmtUsd, fmtUsdCompact } from "@/lib/format";
+import { inkListed } from "@/lib/inkpad/hidden";
 import { heightsOf, queryOf, type MarketSort } from "@/lib/inkpad/market";
 import { ageOf, INK_TERMINAL_SORTS, inkTerminalPick, termRows, termSearch, termShown, termSort, type InkTermRow } from "@/lib/inkpad/terminal";
 import { INKPAD } from "@/lib/inkpad/site";
@@ -72,7 +73,7 @@ const beside = () => window.matchMedia(WIDE).matches;
 
 export function InkTerminal() {
   const cfg = inkChain();
-  const { tokens, error } = useInkTokens(), market = useInkMarket();
+  const { tokens, error } = useInkTokens(true), market = useInkMarket();
   const [q, setQ] = useState(""), [sort, setSort] = useState<MarketSort>("volume"), [place, setPlace] = useState<"all" | "own">("all");
   const [listOpen, setListOpen] = useState(false), drawn = useSyncExternalStore(turned, beside, () => true) || listOpen; // phones: the list is folded away under the picked token
   const own = place === "own", text = queryOf(q), { more, busy, failed } = useInkSearch(own ? "" : q);
@@ -85,7 +86,7 @@ export function InkTerminal() {
   const rows = useMemo(() => termRows(tokens, market.rows, market.eth), [tokens, market.rows, market.eth]);
   const list = useMemo(() => {
     if (!rows) return null;
-    const some = text ? termSearch(rows, more, text, own) : rows;
+    const some = inkListed(text ? termSearch(rows, more, text, own) : rows, text);
     return by ? termSort(some, by, own) : some;
   }, [rows, more, text, by, own]);
 
@@ -100,8 +101,9 @@ export function InkTerminal() {
   }, []);
   const whole = (market.rows !== null || !!market.error) && (tokens !== null || !!error);
   useEffect(() => {
-    if (open || !rows?.length || !(whole || waited) || inkTerminalPick(new URLSearchParams(window.location.search).get("t"))) return;
-    setOpen(low(termSort(rows, "volume")[0].address));
+    const first = inkListed(rows ?? []);
+    if (open || !first.length || !(whole || waited) || inkTerminalPick(new URLSearchParams(window.location.search).get("t"))) return;
+    setOpen(low(termSort(first, "volume")[0].address));
   }, [open, rows, whole, waited]);
 
   const listed = useMemo(() => (open ? rows?.find((r) => low(r.address) === open) ?? null : null), [rows, open]);
