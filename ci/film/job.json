@@ -1,0 +1,3 @@
+[{"name":"a","on":"ubuntu-latest","angle":"swiftshader","run":"stills h 0.3,1.0,1.4,1.8 0.5 4 2"},
+ {"name":"b","on":"ubuntu-latest","angle":"swiftshader","run":"stills h 8.5,9.6,10.4,10.9 0.5 4 2"},
+ {"name":"e","on":"ubuntu-latest","angle":"swiftshader","run":"stills v 0.3,1.4,8.8,10.4,10.9,37.3 0.4 3 6"}]
