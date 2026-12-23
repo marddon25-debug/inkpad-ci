@@ -85,7 +85,7 @@ const light = (path, most) => {
   assert.ok(statSync(f).size < most, `${path} is ${statSync(f).size} bytes`);
 };
 test("every liquid picture has its still, none is heavy, and no still is left over", () => {
-  const all = [...NAMES, "story", "hero"], twice = ["hero", "keys", "story"]; // (the large ones: AVIF for today's browsers, WebP for older ones)
+  const all = [...NAMES, "story", "hero"], twice = ["fleet", "hero", "keys", "story"]; // (the large ones: AVIF for today's browsers, WebP for older ones)
   for (const n of all) light(`ink-stills/${n}.webp`, 60_000);
   for (const n of twice) light(`ink-stills/${n}.avif`, 34_000);
   const kept = readdirSync(new URL("../public/ink-stills/", import.meta.url)).filter((f) => !f.startsWith("."));
@@ -160,4 +160,27 @@ test("every wallet the wallet window can name has its logo, and no logo is left 
   for (const id of asked) assert.ok(logos.includes(id), `no logo for ${id}`);
   for (const id of logos) { assert.ok(C.CATALOG.some((c) => c.id === id), id); light(`ink-icons/wallets/${id}.webp`, 4_000); }
   assert.deepEqual(readdirSync(new URL("../public/ink-icons/wallets/", import.meta.url)).filter((f) => f.endsWith(".webp")).sort(), logos.map((n) => `${n}.webp`).sort());
+});
+
+test("a movement that never ends rests while it is out of view, whenever it began, and every endless one is known", async () => {
+  const R = await import("../lib/inkpad/motion/rest.ts"), sheets = ["inkpad.css", "ink-motion.css"].map((f) => readFileSync(new URL(`../app/(inkpad)/ink/${f}`, import.meta.url), "utf8")).join("\n");
+  // (named in the sheets as "animation: <name> … infinite"; the background's drift and the wallet window are always on screen)
+  const named = new Set([...sheets.matchAll(/animation:\s*([\w-]+)[^;}]*\binfinite\b/g)].map((m) => m[1]));
+  assert.deepEqual([...named].filter((n) => !R.ENDLESS.has(n)).sort(), ["ink-drift", "lq-wal-ring"]);
+  assert.match(sheets, /\[data-rest\], \[data-rest\]::before, \[data-rest\]::after \{ animation-play-state: paused !important; \}/);
+
+  class El { constructor() { this.at = new Map(); this.isConnected = true; } setAttribute(k, v) { this.at.set(k, v); } removeAttribute(k) { this.at.delete(k); } get rests() { return this.at.has("data-rest"); } }
+  const watched = new Set(), heard = {}; let see = null;
+  const was = { Element: globalThis.Element, IntersectionObserver: globalThis.IntersectionObserver };
+  Object.assign(globalThis, { Element: El, IntersectionObserver: class { constructor(f) { see = (target, isIntersecting) => f([{ target, isIntersecting }]); } observe(e) { watched.add(e); } unobserve(e) { watched.delete(e); } disconnect() { watched.clear(); } } });
+  try {
+    const old = new El(), fresh = new El(), once = new El();
+    const root = { addEventListener: (k, f) => { heard[k] = f; }, removeEventListener: (k) => { delete heard[k]; }, getAnimations: () => [{ animationName: "lq-run", effect: { target: old } }, { animationName: "lq-rise", effect: { target: once } }] };
+    const off = R.mountRest(root);
+    heard.animationstart({ animationName: "lq-bob", target: fresh }); heard.animationstart({ animationName: "lq-drop", target: once });
+    assert.deepEqual([...watched], [old, fresh], "the endless ones alone");
+    see(old, false); assert.equal(old.rests, true); see(old, true); assert.equal(old.rests, false);
+    fresh.isConnected = false; see(fresh, false); assert.equal(watched.has(fresh), false, "one that left the page is let go");
+    off(); assert.equal(heard.animationstart, undefined); assert.equal(watched.size, 0);
+  } finally { Object.assign(globalThis, was); }
 });

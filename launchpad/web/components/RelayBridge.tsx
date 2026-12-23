@@ -35,9 +35,9 @@ const SOL_NATIVE = "11111111111111111111111111111111";
 const SOL_FEE_MIN = 2_000_000n; // 0.002 SOL: the deposit's network + priority fee with margin
 import { GAS_TOPUP } from "@/lib/relayBuy";
 import { BridgeAmountPresets } from "@/components/BridgeAmountPresets";
-import { recordBridge, setBridgeState, updateBridge } from "@/lib/client/bridgeHistory";
+import { loadBridgeHistory, recordBridge, setBridgeState, updateBridge } from "@/lib/client/bridgeHistory";
 import { BridgeTxStatus } from "@/components/BridgeTxStatus";
-import { fmtBridgeAmount } from "@/lib/bridge/txStatus";
+import { fmtBridgeAmount, isFinal } from "@/lib/bridge/txStatus";
 import { AmountField, Presets, ReceiveBox, DetailRow, ErrorLine } from "@/components/bridge/BridgeCompact";
 import { recipientBlockReason, solRecipientBlockReason } from "@/lib/recipientSafety";
 
@@ -140,6 +140,11 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
     return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", key); };
   }, [pick]);
 
+  const unread = useRef(false); // the last question got no answer (as against a "no")
+  const take = (quote: RelayQuote) => {
+    setQ(quote); setErr(null);
+    if (amountRaw > 0n && BigInt(quote.out.amount) > 0n) lastRate.current = { pair: pairKey, perIn: Number(BigInt(quote.out.amount)) / Number(amountRaw), decimals: quote.out.decimals };
+  };
   // Live, debounced quote.
   useEffect(() => {
     setQ(null); setErr(null);
@@ -149,12 +154,9 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
     const t = setTimeout(async () => {
       try {
         const quote = await quoteTransfer({ origin, dest, user: payer, recipient, amount: amountRaw });
-        if (!dead) {
-          setQ(quote);
-          if (amountRaw > 0n && BigInt(quote.out.amount) > 0n) lastRate.current = { pair: pairKey, perIn: Number(BigInt(quote.out.amount)) / Number(amountRaw), decimals: quote.out.decimals };
-        }
+        if (!dead) take(quote);
       } catch (e) {
-        if (!dead) setErr((e as Error).message);
+        if (!dead) { unread.current = e instanceof RelayError && e.busy; setErr((e as Error).message); }
       } finally {
         if (!dead) setLoading(false);
       }
@@ -162,12 +164,25 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
     return () => { dead = true; clearTimeout(t); };
   }, [amount, dir, other, payer, recipient, nonce, pairKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Quotes go stale in ~30 s: refresh while idle.
+  // Quotes go stale in ~30 s: asked again while somebody looks, and once when they come back. The last figure stays up
+  // meanwhile, two minutes at most when no answer comes (nothing is signed without a fresh one anyway).
   useEffect(() => {
-    if (!q || busy) return;
-    const t = setTimeout(() => setNonce((n) => n + 1), 25_000);
-    return () => clearTimeout(t);
-  }, [q, busy]);
+    if (busy || loading || !payer || !recipient || !(q || (err && unread.current))) return;
+    let dead = false, open = false, last = Date.now(), t = setTimeout(ask, 25_000);
+    function ask() {
+      clearTimeout(t);
+      if (dead || open || document.visibilityState !== "visible") return;
+      open = true; last = Date.now();
+      quoteTransfer({ origin, dest, user: payer!, recipient: recipient!, amount: amountRaw }).then((quote) => { if (!dead) take(quote); }, (e) => {
+        open = false;
+        if (dead) return;
+        if (q && Date.now() - q.quotedAt > 120_000) { unread.current = e instanceof RelayError && e.busy; setQ(null); setErr((e as Error).message); } else t = setTimeout(ask, 25_000);
+      });
+    }
+    const back = () => { if (Date.now() - last > 20_000) ask(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { dead = true; clearTimeout(t); document.removeEventListener("visibilitychange", back); };
+  }, [q, err, busy, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function bridge() {
     if (!q || !payer || !recipient || amountRaw <= 0n) return;
@@ -183,14 +198,26 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
       const tx = await signOrigin(fresh, setBusy, origin.vm === "evm" ? payer : undefined, (h) => {
         recordBridge({ id, engine: "relay", fromChain: origin.chain, fromSymbol: origin.symbol, toChain: dest.chain, toSymbol: dest.symbol, amount: fmtBridgeAmount(amount, origin.symbol), status: "pending", txUrl: `https://relay.link/transaction/${fresh.requestId}`,
           tool: "Relay", etaS: Math.max(1, Math.round(fresh.seconds)),
-          srcChainId: origin.chainId, dstChainId: dest.chainId, srcHash: h, requestId: fresh.requestId });
+          srcChainId: origin.chainId, dstChainId: dest.chainId, srcHash: h, requestId: fresh.requestId, ...(fresh.steps.kind === "svm" ? { lastValid: fresh.steps.lastValidBlockHeight } : {}) });
         setBridgeState(id, "confirming", { phase: "source", srcHash: h });
         setActiveId(id);
       });
-      setBridgeState(hid, "delivering", { phase: "delivery" });
-      setBusy("Paid. Relay is delivering…");
-      toast({ kind: "ok", text: `Sent ${amount} ${origin.symbol} on ${origin.chain} (${tx.slice(0, 8)}…). Delivering on ${dest.chain}…` });
-      const r = await waitFill(fresh.requestId, setFill);
+      // An EVM deposit has its receipt here. On Solana this is only a signature: it is paid once Relay has seen it.
+      const paid = () => { setBridgeState(hid, "delivering", { phase: "delivery" }); setBusy("Paid. Relay is delivering…"); };
+      if (origin.vm === "svm") {
+        setBusy("Waiting for Solana…");
+        toast({ kind: "info", text: `Signed. Waiting for Solana to take your ${amount} ${origin.symbol}…` });
+      } else {
+        paid();
+        toast({ kind: "ok", text: `Sent ${amount} ${origin.symbol} on ${origin.chain} (${tx.slice(0, 8)}…). Delivering on ${dest.chain}…` });
+      }
+      const now = () => loadBridgeHistory().find((x) => x.id === id)?.state;
+      const r = await waitFill(fresh.requestId, (s) => {
+        const at = now();
+        setFill(s);
+        if (s === "pending" && at !== "delivering" && !isFinal(at)) paid();
+        return s !== "waiting" || !isFinal(at); // Solana refused it or never took it (lib/client/bridgeWatcher)
+      });
       if (r.status === "success") {
         setBridgeState(hid, "done", { outTx: r.outTx });
         // Referral credit for this bridge: the EVM side (payer on an EVM origin, else the EVM recipient).
@@ -201,8 +228,11 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
       } else if (r.status === "refund" || r.status === "failure") {
         setBridgeState(hid, r.status === "refund" ? "refunded" : "failed", { note: r.status === "refund" ? "Relay couldn't fill it and refunded you on the source chain." : "Relay reported the transfer as failed." });
         toast({ kind: "err", text: `The bridge didn't complete (${r.status}). Relay refunds you on ${origin.chain}.` });
+      } else if (isFinal(now())) {
+        setFill(null);
       } else {
-        toast({ kind: "info", text: `Still delivering. Track request ${fresh.requestId.slice(0, 10)}… on relay.link.` });
+        setAmount("");
+        toast({ kind: "info", text: origin.vm === "svm" && r.status === "waiting" ? "Solana has not confirmed your payment so far. It is still being checked." : `Still delivering. Track request ${fresh.requestId.slice(0, 10)}… on relay.link.` });
       }
       setNonce((n) => n + 1);
     } catch (e) {
@@ -227,6 +257,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
       ? (origin.chainId === 5042 ? 5n * 10n ** 16n : GAS_TOPUP[origin.chainId] ? GAS_TOPUP[origin.chainId] / 2n : (bal ?? 0n) / 50n) // no top-up figure: keep 2%
       : 0n;
   const needSol = origin.vm === "svm" && solGas !== null && solGas < SOL_FEE_MIN + (origin.currency === SOL_NATIVE ? amountRaw : 0n);
+  const noFigure = amountRaw <= 0n ? "Enter an amount" : loading ? "Finding a route…" : "No route right now";
   const relayUsd = q && (q.fees.relayerUsd !== null || q.fees.gasUsd !== null) ? usd((q.fees.relayerUsd ?? 0) + (q.fees.gasUsd ?? 0)) : null;
   // USDC between an EVM chain and Arc is cheaper on CCTP (the "Arc ⇄" tab).
   const cctpCheaper = other.vm === "evm" && other.symbol === "USDC";
@@ -257,6 +288,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
     const recvAmt = q ? fmtUnits(q.out.amount, q.out.decimals)
       : loading && lastRate.current?.pair === pairKey && amountRaw > 0n ? `≈ ${fmtUnits(String(BigInt(Math.floor(Number(amountRaw) * lastRate.current.perIn))), lastRate.current.decimals)}` : null;
     const noWallet = !payer;
+    const least = INKPAD_SITE && q?.minOut ? fmtUnits(q.minOut, q.out.decimals) : null;
     return (
       <div className="space-y-2.5">
         <AmountField value={amount} onChange={setAmount} label={`Amount of ${origin.symbol}`}
@@ -283,7 +315,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
             : loading ? { kind: "loading", text: "Finding a route…" }
             : err ? { kind: "error", text: err, onRetry: () => setNonce((n) => n + 1) }
             : { kind: "idle", text: "Enter an amount" }}
-          fee={q ? relayUsd ?? "included" : null} time={q ? `~${Math.max(1, Math.round(q.seconds))}s` : null} via={q ? "Relay" : null}
+          fee={q ? relayUsd ?? "included" : null} time={q ? `~${Math.max(1, Math.round(q.seconds))}s${least && least !== recvAmt ? ` · at least ${least}` : ""}` : null} via={q ? "Relay" : null}
           details={(q || amountRaw > 0n) && <>
             <DetailRow k="Arrives at" v={recipient ? <span className="font-mono">{shortAddr(recipient)} · {dest.chain}</span> : "-"} />
             {(q?.feeWaived || q?.routeFree) && <DetailRow k="Platform fee" v={q.routeFree ? BRIDGE_FEE_FREE_ROUTE_LABEL : BRIDGE_FEE_WAIVED_LABEL} />}
@@ -304,7 +336,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
         ) : (
           <button type="button" onClick={() => void bridge()} disabled={!q || !!busy || loading || !recipient || needSol} className="btn-primary w-full">
             {busy ? <span className="flex items-center justify-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> {busy}</span>
-              : !recipient ? `Add your ${dest.chain} address` : needSol ? "Add SOL for the network fee" : q ? `Bridge to ${dest.chain}` : "Enter an amount"}
+              : !recipient ? `Add your ${dest.chain} address` : needSol ? "Add SOL for the network fee" : q ? `Bridge to ${dest.chain}` : noFigure}
           </button>
         )}
       </div>
@@ -429,7 +461,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
         )}
         <button type="button" onClick={() => void bridge()} disabled={!q || !!busy || loading || !recipient || needSol} className="btn-primary w-full">
           {busy ? <span className="flex items-center justify-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> {busy}</span>
-            : !recipient ? `Add your ${dest.chain} address` : needSol ? "Add SOL for the network fee" : q ? `Bridge ${origin.symbol} → ${dest.chain}` : "Enter an amount"}
+            : !recipient ? `Add your ${dest.chain} address` : needSol ? "Add SOL for the network fee" : q ? `Bridge ${origin.symbol} → ${dest.chain}` : noFigure}
         </button>
       </>)}
 

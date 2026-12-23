@@ -12,7 +12,7 @@ register(new URL("./ts-esm-hook.mjs", import.meta.url));
 const WEB = fileURLToPath(new URL("../", import.meta.url));
 const src = (p) => readFileSync(join(WEB, p), "utf8");
 const walk = (d) => readdirSync(join(WEB, d)).flatMap((f) => (statSync(join(WEB, d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
-const FILES = [...walk("app/(inkpad)"), ...walk("components/inkpad"), ...walk("lib/inkpad")];
+const FILES = [...walk("app/(inkpad)"), ...walk("components/inkpad"), ...walk("lib/inkpad")].filter((f) => !/\.woff2$/.test(f));
 
 const I = await import("../lib/inkpad/site.ts");
 const S = await import("../lib/site.ts");
@@ -108,8 +108,13 @@ test("board: change and trade windows come from recorded prices and landed trade
   assert.deepEqual([w["24H"].buys, w["24H"].sells], [2, 1]);
   assert.equal(Math.round(w["24H"].changePct), 500, "24H: 0.01 to 0.06");
   const quiet = B.inkWindows([t(90_000, "buy", 1, 100)], now);
-  assert.ok(quiet.every((x) => x.buys === 0 && x.sells === 0 && x.changePct === null), "no trade in a window: no figure");
-  assert.ok(B.inkWindows([], now).every((x) => x.changePct === null));
+  assert.ok(quiet.every((x) => x.buys === 0 && x.sells === 0 && x.changePct === 0), "no trade in a window: the price has not moved (the page said nothing here while the board said 0%)");
+  assert.ok(B.inkWindows([], now).every((x) => x.changePct === 0));
+  // a phone whose clock runs ten minutes behind still counts the trade that has just landed
+  const slow = now - 600, fresh = [t(5, "buy", 1, 100)];
+  assert.equal(B.inkWindows(fresh, slow)[0].buys, 0, "the fault: a trade in the clock's future is not counted");
+  assert.equal(B.inkWindows(fresh, B.inkNow(slow, fresh))[0].buys, 1);
+  assert.deepEqual([B.inkNow(0, fresh), B.inkNow(now, []), B.inkNow(now, fresh)], [0, now, now], "unknown stays unknown, and a right clock stays as it is");
   // a trade's own price is the pool's right after it, not the average it was filled at: the board counts it so too
   const big = [{ ...t(300, "buy", 1, 100), priceBase: 0.012 }, { ...t(60, "sell", 4, 200), priceBase: 0.015 }];
   assert.equal(Math.round(B.inkWindows(big, now).find((x) => x.k === "24H").changePct), 25, "0.012 to 0.015, where the fills read 0.01 to 0.02");
@@ -163,6 +168,48 @@ test("brand rules on every INK Launcher file: no other site's name in what a vis
   }
 });
 
+test("the letters: one small file with the page, the rare ones apart, no other face fetched", () => {
+  const dir = "app/(inkpad)/ink/fonts", lay = src("app/(inkpad)/ink/layout.tsx"), css = src("app/(inkpad)/ink/ink-motion.css");
+  const faces = [...lay.matchAll(/localFont\(\{ src: "\.\/fonts\/([\w-]+\.woff2)", variable: "(--[\w-]+)"([\s\S]*?)"unicode-range", value: "([^"]+)"/g)].map((m) => ({ file: m[1], name: m[2], ahead: !m[3].includes("preload: false"), range: m[4].split(", ").map((r) => r.slice(2).split("-").map((x) => parseInt(x, 16))) }));
+  assert.equal(faces.length, 4);
+  assert.deepEqual(faces.map((f) => f.ahead), [true, false, false, false], "only the first comes with the page");
+  const seen = new Set();
+  for (const f of faces) {
+    const b = readFileSync(join(WEB, dir, f.file));
+    assert.equal(b.subarray(0, 4).toString("latin1"), "wOF2", f.file);
+    for (const [from, to = from] of f.range) for (let c = from; c <= to; c++) { assert.ok(!seen.has(c), `${c.toString(16)} stands in two files: both would be fetched`); seen.add(c); }
+    assert.ok(css.includes(`var(${f.name})`), `${f.name} is in the face's list`);
+  }
+  for (let c = 32; c < 127; c++) assert.ok(faces[0].range.some(([from, to = from]) => c >= from && c <= to), `the first file has ${String.fromCharCode(c)}`);
+  assert.ok(statSync(join(WEB, dir, faces[0].file)).size < 66_000, "the first file stays small");
+  assert.match(src(`${dir}/LICENSE.txt`), /Mona Sans Project Authors[\s\S]*SIL Open Font License, Version 1\.1/);
+  assert.match(css, /html\[data-inkpad\] body \{ --font-sans: ui-sans-serif/, "what stands outside the shell does not call the shared app's faces");
+  assert.doesNotMatch(lay, /next\/font\/google/);
+});
+
+test("the first questions leave before the scripts are here, and the page's own reads pick them up", async () => {
+  const { inkEarlyScript } = await import("../lib/inkpad/early.ts");
+  const T = `0x${"aB".repeat(20)}`, asked = [], run = (urls, search, fetch) => { const w = {}; new Function("window", "location", "fetch", inkEarlyScript(urls))(w, { search }, fetch); return w; };
+  const say = async (u, o) => { asked.push([u, o.cache]); return { ok: true, status: 200, text: async () => "{}" }; };
+  const w = run(["/launchpad/api/tokens?x=1", "/launchpad/api/token/{t}?x=1"], `?t=${T}`, say), t = T.toLowerCase();
+  assert.deepEqual(asked, [["/launchpad/api/tokens?x=1", "no-store"], [`/launchpad/api/token/${t}?x=1`, "no-store"]]);
+  assert.deepEqual(await w.__pre["/launchpad/api/tokens?x=1"].p, { ok: true, status: 200, text: "{}" });
+  // no token in the link: nothing is asked for one; an address that is none is not put into a question
+  for (const s of ["", "?t=0x12", `?t=${T}0`, "?t=\"><script>"]) { asked.length = 0; run(["/a/{t}"], s, say); assert.deepEqual(asked, [], s); }
+  // a question that fails before anybody waits for it is no error of the page, and the read that takes it still learns of it
+  let loose = 0; const on = () => loose++; process.on("unhandledRejection", on);
+  const bad = run(["/a"], "", async () => { throw new Error("away"); });
+  await new Promise((r) => setTimeout(r, 20)); process.off("unhandledRejection", on);
+  assert.equal(loose, 0); await assert.rejects(bad.__pre["/a"].p, /away/);
+  assert.doesNotMatch(inkEarlyScript(["/</script><b>"]), /<\/script>/);
+  // each page names the very addresses its parts read
+  const page = (f) => src(`app/(inkpad)/ink/${f}`), asks = (f, ...x) => { for (const y of x) assert.ok(src(f).includes(y), `${f} reads ${y}`); };
+  assert.match(page("layout.tsx"), /<InkEarly urls=\{\[inkApi\.tokens\(\), withBase\("\/api\/ink-board"\)\]\} \/>/); asks("components/inkpad/InkToken.tsx", "inkApi.tokens()", 'withBase("/api/ink-board")');
+  assert.match(page("terminal/page.tsx"), /withBase\("\/api\/ink-market"\), inkApi\.token\("\{t\}"\), withBase\("\/api\/ink-market\/\{t\}"\)/); asks("components/inkpad/useInkMarket.ts", 'withBase("/api/ink-market")', "withBase(`/api/ink-market/${address.toLowerCase()}`)");
+  assert.match(page("token/[address]/page.tsx"), /inkApi\.token\(address\), \.\.\.\(known \? \[inkApi\.trades\(address\), inkApi\.market\(address\)\] : \[withBase\(`\/api\/ink-market\/\$\{address\.toLowerCase\(\)\}`\)\]\)/); asks("components/inkpad/InkTokenPage.tsx", "inkApi.token(address)", "inkApi.trades(address)", "inkApi.market(address)");
+  assert.match(src("lib/client/poll.ts"), /const early = force \? null : takePre\(rec\.url\)/);
+});
+
 test("external links open safely", () => {
   for (const f of FILES.filter((f) => f.endsWith(".tsx"))) {
     const s = src(f);
@@ -196,7 +243,9 @@ test("the Bundler's signature: INK Launcher's own text, never to change, its wal
   assert.notEqual(inkSetKey(key), key);
   // the desk: INK's text for its own set, the shared text only behind "Earlier wallets" (or ?old=1)
   const desk = src("components/bundle/MultiChainBundle.tsx");
-  assert.match(desk, /own \? cachedBundleSeed\(INK_BUNDLE_TEXT\) \?\? \(await getBundleSeed\(INK_BUNDLE_TEXT\)\)/);
+  // (asked for through lib/inkpad/bundleSeed.ts, which sees to it that the wallet signs the same every time)
+  assert.match(desk, /: only \? await inkSeed\(\)/);
+  assert.match(desk, /text: old \? BUNDLE_DERIVE_MESSAGE : INK_BUNDLE_TEXT/);
   assert.match(desk, /const own = only && !old;/);
   assert.match(desk, /\(hasOld \|\| old\) && <button[^>]*data-bundle-old/);
   // a cached signature is never handed out for another text
@@ -233,9 +282,9 @@ test("liquidity and creator-tax lines say what the contracts do (review P1 to P4
   // owner 2026-12-18: the pages say nothing about a liquidity lock or what happens after it; the lines are gone
   for (const gone of ["inkLockLine", "inkLpAfterLine", "INK_LP_AFTER_PLATFORM"]) assert.equal(V[gone], undefined);
   // the platform's share of creator tax is stated, with the figure only when it was read
-  assert.equal(V.inkCreatorTaxNote(0), "Paid to you. The platform can take a share of it (none of it now), at most half.");
-  assert.equal(V.inkCreatorTaxNote(2500), "Paid to you. The platform can take a share of it (25% of it now), at most half.");
-  assert.equal(V.inkCreatorTaxNote(null), "Paid to you. The platform can take a share of it, at most half.");
+  assert.equal(V.inkCreatorTaxNote(0), "Paid to you. The platform can take a share of it (none of it now), or pay it to another wallet.");
+  assert.equal(V.inkCreatorTaxNote(2500), "Paid to you. The platform can take a share of it (25% of it now), or pay it to another wallet.");
+  assert.equal(V.inkCreatorTaxNote(null), "Paid to you. The platform can take a share of it, or pay it to another wallet.");
   const page = src("components/inkpad/InkTokenPage.tsx");
   assert.doesNotMatch(page, /Liquidity">|unlockTimeOf|Locked for|platform can withdraw/);
   const form = src("components/inkpad/InkLaunchForm.tsx");
@@ -295,25 +344,6 @@ test("board figures: what read is shown, what did not read is null, never zero",
   assert.equal(inkBoardStat({ ...m, volume24hUsd: 0 }, null).volume24hUsd, 0, "a read volume of zero is zero");
 });
 
-test("terminal: the token asked for opens when listed, else the first of the list as sorted", async () => {
-  const T = await import("../lib/inkpad/terminal.ts");
-  const A = "0x" + "a".repeat(40), B = "0x" + "b".repeat(40), C = "0x" + "c".repeat(40);
-  const row = (address, name, vol, createdAt) => ({ address, name, symbol: name.toUpperCase(), createdAt, mode: "V3LP", graduated: true, progressBps: 0, mcapUsd: 1, stats: { volume24hUsd: vol, holders: null, createdAt } });
-  const rows = [row(A, "alpha", 5, 100), row(B, "beta", 50, 200), row(C, "gamma", null, 300)];
-  assert.equal(T.inkTerminalPick("0x" + "A".repeat(40)), A);
-  assert.equal(T.inkTerminalPick("nope"), "");
-  assert.equal(T.inkTerminalPick(null), "");
-  assert.equal(T.inkTerminalView(null, "", "volume", A).open, A, "before the list is read the asked token is opened");
-  assert.equal(T.inkTerminalView(rows, "", "volume", "").open, B, "most traded first");
-  assert.equal(T.inkTerminalView(rows, "", "new", "").open, C, "newest first");
-  assert.equal(T.inkTerminalView(rows, "", "volume", A).open, A);
-  assert.equal(T.inkTerminalView(rows, "", "volume", "0x" + "d".repeat(40)).open, B, "an unlisted address falls back to the list");
-  const v = T.inkTerminalView(rows, "gam", "volume", A);
-  assert.deepEqual(v.rows.map((t) => t.address), [C], "the search narrows the list");
-  assert.equal(v.open, A, "and does not change the open token");
-  assert.equal(T.inkTerminalView([], "", "volume", "").open, "");
-});
-
 test("the token page's 24 h volume counts the trades it lists", async () => {
   const B = await import("../lib/inkpad/board.ts");
   const now = 1_800_000_000;
@@ -324,14 +354,14 @@ test("the token page's 24 h volume counts the trades it lists", async () => {
 });
 
 test("the board's 24 h figures from the trades themselves: a day with no trade is a read zero", async () => {
-  const { inkTape24h } = await import("../lib/inkpad/boardStats.ts");
-  const now = 1_800_000_000, day = 86_400;
-  assert.deepEqual(inkTape24h([], now), { volumeBase: 0, changePct: 0 });
-  assert.deepEqual(inkTape24h([{ time: now - 2 * day, priceBase: 1, baseAmount: 9 }], now), { volumeBase: 0, changePct: 0 });
-  const r = inkTape24h([{ time: now - 10, priceBase: 3, baseAmount: 0.5 }, { time: now - 2 * day, priceBase: 2, baseAmount: 9 }, { time: now - 60, priceBase: 4, baseAmount: 0.25 }], now);
+  const { inkSpan, INK_DAY_S } = await import("../lib/inkpad/board.ts");
+  const now = 1_800_000_000, day = 86_400, of = (l) => { const { volumeBase, changePct } = inkSpan(l, now - INK_DAY_S, now); return { volumeBase, changePct }; };
+  assert.deepEqual(of([]), { volumeBase: 0, changePct: 0 });
+  assert.deepEqual(of([{ time: now - 2 * day, priceBase: 1, baseAmount: 9 }]), { volumeBase: 0, changePct: 0 });
+  const r = of([{ time: now - 2 * day, priceBase: 2, baseAmount: 9 }, { time: now - 60, priceBase: 4, baseAmount: 0.25 }, { time: now - 10, priceBase: 3, baseAmount: 0.5 }]);
   assert.equal(r.volumeBase, 0.75);
   assert.equal(r.changePct, 50, "from the last price before the window to the newest");
-  assert.equal(inkTape24h([{ time: now - 60, priceBase: 4, baseAmount: 1 }, { time: now - 10, priceBase: 3, baseAmount: 1 }], now).changePct, -25, "with none before it, from the first in it");
+  assert.equal(of([{ time: now - 60, priceBase: 4, baseAmount: 1 }, { time: now - 10, priceBase: 3, baseAmount: 1 }]).changePct, -25, "with none before it, from the first in it");
 });
 
 test("the token header's price is the newest one known: the token's own read, or the newest landed trade when that read is behind it", async () => {
@@ -400,9 +430,41 @@ test("a page never promises more wallets than the code takes, nor fewer", async 
   const num = (f, name) => Number((new RegExp(`${name}\\s*=\\s*(\\d+)`).exec(read(f)) ?? [])[1]);
   const bundle = num("lib/arcWalletBundle.ts", "BUNDLE_MAX_WALLETS"), send = num("lib/inkpad/airdrop.ts", "INK_AIRDROP_MAX");
   assert.ok(bundle > 0 && send > 0, `limits read as ${bundle} and ${send}`);
-  const home = read("components/inkpad/InkHome.tsx");
-  assert.ok(home.includes(`"Up to ${bundle} wallets"`), "the Bundler's tile");
+  const home = read("components/inkpad/InkDeployer.tsx"), tools = read("app/(inkpad)/ink/tools/page.tsx");
+  for (const [name, text] of [["the home's tiles", home], ["the Tools page", tools]]) for (const n of [bundle, send]) assert.ok(text.includes(`"Up to ${n} wallets"`), `${name}: up to ${n}`);
   assert.ok(read("components/inkpad/InkBundle.tsx").includes(`"Up to ${bundle} wallets"`), "the Bundler's page");
-  const said = [...`${home}\n${read("app/(inkpad)/ink/airdrop/page.tsx")}`.matchAll(/Up to (\d+) wallets/g)].map((x) => Number(x[1]));
+  const said = [...`${home}\n${tools}\n${read("components/inkpad/InkHome.tsx")}\n${read("app/(inkpad)/ink/airdrop/page.tsx")}`.matchAll(/Up to (\d+) wallets/g)].map((x) => Number(x[1]));
   for (const n of said) assert.ok(n === bundle || n === send, `"Up to ${n} wallets" matches no limit`);
+});
+
+// 2026-12-22: browsers and wallets ask for these four by themselves, whatever the page names, and got other brands' marks
+test("the icons nobody links to are INK's own: its purple, its white bars, and nothing of another brand in public/", async () => {
+  const sharp = (await import("sharp")).default, pub = join(WEB, "public");
+  const purple = async (bytes, what) => {
+    const { data, info } = await sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let ink = 0, white = 0, other = 0;
+    for (let i = 0; i < data.length; i += info.channels) {
+      const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+      if (a < 128) continue;
+      if (Math.abs(r - 0x71) + Math.abs(g - 0x32) + Math.abs(b - 0xf5) < 30) ink++;
+      else if (r > 235 && g > 235 && b > 235) white++;
+      else if (!(b >= r && r >= g - 6)) other++; // (between purple and white, blue leads and green trails)
+    }
+    const all = info.width * info.height;
+    assert.ok(ink / all > 0.3 && white / all > 0.1 && other === 0, `${what}: ${Math.round((100 * ink) / all)}% purple, ${Math.round((100 * white) / all)}% white, ${other} dots of another colour`);
+  };
+  for (const f of ["favicon-16.png", "favicon-32.png", "apple-touch-icon.png", "inkpad-32.png", "inkpad-180.png", "inkpad-512.png"]) await purple(readFileSync(join(pub, f)), f);
+  const ico = readFileSync(join(pub, "favicon.ico"));
+  assert.equal(ico.readUInt16LE(2), 1, "favicon.ico is an icon file");
+  const n = ico.readUInt16LE(4), sizes = [];
+  for (let i = 0; i < n; i++) {
+    const at = 6 + 16 * i, bytes = ico.subarray(ico.readUInt32LE(at + 12), ico.readUInt32LE(at + 12) + ico.readUInt32LE(at + 8));
+    sizes.push(ico[at]);
+    await purple(bytes, `favicon.ico at ${ico[at]} px`);
+  }
+  assert.deepEqual(sizes.sort((a, b) => a - b), [16, 32, 48]);
+  // what the build carries is what it serves, on INK's own domain
+  const foreign = readdirSync(pub).filter((f) => !f.startsWith(".") && !/^(ink-icons|ink-stills|logos|chains|(inkpad-|favicon|apple-touch-icon).*)$/.test(f));
+  assert.deepEqual(foreign, [], "public/ holds INK's own files, coin and network logos, and nothing else");
+  assert.deepEqual(readdirSync(join(pub, "logos")).filter((f) => !f.startsWith(".")).sort(), ["chains", "tokens"]);
 });

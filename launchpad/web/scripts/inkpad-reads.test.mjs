@@ -84,7 +84,7 @@ test("one launch did not read: the rest is served for seconds and marked as a pa
   const whole = await askList();
   assert.deepEqual(names((await whole.json()).tokens), ALL, "newest first");
   assert.ok(!whole.headers.has("x-part-read"));
-  assert.match(whole.headers.get("cache-control"), /s-maxage=15\b/);
+  assert.match(whole.headers.get("cache-control"), /s-maxage=25\b/);
 });
 
 test("the first node is down: the spare ones answer, and the list stays whole", async () => {

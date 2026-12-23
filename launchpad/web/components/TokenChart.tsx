@@ -1,11 +1,12 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { geckoTerminalNetwork } from "@/lib/chains";
 import { useGtOhlcv, usePadCandles } from "@/lib/client/chartData";
 import type { ChartTrade } from "@/lib/chartTrades";
 import type { Candle } from "./PriceChart";
-import { useOrderLines } from "./orders/useOrderLines";
+import type { MarkerLine } from "./orders/useOrderLines";
+import { LIVE_ORDERS_ENABLED } from "@/lib/live/flag";
 import { ChartBootPlaceholder } from "./ChartBoot";
 
 // Our own lightweight-charts view. Kept as the single chart surface - no third-party embed,
@@ -27,8 +28,12 @@ const PriceChart = dynamic(() => import("./PriceChart").then((m) => m.PriceChart
  * after the page opened never reached the chart, and every trade newer than the indexer was missing.)
  */
 
+const OrderLines = dynamic(() => import("@/components/inkpad/InkOrderLines").then((m) => m.InkOrderLines), { ssr: false });
+const NO_LINES: MarkerLine[] = [];
+
 const ZERO = "0x0000000000000000000000000000000000000000";
-const isPool = (a?: string) => !!a && /^0x[0-9a-fA-F]{40}$/.test(a) && a.toLowerCase() !== ZERO;
+/** A pair, a v3 pool, or a v4 pool's own number (GeckoTerminal files those under it). */
+const isPool = (a?: string) => !!a && /^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(a) && a.toLowerCase() !== ZERO;
 
 // A token can have a known price but no trade history yet (a fresh launch, or a pool that was
 // seeded and never traded). Rather than a bare "No trades yet", draw a flat baseline at the
@@ -86,7 +91,7 @@ export function TokenChart({
   padCandles?: { chain: string; k: number } | null;
 }) {
   // The connected wallet's open order triggers for this token, drawn as horizontal lines (USD).
-  const orderLines = useOrderLines(chainId, token);
+  const [orderLines, setOrderLines] = useState(NO_LINES);
   const net = geckoTerminalNetwork(chainId);
   // GeckoTerminal's candles are in USD: drawn only on a USD chart (with the quote's USD price unread
   // the trades stay in the quote asset, and the two would not line up).
@@ -107,5 +112,6 @@ export function TokenChart({
   // (built once per price: a fresh `now` on every render slid the flat line along on each poll)
   const flatAt = !trades.length && !hasGt ? (usd ? spotUsd : spotBase) : 0;
   const flat = useMemo(() => baseline(flatAt), [flatAt]);
-  return <PriceChart slim={slim} pulse={pulse} candles={flat} trades={trades} usd={usd} prefer={useGt ? "candle" : undefined} ohlcv={ohlcv} dev={dev} creator={creator} quote={quote} markerLines={orderLines} supply={supply} defaultMode={supply ? "mcap" : "price"} />;
+  const chart = <PriceChart slim={slim} pulse={pulse} candles={flat} trades={trades} usd={usd} prefer={useGt ? "candle" : undefined} ohlcv={ohlcv} dev={dev} creator={creator} quote={quote} markerLines={orderLines} supply={supply} defaultMode={supply ? "mcap" : "price"} />;
+  return LIVE_ORDERS_ENABLED ? <><OrderLines chainId={chainId} token={token} onLines={setOrderLines} />{chart}</> : chart;
 }

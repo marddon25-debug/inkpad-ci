@@ -113,6 +113,38 @@ export const feeScene = (parts: () => number[]): Scene => {
   });
 };
 
+/** The Bundler: one drop parts into many, each of them buys, the columns rise with every buy, and they all run back into
+ *  the one they came from. */
+export const fleetScene = (): Scene => {
+  const N = 12, ROUND = 9.5, tall = [0.34, 0.50, 0.44, 0.66, 0.92], off = Array.from({ length: N }, () => [0, 0]);
+  return ({ w, h, t, dt, ptr }) => {
+    const p = (t % ROUND) / ROUND, u = Math.min(h, w * 0.42), L = h - u * 0.075, mid = h * 0.43, shapes: Shape[] = [], mx = w * 0.5 - u * 0.86, my = mid + Math.sin(t * 1.3) * u * 0.012;
+    const away = (i: number) => ease(span(p, 0.03 + i * 0.010, 0.17 + i * 0.010)) * (1 - ease(span(p, 0.73 + i * 0.007, 0.87 + i * 0.007)));
+    let gone = 0, bought = 0;
+    for (let i = 0; i < N; i++) { gone += away(i) / N; bought += ease(span(p, 0.365 + i * 0.024, 0.395 + i * 0.024)) / N; }
+    // the columns, each a little later than the one before it
+    const up = bought * (1 - ease(span(p, 0.86, 0.985)));
+    tall.forEach((a, j) => { const q = back(span(up, j * 0.10, 0.60 + j * 0.10)) * a * u * 0.66 + Math.sin(t * 1.5 + j * 1.2) * 2.5; if (up > 0.01 && q > 1) shapes.push(bar(mx + u * (1.36 + j * 0.135), L - q, h + 40, u * 0.046, j % 2 ? 1 : 0.1, 15)); });
+    // the one they come from
+    const full = 1 + 0.10 * Math.sin(span(p, 0.86, 0.99) * 3.1416);
+    shapes.push({ x: mx, y: my, r: u * mix(0.225, 0.125, gone) * full * (1 + 0.012 * Math.sin(t * 2.2)), k: u * 0.13 });
+    for (let i = 0; i < N; i++) {
+      const s = away(i), col = i % 4, row = (i - col) / 4, o = off[i];
+      const tx = mx + u * (0.46 + col * 0.185 + (row % 2) * 0.092), ty = mid + u * (row - 1) * 0.225 + Math.sin(t * 1.1 + i * 1.9) * u * 0.012;
+      const wx = ptr.on ? tx - ptr.x : 0, wy = ptr.on ? ty - ptr.y : 0, d = Math.hypot(wx, wy) + 1, away2 = ptr.on ? Math.max(0, 1 - d / (u * 0.34)) * u * 0.10 : 0;
+      o[0] += ((wx / d) * away2 - o[0]) * Math.min(1, dt * 9); o[1] += ((wy / d) * away2 - o[1]) * Math.min(1, dt * 9);
+      if (s < 0.02) continue;
+      const press = Math.sin(span(p, 0.300 + i * 0.024, 0.360 + i * 0.024) * 3.1416);
+      const x = mix(mx, tx + o[0], s), y = mix(my, ty + o[1], s) - Math.sin(s * 3.1416) * u * 0.055 * ((i % 3) - 1);
+      shapes.push({ x, y, r: u * 0.058 * (0.4 + 0.6 * s) * (1 + 0.32 * press), k: mix(u * 0.12, u * 0.035, s), tint: s * Math.max(press, i % 3 === 1 ? 0.9 : 0.12) });
+      // its buy, on the way to the columns
+      const f = span(p, 0.325 + i * 0.024, 0.385 + i * 0.024);
+      if (f > 0 && f < 1) shapes.push({ x: mix(x, mx + u * (1.36 + (i % 5) * 0.135), ease(f)), y: mix(y, L - u * 0.10, f * f) - Math.sin(f * 3.1416) * u * 0.20, r: u * 0.024 * (0.6 + 0.4 * Math.sin(f * 3.1416)), k: u * 0.05, tint: 1 });
+    }
+    return { shapes: shapes.slice(0, MAXS), level: L, wave: 2.6 + 2 * up, bevel: Math.max(12, u * 0.07), glow: 0.32 };
+  };
+};
+
 /** The closing band: a row of columns that rise under the pointer like keys, and throw a drop when pressed. */
 export const keysScene = (): Scene => {
   const y: number[] = [], v: number[] = [], fly: { x: number; y: number; vy: number; vx: number }[] = [];
@@ -137,6 +169,6 @@ export const keysScene = (): Scene => {
 
 /** The pictures a page can name, and the moment each one's still shows (public/ink-stills): the live picture starts there,
  *  so it takes over from the still without a jump. */
-export const SCENES = { keys: keysScene };
+export const SCENES = { keys: keysScene, fleet: fleetScene };
 export type SceneName = keyof typeof SCENES;
-export const STILL_AT: Record<SceneName, number> = { keys: 1.6 };
+export const STILL_AT: Record<SceneName, number> = { keys: 1.6, fleet: 6.4 };

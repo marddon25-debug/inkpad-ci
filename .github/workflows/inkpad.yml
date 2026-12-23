@@ -1,10 +1,11 @@
 name: inkpad
 # INK Launcher: contracts on an Ink mainnet FORK (never the real chain), then the INK Launcher pages built against a fork and
 # driven end to end in a browser with a test wallet. Signs only with anvil's public dev keys, on a fork.
-# Four jobs in parallel, so one run shows every failure:
+# Jobs in parallel, so one run shows every failure:
 #   forge  - contract unit tests
 #   fork   - the deploy kit's rehearsal on a fork (deploy + smokes), then INK Launcher's policy smoke on it
 #   web    - INK Launcher unit tests, typecheck, production build
+#   swap   - the trade engine alone: every kind of way to a token, bought and sold on a fork
 #   e2e    - its own fork (deploy only), a build pointed at it, the browser test
 # Inside a job, a step that does not need the one before it still runs after a failure. No artifacts: logs print.
 on:
@@ -108,6 +109,30 @@ jobs:
             exit 1
           fi
           echo "PASS built site: $(find .next/static .next/server public -type f | wc -l) files scanned, the old name is in none"
+
+  swap:
+    # the trade engine against Ink itself: every kind of way to a token, bought and sold on a fork by a test account
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        timeout-minutes: 6
+        with: { version: stable, cache: false }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: viem, the version the site has
+        run: |
+          V=$(node -p "require('./launchpad/web/package-lock.json').packages['node_modules/viem'].version")
+          npm install --prefix $RUNNER_TEMP/v --no-audit --no-fund --loglevel=error viem@$V
+          ln -s $RUNNER_TEMP/v/node_modules launchpad/web/node_modules
+      - name: a fork of Ink as it is now
+        run: |
+          (anvil --fork-url https://rpc-qnd.inkonchain.com --port 8641 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil.log 2>&1 &)
+          for i in $(seq 1 60); do cast block-number --rpc-url $INK_FORK_RPC >/dev/null 2>&1 && break; sleep 2; done
+          [[ "$(cast chain-id --rpc-url $INK_FORK_RPC)" == 57073 ]]
+      - name: bought and sold, every kind of way
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ci/inkpad-swap-fork.mjs
 
   wallet:
     runs-on: ubuntu-latest
@@ -275,6 +300,9 @@ jobs:
       matrix: { target: [fresh, live, switch] }
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # the list of every token on Ink asks for thousands of pools at once: a fork would fetch each of them from afar, one by one
+      INK_MARKET_RPC: https://ink.gateway.tenderly.co
     steps:
       - uses: actions/checkout@v4
       - name: free disk
@@ -408,6 +436,25 @@ jobs:
           (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next.log 2>&1 &)
           for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done
           node ../../ci/inkpad-e2e.mjs
+      - name: bridge page in the browser, on forks of Ink and Base (transfers really leave one and arrive on the other)
+        if: ${{ !cancelled() && matrix.target == 'live' }}
+        working-directory: launchpad/web
+        env:
+          NEXT_PUBLIC_CHAINS: ink-mainnet
+          NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+          NEXT_PUBLIC_BASE_PATH: /launchpad
+          NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+          NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
+          FOLLOW_RPC_INK_MAINNET: http://127.0.0.1:8641
+          BACKFILL_RPC_INK_MAINNET: http://127.0.0.1:8641
+          VERCEL: "1"
+          BASE_FORK_RPC: http://127.0.0.1:8651
+          SHOTS: ${{ runner.temp }}/shots
+        run: |
+          (anvil --fork-url https://base-rpc.publicnode.com --port 8651 --chain-id 8453 --compute-units-per-second 100 --retries 12 --fork-retry-backoff 2000 --silent > $RUNNER_TEMP/anvil-base.log 2>&1 &)
+          for i in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:8651 >/dev/null 2>&1 && break; sleep 2; done
+          curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink || { (PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next-bridge.log 2>&1 &); for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3112/launchpad/ink && break; sleep 2; done; }
+          node ../../ci/inkpad-bridge-e2e.mjs
       - name: token page from a freshly started server, trade store ON (a long-running host)
         if: ${{ always() }}
         working-directory: launchpad/web
@@ -418,7 +465,7 @@ jobs:
           NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
           NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
           # the browser test's trades on its token: the opening buy (in the launch), buy, two sells, larger buy, larger sell
-          INK_EXPECT_TRADES: "48" # 6 on the token page, 2 on the phone, then the bundler round: 20 buys and 20 sells
+          INK_EXPECT_TRADES: "52" # 6 on the token page, 4 while the price moves, 2 on the phone, then the bundler round: 20 buys and 20 sells
           SHOTS: ${{ runner.temp }}/shots
         run: |
           TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)
@@ -436,7 +483,7 @@ jobs:
           NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
           NEXT_PUBLIC_RPC_INK_MAINNET: http://127.0.0.1:8641
           TRADE_INDEXER: "off"
-          INK_EXPECT_TRADES: "48" # 6 on the token page, 2 on the phone, then the bundler round: 20 buys and 20 sells
+          INK_EXPECT_TRADES: "52" # 6 on the token page, 4 while the price moves, 2 on the phone, then the bundler round: 20 buys and 20 sells
           SHOTS: ${{ runner.temp }}/shots
         run: |
           TOKEN=$(cat $RUNNER_TEMP/ink-token.txt 2>/dev/null || true)

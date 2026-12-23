@@ -3,6 +3,8 @@ import { logoWidth } from "@/lib/logoWidth";
 import { resizeLogo } from "@/lib/server/logoResize";
 import { callerIp } from "@/lib/server/apiError";
 import { rateLimit } from "@/lib/server/comments";
+import { INKPAD_SITE } from "@/lib/inkpad/site";
+import { within } from "@/lib/within";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -24,6 +26,9 @@ export const fetchCache = "force-no-store";
 const MAX_BYTES = 512 * 1024;
 const TTL_MS = 6 * 3600_000;
 const MISS_TTL_MS = 10 * 60_000;
+/** The same for a picture whose host only did not give it this time (busy, down, too slow): on INK Launcher it is asked
+ *  for again soon, and the browser is not told to remember that there was none. */
+const LATER_MS = INKPAD_SITE ? 20_000 : MISS_TTL_MS;
 // Entries = originals + their sized copies + misses (was 600: fewer than the logos one board lists, so they evicted
 // each other). Memory is bounded by MAX_CACHE_BYTES, not by this: a sized copy is ~2 KB, an original ~25 KB, and the
 // least recently used go first, so the small copies people load stay while untouched originals fall out.
@@ -32,7 +37,7 @@ const MAX_CACHE_BYTES = 48 * 1024 * 1024;
 /** How long a request waits for its sized copy before it is sent the original (the copy still lands in the cache). */
 const RESIZE_WAIT_MS = 2_000;
 
-type Hit = { at: number; bytes: Uint8Array; type: string } | { at: number; miss: true };
+type Hit = { at: number; bytes: Uint8Array; type: string } | { at: number; miss: true; /** its host did not say that there is none */ later?: boolean };
 type ImageHit = Extract<Hit, { bytes: Uint8Array }>;
 const g = globalThis as unknown as { __logoCache?: Map<string, Hit>; __logoCacheBytes?: number; __logoInflight?: Map<string, Promise<Hit>>; __logoResizing?: Map<string, Promise<Hit | null>> };
 const cache = (g.__logoCache ??= new Map());
@@ -98,7 +103,7 @@ async function fetchLogo(url: string): Promise<Hit> {
       next = new URL(loc, next).toString();
       continue;
     }
-    if (!r.ok || !r.body) { await r.body?.cancel().catch(() => {}); break; }
+    if (!r.ok || !r.body) { await r.body?.cancel().catch(() => {}); return { at: Date.now(), miss: true, later: r.status !== 404 && r.status !== 410 }; }
     if (Number(r.headers.get("content-length") ?? 0) > MAX_BYTES) { await r.body.cancel().catch(() => {}); break; }
     const reader = r.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -120,8 +125,8 @@ async function fetchLogo(url: string): Promise<Hit> {
   return { at: Date.now(), miss: true };
 }
 
-const notFound = () =>
-  new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=600", "x-content-type-options": "nosniff" } });
+const notFound = (later = false) =>
+  new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": later ? "no-store" : "public, max-age=600", "x-content-type-options": "nosniff" } });
 
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
@@ -137,7 +142,7 @@ export async function GET(req: Request) {
     return image(small);
   }
   let hit = cache.get(url);
-  const fresh = hit && Date.now() - hit.at < ("miss" in hit ? MISS_TTL_MS : TTL_MS);
+  const fresh = hit && Date.now() - hit.at < ("miss" in hit ? (hit.later ? LATER_MS : MISS_TTL_MS) : TTL_MS);
   if (hit && fresh) {
     remember(url, hit);
   } else {
@@ -147,7 +152,8 @@ export async function GET(req: Request) {
     }
     let p = inflight.get(url);
     if (!p) {
-      p = fetchLogo(url).catch((): Hit => ({ at: Date.now(), miss: true })).finally(() => inflight.delete(url));
+      // (everybody who wants this picture waits for this one read: should it never end, lib/within.ts, it is given up)
+      p = within(fetchLogo(url), INKPAD_SITE ? 10_000 : 30_000).catch((): Hit => ({ at: Date.now(), miss: true, later: true })).finally(() => inflight.delete(url));
       inflight.set(url, p);
     }
     const got = await p;
@@ -155,6 +161,7 @@ export async function GET(req: Request) {
     hit = "miss" in got && hit && "bytes" in hit ? hit : got;
     remember(url, hit);
   }
+  if (INKPAD_SITE && "miss" in hit && hit.later) return notFound(true);
   if (!("bytes" in hit)) return notFound();
   return w ? sized(wkey, hit, w) : image(hit);
 }

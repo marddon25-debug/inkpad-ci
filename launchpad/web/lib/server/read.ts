@@ -11,6 +11,8 @@ import { quoteAssetUsdInfo } from "./prices";
 import { KV_ENABLED, kvLoad, kvSave } from "./kv";
 import { isLeader } from "./leader";
 import { UNREAD_ANTISNIPE, UNREAD_KYC, UNREAD_QUOTE_USD } from "../unread";
+import { inkLinkOk } from "../inkpad/links";
+import { INKPAD_SITE } from "../inkpad/site";
 import { launchpadAbi } from "../generated/launchpad.abi";
 import { padAbiForClient } from "../padShape";
 import { curveOfAbi, curveProgressBps, needsCurveOf, resolveCurveOf, DEFAULT_CURVE, type CurveParams } from "../curveCustom";
@@ -20,7 +22,10 @@ import { behind } from "./behind";
 import { chainSaidNo } from "./chainAnswer";
 import { isRateLimitError, logGate, logSweepConcurrency, rateLimitBackoffMs } from "./logSweep";
 import { searchFirstBlock as searchDeployBlock } from "../inkpad/firstBlock"; // the same search, eight reads at a time
-import { inkTape } from "../inkpad/server/padReader";
+import { inkReadAt, inkTape } from "../inkpad/server/padReader";
+import { inkLaunches, inkLaunchesNow, inkListed, type InkNow } from "../inkpad/server/launches";
+import { inkCoinUsdRef } from "../inkpad/coins";
+import { orHeld, within } from "../within";
 import { launchSwaps } from "./evmHolders";
 import { storedEvmTape } from "./tradeStore";
 import { isV4Hook, v4Price, v4VenueOf } from "./padV4Venue";
@@ -253,6 +258,7 @@ function cleanSocials(j: any): Socials {
   const s: Socials = {};
   for (const k of ["twitter", "telegram", "discord", "website"] as const) {
     const v = j?.[k];
+    if (INKPAD_SITE && typeof v === "string" && !inkLinkOk(k, v)) continue; // (INK: an X sign leads to X, and a link is whole or left out)
     if (typeof v === "string" && /^https?:\/\/.+/i.test(v)) s[k] = v.slice(0, 200);
   }
   return s;
@@ -1771,6 +1777,14 @@ function finishSpark(ck: string, s: TokenSummary, prices: number[]): number[] {
 // by the indexed `token`, replaces N filtered ones), and eth_getLogs accepts an address
 // ARRAY, so every pool's Swaps arrive together too. Same logs, ~2 calls for the whole feed.
 async function sparkAll(c: ChainClients, list: TokenSummary[]): Promise<void> {
+  if (c.cfg.key === "ink-mainnet") {
+    // Ink: every token's trades are in the pad's one history (lib/inkpad/server/padReader.ts); nothing else is swept
+    for (const s of list) {
+      const own = await inkTape(s.address, 60_000).catch(() => null);
+      if (own) s.spark = [...own.slice(-23).map((t) => t.priceBase).filter((p) => p > 0), s.priceBase];
+    }
+    return;
+  }
   const now = Date.now();
   const stale: TokenSummary[] = [];
   for (const s of list) {
@@ -1783,14 +1797,6 @@ async function sparkAll(c: ChainClients, list: TokenSummary[]): Promise<void> {
     } else stale.push(s);
   }
   if (stale.length === 0) return;
-  if (c.cfg.key === "ink-mainnet") {
-    // Ink: every token's trades are in the pad's one history (lib/inkpad/server/padReader.ts); nothing else is swept
-    for (const s of stale) {
-      const own = await inkTape(s.address, 60_000).catch(() => null);
-      if (own) s.spark = finishSpark(`${c.cfg.key}:${s.address.toLowerCase()}`, s, own.map((t) => t.priceBase).filter((p) => p > 0));
-    }
-    return;
-  }
 
   const padStale = stale.filter((s) => s.mode !== "V2PAIR");
   for (const s of stale.filter((x) => x.mode === "V2PAIR")) {
@@ -1940,7 +1946,72 @@ const recordScan = (c: ChainClients, known: number, served: number) =>
 /** Scans in a row that came back with launches missing: after ten of them the list is read at its ordinary pace again. */
 const shortRuns = new Map<string, number>();
 
+// ── INK Launcher: what a visitor sees must follow the chain within seconds (his own launch, his own trade), and a list
+// handed out while it was renewed behind the answer was a minute old by the time it had passed the site's other stores.
+// So what is held is given out only while it is really new; older, the new reading is waited for, though never long.
+const INK_FRESH = 3_000, INK_WAIT = 2_500, INK_END = 20_000;
+/** A long list is read a little less often: its cost grows with it. */
+const inkListFresh = (n: number) => INK_FRESH + 10 * n;
+const inkMetas = new WeakMap<object, Meta>();
+
+const inkRates = new Map<string, number>();
+/** What the pair coin is worth. Names and prices in the coin itself do not wait long for it: the last known rate stands in,
+ *  marked as such, and the next answer has the new one. */
+async function inkUsd(c: ChainClients, x: InkNow): Promise<{ usd: number; live: boolean }> {
+  const coin = x.st.quote.toLowerCase();
+  if (inkCoinUsdRef(coin) === 1) return { usd: 1, live: true };
+  const q = await within(quoteAssetUsdInfo(c.cfg.chainId, x.st.quote, quoteInfo(c, x.st.quote).symbol), 3_000).catch(() => null);
+  if (q && q.usd > 0) inkRates.set(coin, q.usd);
+  return q ?? { usd: inkRates.get(coin) ?? 0, live: false };
+}
+/** ETH in dollars, asked for together with the chain, so that it is there when the chain has answered. */
+const inkUsdAhead = (c: ChainClients) => void quoteAssetUsdInfo(c.cfg.chainId, c.addr.weth, c.baseSymbol).catch(() => {});
+function inkSummary(c: ChainClients, x: InkNow, q: { usd: number; live: boolean }, verified: Set<string> | null): TokenSummary {
+  const f = x.facts;
+  let meta = inkMetas.get(f);
+  if (!meta) inkMetas.set(f, (meta = parseMeta(f.uri)));
+  if (c.addr.legacyLaunchpads.length) ownerPadCache.set(tkey(c, f.token), f.pad);
+  return buildSummary(c, f.token, {
+    st: { ...x.st, createdAt: BigInt(f.bornAt) }, name: f.name, symbol: f.symbol, creator: f.creator, meta, snipe: x.snipe, snipeUnread: false,
+    ...(f.bornAt > 0 ? { quoteSnipe: { pad: f.pad, startedAt: f.bornAt, exempt: null } } : {}),
+    devBal: x.devBal, sqrtPriceX96: x.sqrtPriceX96, isT0: x.isT0, v2Reserves: null, qUsd: q.usd, qUsdLive: q.live,
+    kyc: verified !== null && verified.has(f.creator.toLowerCase()), kycUnread: verified === null, curve: f.curve,
+  });
+}
+
+/** The whole list in one round of questions (lib/inkpad/server/launches.ts). A launch that did not read this time keeps what
+ *  was last known of it. */
+async function scanInk(c: ChainClients): Promise<TokenSummary[]> {
+  const key = c.cfg.key;
+  inkUsdAhead(c);
+  const [{ all, now }, verified] = await Promise.all([inkLaunches(c), verifiedSet()]);
+  const usd = new Map<string, { usd: number; live: boolean }>();
+  for (const x of now.values()) if (!usd.has(x.st.quote)) usd.set(x.st.quote, await inkUsd(c, x));
+  const prev = listCache.get(key)?.data ?? [], last = new Map(prev.map((p) => [p.address.toLowerCase(), p])), at = Date.now();
+  const out: TokenSummary[] = [], moved: TokenSummary[] = [];
+  for (const { token } of all) {
+    const k = token.toLowerCase(), x = now.get(k), had = last.get(k), s = x ? inkSummary(c, x, usd.get(x.st.quote)!, verified) : had;
+    if (!s) continue;
+    if (s !== had) {
+      if (had) s.utilityLive = had.utilityLive;
+      // (a line is drawn again when the price has moved, and not drawn at all until its trades are read)
+      if (had?.spark.length) s.spark = [...had.spark.slice(0, -1), s.priceBase];
+      if (!had?.spark.length || had.priceBase !== s.priceBase) moved.push(s);
+      tokenCache.set(tkey(c, s.address as Address), { at, data: s });
+    }
+    out.push(s);
+  }
+  out.reverse(); // newest first
+  recordScan(c, all.length, out.length);
+  if (!out.length && prev.length) return prev;
+  listCache.set(key, { at, data: out });
+  void withUtilityLive(out).catch(() => {});
+  if (moved.length) behind(sparkAll(c, moved));
+  return out;
+}
+
 async function scanTokens(c: ChainClients): Promise<TokenSummary[]> {
+  if (c.cfg.key === "ink-mainnet") return within(scanInk(c), INK_END);
   const [addrs, verified] = await Promise.all([getAllTokenAddresses(c), verifiedSet()]);
   const directV2 = addrs.filter((a) => isDirectV2Token(c, a));
   const padTokens = addrs.filter((a) => !isDirectV2Token(c, a));
@@ -2066,6 +2137,13 @@ async function listTokensAll(chainKey: string): Promise<TokenSummary[]> {
   const c = clientsFor(chainKey);
   const cached = listCache.get(c.cfg.key);
   const age = cached ? Date.now() - cached.at : Infinity;
+  if (c.cfg.key === "ink-mainnet") {
+    if (cached && age < inkListFresh(cached.data.length)) return cached.data;
+    const p = refreshTokens(c);
+    if (!cached) return p;
+    behind(p);
+    return orHeld(p, cached.data, INK_WAIT);
+  }
   if (cached && age < LIST_FRESH) return cached.data; // fresh → as-is
   if (cached && age < LIST_STALE) {
     behind(refreshTokens(c)); // serve stale now, refresh in background
@@ -2108,6 +2186,11 @@ const IDENTITY_FRESH = 60_000;
 export async function launchedTokens(chainKey: string): Promise<TokenIdentity[]> {
   const c = clientsFor(chainKey);
   const key = c.cfg.key;
+  if (key === "ink-mainnet") {
+    // (Ink's list is seconds old and has the names: a copy kept for a minute hid a new token from its creator's wallet)
+    const named = new Map((await listTokensAll(chainKey)).map((t) => [t.address.toLowerCase(), t]));
+    return inkListed(c).map(({ token }) => { const t = named.get(token.toLowerCase()); return { address: token, symbol: t?.symbol ?? "", name: t?.name ?? "" }; });
+  }
   const hit = identityCache.get(key);
   if (hit && Date.now() - hit.at < IDENTITY_FRESH) return hit.data;
 
@@ -2298,6 +2381,27 @@ async function scanToken(c: ChainClients, key: string, address: string): Promise
   return s ? { state: "ok", token: s } : ABSENT;
 }
 
+let strangers = { at: 0, n: 0 };
+/** Ink: one token of the pad. An address this server has not met is put to the pad itself (it knows a launch the moment it
+ *  happens), but only a few a second: past that the pad's own history says first whether it launched it, which costs
+ *  nothing. Made-up addresses used to take twenty calls each, the whole ladder of retries included. */
+async function scanInkToken(c: ChainClients, address: string): Promise<TokenLookup> {
+  const token = getAddress(address) as Address, key = tkey(c, token), had = tokenCache.get(key)?.data;
+  if (!had) {
+    if (Date.now() - strangers.at > 1_000) strangers = { at: Date.now(), n: 0 };
+    if (++strangers.n > 5 && (await inkTape(token, 1_000).catch(() => undefined)) === null) return ABSENT;
+  }
+  inkUsdAhead(c);
+  const [{ now, none }, verified] = await Promise.all([inkLaunchesNow(c, [{ token }]), verifiedSet()]);
+  const x = now.get(token.toLowerCase());
+  if (!x) return none.has(token.toLowerCase()) ? ABSENT : UNREAD;
+  const s = inkSummary(c, x, await inkUsd(c, x), verified), t = await finishQuoteSnipe(c, token, s).catch(() => s);
+  if (had) { t.utilityLive = had.utilityLive; t.spark = had.spark; }
+  void withUtilityLive([t]).catch(() => {});
+  tokenCache.set(key, { at: Date.now(), data: t });
+  return { state: "ok", token: t };
+}
+
 /**
  * The single-token read, WITH the reason there is nothing. Use this wherever an empty result
  * becomes a sentence a reader will act on; `getToken` below is the same call for callers that
@@ -2308,6 +2412,16 @@ export async function getTokenLookup(chainKey: string, address: string): Promise
   const key = `${c.cfg.key}:${address.toLowerCase()}`;
   const cached = tokenCache.get(key);
   const age = cached ? Date.now() - cached.at : Infinity;
+  if (c.cfg.key === "ink-mainnet") {
+    if (cached?.data && age < INK_FRESH) return fromCache(cached.data);
+    let p = tokenInflight.get(key);
+    if (!p) { p = within(scanInkToken(c, address), INK_END).catch(() => UNREAD).finally(() => tokenInflight.delete(key)); tokenInflight.set(key, p); }
+    if (!cached?.data) return p;
+    behind(p);
+    // (what was last read of a token stands in for a reading that is slow, or that failed)
+    const held = fromCache(cached.data), l = await orHeld(p, held, INK_WAIT);
+    return l.state === "ok" ? l : held;
+  }
   // "Not launched here" is only good for a moment: a token's page is often opened a second after its launch, and a node one
   // block behind then said so to its creator for up to two minutes. After 2 s it is always asked again.
   if (cached && age < (cached.data ? LIST_FRESH : 2_000)) return fromCache(cached.data);
@@ -2373,18 +2487,19 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
   // history it follows the chain's head for it, so every reader of the tape (market panel, wallets,
   // profiles, the terminal) gets it from disk instead of scanning. Until then, the scan below.
   try {
-    const stored = storedEvmTape<Trade>(c.cfg.key, address);
+    // (Ink: never, the pad's history below is the one source; the store's rows would carry the pool's amounts)
+    const stored = c.cfg.key === "ink-mainnet" ? null : storedEvmTape<Trade>(c.cfg.key, address);
     if (stored) return stored;
   } catch { /* the store is unavailable: the scan below */ }
   const key = `${c.cfg.key}:${address.toLowerCase()}`;
+  if (c.cfg.key === "ink-mainnet") {
+    const p = inkTrades(key, address, !!live?.fresh);
+    if (!live?.noWait) return p;
+    behind(p);
+    return Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 1200))]);
+  }
   const cached = tradesCache.get(key);
   const age = cached ? Date.now() - cached.at : Infinity;
-  if (cached && live?.fresh && c.cfg.key === "ink-mainnet") {
-    // Ink: the list held here can come from a reading that began before the viewer's own trade landed, however new it
-    // looks. The pad's history begins one now, and one serves everyone who asks in that moment.
-    const own = await inkTape(address, 0).catch(() => null);
-    if (own) { wholeTapes.add(own); tradesCache.set(key, { at: Date.now(), data: own }); return own; }
-  }
   if (cached && age < (live?.fresh ? 1000 : TRADES_FRESH)) return cached.data;
   // a read asked for right after the viewer's own trade must look at the chain's head as it is now: the head kept for
   // 2 s (and the client's own short memory of it) made that read answer without the trade for up to 4 s
@@ -2392,7 +2507,7 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
   const run = () => {
     let p = tradesInflight.get(key);
     if (!p) {
-      p = scanTrades(c, chainKey, address, !!live?.fresh)
+      p = scanTrades(c, chainKey, address)
         .then((data) => {
           // Trade logs are append-only, so a scan that comes back EMPTY for a token we
           // have already seen trade is a failed read, never real history. getEventsChunked
@@ -2407,8 +2522,7 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
           }
           // Union with the last good tape so a trade never drops once seen.
           tradesUnreadKeys.delete(key);
-          // (one reading of the pad's history is the whole list, in the chain's own order: nothing to add to it)
-          const merged = prev && prev.data.length && !wholeTapes.has(data) ? dedupSortTrades([...prev.data, ...data]) : data;
+          const merged = prev && prev.data.length ? dedupSortTrades([...prev.data, ...data]) : data;
           tradesCache.set(key, { at: Date.now(), data: merged });
           capMap(tradesCache);
           writeTradesSnapshot(key, merged); // share so cold instances serve it instantly
@@ -2449,6 +2563,34 @@ export async function getTrades(chainKey: string, address: string, live?: { fres
   return run();
 }
 
+/** Ink: one reading of the chain covers every token of the pad and is shared by everybody (lib/inkpad/server/padReader.ts),
+ *  so it is asked for itself. A second store in front of it only made its answers older; and where the nodes refused, a
+ *  search of the token's own put hundreds of further questions to the same nodes. `fresh`: as the chain is now. */
+async function inkTrades(key: string, address: string, fresh: boolean): Promise<Trade[]> {
+  try {
+    let own = await inkTape(address, fresh ? 0 : 2_000);
+    // (launched this very moment: the pad knows it, the log node is a block behind)
+    if (!own && tokenCache.get(key)?.data) own = await inkTape(address, 0);
+    tradesUnreadKeys.delete(key);
+    if (!own) return [];
+    tradesCache.set(key, { at: Date.now(), data: own });
+    capMap(tradesCache);
+    return own;
+  } catch {
+    const had = tradesCache.get(key)?.data;
+    if (tradesUnreadKeys.size > 1_000) tradesUnreadKeys.clear();
+    tradesUnreadKeys.add(key);
+    return had ?? [];
+  }
+}
+/** When the trades of an Ink token were read (unix seconds), if that is minutes ago because the nodes do not answer. Null
+ *  while they are up to date, and on every other chain. */
+export function tradesStaleSince(chainKey: string): number | null {
+  if (chainKey !== "ink-mainnet") return null;
+  const at = inkReadAt();
+  return at > 0 && Date.now() - at > 120_000 ? Math.floor(at / 1000) : null;
+}
+
 // INCREMENTAL TAPE SWEEPS. Every refresh used to re-read the token's whole history (all of its
 // CurveTrade / Swap logs from the deploy block) and re-decode it, every few seconds per open tape
 // and for each of the ticker's 12 tokens - most of the app's Active CPU on Vercel. getTrades
@@ -2470,14 +2612,7 @@ async function tapeSweepStart(c: ChainClients, key: string): Promise<{ since: bi
 }
 const tapeFromBlock = (deployed: bigint, since: bigint | null) => (since !== null && since > deployed ? since : deployed);
 
-const wholeTapes = new WeakSet<Trade[]>();
-async function scanTrades(c: ChainClients, chainKey: string, address: string, fresh = false): Promise<Trade[]> {
-  if (c.cfg.key === "ink-mainnet") {
-    // Ink: one reading of the chain covers every token of the pad (lib/inkpad/server/padReader.ts). Null: not one of the
-    // pad's tokens, or the log node did not answer; then the token's own scan below, which has other sources to ask.
-    const own = await inkTape(address, fresh ? 0 : 1_000).catch(() => null);
-    if (own) { wholeTapes.add(own); return own; }
-  }
+async function scanTrades(c: ChainClients, chainKey: string, address: string): Promise<Trade[]> {
   const token = getAddress(address) as Address;
   const found = await getTokenLookup(chainKey, token);
   if (found.state === "unread") throw new Error("the token did not read just now"); // not "a token without trades"

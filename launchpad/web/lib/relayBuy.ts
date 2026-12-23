@@ -137,7 +137,7 @@ export const nonArcBridgeOrigins = (): RelayOrigin[] => RELAY_ORIGINS.filter((o)
 export const GAS_TOPUP: Record<number, bigint> = {
   1: 2_000_000_000_000_000n, // 0.002 ETH (L1 gas)
   8453: 300_000_000_000_000n, 42161: 300_000_000_000_000n, 10: 300_000_000_000_000n,
-  4663: 300_000_000_000_000n, 324: 300_000_000_000_000n,
+  4663: 300_000_000_000_000n, 324: 300_000_000_000_000n, 57073: 300_000_000_000_000n,
   56: 2_000_000_000_000_000n, // 0.002 BNB
   143: 2_000_000_000_000_000_000n, // 2 MON
   137: 1_000_000_000_000_000_000n, // 1 POL
@@ -179,6 +179,8 @@ export interface BuyPlan {
    *  null for NO fee: always null on the curve (the pad's own curve takes the protocol fee
    *  in-contract), and null when the fee wallet could not be read (fail closed). */
   feeTo?: Address | null;
+  /** Native coin handed to the recipient beside the tokens: a buyer who has none there could not sell again. */
+  gas?: bigint;
 }
 
 /** The app fee a plan pays: 0.3% of `amountIn` on a router / pair buy with a fee wallet, else 0. */
@@ -206,12 +208,13 @@ export function encodeBuyTxs(p: BuyPlan): { txs: RelayTx[]; destCurrency: string
   if (p.minOut <= 0n) throw new Error("a minimum-out floor is required");
   const to = getAddress(p.recipient);
   const enc = (functionName: string, args: readonly unknown[]) => encodeFunctionData({ abi: RELAY_BUY_ABI, functionName: functionName as never, args: args as never });
+  const gas = p.quoteIsWrappedNative ? p.gas ?? 0n : 0n, along: RelayTx[] = gas > 0n ? [{ to, value: gas.toString(), data: "0x" }] : [];
   if (p.venue === "curve") {
     if (!p.quoteIsWrappedNative) throw new Error("the curve bundler only takes the native coin");
     return {
-      txs: [{ to: getAddress(p.target), value: p.amountIn.toString(), data: enc("bundleBuyCurveMin", [p.token, [to], [p.amountIn], [p.minOut], 0, p.deadline]) }],
+      txs: [{ to: getAddress(p.target), value: p.amountIn.toString(), data: enc("bundleBuyCurveMin", [p.token, [to], [p.amountIn], [p.minOut], 0, p.deadline]) }, ...along],
       destCurrency: NATIVE_EVM,
-      amount: p.amountIn,
+      amount: p.amountIn + gas,
     };
   }
   const fee = relayAppFee(p);
@@ -228,7 +231,8 @@ export function encodeBuyTxs(p: BuyPlan): { txs: RelayTx[]; destCurrency: string
       ? enc("buy", [p.token, net, p.minOut, to, p.deadline])
       : enc("swapExactTokensForTokensSupportingFeeOnTransferTokens", [net, p.minOut, [p.quote, p.token], to, p.deadline]),
   });
-  return { txs, destCurrency: p.quoteIsWrappedNative ? NATIVE_EVM : getAddress(p.quote).toLowerCase(), amount: p.amountIn };
+  txs.push(...along);
+  return { txs, destCurrency: p.quoteIsWrappedNative ? NATIVE_EVM : getAddress(p.quote).toLowerCase(), amount: p.amountIn + gas };
 }
 
 // ── Checking Relay's answer ──────────────────────────────────────────────────────────────
@@ -287,10 +291,11 @@ export const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
  * and nobody else. Only the depository program (and compute-budget hints) may appear: no
  * System/Token transfer to an arbitrary account. The deposit's u64 amount (bytes 8..16, LE,
  * after the 8-byte Anchor discriminator) must equal what the quote charges.
+ * Returns the 32 bytes after the amount (hex): the number of the order this money pays for.
  */
-export function checkSolanaDeposit(ixs: readonly RelaySolIx[], w: { user: string; depository: string; vault?: string; amount: bigint }): void {
+export function checkSolanaDeposit(ixs: readonly RelaySolIx[], w: { user: string; depository: string; vault?: string; amount: bigint }): string {
   if (!Array.isArray(ixs) || !ixs.length) throw refuse("no instructions");
-  let deposits = 0;
+  let deposits = 0, order = "";
   for (const ix of ixs) {
     if (ix.programId === COMPUTE_BUDGET) continue;
     if (ix.programId !== w.depository) throw refuse(`program ${String(ix.programId).slice(0, 8)}…`);
@@ -304,8 +309,10 @@ export function checkSolanaDeposit(ixs: readonly RelaySolIx[], w: { user: string
     let amt = 0n;
     for (let b = 15; b >= 8; b--) amt = (amt << 8n) | BigInt(parseInt(hex.slice(b * 2, b * 2 + 2), 16));
     if (amt !== w.amount) throw refuse("deposit amount");
+    order = hex.slice(32, 96).toLowerCase();
   }
   if (deposits !== 1) throw refuse("deposit count");
+  return order;
 }
 
 /** The slippage floor: `out * (1 - bps)`, never 0. Same rule as lib/client/exec.ts. */

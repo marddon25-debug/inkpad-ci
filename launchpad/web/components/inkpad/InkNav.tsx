@@ -11,6 +11,7 @@ import { INKPAD, INKPAD_LINKS, inkActiveTab } from "@/lib/inkpad/site";
 import type { SolidName } from "@/lib/inkpad/motion/solid";
 import { InkMark, InkName } from "./InkBrand";
 import { InkIcon } from "./InkStage";
+import { useInkRows } from "./useInkRows";
 
 /** INK Launcher's own header: its mark and name, its tabs, the wallet. Nothing of any other site's navigation: these
  *  pages live outside the shared site layout. Phones: the name and the wallet on one row at the top, and every tab in a
@@ -36,11 +37,12 @@ function BarIcon({ k, hit }: { k: string; hit: number }) {
 /** The solid icon beside each entry of the More menu. */
 const MORE_ICON: Record<string, SolidName> = { "/ink/tools": "blocks", "/ink/airdrop": "plane", "/ink/referrals": "links", "/ink/docs": "page" };
 
-/** "More" and its menu: closes on a tap outside, on Escape and when the page changes. */
+/** "More" and its menu: closes on a tap outside, on Escape and when the page changes (with the keyboard: useInkRows). */
 function useMenu(path: string | null) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { setOpen(false); }, [path]);
+  useInkRows(ref, open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
@@ -123,7 +125,7 @@ function MoreMenu({ items, active, close, className }: { items: Item[]; active: 
   return (
     <div role="menu" className={clsx("ink-menu absolute z-50 min-w-[232px] rounded-[36px] p-2", className)} data-ink-more-menu>
       {items.map((l) => (
-        <Link key={l.href} role="menuitem" href={l.href} prefetch={false} onClick={close}
+        <Link key={l.href} role="menuitem" href={l.href} prefetch={false} onClick={close} aria-current={active === l.href ? "page" : undefined}
           className={clsx("ink-menu-row flex min-h-[56px] items-center gap-3 rounded-full py-1 pl-2 pr-6 text-[15px] font-bold text-fg", active === l.href ? "bg-white/[0.18]" : "hover:bg-white/[0.12]")}>
           <InkIcon name={MORE_ICON[l.href] ?? "blocks"} size={44} />{l.label}
         </Link>

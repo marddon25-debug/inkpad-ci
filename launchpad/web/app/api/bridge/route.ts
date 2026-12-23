@@ -69,7 +69,8 @@ async function lifi(path: string, timeoutMs = 12_000): Promise<any> {
   }
   if (!r.ok) {
     const msg = (j && (j.message || j.error)) || `bridge upstream ${r.status}`;
-    throw Object.assign(new Error(String(msg)), { status: r.status === 429 ? 429 : 502 });
+    // (`none`: it did answer, and the answer is that there is no such thing)
+    throw Object.assign(new Error(String(msg)), { status: r.status === 429 ? 429 : 502, none: r.status === 404 || r.status === 400 });
   }
   return j;
 }
@@ -78,7 +79,9 @@ async function lifi(path: string, timeoutMs = 12_000): Promise<any> {
 async function tokensFor(chainId: number): Promise<AssetToken[]> {
   const hit = tokenCache.get(chainId);
   if (hit && Date.now() - hit.at < TOKENS_TTL) return hit.tokens;
-  const j = await lifi(`/tokens?chains=${chainId}`, 20_000);
+  // (a list that has got old is still the list: better than none while LI.FI does not answer)
+  const j = await lifi(`/tokens?chains=${chainId}`, 20_000).catch((e) => { if (hit) return null; throw e; });
+  if (!j && hit) return hit.tokens;
   const all: any[] = j?.tokens?.[String(chainId)] ?? [];
   const tokens: AssetToken[] = [];
   const seen = new Set<string>();
@@ -111,10 +114,11 @@ async function tokensFor(chainId: number): Promise<AssetToken[]> {
 const isAddr = (a: string) => /^0x[0-9a-fA-F]{40}$/.test(a);
 
 /** Resolve one pasted token address to its on-chain metadata via LI.FI (keyless; works for both
- *  EVM tokens and Solana SPL mints). Returns null when LI.FI doesn't know it. */
+ *  EVM tokens and Solana SPL mints). Returns null when LI.FI doesn't know it, and throws when it did not answer: "no such
+ *  token" said of a real one reads like a wrong address. */
 async function resolveToken(chainId: number, addr: string): Promise<AssetToken | null> {
   const lifiChain = chainId === CATALOG_SOLANA_ID ? LIFI_SOLANA_ID : chainId;
-  const t = await lifi(`/token?chain=${lifiChain}&token=${encodeURIComponent(addr)}`, 12_000).catch(() => null);
+  const t = await lifi(`/token?chain=${lifiChain}&token=${encodeURIComponent(addr)}`, 12_000).catch((e) => { if (e?.none) return null; throw e; });
   if (!t || !t.address) return null;
   return {
     symbol: String(t.symbol || "?"),

@@ -4,7 +4,8 @@
 //
 // The ledger (Boxa-family v4 hooks, e.g. ELYSPAD's 0x00c0…2acc): claimable(who, currency) / claim(currency, to), stored
 // as claimable[who][currency] at slot base 4 (found 2026-11-05 by matching the creator's balance).
-import { createPublicClient, encodeFunctionData, formatUnits, http, keccak256, parseAbi, recoverTransactionAddress, type Address, type Hex, type PublicClient, type TransactionReceipt } from "viem";
+import { small } from "../inkpad/small";
+import { createClient, encodeFunctionData, formatUnits, http, keccak256, parseAbi, recoverTransactionAddress, type Address, type Hex, type PublicClient, type TransactionReceipt } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
 // ── SENDING ON ELYSIUM, RELIABLY ─────────────────────────────────────────────────────────────────────────────────────
@@ -104,15 +105,19 @@ export type SendStageError = Error & { stage?: "estimate" | "gas" | "send"; sent
 
 /** Signs `txs` with `secret` in nonce order and sends each (sendRetrying). Resolves with their hashes once ALL were
  *  accepted (not landed). Throws a SendStageError; `sent` says how many went out before it. */
-export async function signAndSend(p: PublicClient, o: { secret?: Hex; account?: PrivateKeyAccount; chainId: number; txs: readonly SendTx[]; send: SendRaw; symbol?: string; fees?: { maxFeePerGas?: bigint; maxPriorityFeePerGas?: bigint } }): Promise<{ hashes: Hex[]; nonces: number[] }> {
+export async function signAndSend(p: PublicClient, o: { secret?: Hex; account?: PrivateKeyAccount; chainId: number; txs: readonly SendTx[]; send: SendRaw; symbol?: string; fees?: { maxFeePerGas?: bigint; maxPriorityFeePerGas?: bigint };
+  /** whether the chain has this transaction: asked when its sending ended in an error */
+  known?: (hash: Hex) => Promise<boolean>;
+  /** what was read about the wallet a moment ago: not asked for again */
+  has?: { count?: number; eth?: bigint } }): Promise<{ hashes: Hex[]; nonces: number[] }> {
   // the wallet's own key signs (a bundle wallet is its own trader); pass the key or the account made from it
   const acct = o.account ?? privateKeyToAccount(o.secret!);
   const k = keyOf(o.chainId, acct.address);
   return lockedKey(k, async () => {
     const [pend, fees, bal] = await Promise.all([
-      p.getTransactionCount({ address: acct.address, blockTag: "pending" }),
+      o.has?.count ?? p.getTransactionCount({ address: acct.address, blockTag: "pending" }),
       o.fees?.maxFeePerGas ? Promise.resolve(o.fees) : p.estimateFeesPerGas(),
-      p.getBalance({ address: acct.address }),
+      o.has?.eth ?? p.getBalance({ address: acct.address }),
     ]);
     const maxFee = fees.maxFeePerGas ?? 0n, prio = fees.maxPriorityFeePerGas ?? 0n;
     const gases: bigint[] = [];
@@ -137,8 +142,12 @@ export async function signAndSend(p: PublicClient, o: { secret?: Hex; account?: 
           hashes.push(await sendRetrying(o.send, raw, { nonce, countOf }));
           break;
         } catch (e) {
+          const v = sendVerdict(e), hash = keccak256(raw);
+          // Before it is signed again under another number, or called unsent: a node may have taken these very bytes and only
+          // its answer been lost (2026-12-22, Ink: one trade landed twice).
+          if (o.known && (v === "low" || v === "retry") && (await o.known(hash))) { hashes.push(hash); break; }
           // "nonce too low" on a first attempt: the count read was stale (a lagging node). Renumber once from a fresh one.
-          if (!renumbered && sendVerdict(e) === "low") {
+          if (!renumbered && v === "low") {
             const fresh = await p.getTransactionCount({ address: acct.address, blockTag: "pending" }).catch(() => nonce);
             if (fresh > nonce) { nonce = fresh; continue; }
           }
@@ -337,7 +346,7 @@ const clients = new Map<string, PublicClient>();
 export function elysiumClient(rpc: string): PublicClient {
   let c = clients.get(rpc);
   if (!c) {
-    c = createPublicClient({ chain: { id: ELYSIUM_CHAIN_ID, name: "Elysium", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } }, transport: http(rpc, { batch: { batchSize: 20 }, retryCount: 2, timeout: 15_000 }) }) as PublicClient;
+    c = small(createClient({ chain: { id: ELYSIUM_CHAIN_ID, name: "Elysium", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } }, transport: http(rpc, { batch: { batchSize: 20 }, retryCount: 2, timeout: 15_000 }) })) as PublicClient;
     clients.set(rpc, c);
   }
   return c;

@@ -50,3 +50,7 @@ export function inkCardLogo(dataUri: string | null | undefined): string {
   const jpg = b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff;
   return (l.mime === "image/png" ? png : jpg) ? (dataUri as string) : "";
 }
+
+/** What the link-preview card's one face can write (next/og's own: Latin, Cyrillic, Vietnamese, the usual marks). */
+export const inkCardText = (s: string): string =>
+  s.replace(/[^ -~\u00a0-\u00ac\u00ae-\u0113\u0116-\u012b\u012e-\u0137\u0139-\u013e\u0141-\u0148\u014a-\u014d\u0150-\u017e\u0400-\u045f\u1ea0-\u1ef9\u2013\u2014\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u20ac]+/g, " ").replace(/\s+/g, " ").trim();

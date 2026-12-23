@@ -1,10 +1,20 @@
 import { getAddress, maxUint256, type Address, type Hex, type TransactionReceipt } from "viem";
-import { getAccount, getPublicClient } from "wagmi/actions";
+import { getAccount, getClient } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
 import { isLocalDevChain } from "@/lib/devWallet";
 import { askingWallet } from "@/lib/inkpad/tradeStep";
+import { carriedFor, TurnedBack } from "@/lib/inkpad/swap/receipt";
 
 const changed = () => new Error("The wallet account, connector or network changed. Restore the selected wallet and network, then retry.");
+
+/** Networks whose own node has named itself in this visit: a node does not change its network, so it is asked once and not
+ *  twice for every question to the wallet. */
+const named = new Set<number>();
+/** Asks it ahead of the first question to the wallet, which then does not wait for it. (Whatever goes wrong here, that question
+ *  asks by itself.) */
+export function nameNode(chainId: number): void {
+  if (!named.has(chainId)) void (async () => { if (Number(await getClient(wagmiConfig, { chainId })?.request({ method: "eth_chainId" })) === chainId) named.add(chainId); })().catch(() => {});
+}
 
 /** Capture before any asynchronous work, including a network switch. Every write uses
  * this account and connector, even if the user changes the active wallet while waiting. */
@@ -26,26 +36,31 @@ export function walletWriteGuard(chainId: number, expectedOwner?: Address) {
   };
   const assert = async () => {
     assertLocal();
-    const client = getPublicClient(wagmiConfig, { chainId });
+    const client = getClient(wagmiConfig, { chainId });
     if (!client) throw new Error("No public RPC is configured for this network.");
     const provider = await connector.getProvider({ chainId }) as { request?: (args: { method: string }) => Promise<unknown> };
     if (!provider?.request) throw new Error("The selected wallet cannot verify its network and account.");
     const [walletChain, accounts, rpcChain] = await Promise.all([
       provider.request({ method: "eth_chainId" }),
       provider.request({ method: "eth_accounts" }),
-      client.request({ method: "eth_chainId" }),
+      named.has(chainId) ? chainId : client.request({ method: "eth_chainId" }),
     ]);
+    if (Number(rpcChain) === chainId) named.add(chainId);
     if (Number(walletChain) !== chainId || Number(rpcChain) !== chainId || !Array.isArray(accounts) || typeof accounts[0] !== "string" || accounts[0].toLowerCase() !== account.toLowerCase()) throw changed();
     assertLocal();
   };
   return {
     binding, assert, assertLocal,
     async run<T>(action: (bound: typeof binding) => Promise<T>): Promise<T> {
-      await assert();
-      // No asynchronous work between the last snapshot and invoking the bound write.
-      assertLocal();
-      const answered = askingWallet(); // (the trade box says what it waits for)
-      try { const r = await action(binding); answered(true); return r; } catch (e) { answered(false); throw e; }
+      const answered = askingWallet(); // (the trade box says what it waits for: a wallet whose line is dead does not even name its account)
+      try {
+        await assert();
+        // No asynchronous work between the last snapshot and invoking the bound write.
+        assertLocal();
+        const r = await action(binding);
+        answered(true);
+        return r;
+      } catch (e) { answered(false); throw e; }
     },
   };
 }
@@ -70,7 +85,9 @@ export function exactTradeAmount(value: string, decimals: number): bigint {
 /** A returned transaction hash is not a successful transaction. Attribute the receipt
  * to this write before allowing another approval-dependent action or reporting success. */
 export function assertWriteReceipt(receipt: TransactionReceipt, hash: Hex, owner: Address, target: Address): void {
-  if (receipt.status !== "success") throw new Error(`Transaction ${hash} reverted. Check its receipt before retrying.`);
+  if (receipt.status !== "success") throw new TurnedBack(hash);
+  // a smart account's transaction is carried by somebody else, and its events say whether it did its work
+  if (receipt.transactionHash?.toLowerCase() === hash.toLowerCase() && receipt.from?.toLowerCase() !== owner.toLowerCase() && carriedFor(receipt, owner)) return;
   if (receipt.transactionHash?.toLowerCase() !== hash.toLowerCase() || receipt.from?.toLowerCase() !== owner.toLowerCase() || receipt.to?.toLowerCase() !== target.toLowerCase()) {
     throw new Error(`Could not verify the receipt for transaction ${hash}. Check it before retrying.`);
   }

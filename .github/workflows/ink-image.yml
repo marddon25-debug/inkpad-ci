@@ -39,7 +39,7 @@ jobs:
           mkdir -p $RUNNER_TEMP/data && chmod 777 $RUNNER_TEMP/data
           T0=$(date +%s%3N)
           # exactly the command ink-host/README.md gives for a plain Linux VM (restart policy and health check included)
-          docker run -d --name ink --restart unless-stopped -p 8080:8080 -v $RUNNER_TEMP/data:/data --memory 2g \
+          docker run -d --name ink --restart unless-stopped -p 8080:8080 -v $RUNNER_TEMP/data:/app/.next/cache -e TRUSTED_PROXY_HEADERS=1 --memory 2g \
             --health-cmd "node -e \"fetch('http://127.0.0.1:8080/launchpad/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"" \
             --health-interval 30s --health-timeout 5s --health-retries 3 inklauncher:ci
           for i in $(seq 1 120); do curl -sf -o /dev/null http://127.0.0.1:8080/launchpad/api/health && break; sleep 0.5; done
@@ -59,7 +59,15 @@ jobs:
           [[ $code == 30*"/launchpad/ink" ]] && echo "PASS image: the bare domain redirects to /launchpad/ink ($code)" || { echo "FAIL image: the bare domain answered $code"; FAIL=1; }
           sleep 5
           docker logs ink 2>&1 | grep -a "\[trades\]\|\[boot\]\|rror" | head -12 || true
-          docker logs ink 2>&1 | grep -q "store on /data\|store /data" && echo "PASS image: the trade store is on the volume (/data)" || { echo "FAIL image: the trade store is not on /data"; FAIL=1; }
+          # a token of the live pad lists its trades and the terminal has the tokens of all of Ink; what was finished of the
+          # chain meanwhile is on the disk afterwards (the pad's own past, up to the day of the build, comes with the image)
+          T=0x99C7A1C652Ee73379b0292318603de5636187743; N=0
+          for i in $(seq 1 30); do N=$(curl -s -m 30 -H 'host: inklauncher.fun' "http://127.0.0.1:8080/launchpad/api/token/$T/trades?chain=ink-mainnet&limit=2000" | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{try{console.log((JSON.parse(s).trades||[]).length)}catch{console.log(0)}})'); [ "$N" -gt 0 ] && break; sleep 2; done
+          [ "$N" -gt 0 ] && echo "PASS image: a token of the live pad lists its trades ($N)" || { echo "FAIL image: no trades listed for $T"; FAIL=1; }
+          M=0; for i in $(seq 1 20); do M=$(curl -s -m 60 -H 'host: inklauncher.fun' http://127.0.0.1:8080/launchpad/api/ink-market | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{try{console.log((JSON.parse(s).rows||[]).length)}catch{console.log(0)}})'); [ "$M" -ge 200 ] && break; sleep 3; done
+          [ "$M" -ge 200 ] && echo "PASS image: the list of all tokens on Ink stands ($M)" || { echo "FAIL image: the list of all tokens holds $M"; FAIL=1; }
+          K=0; for i in $(seq 1 10); do K=$(sudo find $RUNNER_TEMP/data -type f | wc -l); [ "$K" -gt 0 ] && break; sleep 2; done
+          [ "$K" -gt 0 ] && echo "PASS image: what was read of the chain is kept on the volume ($K files)" || { echo "FAIL image: nothing is kept on the volume"; FAIL=1; }
           for i in $(seq 1 20); do H=$(docker inspect ink --format '{{.State.Health.Status}}'); [[ $H == healthy ]] && break; sleep 3; done
           [[ $H == healthy ]] && echo "PASS image: docker's own health check reports healthy" || { echo "FAIL image: docker health is $H"; FAIL=1; }
           docker restart ink >/dev/null; for i in $(seq 1 120); do curl -sf -o /dev/null http://127.0.0.1:8080/launchpad/api/health && break; sleep 0.5; done

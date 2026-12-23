@@ -96,15 +96,18 @@ test("the text for AI readers is INK's own, and no other project is served on IN
 const open = (name) => ink.servedAs(`/launchpad/api/${name}`) === null;
 /** Named somewhere in the shared parts INK's pages are made of, and never asked for there. */
 const NOT_INKS = {
+  referral: "switched off (a build that has referrals opens it)", "elysium/rpc": "Elysium's node: not one of INK's networks",
+  account: "another site's accounts", "account/follow": "another site's accounts", "account/session": "another site's accounts", "viewer-role": "another site's accounts",
+  "dev-wallets": "Starknet's desk", "pad/exempt": "another site's launch form", "pairing/price": "stocks", "live/conditions": "resting orders (a build that has them opens it)",
+  "starknet/balances": "Starknet's desk", "starknet/route": "Starknet's desk", "starknet/rpc": "Starknet's desk", "starknet/tx": "Starknet's desk",
   "ai/chat": "another site's trading chat", "arc/contracts": "Arc's Bundler", "arc/simulate": "Arc's Bundler", callouts: "another site's posts",
   "elysium/market": "Elysium's desk", "elysium/market/img": "Elysium's desk", "elysium/market/token": "Elysium's desk", "elysium/market/trades": "Elysium's desk",
   "live/orders": "limit orders (none on Ink)", "live/stream": "Arc's pools", "live/stream/ticket": "Arc's pools",
   "mirror/fast-voucher": "stocks", "mirror/route-buy": "stocks", "mirror/route-deliver": "stocks", "mirror/route-sell": "stocks", "mirror/route-sell-quote": "stocks", "stock-logo": "stocks",
-  "move/community-proof": "the Sui and Aptos pads", "move/price": "the Sui and Aptos pads", pnl: "another site's accounts", push: "another site's accounts",
+  pnl: "another site's accounts", push: "another site's accounts",
   "starknet/creator-fees": "Starknet's desk", "starknet/curve": "Starknet's desk", "starknet/prices/stream": "Starknet's desk", "starknet/referral": "Starknet's desk", "starknet/rewards": "Starknet's desk",
   "starknet/swap/batch": "Starknet's desk", "starknet/swap/pool-quotes": "Starknet's desk", "starknet/token-check": "Starknet's desk",
-  terminal: "tokens that were not launched here: it knows nothing of them on Ink", ton: "TON's desk", trade: "the test networks' trade without a wallet", "twap/onchain": "another chain's timed orders",
-  "eth-rpc": "an explorer's address", stream: "Elysium's relay", v1: "a route finder's address", "v1/routes": "a route finder's address", v2: "a price site's address", "v2/jsonRPC": "TON's address", v3: "TON's address",
+  terminal: "tokens that were not launched here: it knows nothing of them on Ink", ton: "TON's desk", trade: "the test networks' trade without a wallet", "twap/onchain": "another chain's timed orders", stream: "Elysium's relay", v1: "a route finder's address", "v1/routes": "a route finder's address", v2: "a price site's address", "v2/jsonRPC": "TON's address", v3: "TON's address",
 };
 function named() {
   const ends = ["", ".tsx", ".ts", ".mjs", ".js", "/index.ts", "/index.tsx"], file = (p) => existsSync(p) && statSync(p).isFile();
@@ -124,7 +127,7 @@ function named() {
       if (!api.has(name)) api.set(name, path.relative(ROOT, f));
     }
   }
-  return { api, files: seen.size };
+  return { api, files: seen.size, all: [...seen].map((f) => path.relative(ROOT, f)) };
 }
 
 test("every API route INK's pages name is open, or known not to be INK's", () => {
@@ -133,26 +136,34 @@ test("every API route INK's pages name is open, or known not to be INK's", () =>
   const lost = [...api].filter(([name]) => !open(name) && !(name in NOT_INKS));
   assert.deepEqual(lost, [], "closed, and nobody said why");
   assert.deepEqual(Object.keys(NOT_INKS).filter((n) => open(n) || !api.has(n)), [], "on the list for nothing");
+  assert.deepEqual(opened().filter((n) => !api.has(n)), [], "open, and no page of INK asks for it");
+});
+
+test("nobody is asked for a private key: no page of INK can reach the code that takes one", () => {
+  const { all } = named(), found = all.filter((f) => /^(components\/(MultiBridge|BulkBridge|UnifiedBridge|BridgeTabs)\.tsx|lib\/client\/multiBridge\.ts)$/.test(f));
+  assert.deepEqual(found, []);
 });
 
 test("the other sites' routes are a plain 404; a name that only begins like an open one is closed too", () => {
-  for (const n of ["og/token/0x1", "board", "stocks/list", "admin", "owner/stats", "tokenlist", "token-info", "tokens-all", "bridgex", "starknet/swap/quote", "arc", "verify", "x"]) assert.equal(ink.servedAs(`/launchpad/api/${n}`), "/launchpad/api/closed", n);
-  for (const n of ["token/0x1/trades", "ink-token/0x1/logo", "bridge", "bridge/status", "wallet/portfolio", "tokens", "account/session", "health"]) assert.ok(open(n), n);
+  for (const n of ["og/token/0x1", "board", "stocks/list", "admin", "owner/stats", "tokenlist", "token-info", "tokens-all", "bridgex", "starknet/swap/quote", "arc", "verify", "x",
+    // what lies below an open name (a status page of the other sites, their keepers' own addresses)
+    "health/sources", "cctp/sweep", "referral", "elysium/rpc", "elysium/fastexit", "elysium/exit-delay", "sui/bridge", "elysium/fastexit/tick", "elysium/fastexit/reserve", "live/conditions/tick", "account/session", "inkx"]) assert.equal(ink.servedAs(`/launchpad/api/${n}`), "/launchpad/api/closed", n);
+  for (const n of ["token/0x1", "token/0x1/trades", "ink-token/0x1/logo", "ink-board", "bridge", "wallet", "tokens", "health", "logo", "account-value"]) assert.ok(open(n), n);
   assert.ok(existsSync(path.join(ROOT, "app/api/[...missing]/route.ts")), "answers for /api/closed");
   assert.ok(!existsSync(path.join(ROOT, "app/api/closed")));
 });
 
-test("INK's own server can start its trade store; the address is closed to everybody else", () => {
-  const boot = readFileSync(path.join(ROOT, "lib/server/tradeBoot.ts"), "utf8").match(/http:\/\/127\.0\.0\.1:\$\{port\}\$\{base\}(\/api\/[\w-]+)/)[1];
-  assert.equal(ink.servedAs(`http://127.0.0.1:8080/launchpad${boot}`), null, "the server itself, at start-up");
-  for (const host of ["inklauncher.fun", "www.inklauncher.fun", "inklauncher-site.vercel.app", "127.0.0.1.example.com", "127a0b0c1.example.com"]) assert.equal(ink.servedAs(`https://${host}/launchpad${boot}`), "/launchpad/api/closed", host);
-  assert.equal(ink.servedAs("http://127.0.0.1:8080/launchpad/api/board"), "/launchpad/api/closed", "and nothing else opens from inside");
+test("the trade store of the other sites cannot be started on INK's server, whatever host a caller names", () => {
+  // (INK's trades have one source, the pad's history: instrumentation.ts, lib/server/read.ts getTrades)
+  for (const host of ["inklauncher.fun", "www.inklauncher.fun", "inklauncher-site.vercel.app", "127.0.0.1:8080"]) assert.equal(ink.servedAs(`http://${host}/launchpad/api/trade-index`), "/launchpad/api/closed", host);
 });
 
+/** The whole names the rule leaves open. */
+const opened = () => ink.before.find((r) => r.destination === "/launchpad/api/closed").source.match(/\(\?!\(\?:([^)]+)\)\$/)[1].split("|");
 test("every open route exists", () => {
-  const rule = ink.before.find((r) => r.destination === "/launchpad/api/closed"), names = rule.source.match(/\(\?!\(\?:([^)]+)\)/)[1].split("|");
-  assert.ok(names.length > 20);
-  for (const n of names) assert.ok(existsSync(path.join(ROOT, "app/api", n)), n);
+  const names = opened();
+  assert.ok(names.length > 10);
+  for (const n of names) assert.ok(existsSync(path.join(ROOT, "app/api", n, "route.ts")), n);
 });
 
 test("a build that serves other chains keeps its own rules", async () => {

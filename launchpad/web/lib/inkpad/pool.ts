@@ -3,8 +3,10 @@
 // the creator types. No bonding curve. The pad's venue refuses an anti-snipe tax on a pool launch (PadV4Venue
 // NoAntiSnipeOnV4), so the form never sends one. What the creator typed -> the problem to show, or the exact arguments
 // lib/client/exec.ts launchAndBuyV3Client takes. Tested offline in scripts/inkpad-launch.test.mjs.
+import { getAddress } from "viem";
 import { readCap } from "../capUnits";
 import { EVM_LOCK_SECONDS, EVM_LP_MODE } from "../lpPolicy";
+import { INK_TYPO, inkAddressTypo } from "./airdrop";
 import {
   INK_LIMITS, INK_PREVIEW_LOGO, inkBasicsProblem, inkBps, inkTaxCap, inkMetadataURI, inkSharePct, inkSplitProblem, type InkLaunchDraft, type InkLaunchLimits,
 } from "./launch";
@@ -62,6 +64,7 @@ export function inkPoolProblem(d: InkLaunchDraft, pool: InkPoolDraft, pair: InkP
   for (let i = 0; i < legs.length; i++) {
     const w = legs[i].wallet.trim();
     if (!/^0x[0-9a-fA-F]{40}$/.test(w)) return `Wallet ${i + 1} is not a valid 0x address.`;
+    if (inkAddressTypo(w)) return `Wallet ${i + 1} ${INK_TYPO}`;
     if (/^0x0{40}$/.test(w)) return `Wallet ${i + 1} is the zero address.`;
     if (creator && w.toLowerCase() === creator.toLowerCase()) return `Wallet ${i + 1} is your own wallet. Put your own buy in "Buy some yourself".`;
     if (seen.has(w.toLowerCase())) return `Wallet ${i + 1} is listed twice.`;
@@ -153,7 +156,7 @@ export function inkPoolLaunchArgs(d: InkLaunchDraft, pool: InkPoolDraft, pair: I
       lockDuration: EVM_LOCK_SECONDS,
       holdersBps: t.holdersBps,
       marketingBps: t.marketingBps,
-      marketing: t.marketing,
+      marketing: t.marketing && getAddress(t.marketing), // (the call takes no address that is all in capitals)
       baseIn: t.buyRaw,
       openMcapRaw: t.capRaw,
     },
@@ -182,19 +185,19 @@ export function inkSendGuard(balance: bigint, plan: InkSharePlan): string {
 // ── How much of the supply an opening buy gets (an ESTIMATE, from the pool's own formula) ─────────────────────────
 // The venue opens the pool with the supply (less the platform's share) on one side, starting at the opening price
 // and running up from there. Buying a fraction g of the pool's tokens from the opening price costs
-// cap x (1 - cut) x g / (1 - g) of the pair coin, before the pad's fee on the trade. The form shows these as
-// estimates; what a launch really bought is read from the chain after it lands.
+// cap x (1 - cut) x g / (1 - g) of the pair coin. `feeBps` is what the pool then keeps of those tokens: the pad's fee and
+// the creator's own tax, which it takes off the opening buy as well. The form shows these as estimates; what a launch
+// really bought is read from the chain after it lands.
 const BPS = 10_000n;
 
 /** The pair-coin amount (raw) an opening buy needs to get `shareBps` of the TOTAL supply. 0 when not computable. */
 export function inkBuyForShare(capRaw: bigint, shareBps: number, feeBps: number, supplyCutBps: number): bigint {
   if (capRaw <= 0n || !Number.isFinite(shareBps) || shareBps <= 0 || feeBps < 0 || feeBps >= 10_000 || supplyCutBps < 0) return 0n;
-  const f = BigInt(Math.round(shareBps));
+  const f = BigInt(Math.round(shareBps)) * BPS, keeps = BPS - BigInt(Math.round(feeBps));
   const poolBps = BPS - BigInt(Math.round(supplyCutBps)); // the part of the supply that is in the pool
-  if (f >= poolBps) return 0n; // nobody can buy all of it
-  // cost = cap x f / (1 - f / pool) = cap x f x pool / (BPS x (pool - f))
-  const net = (capRaw * f * poolBps) / (BPS * (poolBps - f));
-  return (net * BPS) / (BPS - BigInt(Math.round(feeBps))) + 1n;
+  if (f >= poolBps * keeps) return 0n; // nobody can buy all of it
+  // out of the pool have to come F = f / keeps, and those cost cap x F / (1 - F / pool)
+  return (capRaw * f * poolBps) / (BPS * (poolBps * keeps - f)) + 1n;
 }
 
 /** An amount as it is put into a field: `digits` figures and no more, rounded up, so a share that was asked for is
@@ -211,10 +214,9 @@ export function inkTidyAmount(raw: bigint, decimals: number, digits = 4): string
 /** The share of the TOTAL supply (percent) an opening buy of `buyRaw` gets. Null when not computable. */
 export function inkShareOfBuy(capRaw: bigint, buyRaw: bigint, feeBps: number, supplyCutBps: number): number | null {
   if (capRaw <= 0n || buyRaw <= 0n || feeBps < 0 || feeBps >= 10_000 || supplyCutBps < 0 || supplyCutBps >= 10_000) return null;
-  const net = (buyRaw * (BPS - BigInt(Math.round(feeBps)))) / BPS;
   const poolBps = BPS - BigInt(Math.round(supplyCutBps));
   const capPool = (capRaw * poolBps) / BPS;
-  // g = net / (capPool + net) of the pool's tokens; x pool share of the supply; in 1e-6 of the supply
-  const ppm = (net * poolBps * 100n) / (capPool + net);
+  // g = buy / (capPool + buy) of the pool's tokens, less the fee; x pool share of the supply; in 1e-6 of the supply
+  const ppm = (buyRaw * poolBps * (BPS - BigInt(Math.round(feeBps)))) / (100n * (capPool + buyRaw));
   return Number(ppm) / 10_000;
 }

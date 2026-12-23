@@ -49,7 +49,8 @@ rsync -a --exclude 'run-live' --exclude '__pycache__' --exclude 'rehearsal-only/
 
 # ── web: what `next build` and the tests need (the release prep's whitelist) ──
 W=launchpad/web; mkdir -p $W
-for d in app components lib public assets; do rsync -a --exclude '*.tsbuildinfo' --exclude '.DS_Store' $P/web/$d $W/; done
+NOT_INK=(--exclude '/public/'{brand,token-kit,starkpad,starknet-market,hyperlane,fastlane,sol,elysium,wasm,dao-epochs,near-community,stellar-proofs}'/' --exclude '/public/logos/stocks/' --exclude '/public/'{unipad,starkpad,zkpad,elyspad,snipe,tonconnect}'*')
+for d in app components lib public assets; do rsync -a --exclude '*.tsbuildinfo' --exclude '.DS_Store' $NOT_INK $P/web/$d $W/; done
 for f in instrumentation.ts proxy.ts next.config.js next-env.d.ts package.json package-lock.json postcss.config.js tailwind.config.ts .nvmrc eslint.config.mjs AGENTS.md; do
   [[ -f $P/web/$f ]] && cp $P/web/$f $W/
 done
@@ -87,7 +88,7 @@ mkdir -p .github/workflows ci
 # the always-on host's files (Dockerfile, fly.toml, build settings): ink-host/ in the repo
 [[ -d $O/host ]] && rsync -a --delete --exclude '.DS_Store' $O/host/ ink-host/
 cp $O/ci/workflows/*.yml .github/workflows/
-cp $O/ci/*.sh $O/ci/*.py(N) $O/ci/*.mjs(N) $O/ci/*.patch(N) $O/ci/*.sol(N) $O/ci/inkpad.env $O/ci/live-manifest.env $O/ci/mac-rehearsed.txt ci/ 2>/dev/null || true
+cp $O/ci/*.sh $O/ci/*.py(N) $O/ci/*.mjs(N) $O/ci/*.json(N) $O/ci/*.patch(N) $O/ci/*.sol(N) $O/ci/inkpad.env $O/ci/live-manifest.env $O/ci/mac-rehearsed.txt ci/ 2>/dev/null || true
 cp $O/deploy/pad-next.py ci/   # the site's switch to a new pad, tested by the browser leg of that name
 
 # owner 2026-12-18: one old brand name appears nowhere in what ships or is published (ci/scrub-name.py)

@@ -36,6 +36,8 @@ export interface LaunchGuardReader {
   rpcChainId(): Promise<number>;
   wallet(): Promise<{ chainId: number; account: string }>;
   block(): Promise<{ number: bigint | null; timestamp: bigint }>;
+  /** The time (seconds) that block's age is measured against, where something better than this device's clock is at hand. */
+  now?(): Promise<bigint>;
   code(address: Address, blockNumber: bigint): Promise<string | undefined>;
   read(input: { address: Address; abi: Abi; functionName: string; args?: readonly unknown[]; blockNumber: bigint }): Promise<unknown>;
   /** `eth_usingBigBlocks(account)`; asked only when the target sets `bigBlocks`. */
@@ -103,7 +105,7 @@ export async function assertLaunchCompatibility(reader: LaunchGuardReader, targe
     }
     const block = await reader.block();
     if (block.number === null) throw new LaunchGuardError("The RPC returned no confirmed block. Retry when it is healthy.");
-    const age = BigInt(Math.floor(Date.now() / 1000)) - block.timestamp;
+    const age = (reader.now ? await reader.now() : BigInt(Math.floor(Date.now() / 1000))) - block.timestamp;
     if (age > 180n || age < -30n) throw new LaunchGuardError("The RPC's latest block is stale or has an invalid timestamp. Use a current RPC before launching.");
     const blockNumber = block.number;
     const read = (contract: Address, abi: Abi, functionName: string, args?: readonly unknown[]) =>
@@ -265,6 +267,26 @@ export async function assertLaunchCompatibility(reader: LaunchGuardReader, targe
     const detail = error instanceof LaunchGuardError ? error.message : "The RPC or wallet did not complete the deployment compatibility checks. Retry with a healthy connection; the operator should verify this contract version if it persists.";
     throw new Error(`Launch blocked on ${target.label}: ${detail}`);
   }
+}
+
+/** What the checks above ask about a launch on a pad with a v4 venue, for a caller that wants the answers ahead of them (INK
+ *  Launcher). A head start and no more: whatever is not in here is asked for in its turn. `codeOf`: the getters whose answers are
+ *  contracts to be looked at too. */
+export function launchQuestions(t: LaunchGuardTarget): { code: Address[]; read: { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }[]; codeOf: string[] } {
+  const at = (a: string | undefined): Address[] => (a && /^0x[0-9a-f]{40}$/i.test(a) ? [getAddress(a)] : []);
+  const ask = (a: string | undefined, abi: Abi, names: readonly string[], args?: readonly unknown[]) => at(a).flatMap((address) => names.map((functionName) => ({ address, abi, functionName, ...(args ? { args } : {}) })));
+  return {
+    code: [t.launcher, t.factory, t.base, t.router, t.locker, t.quote?.address].flatMap(at),
+    read: [
+      ...ask(t.base, wiringAbi, ["decimals"]), ...ask(t.quote?.address, wiringAbi, ["decimals"]),
+      ...ask(t.launcher, launchpadAbi, ["BASE_IS_18", "factory", "base", "router", "locker", "FEE_TIER", "feeRecipient", "tradeFeeBps"]),
+      ...ask(t.quote ? t.launcher : undefined, launchpadAbi, ["quoteAllowed"], at(t.quote?.address)),
+      ...ask(t.router, wiringAbi, ["pad", "quote", "hook", "poolManager", "feeRouter"]),
+      ...ask(t.locker, wiringAbi, ["launchpad", "MIN_LOCK", ...(t.lockMode ? ["PRINCIPAL_ROUTING_VERSION"] : [])]),
+      ...ask(t.factory, wiringAbi, ["feeAmountTickSpacing"], [t.feeTier]),
+    ],
+    codeOf: ["hook", "poolManager", "feeRouter"],
+  };
 }
 
 /** The caller supplies the only side effect; a failed read never invokes it. */

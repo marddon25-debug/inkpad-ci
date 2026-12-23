@@ -51,6 +51,8 @@ let execP: Promise<typeof import("@/lib/client/exec")> | null = null;
 let arcSwapP: Promise<typeof import("@/lib/client/arcSwap")> | null = null;
 let directSellP: Promise<typeof import("@/lib/client/directSell")> | null = null;
 export const loadExec = () => (execP ??= import("@/lib/client/exec").catch((e) => { execP = null; throw e; }));
+/** The same for a button that is about to send: in words when it does not come. The next press asks for it again. */
+export const execNow = () => loadExec().catch(() => { throw new Error("The page could not load what this needs. Check your connection, then press again."); });
 export const loadArcSwap = () => (arcSwapP ??= import("@/lib/client/arcSwap").catch((e) => { arcSwapP = null; throw e; }));
 export const loadDirectSell = () => (directSellP ??= import("@/lib/client/directSell").catch((e) => { directSellP = null; throw e; }));
 

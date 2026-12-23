@@ -20,6 +20,7 @@ import { inkPoolFeeText, inkPoolVenue } from "@/lib/inkpad/venue";
 import { InkChange } from "./inkBits";
 import { InkBars } from "./InkBrand";
 import { inkChain } from "./inkChain";
+import { InkDeployer } from "./InkDeployer";
 import { InkDiscover } from "./InkDiscover";
 import type { SolidName } from "@/lib/inkpad/motion/solid";
 import { InkScene, InkSea, InkSolid, InkWords } from "./InkStage";
@@ -29,8 +30,6 @@ import { inkLimitsFrom, useInkPadFacts, type InkPadFacts } from "./useInkPad";
 
 /** The Bundler's fee on Ink (owner 2026-12-21: "bundler charges 1%"), the same figure its desk charges. */
 const BUNDLE_FEE_TEXT = "1%";
-/** The launch form's default opening market cap (owner 2026-12-21: "5k and could be flexible"). */
-const OPEN_CAP_TEXT = "$5K";
 const AIRDROP_ON = /^0x[0-9a-fA-F]{40}$/.test(String(process.env.NEXT_PUBLIC_INK_AIRDROP ?? "").trim());
 const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const vars = (v: Record<`--${string}`, string | number>) => v as React.CSSProperties;
@@ -62,7 +61,7 @@ function Hero({ facts }: { facts: InkPadFacts }) {
   const terms = [
     { k: "Trades on", v: facts.v4Venue === null || !cfg ? "-" : inkPoolVenue(facts.v4Venue, v2DexName(cfg)), title: "Each token opens its own pool here" },
     { k: "Pool fee", v: facts.v4Venue === true ? inkPoolFeeText(facts.poolFeePpm) : "-", title: "The pool's own fee. Read from the pool venue contract" },
-    { k: "Platform fee", v: fmtBps(facts.tokenFeeBps), title: "On every trade. Taken by the pad's contract on the pool. Read from the pad contract" },
+    { k: "Platform fee", v: fmtBps(facts.tokenFeeBps), title: "On the trades of a token's own pool. Taken by the pad's contract there. Read from the pad contract" },
     { k: "Launch fee", v: facts.creationFee === null ? "-" : facts.creationFee === 0n ? "None" : `${formatWei(facts.creationFee)} ETH`, title: "Read from the pad contract" },
   ];
   return (
@@ -103,7 +102,7 @@ function TrendCard({ t, i }: { t: TokenSummary; i: number }) {
         <InkLine pts={t.spark} i={i} id={`t${i}`} className="lq-trend-spark" />
         <span className="lq-trend-cap">
           <span className="min-w-0"><span className="lq-soft block text-[12.5px]">Market cap</span><b key={cap.text} className="lq-num lq-roll block truncate" title={cap.title}>{cap.text}</b></span>
-          <InkChange pct={changeOf(t)} title="24 hours" className="lq-change" />
+          <InkChange pct={changeOf(t)} title="24 hours" className="lq-change" dash />
         </span>
         <span className="lq-pair"><span>Vol 24h <b className="num">{volOf(t)}</b></span><span>Holders <b className="num">{holdersOf(t)}</b></span></span>
       </Link>
@@ -144,20 +143,16 @@ function Trending() {
   );
 }
 
-function Tools({ facts }: { facts: InkPadFacts }) {
-  const cfg = inkChain();
-  const venue = facts.v4Venue === null || !cfg ? "-" : inkPoolVenue(facts.v4Venue, v2DexName(cfg));
+/** What somebody who trades works with (what a launch needs stands above the board: InkDeployer.tsx). */
+function Tools() {
   return (
-    <section className="lq-sec" aria-labelledby="ink-tools-h">
-      <div className="lq-head"><h2 id="ink-tools-h" className="lq-h2 lq-rise">Every tool in<br /><span className="lq-wet">one inkwell.</span></h2></div>
+    <section className="lq-sec" aria-labelledby="ink-tools-h" data-ink-trader>
+      <div className="lq-head"><h2 id="ink-tools-h" className="lq-h2 lq-rise">Trader <span className="lq-wet">tools.</span></h2></div>
       <div className="lq-well">
-        <InkTile data-ink-bento="Launch a token" href="/ink/launch" name="Launch a token" icon="rocket" face="lit" trail className="w7 tall" chips={[venue, "ETH pair", `Opens at ${OPEN_CAP_TEXT}, adjustable`, "1B fixed supply"]} />
-        <InkTile data-ink-bento="Terminal" href="/ink/terminal" name="Terminal" icon="chart" face="milk" className="w5 tall" chips={["Chart", "Buy and sell", "Live trades", "Holders"]} />
-        <InkTile data-ink-bento="Bundler" href="/ink/bundle" name="Bundler" icon="stack" chips={["Up to 300 wallets", `${BUNDLE_FEE_TEXT} on buys and sells`]} />
-        <InkTile data-ink-bento="Bridge" href="/ink/bridge" name="Bridge" icon="bridge" face="pale" chips={[`ETH to ${INKPAD.chainLabel}`, "Fast routes only"]} />
-        <InkTile data-ink-bento="Portfolio" href="/ink/portfolio" name="Portfolio" icon="wallet" face="lit" chips={["Your tokens", "Their value"]} />
-        {AIRDROP_ON ? <InkTile data-ink-bento="Multisender" href="/ink/airdrop" name="Multisender" icon="plane" face="pale" trail className="w6 side" chips={["Up to 500 wallets", "Network fee only"]} /> : null}
-        <InkTile data-ink-bento="Tools" href="/ink/tools" name="All tools" icon="blocks" className={AIRDROP_ON ? "w6 side" : "w12 side"} chips={["Bundler", "Bridge", ...(AIRDROP_ON ? ["Multisender"] : []), "Portfolio", "Docs"]} />
+        <InkTile data-ink-bento="Terminal" href="/ink/terminal" name="Terminal" icon="chart" face="milk" className="w7 tall" chips={[`Every token on ${INKPAD.chainLabel}`, "Chart", "Buy and sell", "Live trades"]} />
+        <InkTile data-ink-bento="Bridge" href="/ink/bridge" name="Bridge" icon="bridge" face="pale" className="w5 tall" chips={[`Into ${INKPAD.chainLabel}`, `Out of ${INKPAD.chainLabel}`, "Every route compared"]} />
+        <InkTile data-ink-bento="Portfolio" href="/ink/portfolio" name="Portfolio" icon="wallet" face="lit" className="w6 side" chips={["Your tokens", "Their value"]} />
+        <InkTile data-ink-bento="Tools" href="/ink/tools" name="All tools" icon="blocks" className="w6 side" chips={["Bundler", "Bridge", ...(AIRDROP_ON ? ["Multisender"] : []), "Docs"]} />
       </div>
     </section>
   );
@@ -170,12 +165,17 @@ function Story({ facts }: { facts: InkPadFacts }) {
     { t: "Name it", c: ["Name", "Ticker", "Logo", "A link"] },
     { t: "Sign it", c: ["1,000,000,000 supply", "Opens its own pool", "Your keys stay in your wallet"] },
     { t: "It trades", c: ["From the first block", "Your first buy goes first"] },
-    { t: "It pays you", c: ["Creator tax on every trade", `Up to ${inkTaxCapText(facts.taxCapBps, fmtBps)}`] },
+    { t: "It pays you", c: ["Creator tax on its pool's trades", `Up to ${inkTaxCapText(facts.taxCapBps, fmtBps)}`] },
   ];
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const at = useRef(0);
-  const [on, setOn] = useState(0);
+  const [on, setOn] = useState(0), [still, setStill] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(prefers-reduced-motion: reduce)"), see = () => setStill(m.matches);
+    see(); m.addEventListener("change", see);
+    return () => m.removeEventListener("change", see);
+  }, []);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -195,7 +195,7 @@ function Story({ facts }: { facts: InkPadFacts }) {
   }, []);
   const go = (i: number) => {
     const el = box.current;
-    if (!el || calm()) return; // (with less motion every step is already open on the page)
+    if (!el) return;
     const r = el.getBoundingClientRect();
     window.scrollTo({ top: window.scrollY + r.top + (r.height - window.innerHeight) * ((i + 0.7) / 4), behavior: "smooth" });
   };
@@ -213,7 +213,9 @@ function Story({ facts }: { facts: InkPadFacts }) {
           <ol ref={list} className="lq-acts" data-ink-steps>
             {acts.map((a, i) => (
               <li key={a.t} className="lq-act" data-on={on === i ? 1 : 0}>
-                <button type="button" onClick={() => go(i)} aria-current={on === i ? "step" : undefined} className="lq-h3">{a.t}</button>
+                {/* (with less motion every step stands open on the page, so its name leads nowhere. With the keyboard the story goes along: a small screen shows only the step it is at) */}
+                {still ? <h3 className="lq-h3">{a.t}</h3>
+                  : <button type="button" onClick={() => go(i)} onFocus={(e) => { if (on !== i && e.currentTarget.matches(":focus-visible")) go(i); }} aria-current={on === i ? "step" : undefined} className="lq-h3">{a.t}</button>}
                 <span className="lq-chips">{a.c.map((c) => <span key={c} className="lq-chip">{c}</span>)}</span>
               </li>
             ))}
@@ -283,18 +285,20 @@ function Fees({ facts }: { facts: InkPadFacts }) {
   );
 }
 
-/** The home: the pool, Trending, the full board, the tools, how a launch works, the fees, and one more way in. */
+/** The home: the pool, Trending, the deployer's tools, the full board, the trader's tools, how a launch works, the fees, and
+ *  one more way in. */
 export function InkHome() {
-  const { facts } = useInkPadFacts();
+  const { facts } = useInkPadFacts(), cfg = inkChain();
   return (
     <div className="lq-home" data-ink-discover>
       <div className="lq-read" aria-hidden />
       <Hero facts={facts} />
       <Trending />
+      <InkDeployer venue={facts.v4Venue === null || !cfg ? "-" : inkPoolVenue(facts.v4Venue, v2DexName(cfg))} />
       <section id="markets" className="lq-sec scroll-mt-4" aria-labelledby="ink-board">
         <InkDiscover title={<h2 id="ink-board" className="lq-h2 lq-rise">Fresh <span className="lq-wet">ink.</span></h2>} />
       </section>
-      <Tools facts={facts} />
+      <Tools />
       <Story facts={facts} />
       <Fees facts={facts} />
       <section className="lq-end" aria-labelledby="ink-end-h">

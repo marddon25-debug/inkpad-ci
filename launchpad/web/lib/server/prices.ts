@@ -3,6 +3,7 @@ import { geckoTerminalNetwork } from "@/lib/chains";
 import { mirrorByAddress } from "@/lib/mirrors";
 import { mirrorUsd } from "./mirrors";
 import { behind } from "./behind";
+import { within } from "../within";
 
 // USD pricing for quote assets. The launchpad denominates prices in the pairing (quote)
 // asset - WETH, WBNB, WXPL or a dollar stablecoin. To show USD, convert:
@@ -121,7 +122,8 @@ async function coinUsd(id: string): Promise<number> {
   // back off after a failure instead of re-asking once per token
   if (Date.now() - (lastFail.get(id) ?? 0) < FAIL_TTL) return hit?.usd || anchor;
   const started = inflight.get(id);
-  const p = started ?? fetchCoinUsd(id).finally(() => inflight.delete(id));
+  // (everybody waits for this one read: should it never end, lib/within.ts, it is given up like a failed one)
+  const p = started ?? within(fetchCoinUsd(id), 8_000).catch(() => { lastFail.set(id, Date.now()); return cache.get(id)?.usd || anchor; }).finally(() => inflight.delete(id));
   if (!started) inflight.set(id, p);
   // A price a minute or two old is still the market's: it is used while the next one is fetched, so no page waits for it.
   if (hit && hit.usd > 0 && Date.now() - hit.at < LIVE_MAX_AGE / 2) { behind(p); return hit.usd; }
@@ -130,7 +132,7 @@ async function coinUsd(id: string): Promise<number> {
 
 async function fetchCoinUsd(id: string): Promise<number> {
   const anchor = ASSETS[id].anchor;
-  const spot = await spotUsd(id).catch(() => 0);
+  const spot = await within(spotUsd(id), 3_000).catch(() => 0);
   if (spot > 0) { cache.set(id, { at: Date.now(), usd: spot }); lastFail.delete(id); return spot; }
   try {
     const r = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd`, {
@@ -245,7 +247,7 @@ export async function gtTokenUsd(chainId: number, address: string): Promise<numb
       signal: ctrl.signal,
     });
     if (!r.ok) throw new Error(String(r.status));
-    const body = (await r.json()) as { data?: { attributes?: { token_prices?: Record<string, string> } } };
+    const body = (await within(r.json(), 6_000)) as { data?: { attributes?: { token_prices?: Record<string, string> } } };
     const p = Number(body.data?.attributes?.token_prices?.[a] ?? 0);
     if (p > 0) {
       cache.set(key, { at: Date.now(), usd: p });

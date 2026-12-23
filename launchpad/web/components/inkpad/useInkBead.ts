@@ -10,7 +10,8 @@ export function useInkBead(): (el: HTMLElement | null) => void {
     if (!box) return;
     const lay = () => {
       const on = box.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (!on?.offsetWidth) return; // (folded away: laid when it opens, by the size observer)
+      if (!on) return void box.style.setProperty("--bw", "0px"); // (none is on: no bead)
+      if (!on.offsetWidth) return; // (folded away: laid when it opens, by the size observer)
       box.style.setProperty("--bx", `${on.offsetLeft}px`);
       box.style.setProperty("--bw", `${on.offsetWidth}px`);
     };

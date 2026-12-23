@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { readJsonCapped } from "@/lib/server/apiError";
-import { quoteRelayBridge, quoteRelayBuy, quoteRelayTransfer, relayPadChains, relayStatus, relayFeeBalances, relayClaimFees, relaySubmitClaim } from "@/lib/server/relay";
+import { quoteRelayBridge, quoteRelayBuy, quoteRelayTransfer, relayPadChains, relayStatus, relayStatusOf, relayStatusHeld, relayFeeBalances, relayClaimFees, relaySubmitClaim } from "@/lib/server/relay";
 import { apiFail, callerIp } from "@/lib/server/apiError";
 import { sessionFrom } from "@/lib/server/account/session";
 import { rateLimit } from "@/lib/server/comments";
 import { SOL_RPCS } from "@/lib/server/starknet/srcswap";
+import { sharedLimiter } from "@/lib/server/logSweep";
+import { INKPAD_SITE } from "@/lib/inkpad/site";
+import { within } from "@/lib/within";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -16,7 +19,7 @@ export const fetchCache = "force-no-store";
 //   { op: "bridge", purpose:"fund"|"gas", chain, recipient, origin, user, amount?, currency?, maxIn? }
 //   { op: "transfer", origin:{chainId,currency}, dest:{chainId,currency}, user, recipient, amount, minDeliver? }
 //                                                      -> universal plain bridge (any ⇄ Arc, both ways)
-//   { op: "status", requestId }
+//   { op: "status", requestId, sol?:{sig,until} }      -> sol: a Solana payment Relay has not seen is looked up there too
 // Every route is checked server-side before any wallet sees it (lib/server/relay.ts).
 /** Charge `n - 1` more rate-limit tokens (the request itself took one). */
 function spend(req: Request, n: number): boolean {
@@ -37,9 +40,18 @@ async function quoteRelayTransfers(b: Record<string, unknown>, sessionWallet: st
   }));
   return out;
 }
-async function relayStatuses(ids: unknown) {
+/** How many transfers one visitor of INK Launcher may make this server ask Relay about in a minute. One request can name a
+ *  hundred, and Relay counts callers without a key by their address, which is this server's for everybody. */
+const INK_IDS_A_MINUTE = 600;
+async function relayStatuses(req: Request, ids: unknown) {
   const list = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string" && /^0x[0-9a-fA-F]{64}$/.test(x)).slice(0, 100) : [];
-  return Promise.all(list.map((id) => relayStatus(id).catch(() => ({ status: "unknown" }))));
+  const unknown = { status: "unknown" }, one = (id: string) => relayStatus(id).catch(() => unknown);
+  if (!INKPAD_SITE) return Promise.all(list.map(one));
+  // Ten at a time for the whole server, and none begun after eight seconds. What was not asked reads "unknown": the page goes
+  // on waiting and asks again with its next poll.
+  const who = `relay-ids:${callerIp(req)}`, turn = sharedLimiter("relay-status", 10), until = Date.now() + 8_000;
+  const ask = (id: string) => turn(async () => (Date.now() < until ? within(one(id), 9_000) : unknown)).catch(() => unknown);
+  return Promise.all(list.map((id) => (relayStatusHeld(id) ? one(id) : rateLimit(who, INK_IDS_A_MINUTE, 60_000) ? ask(id) : unknown)));
 }
 async function solSendSigned(tx: unknown) {
   if (typeof tx !== "string" || tx.length < 100 || tx.length > 3_000 || !/^[A-Za-z0-9+/=]+$/.test(tx)) throw Object.assign(new Error("Send one signed Solana transaction."), { status: 400, expose: true });
@@ -74,12 +86,12 @@ export async function POST(req: Request) {
       case "bridge": return NextResponse.json({ quote: await quoteRelayBridge(b) }, h);
       // The sign-in session (if any) proves the sender: the fee wallet then bridges free to any address (lib/bridge/feeWaiver.ts).
       case "transfer": return NextResponse.json({ quote: await quoteRelayTransfer(b, await sessionFrom(req)) }, h);
-      case "status": return NextResponse.json(await relayStatus(b.requestId), h);
+      case "status": return NextResponse.json(await relayStatusOf(b.requestId, b.sol && rateLimit(`relay-sol:${callerIp(req)}`, 20, 60_000) ? b.sol : undefined), h);
       // Multi-wallet bridge: up to 100 checked quotes / statuses in ONE request (one rate-limit token), and the
       // broadcast of a Solana deposit a bundle key signed in the browser (the same checked route, signed locally).
       // Each extra item counts against the per-IP budget (1 request x 100 items was 100 keyless Relay calls for 1 token).
       case "transfers": if (!spend(req, Array.isArray(b.items) ? b.items.length : 1)) return NextResponse.json({ error: "Too many requests." }, { status: 429 }); return NextResponse.json({ results: await quoteRelayTransfers(b, await sessionFrom(req)) }, h);
-      case "statuses": return NextResponse.json({ results: await relayStatuses(b.requestIds) }, h);
+      case "statuses": return NextResponse.json({ results: await relayStatuses(req, b.requestIds) }, h);
       case "sol-send": return NextResponse.json(await solSendSigned(b.tx), h);
       case "fee-balances": return NextResponse.json(await relayFeeBalances(b), h);
       case "claim-fees": return NextResponse.json(await relayClaimFees(b), h);

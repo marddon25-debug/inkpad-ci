@@ -3,8 +3,10 @@
 // goes through, its LIVE on-chain rate and fee recipient, and pad v3.2's PlatformSupply status + release.
 // Every failure reads as "no router" / "no platform supply": the caller keeps today's path.
 import { getAddress, type Address } from "viem";
-import { getAccount, getBytecode, readContract, simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { getAccount, getBytecode, readContract, switchChain } from "wagmi/actions";
+import { sendCode } from "@/lib/client/sending";
 import { wagmiConfig } from "@/lib/wagmi";
+import { chainSaidNo } from "@/lib/server/chainAnswer";
 import {
   PAD_FEE_ROUTER_ABI, PAD_PLATFORM_SUPPLY_ABI, PLATFORM_SUPPLY_ABI, VENUE_FEE_ROUTER_ABI,
   cleanRouterAddress, type FeeRouterVenue,
@@ -62,7 +64,8 @@ export async function venueFeeRouterAddress(chainId: number, venue: Address | nu
     const a = getAddress(r);
     venueRouter.set(key, a);
     return a;
-  } catch {
+  } catch (e) {
+    if (!chainSaidNo(e)) throw e; // (not read is not "none": kept, it sent ten minutes of trades the long way)
     venueNone.set(key, Date.now() + 600_000);
     return null;
   }
@@ -153,6 +156,7 @@ export async function launcherTokenPlatformSupply(chainId: number, launcher: str
 export async function releasePlatformSupply(chainId: number, ps: Address, token: Address): Promise<`0x${string}`> {
   const acct = getAccount(wagmiConfig);
   if (!acct.address) throw new Error("Connect a wallet to send the release.");
+  const { simulateContract, writeContract, waitForTransactionReceipt } = await sendCode();
   if (acct.chainId !== chainId && acct.connector) await switchChain(wagmiConfig, { chainId, connector: acct.connector });
   const request = { chainId, account: acct.address, address: ps, abi: PLATFORM_SUPPLY_ABI, functionName: "release" as const, args: [token] as const };
   await simulateContract(wagmiConfig, request);
