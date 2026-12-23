@@ -11,7 +11,7 @@
 // and wagmi already registers it for 5042, so `multicall` collapses the whole scan into one
 // request. Tiers with no pool revert; `allowFailure` is what makes that a normal answer
 // rather than a thrown error.
-import { multicall, readContract, simulateContract, writeContract, waitForTransactionReceipt, getPublicClient, getBytecode, getAccount } from "wagmi/actions";
+import { multicall, readContract, simulateContract, writeContract, waitForTransactionReceipt, getTransactionCount, getBytecode, getAccount } from "wagmi/actions";
 import { erc20Abi, getAddress, parseEventLogs, zeroAddress, type Address } from "viem";
 import { wagmiConfig } from "@/lib/wagmi";
 import { getChain, requireChain, quoterFor, swapRouterFor, cappedSwapRouterFor, feeTiersFor, v3DexLabel, SWAP_FEE_BPS, MAX_IMPACT_BPS } from "@/lib/chains";
@@ -705,11 +705,9 @@ export async function executeSwap(
 export async function pendingOnChain(chainKey: string, owner: Address): Promise<{ stuck: number } | null> {
   try {
     const cfg = getChain(chainKey);
-    const client = getPublicClient(wagmiConfig, { chainId: cfg.chainId });
-    if (!client) return null;
     const [latest, pending] = await Promise.all([
-      client.getTransactionCount({ address: owner, blockTag: "latest" }),
-      client.getTransactionCount({ address: owner, blockTag: "pending" }),
+      getTransactionCount(wagmiConfig, { address: owner, blockTag: "latest", chainId: cfg.chainId }),
+      getTransactionCount(wagmiConfig, { address: owner, blockTag: "pending", chainId: cfg.chainId }),
     ]);
     return { stuck: Math.max(0, pending - latest) };
   } catch {

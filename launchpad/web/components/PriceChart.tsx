@@ -7,6 +7,7 @@ import { clampOutlierCandles } from "@/lib/chartOutliers";
 import {
   ColorType,
   CrosshairMode,
+  LastPriceAnimationMode,
   LineStyle,
   LineType,
   PriceScaleMode,
@@ -27,6 +28,7 @@ import { isBigTrade } from "@/lib/bigTrades";
 import { MOUSE_REACH_PX, chartGestures, type LineGuard, type LinePos } from "@/lib/chartLineRules";
 import { OrderLineTools, type LineMeta, type OrderLineToolsApi } from "@/components/chart/OrderLineTools";
 import type { ChartLineTool } from "@/lib/client/chartLines";
+import { INK_CHART, InkOverlay, inkCandles, inkChartFont, inkVolume, type InkMark } from "@/lib/inkpad/chart";
 import { alignCandles, appendTail, fillFlat, markerGroups, markerSize, mergeTrades, normalizeTrades, tradesToTicks, type ChartTrade, type MarkerGroup } from "@/lib/chartTrades";
 
 export type { ChartTrade } from "@/lib/chartTrades";
@@ -49,8 +51,6 @@ const DEV_SELL = "#ff2d55";
 const MINE = "#cdbcff";
 const MARKS_KEY = "chart:marks";
 const TF_KEY = "chart:tf";
-const MUT = "#cabafa";
-const LINE = "#4e3296";
 
 // The API returns ONE bar per trade (see getCandles), so every timeframe below is
 // aggregated here on the client. A timeframe is only offered once the trade history
@@ -143,7 +143,6 @@ function sanitize(cs: Candle[]): Candle[] {
 }
 
 // Canvas can't resolve CSS custom properties, so the mono stack is spelled out here.
-const MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
 
 // Labels (axis, crosshair, last-price tag, tooltip) never in exponent notation: lib/chartFormat.ts.
 export { compactSig };
@@ -181,9 +180,8 @@ const AreaIcon = ({ size = 13 }: { size?: number }) => (
 );
 const MarksIcon = ({ size = 13 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 16 16" fill="none" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 13l2.5-3.5h-5z" fill={UP} />
-    <path d="M11.5 3l2.5 3.5h-5z" fill={DOWN} transform="rotate(180 11.5 4.75)" />
-    <path d="M2 8.5l4-3 3 2 5-4" stroke="currentColor" strokeWidth="1.4" />
+    <path d="M4.4 7.2c1.5 1.8 2.7 3.2 2.7 4.7a2.7 2.7 0 0 1-5.4 0c0-1.5 1.2-2.9 2.7-4.7z" fill={UP} />
+    <path d="M11.6 8.8c-1.5-1.8-2.7-3.2-2.7-4.7a2.7 2.7 0 0 1 5.4 0c0 1.5-1.2 2.9-2.7 4.7z" fill={DOWN} />
   </svg>
 );
 const Fit = ({ size = 13 }: { size?: number }) => (
@@ -218,13 +216,13 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
   // The visitor has scrolled, zoomed or dragged this chart since it was last framed: until then every change of its
   // bars frames it again (as the first paint did); after, the view is theirs.
   const userMovedRef = useRef(false);
-  const accRef = useRef("");
   const ptRef = useRef<{ x: number; y: number } | null>(null);
   const keepRef = useRef<{ at: number; data: Candle[] }>({ at: 0, data: [] });
   // What the series holds right now (the clock's flat candle included), so a poll or a clock tick
   // only update()s the bars that changed: setData redraws the lot and is kept for real changes.
   const shownRef = useRef<{ key: string; bars: Candle[] }>({ key: "", bars: [] });
-  const cdRef = useRef<HTMLDivElement>(null); // the countdown tag under the price label
+  const inkRef = useRef<InkOverlay | null>(null); // the drops and the round tags (lib/inkpad/chart.ts)
+  const secondsRef = useRef(false);
   const scaleKeyRef = useRef("");
   const pulseRef = useRef<HTMLDivElement>(null); // the landed-buy ring at the newest bar
   const [extra, setExtra] = useState(false); // slim: the rarely used controls
@@ -425,14 +423,16 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
     if (!hasData || !boxRef.current) return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const chart = createChart(boxRef.current, {
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: MUT, fontFamily: MONO, fontSize: 11 },
-      grid: { vertLines: { color: "rgba(255,255,255,0.05)" }, horzLines: { color: "rgba(255,255,255,0.07)" } },
-      rightPriceScale: { borderColor: LINE, scaleMargins: { top: 0.08, bottom: 0.26 } },
-      timeScale: { borderColor: LINE, timeVisible: true, secondsVisible: false, rightOffset: 3, minBarSpacing: 1.5, shiftVisibleRangeOnNewBar: false },
+      // (the library's name stands under the chart as text, with its link: see below)
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: INK_CHART.text, fontFamily: inkChartFont(boxRef.current), fontSize: 11.5, attributionLogo: false },
+      grid: { vertLines: { visible: false }, horzLines: { color: INK_CHART.grid } },
+      rightPriceScale: { borderVisible: false, minimumWidth: 66, scaleMargins: { top: 0.08, bottom: 0.26 } },
+      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 3, minBarSpacing: 1.5, shiftVisibleRangeOnNewBar: false },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: "rgba(255,255,255,0.45)", width: 1, style: LineStyle.Dashed, labelBackgroundColor: LINE },
-        horzLine: { color: "rgba(255,255,255,0.45)", width: 1, style: LineStyle.Dashed, labelBackgroundColor: LINE },
+        // (the tags at the ends of these lines are INK's own round ones: lib/inkpad/chart.ts)
+        vertLine: { color: INK_CHART.cross, width: 1, style: LineStyle.Dashed, labelVisible: false },
+        horzLine: { color: INK_CHART.cross, width: 1, style: LineStyle.Dashed, labelVisible: false },
       },
       // vertTouchDrag off = a vertical finger drag scrolls the PAGE, not the chart; on a phone or tablet the wheel is the
       // page's too (review 2026-12-08 row 14: the chart swallowed every scroll over it and trapped the visitor).
@@ -462,10 +462,13 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
       if (!p.point || typeof p.time !== "number" || !d) {
         el.style.opacity = "0";
         ptRef.current = null;
+        if (inkRef.current) inkRef.current.cross = null;
         return;
       }
       const ohlc = "close" in d;
       const c = ohlc ? (d as CandlestickData).close : (d as LineData).value;
+      const at = ohlc ? c : s!.coordinateToPrice(p.point.y); // (on candles the line sticks to the close, on a line it follows the pointer)
+      if (inkRef.current) inkRef.current.cross = at === null ? null : { price: Number(at), time: p.time };
       const o = ohlc ? (d as CandlestickData).open : c;
       const v = volRef.current ? ((p.seriesData.get(volRef.current) as HistogramData | undefined)?.value ?? 0) : 0;
       const hover = typeof p.hoveredObjectId === "string" ? p.hoveredObjectId : "";
@@ -490,7 +493,6 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
 
     fitKeyRef.current = "";
     shownRef.current = { key: "", bars: [] };
-    accRef.current = "";
     return () => {
       chart.remove();
       chartRef.current = null;
@@ -532,20 +534,25 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
     };
     const price =
       type === "candle"
-        ? chart.addCandlestickSeries({
-            upColor: UP,
-            downColor: DOWN,
-            borderUpColor: UP,
-            borderDownColor: DOWN,
-            wickUpColor: UP,
-            wickDownColor: DOWN,
+        ? (chart.addCustomSeries(inkCandles(), {
             priceFormat: fmt,
+            lastValueVisible: false,
             priceLineStyle: LineStyle.Dashed,
             priceLineWidth: 1,
+            priceLineColor: INK_CHART.nowLine,
             autoscaleInfoProvider,
-          })
+          }) as unknown as ISeriesApi<"Candlestick">) // (the same bars go in and come out; only the drawing is INK's)
         : chart.addAreaSeries({
-            lineWidth: 2,
+            lineWidth: 3,
+            lineColor: INK_CHART.line,
+            topColor: "rgba(139,92,255,0.50)",
+            bottomColor: "rgba(113,50,245,0)",
+            crosshairMarkerBorderColor: "#fff",
+            crosshairMarkerBackgroundColor: INK_CHART.tag,
+            crosshairMarkerRadius: 6,
+            lastValueVisible: false,
+            priceLineColor: INK_CHART.nowLine,
+            lastPriceAnimation: LastPriceAnimationMode.OnDataUpdate,
             // A pool's price holds until the next trade moves it: steps, not a diagonal that reads as a slow bleed
             // between two trades an hour apart.
             lineType: LineType.WithSteps,
@@ -556,10 +563,13 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
             crosshairMarkerBorderWidth: 2,
           });
     priceRef.current = price;
+    const ink = new InkOverlay({ font: inkChartFont(boxRef.current), price: (p) => axisLabel(p, view.current), seconds: () => secondsRef.current });
+    price.attachPrimitive(ink);
+    inkRef.current = ink;
     chart.applyOptions({ crosshair: { mode: type === "candle" ? CrosshairMode.Magnet : CrosshairMode.Normal } });
     let vol: ISeriesApi<"Histogram"> | null = null;
     if (showVol) {
-      vol = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "", lastValueVisible: false, priceLineVisible: false });
+      vol = chart.addCustomSeries(inkVolume(), { priceFormat: { type: "volume" }, priceScaleId: "", lastValueVisible: false, priceLineVisible: false }) as unknown as ISeriesApi<"Histogram">;
       // pin the histogram to the bottom quarter, under the price
       vol.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     }
@@ -568,6 +578,7 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
     return () => {
       priceRef.current = null;
       volRef.current = null;
+      inkRef.current = null;
       // React tears effects down in declaration order, so when BOTH re-run the chart is
       // already disposed by the time we get here - removing a series then throws.
       if (chartRef.current !== chart) return;
@@ -711,7 +722,7 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
         list = [...older, ...list];
       }
       const asPrice = (b: Candle) => (type === "candle" ? { time: b.time as UTCTimestamp, open: b.open, high: b.high, low: b.low, close: b.close } : { time: b.time as UTCTimestamp, value: b.close });
-      const asVol = (b: Candle): HistogramData => ({ time: b.time as UTCTimestamp, value: b.volume, color: b.close >= b.open ? `${UP}44` : `${DOWN}44` });
+      const asVol = (b: Candle): HistogramData => ({ time: b.time as UTCTimestamp, value: b.volume, color: b.close >= b.open ? INK_CHART.volUp : INK_CHART.volDown });
       const same = (x: Candle, y: Candle) => x.time === y.time && x.open === y.open && x.high === y.high && x.low === y.low && x.close === y.close && x.volume === y.volume;
       let i = 0;
       if (key === sh.key) while (i < list.length && i < sh.bars.length && same(list[i], sh.bars[i])) i++;
@@ -751,11 +762,7 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
       if (was && ts && !reframe) ts.setVisibleLogicalRange(shift ? { from: was.from + shift, to: was.to + shift } : was);
       shownRef.current = { key, bars: list };
       const lastBar = list[list.length - 1];
-      price.applyOptions({ priceLineColor: lastBar.close >= lastBar.open ? UP : DOWN });
-      if (type === "area") {
-        const tint = list.length < 2 ? MUT : lastBar.close >= list[0].open ? UP : DOWN;
-        (price as ISeriesApi<"Area">).applyOptions({ lineColor: tint, topColor: `${tint}59`, bottomColor: `${tint}00`, crosshairMarkerBorderColor: tint });
-      }
+      if (inkRef.current) { inkRef.current.now = { price: lastBar.close, left: inkRef.current.now?.left ?? "" }; inkRef.current.redraw(); }
       // (for the latency check: when the newest candle last moved on screen)
       const host = hostRef.current;
       if (host) {
@@ -800,14 +807,6 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
     };
     syncRef.current = sync;
     sync();
-    // Keep the crosshair labels on the active chain's accent without rebuilding anything.
-    const acc = getComputedStyle(document.documentElement).getPropertyValue("--acc-rgb").trim();
-    if (acc && acc !== accRef.current) {
-      accRef.current = acc;
-      // (comma form: the chart's colour parser throws on CSS's space-separated "rgb(236 121 107)")
-      const rgb = `rgb(${acc.split(/[\s,/]+/).slice(0, 3).join(",")})`;
-      chartRef.current?.applyOptions({ crosshair: { vertLine: { labelBackgroundColor: rgb }, horzLine: { labelBackgroundColor: rgb } } });
-    }
   }, [bars, tf, tfSec, type, mode, mult, showVol, extForTf?.length, lastTradeSec, live?.price, live?.at]);
 
   // Buy / sell markers on the bars that hold them: green under the bar for buys, red over it for
@@ -850,11 +849,14 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
         });
       }
     }
-    const key = `${type}|${showVol}|${list.length}|${list.map((m) => `${m.id}:${(m.size ?? 0).toFixed(2)}:${m.text ?? ""}:${m.color}`).join(",")}`;
+    const last = bars[bars.length - 1]; // (the newest bar grows under its drops)
+    const key = `${type}|${showVol}|${bars.length}|${last ? `${last.time}:${last.high}:${last.low}` : ""}|${list.length}|${list.map((m) => `${m.id}:${(m.size ?? 0).toFixed(2)}:${m.text ?? ""}:${m.color}`).join(",")}`;
     if (key !== marksKey.current || price !== marksSeries.current) {
       marksKey.current = key;
       marksSeries.current = price;
-      price.setMarkers(list);
+      // drops of ink for the trades (lib/inkpad/chart.ts): each hangs from its own bar
+      const at = new Map(bars.map((b) => [b.time, b] as const));
+      inkRef.current?.setMarks(list.flatMap((m): InkMark[] => { const b = at.get(m.time as number); return b ? [{ id: String(m.id), time: m.time, buy: m.position === "belowBar", color: m.color, size: m.size ?? 1, high: b.high, low: b.low, text: m.text }] : []; }));
     }
     if (host) {
       host.dataset.markers = String(list.length);
@@ -870,29 +872,16 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
     const tick = () => {
       if (document.hidden) return;
       if (tfSec && live) syncRef.current();
-      const el = cdRef.current;
-      const chart = chartRef.current;
-      const price = priceRef.current;
+      const ink = inkRef.current;
       const sh = shownRef.current.bars;
-      if (!el || !chart || !price || !sh.length || !tfSec || !live) {
-        if (el) el.style.opacity = "0";
-        return;
-      }
+      if (!ink || !sh.length) return;
       const last = sh[sh.length - 1];
-      const y = price.priceToCoordinate(last.close);
       const left = Math.max(0, Math.ceil(last.time + tfSec - Date.now() / 1000));
-      const w = chart.priceScale("right").width();
       const hh = Math.floor(left / 3600), mm = Math.floor((left % 3600) / 60), ss = left % 60;
-      el.textContent = `${hh ? `${hh}:` : ""}${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
-      const plotH = (boxRef.current?.clientHeight ?? 0) - chart.timeScale().height();
-      if (y === null || !w || y < 0 || y > plotH - 18) {
-        el.style.opacity = "0";
-        return;
-      }
-      el.style.width = `${w}px`;
-      el.style.transform = `translate(0, ${Math.round(y + 10)}px)`;
-      el.style.background = last.close >= last.open ? UP : DOWN;
-      el.style.opacity = "1";
+      const say = tfSec && live ? `${hh ? `${hh}:` : ""}${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : "";
+      if (ink.now?.left === say && ink.now.price === last.close) return;
+      ink.now = { price: last.close, left: say };
+      ink.redraw();
     };
     tick();
     const t = setInterval(tick, 1000);
@@ -918,6 +907,7 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
   // Seconds only matter in tick view, where trades can land seconds apart; hiding them
   // elsewhere stops the axis printing the same label twice.
   useEffect(() => {
+    secondsRef.current = tf === "tick";
     chartRef.current?.applyOptions({ timeScale: { secondsVisible: tf === "tick" } });
   }, [tf]);
 
@@ -952,7 +942,7 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
   return (
     <div className={slim ? "flex h-[460px] flex-col sm:h-[600px]" : "flex h-[400px] flex-col sm:h-[500px]"} style={height ? { height } : undefined}>
       {/* Wraps to a second row on a phone (it ran 110 px off a 375 px screen and widened the page). */}
-      <div className="mb-2 flex min-h-7 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+      <div className="ink-chart-bar mb-2 flex min-h-7 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         {hasData && (
           <>
             <div className={`max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-white/[0.07] bg-black/20 p-0.5 ${showTick || tfList.length ? "flex" : "hidden"}`}>
@@ -1082,12 +1072,12 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
             <LineCancelLayer chartRef={chartRef} priceRef={priceRef} metaRef={lineMetaRef} onCancel={(id) => onLineCancelRef.current?.(id)} />
             {usd && <OrderLineTools ref={lineToolsRef} chartRef={chartRef} priceRef={priceRef} boxRef={boxRef} metaRef={lineMetaRef} multRef={multRef} nowRef={nowRef} label={f} unit={mode === "mcap" ? "market cap" : denom === "quote" ? `price in ${qSym}` : "price ($)"} free={freeChart}
               onMove={(id, p) => onLineMoveRef.current?.(id, p)} onCancel={(id) => onLineCancelRef.current?.(id)} tools={lineTools} onAdd={onLineAdd} />}
-            {/* Countdown to the current candle's close, under the last-price label. */}
+            {/* the chart library's credit, as its licence asks (its own logo is switched off above) */}
+            <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" className="ink-chart-by" title="Charts by TradingView (Lightweight Charts, TradingView, Inc.)" aria-label="Charts by TradingView">TradingView</a>
             <div ref={pulseRef} aria-hidden data-chart-pulse className="pointer-events-none absolute left-0 top-0 z-[4] h-4 w-4 rounded-full border-2 border-up opacity-0" />
-            <div ref={cdRef} aria-hidden className="pointer-events-none absolute right-0 top-0 z-[5] rounded-sm py-px text-center font-mono text-[10px] font-semibold text-[#06120c] opacity-0" />
             <div ref={tipRef} className="pointer-events-none absolute left-0 top-0 z-10 opacity-0 will-change-transform">
               {tip && (
-                <div className="glass rounded-lg px-2.5 py-1.5 text-[11px] leading-tight shadow-xl">
+                <div className="ink-tip glass rounded-lg px-2.5 py-1.5 text-[11px] leading-tight shadow-xl">
                   <div className="mb-1 flex items-center gap-2 font-mono text-[10px] text-mut">
                     <span>
                       {new Date(tip.t * 1000).toLocaleString("en-US", {
@@ -1119,12 +1109,12 @@ export function PriceChart({ slim = false, pulse = 0, candles = [], usd = false,
                   ) : (
                     <div className="font-mono text-xs font-semibold tabular-nums">{f(tip.c)}</div>
                   )}
-                  {tip.v > 0 && <div className="mt-1 border-t border-white/[0.06] pt-1 font-mono text-[10px] text-mut">vol {fmtCompact(tip.v)}</div>}
+                  {tip.v > 0 && <div className="mt-1 border-t border-white/[0.06] pt-1 font-mono text-[10px] text-mut">Vol {money(tip.v)}</div>}
                   {tipTrades.length > 0 && (
                     <ul className="mt-1 space-y-0.5 border-t border-white/[0.06] pt-1 font-mono text-[10px] tabular-nums" aria-label="Trades in this candle">
                       {tipTrades.slice(0, 5).map(({ t, dev: isDevTrade }, i) => (
                         <li key={`${t.txHash ?? ""}:${t.time}:${i}`} className="flex items-center gap-1.5 whitespace-nowrap">
-                          <span className={t.side === "buy" ? "text-up" : "text-down"}>{t.side === "buy" ? "▲ Buy" : "▼ Sell"}</span>
+                          <span className={t.side === "buy" ? "text-up" : "text-down"}><i className="ink-tip-drop" data-side={t.side} aria-hidden />{t.side === "buy" ? "Buy" : "Sell"}</span>
                           <span className="font-semibold text-fg">{money(t.value)}</span>
                           {t.tokenAmount ? <span className="text-mut">{fmtCompact(t.tokenAmount)}</span> : null}
                           {t.trader ? <span className="text-mut">{shortAddr(t.trader)}</span> : null}

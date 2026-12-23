@@ -13,6 +13,10 @@ export interface InkAirdropList { rows: InkAirdropRow[]; total: bigint; problem:
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
 const ZERO = /^0x0{40}$/;
 
+/** The capitals in an address are its built-in spell check: one in mixed case that fails it has a typo. */
+export const inkAddressTypo = (a: string): boolean => /[A-F]/.test(a.slice(2)) && /[a-f]/.test(a.slice(2)) && !isAddress(a, { strict: true });
+export const INK_TYPO = "has a typo (its capital letters do not match). Paste it again.";
+
 /** A typed amount as raw units: digits with at most `decimals` places. Null for anything else (no rounding, no
  *  exponent, no sign), and for zero. */
 export function inkAirdropAmount(text: string, decimals: number): bigint | null {
@@ -40,8 +44,7 @@ export function inkAirdropParse(text: string, decimals: number, eachText = ""): 
     const parts = raw.split(/[\s,;]+/).filter(Boolean);
     const wallet = parts[0];
     if (!ADDR.test(wallet) || ZERO.test(wallet)) return fail(`Line ${i + 1}: that is not a wallet address.`);
-    // capitals in an address are its built-in spell check: a mixed-case address that fails it has a typo
-    if (/[A-F]/.test(wallet.slice(2)) && /[a-f]/.test(wallet.slice(2)) && !isAddress(wallet, { strict: true })) return fail(`Line ${i + 1}: this address has a typo (its capital letters do not match). Paste it again, or write it all in lower case.`);
+    if (inkAddressTypo(wallet)) return fail(`Line ${i + 1}: this address has a typo (its capital letters do not match). Paste it again, or write it all in lower case.`);
     const key = wallet.toLowerCase();
     if (seen.has(key)) return fail(`Line ${i + 1}: this wallet is already on the list.`);
     seen.add(key);

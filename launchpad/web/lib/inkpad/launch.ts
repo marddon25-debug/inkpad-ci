@@ -9,6 +9,8 @@
 // passes what it read; these are the values it falls back to (never looser than the contract's).
 import { CURVE_GRAD_MULTIPLE, DEFAULT_CURVE_VIRTUAL_BASE, virtualBaseProblem } from "../curveCustom";
 import { EVM_LOCK_SECONDS, EVM_LP_MODE } from "../lpPolicy";
+import { INK_TYPO, inkAddressTypo } from "./airdrop";
+import { INK_LINK_MAX, inkLinkOk, type InkLinkKind } from "./links";
 
 export interface InkLaunchLimits {
   /** the pad's floor for a creator-chosen starting virtual liquidity, wei */
@@ -107,23 +109,27 @@ export function inkBps(text: string): number | null {
   return Math.round(Number(t) * 100);
 }
 
-export type InkLinkKind = "website" | "twitter" | "telegram";
-/** A link as the token's metadata stores it (the feed keeps only http(s) links of at most 200 characters:
- *  lib/server/read.ts cleanSocials). "" stays "". A bare handle or domain is completed; anything else is null. */
+export type { InkLinkKind };
+/** A link as the token's metadata stores it (what its page keeps of it: lib/server/read.ts cleanSocials). "" stays "". A bare
+ *  handle or domain is completed; anything else is null. */
 export function inkLink(kind: InkLinkKind, text: string): string | null {
-  const t = (text ?? "").trim();
+  const t = (text ?? "").trim(), whole = (url: string) => (inkLinkOk(kind, url) ? url : null);
   if (!t) return "";
-  if (/\s/.test(t) || t.length > 200) return null;
-  if (/^https?:\/\//i.test(t)) {
-    try { return new URL(t).hostname.includes(".") ? t : null; } catch { return null; }
-  }
+  if (/\s/.test(t)) return null;
+  if (/^https?:\/\//i.test(t)) return whole(t);
   if (/^[a-z][a-z0-9+.-]*:/i.test(t)) return null; // any other scheme (javascript:, data:, ...) is refused
-  if (kind === "twitter") return /^@?[A-Za-z0-9_]{1,15}$/.test(t) ? `https://x.com/${t.replace(/^@/, "")}` : null;
+  if (kind === "twitter") return /^@?[A-Za-z0-9_]{1,15}$/.test(t) ? `https://x.com/${t.replace(/^@/, "")}` : whole(`https://${t}`);
   if (kind === "telegram") {
     const h = t.replace(/^(?:t\.me\/|@)/i, "");
-    return /^[A-Za-z0-9_]{4,32}$/.test(h) ? `https://t.me/${h}` : null;
+    return /^[A-Za-z0-9_]{4,32}$/.test(h) ? `https://t.me/${h}` : whole(`https://${t}`);
   }
-  return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?:[/?#]\S*)?$/i.test(t) ? `https://${t}` : null;
+  return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?:[/?#]\S*)?$/i.test(t) ? whole(`https://${t}`) : null;
+}
+/** Why a link cannot be kept, in words. */
+function linkProblem(kind: InkLinkKind, label: string, text: string): string {
+  const t = text.trim(), full = /^https?:\/\//i.test(t) ? t : `https://${t}`;
+  if (full.length > INK_LINK_MAX) return `The ${label} link is too long.`;
+  return kind !== "website" && full === t ? `The ${label} link must lead to ${kind === "twitter" ? "x.com" : "t.me"}.` : `The ${label} link is not valid.`;
 }
 
 /** a 1x1 PNG: the terms preview needs a draft that passes the basics, and the terms do not depend on the logo */
@@ -191,6 +197,7 @@ export function inkSplitProblem(d: Pick<InkLaunchDraft, "holdersPct" | "marketin
   if (w !== "") {
     if (m === 0) return "A marketing wallet is set but its share is 0. Give it a share, or clear the wallet.";
     if (!ADDR.test(w)) return "The marketing wallet is not a valid 0x address.";
+    if (inkAddressTypo(w)) return `The marketing wallet ${INK_TYPO}`;
     if (w.toLowerCase() === ZERO) return "The marketing wallet is the zero address.";
     if (creator && w.toLowerCase() === creator.toLowerCase()) return "The marketing wallet is your own wallet. Leave it empty to use your wallet.";
   }
@@ -201,6 +208,7 @@ export function inkSplitProblem(d: Pick<InkLaunchDraft, "holdersPct" | "marketin
 function legProblem(l: InkBundleLeg, i: number, seen: Set<string>, creator: string): string {
   const w = (l.wallet ?? "").trim();
   if (!ADDR.test(w)) return `Wallet ${i + 1} in the bundle is not a valid 0x address.`;
+  if (inkAddressTypo(w)) return `Wallet ${i + 1} in the bundle ${INK_TYPO}`;
   if (w.toLowerCase() === ZERO) return `Wallet ${i + 1} in the bundle is the zero address.`;
   if (creator && w.toLowerCase() === creator.toLowerCase()) return `Wallet ${i + 1} in the bundle is your own wallet. Put your own buy in "Buy some yourself".`;
   if (seen.has(w.toLowerCase())) return `Wallet ${i + 1} in the bundle is listed twice.`;
@@ -245,7 +253,7 @@ export function inkBasicsProblem(d: Pick<InkLaunchDraft, "name" | "symbol" | "de
   if (!d.logo) return MISSING.logo;
   if (d.logo && !(d.logo.length <= INK_LOGO_CAP + 400 && LOGO_OK.test(d.logo))) return "That logo cannot be used. Pick a PNG, JPG, WebP or GIF.";
   for (const [k, label] of [["website", "website"], ["twitter", "X"], ["telegram", "Telegram"]] as const) {
-    if (inkLink(k, d[k]) === null) return `The ${label} link is not valid.`;
+    if (inkLink(k, d[k]) === null) return linkProblem(k, label, d[k]);
   }
   if (!(["website", "twitter", "telegram"] as const).some((k) => !!inkLink(k, d[k]))) return MISSING.link;
   return "";

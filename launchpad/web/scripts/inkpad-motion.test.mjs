@@ -85,7 +85,7 @@ const light = (path, most) => {
   assert.ok(statSync(f).size < most, `${path} is ${statSync(f).size} bytes`);
 };
 test("every liquid picture has its still, none is heavy, and no still is left over", () => {
-  const all = [...NAMES, "story", "hero"], twice = ["hero", "keys", "story"]; // (the large ones: AVIF for today's browsers, WebP for older ones)
+  const all = [...NAMES, "story", "hero"], twice = ["fleet", "hero", "keys", "story"]; // (the large ones: AVIF for today's browsers, WebP for older ones)
   for (const n of all) light(`ink-stills/${n}.webp`, 60_000);
   for (const n of twice) light(`ink-stills/${n}.avif`, 34_000);
   const kept = readdirSync(new URL("../public/ink-stills/", import.meta.url)).filter((f) => !f.startsWith("."));

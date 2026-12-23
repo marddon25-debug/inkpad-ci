@@ -1,6 +1,6 @@
 "use client";
 // "Pay with", the row over the amount: ETH on Ink, or a coin the wallet holds on another chain (Relay brings it over, one
-// confirmation there; components/relay/RelayBuy.tsx quotes, checks and signs it). Each coin with what is held of it, the
+// confirmation there; useInkPayFrom.ts quotes it and follows it). Each coin with what is held of it, the
 // money first. Shown only while there is something to choose: a wallet is connected and Relay said that it serves Ink.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import clsx from "clsx";
@@ -9,9 +9,11 @@ import { CaretDown, Check } from "@/components/icons";
 import { payerFor } from "@/lib/client/relay";
 import { fmtWei } from "@/lib/format";
 import { byMoney, type Funds } from "@/lib/inkpad/funds";
+import { listRoom } from "@/lib/inkpad/motion/window";
 import { INKPAD } from "@/lib/inkpad/site";
 import { originKey, type RelayOrigin } from "@/lib/relayBuy";
 import { INK_ORIGINS, MORE_ORIGINS } from "./useInkFunds";
+import { useInkRows } from "./useInkRows";
 
 const Logo = ({ o, size = 18 }: { o: RelayOrigin; size?: number }) => <ChainLogo bare provider chainKey={`relay:${o.chainId}`} chainId={o.chainId} label={o.chain} size={size} />;
 
@@ -23,10 +25,16 @@ export function InkPayWith({ value, onChange, own, coin, funds, ethUsd, onOpen }
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null);
-  // the list ends inside the box that came up from the foot of a phone, or above the foot of the window
+  useInkRows(ref, open, () => setOpen(false));
+  // the list ends inside the box that came up from the foot of a phone; in the page, above the phone's bar or the foot of the window
   useLayoutEffect(() => {
-    const el = ref.current, box = el?.closest('[data-sheet="on"]');
-    if (open && el && list.current) list.current.style.maxHeight = `${Math.round(Math.max(box ? 150 : 264, Math.min(352, (box ? box.getBoundingClientRect().bottom : window.innerHeight) - el.getBoundingClientRect().bottom - 14)))}px`;
+    const el = ref.current, ul = list.current, sheet = el?.closest('[data-sheet="on"]');
+    if (!open || !el || !ul) return;
+    const under = el.getBoundingClientRect().bottom;
+    if (sheet) { ul.style.maxHeight = `${Math.round(Math.max(150, Math.min(352, sheet.getBoundingClientRect().bottom - under - 14)))}px`; return; }
+    const bar = document.querySelector("[data-ink-tabbar]")?.getBoundingClientRect(), { tall, up } = listRoom(under, bar?.height ? bar.top : window.innerHeight);
+    ul.style.maxHeight = `${tall}px`;
+    if (up && bar?.height) window.scrollBy({ top: up, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [open]);
   useEffect(() => {
     if (!open) return;

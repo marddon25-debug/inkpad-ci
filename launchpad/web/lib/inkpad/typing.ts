@@ -5,6 +5,7 @@
 //    before its field sees it.
 // 2. The keyboard. While one is open, <html> carries data-typing (the bars at the foot of the screen step aside) and
 //    --ink-kb, the height it covers (a sheet stands on top of it).
+// 3. Its last key. "Done" puts the pad away; on a real keyboard Enter goes on to Buy or Sell, and the next Enter presses it.
 // No imports. Mounted once, by components/inkpad/InkStage.tsx (InkTouch).
 
 const EAST = /[\u0660-\u0669\u06F0-\u06F9]/g;
@@ -14,6 +15,12 @@ export type Comma = "decimal" | "group";
 /** A number field's text in plain form. `whole`: it arrived in one piece (pasted), so its last separator is the decimal
  *  one; typed, a comma after a dot is a slip and is left out. */
 export function plainNumber(text: string, comma: Comma, whole = false): string {
+  const small = whole ? /^\s*(\d*)[.,]?(\d*)[eE]([+-]?\d{1,2})\s*$/.exec(text) : null; // 2.5e-7, as a program writes it
+  if (small && (small[1] || small[2])) {
+    const digits = small[1] + small[2], at = small[1].length + Number(small[3]);
+    const padded = at <= 0 ? "0".repeat(1 - at) + digits : digits.padEnd(at, "0"), cut = Math.max(1, at);
+    return `${padded.slice(0, cut)}.${padded.slice(cut)}`.replace(/\.?0*$/, "").replace(/^0+(?=\d)/, "");
+  }
   let s = text.replace(EAST, (c) => String(c.charCodeAt(0) & 15)).replace(/\u066B/g, ".").replace(/\u066C/g, "").replace(/\u060C/g, ",");
   const at = s.lastIndexOf(","), dot = s.lastIndexOf(".");
   if (at >= 0) {
@@ -30,6 +37,9 @@ export function plainNumber(text: string, comma: Comma, whole = false): string {
 export function commaOf(language: string | undefined): Comma {
   try { return new Intl.NumberFormat(language).formatToParts(1.5).some((p) => p.type === "decimal" && p.value !== ".") ? "decimal" : "group"; } catch { return "group"; }
 }
+
+/** What Enter does in a number field, once the key is up again. */
+export const enterDoes = (finger: boolean, amount: string, button: boolean): "close" | "button" | "nothing" => (finger ? "close" : button && Number(amount) > 0 ? "button" : "nothing");
 
 const TEXT = 'input:not([type="checkbox"],[type="radio"],[type="range"],[type="file"],[type="button"],[type="submit"]),textarea,[contenteditable="true"]';
 
@@ -53,17 +63,37 @@ export function mountTyping(): () => void {
     root.style.setProperty("--ink-kb", `${over > 80 ? over : 0}px`); // (less is a browser's own bar sliding)
   };
   let bye = 0;
-  const start = (e: Event) => { if (finger.matches && (e.target as Element | null)?.matches?.(TEXT)) { window.clearTimeout(bye); root.setAttribute("data-typing", ""); fit(); } };
+  const start = (e: Event) => {
+    const el = e.target;
+    if (el instanceof HTMLInputElement && el.inputMode === "decimal" && !el.form && !el.enterKeyHint) el.enterKeyHint = "done";
+    if (finger.matches && (el as Element | null)?.matches?.(TEXT)) { window.clearTimeout(bye); root.setAttribute("data-typing", ""); fit(); }
+  };
+  // On the way up of the key, and its way down is kept from the page: moved to on the way down, the button would take the
+  // same press (or the repeats of a key held down) as its own and ask the wallet at once.
+  let field: HTMLInputElement | null = null;
+  const key = (e: KeyboardEvent) => {
+    const el = e.target;
+    if (e.key !== "Enter" || e.isComposing || !(el instanceof HTMLInputElement) || el.inputMode !== "decimal" || el.form) { field = null; return; }
+    if (e.type === "keydown") {
+      const go = el.id === "trade-amount" && !!el.closest(".trade-panel")?.querySelector("[data-ink-trade-go]:not(:disabled)");
+      if (enterDoes(finger.matches, el.value, go) !== "nothing") { e.preventDefault(); field = el; }
+    } else if (field === el) {
+      field = null;
+      if (finger.matches) el.blur(); else el.closest(".trade-panel")?.querySelector<HTMLElement>("[data-ink-trade-go]:not(:disabled)")?.focus();
+    }
+  };
   const clear = () => { window.clearTimeout(bye); root.removeAttribute("data-typing"); root.style.removeProperty("--ink-kb"); };
   // Not at once: Chrome on Android leaves the field on the way down of a tap and looks up what was tapped on the way up,
   // so a button that moved in between would be missed.
   const end = () => { window.clearTimeout(bye); bye = window.setTimeout(clear, 160); };
   document.addEventListener("input", number, true);
+  document.addEventListener("keydown", key); document.addEventListener("keyup", key);
   document.addEventListener("focusin", start); document.addEventListener("focusout", end);
   view?.addEventListener("resize", fit); view?.addEventListener("scroll", fit);
   return () => {
     clear();
     document.removeEventListener("input", number, true);
+    document.removeEventListener("keydown", key); document.removeEventListener("keyup", key);
     document.removeEventListener("focusin", start); document.removeEventListener("focusout", end);
     view?.removeEventListener("resize", fit); view?.removeEventListener("scroll", fit);
   };

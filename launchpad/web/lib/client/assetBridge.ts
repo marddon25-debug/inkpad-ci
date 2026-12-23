@@ -176,7 +176,7 @@ export async function executeAssetBridge(q: AssetQuote, fromToken: string, o: { 
     });
   } catch (e) {
     // "Approved but nothing moved" must never be silent.
-    if (approved && e instanceof BridgeTxError && !e.hash) throw new BridgeTxError(`Your approval went through, but the bridge transaction wasn't sent: ${e.message}`, e.kind, e.chainId);
+    if (approved && e instanceof BridgeTxError && !e.hash && e.kind !== "unknown") throw new BridgeTxError(`Your approval went through, but the bridge transaction wasn't sent: ${e.message}`, e.kind, e.chainId);
     throw e;
   }
 }

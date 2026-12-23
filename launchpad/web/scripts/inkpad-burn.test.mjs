@@ -58,6 +58,7 @@ test("the panel never runs a buyback without a floor and shows it only after the
   const s = readFileSync(new URL("../components/inkpad/InkBurnPanel.tsx", import.meta.url), "utf8");
   assert.match(s, /inkBurnFloor\(/);
   assert.match(s, /floor === null/);
-  assert.match(s, /receipt\.status !== "success"/);
+  assert.match(s, /const \{ hash \} = await inkSend\(/); // (it answers only with a receipt that says the call did what it was for)
+  assert.match(s, /await inkSend\([\s\S]*?setDone\(\{ hash, text \}\)/);
   assert.doesNotMatch(s, /maxUint256/);
 });

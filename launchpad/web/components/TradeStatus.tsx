@@ -45,7 +45,7 @@ export function TradeStatus({ trade, onDismiss }: { trade: OptimisticTrade | nul
           <Close size={14} aria-hidden />
         )}
       </span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className={clsx("min-w-0 flex-1", stage === "failed" ? "break-words" : "truncate")}>{label}</span>
       {stage !== "pending" && onDismiss && (
         <button type="button" onClick={onDismiss} aria-label="Dismiss" className="shrink-0 rounded p-0.5 opacity-60 hover:opacity-100">
           <Close size={12} aria-hidden />

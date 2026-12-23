@@ -6,6 +6,7 @@ import { apiFail, callerIp } from "@/lib/server/apiError";
 import { rateLimit } from "@/lib/server/comments";
 import { APP_FEE_DEFAULT_BPS, APP_FEE_MAX_BPS } from "@/lib/appFee";
 import { applyPlatformSettings } from "@/lib/server/platformSettings";
+import { INKPAD_SITE } from "@/lib/inkpad/site";
 
 export const dynamic = "force-dynamic";
 // CACHE DIRECTIVE, NOT A PREFERENCE. `dynamic = "force-dynamic"` sets `forceDynamic` and
@@ -83,6 +84,8 @@ export async function GET(req: Request) {
         { headers: cdnHeaders(30, 60) },
       );
     }
+    // (INK Launcher's pages ask for nothing else, and one of the answers below costs a stranger's request dozens of node calls)
+    if (INKPAD_SITE) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const chain = (url.searchParams.get("chain") ?? "").trim();
     const wantLedger = url.searchParams.get("ledger") === "1";
 

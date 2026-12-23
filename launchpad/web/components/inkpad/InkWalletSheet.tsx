@@ -125,8 +125,8 @@ function Pick({ hub, flow, conn }: { hub: HubState; flow: HubState["progress"]; 
     return (
       <div className="lq-wal-wait" role="status" data-done={done ? "" : undefined}>
         <span className="lq-wal-rings"><Face src={asked.icon || logoOf(asked.id)} name={asked.name} size={76} />{done ? <span className="lq-wal-ok"><Check size={20} /></span> : null}</span>
-        <b>{done ? (conn ? shortAddress(conn.address) : "Connected") : asked.web ? "Scan the code with your phone" : `Approve in ${asked.name}`}</b>
-        {quiet && !done ? <p>No answer yet. Open {asked.name}: it may be locked, or behind this window.</p> : null}
+        <b>{done ? (conn ? shortAddress(conn.address) : "Connected") : asked.web ? (onHandheld() ? "Approve in your wallet app" : "Scan the code with your phone") : `Approve in ${asked.name}`}</b>
+        {quiet && !done ? <p>No answer yet. Open {asked.web ? "your wallet app" : asked.name}: it may be locked, or behind this window.</p> : null}
         {done ? null : <button type="button" onClick={cancelConnect} className="btn-ghost min-h-[46px] px-6 text-[14.5px] font-bold">Start over</button>}
       </div>
     );
@@ -162,7 +162,7 @@ function Pick({ hub, flow, conn }: { hub: HubState; flow: HubState["progress"]; 
 function Row({ g, hub, flow, last }: { g: WalletGroup; hub: HubState; flow: HubState["progress"]; last: string }) {
   const locked = !choicesFor(g, NET, NET).length, mine = hub.conns[NET]?.brand === g.id;
   const step = flow?.brand === g.id ? flow.steps[NET] : undefined;
-  const sub = mine ? "Connected" : locked ? "Locked. Unlock it, then try again" : !onInk(g.id) ? `Does not work on ${INKPAD.chainLabel}` : last ? `Last time ${shortAddress(last)}` : g.web ? "Scan a code with your phone" : "In this browser";
+  const sub = mine ? "Connected" : locked ? "Locked. Unlock it, then try again" : !onInk(g.id) ? `Does not work on ${INKPAD.chainLabel}` : last ? `Last time ${shortAddress(last)}` : g.web ? (onHandheld() ? "Any other wallet app" : "Scan a code with your phone") : "In this browser";
   return (
     <li data-wallet={g.id}>
       <button type="button" disabled={mine} aria-label={mine ? `${g.name}, connected` : `Connect ${g.name}`} onClick={() => (locked ? rescan() : void connectOne(g, NET))} className="lq-wal-row">
@@ -216,10 +216,11 @@ function Sum({ conn }: { conn: Conn }) {
 function Account({ conn, hub }: { conn: Conn; hub: HubState }) {
   const { held } = useHeld(conn.address);
   const all = hub.values?.nets[NET];
-  const chains = all?.of && (all.read ?? all.of) < all.of ? `${all.read} of ${all.of} chains` : "all chains";
+  // (the networks' own coins alone, lib/server/accountValue.ts: a dollar coin the wallet holds is not in it)
+  const part = all?.of && (all.read ?? all.of) < all.of ? `, ${all.read} of ${all.of} networks` : "";
   const go: { href: string; icon: SolidName; name: string; sub: string; title?: string }[] = [
     { href: "/ink/portfolio", icon: "wallet", name: "Portfolio", sub: held && !held.unreadHoldings ? `${held.rows.length} token${held.rows.length === 1 ? "" : "s"}${held.tokensUsd === null ? "" : ` · ${fmtUsdCompact(held.tokensUsd)}`}` : "Your tokens" },
-    { href: "/ink/bridge", icon: "bridge", name: "Bridge", sub: typeof all?.usd === "number" ? `${fmtUsdCompact(all.usd)} in coins on ${chains}` : `Bring ETH to ${INKPAD.chainLabel}`, title: all?.detail },
+    { href: "/ink/bridge", icon: "bridge", name: "Bridge", sub: typeof all?.usd === "number" ? `${fmtUsdCompact(all.usd)} in ETH, BNB, POL, AVAX${part}` : `Bring ETH to ${INKPAD.chainLabel}`, title: all?.detail },
   ];
   return (
     <>

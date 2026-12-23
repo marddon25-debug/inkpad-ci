@@ -17,6 +17,7 @@ import { isUnread, UNREAD_QUOTE_USD } from "@/lib/unread";
 import { tapeKey } from "@/lib/bundleDesk";
 import { elysiumTapeKey, elysiumTxUrl, filterTape, mergeTape, pickElysiumTrades, type ElysiumDetail, type TapeFilter } from "@/lib/elysium/market";
 import { useOlderTrades } from "@/lib/elysium/useOlderTrades";
+import { InkTape } from "@/components/inkpad/InkTape";
 
 const TokenChart = dynamic(() => import("@/components/TokenChart").then((m) => m.TokenChart), { ssr: false });
 
@@ -33,7 +34,7 @@ const termPick = (j: unknown) => { const t = (j as { trades?: TermTrade[] })?.tr
 
 /** `chain` (default Arc): the Elysium bundler shows the same chart and tape for its pad launches (owner 2026-11-03:
  *  "make the bundle works exactly like the arc one"). Off Arc, candles come from the tape (no GeckoTerminal pool). */
-export function BundleMarket({ token, pool, wallets, external = false, supply = 1_000_000_000, chain = "arc-mainnet" }: { token: string; pool: string; wallets: readonly string[]; external?: boolean; supply?: number; chain?: string }) {
+export function BundleMarket({ token, pool, wallets, external = false, supply = 1_000_000_000, chain = "arc-mainnet", symbol = "Tokens" }: { token: string; pool: string; wallets: readonly string[]; external?: boolean; supply?: number; chain?: string; symbol?: string }) {
   const cfg = getChain(chain);
   // INK: its host counts every call. The whole tape is one answer that the CDN keeps for seconds and everybody shares, so
   // the desk reads that one (as the token page does) instead of asking for its own newest trades every 1.5 s.
@@ -114,7 +115,11 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
           <span className="text-mut">{filtered.length.toLocaleString("en-US")} trade{filtered.length === 1 ? "" : "s"} loaded{hist.more ? "" : " · full history"}</span>
         </div>
       )}
-      <div className={clsx("overflow-y-auto rounded-xl border border-white/[0.06]", elys ? "max-h-[28rem]" : "h-56")}>
+      {ink ? (recent.length
+        ? <InkTape symbol={symbol} names={label} worth={(v) => (inUsd ? fmtUsd(v * qUsd) : "-")} rows={recent.map((t) => ({ key: `${t.txHash}:${t.trader}:${t.side}:${t.tokenAmount}`, time: t.time, side: t.side, tokens: t.tokenAmount, base: t.baseAmount, trader: t.trader, txHash: t.txHash }))}
+            txUrl={(h) => (cfg.explorer ? `${cfg.explorer}/tx/${h}` : "")} whoUrl={(w) => (cfg.explorer ? `${cfg.explorer}/address/${w}` : "")} />
+        : <p className="py-6 text-center text-sm text-mut">No trades yet</p>)
+      : <div className={clsx("overflow-y-auto rounded-xl border border-white/[0.06]", elys ? "max-h-[28rem]" : "h-56")}>
         <table className="w-full text-[11px]">
           <thead className="sticky top-0 bg-black/40 text-mut">
             <tr><th className="p-2 text-left font-medium">Side</th><th className="p-2 text-right font-medium">Value</th><th className="p-2 text-right font-medium">Tokens</th><th className="p-2 text-left font-medium">Wallet</th><th className="p-2 text-right font-medium">When</th></tr>
@@ -146,7 +151,7 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
             {hist.err && <div className="mt-1 text-[11px] text-down">{hist.err}</div>}
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

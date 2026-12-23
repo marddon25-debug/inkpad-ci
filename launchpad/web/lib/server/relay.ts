@@ -177,7 +177,7 @@ export async function planRelayBuy(chainKey: string, token: string, amountIn: bi
 
 /** The contracts a planned buy may call on its chain: the venue, and the quote token (wrap/approve/fee transfer). */
 function destinationAllowed(p: BuyPlan): Set<string> {
-  return new Set([p.target, p.quote].map((a) => a.toLowerCase()));
+  return new Set([p.target, p.quote, ...(p.gas ? [p.recipient] : [])].map((a) => a.toLowerCase()));
 }
 
 // ── Relay HTTP ───────────────────────────────────────────────────────────────────────────
@@ -290,6 +290,8 @@ export interface RelayQuoteOut {
   /** True on a route where UniPad takes no fee for anyone (RELAY_FEE_FREE_ORIGINS: leaving Elysium). */
   routeFree?: boolean;
   recipient: string;
+  /** Native coin that comes along to the buyer (`gas` asked for), in wei. */
+  gas?: string;
   steps: OriginSteps;
   quotedAt: number;
 }
@@ -358,6 +360,7 @@ export async function quoteRelayBuy(b: Record<string, unknown>): Promise<RelayQu
   await relayServes(origin.chainId, cfg.chainId);
 
   const plan = await planBuy(cfg, token, amountIn, minOut, recipient);
+  if (b.gas === true && plan.quoteIsWrappedNative) plan.gas = GAS_TOPUP[cfg.chainId] ?? 0n;
   const { txs, destCurrency, amount } = encodeBuyTxs(plan);
   const allowed = destinationAllowed(plan);
   for (const t of txs) if (!allowed.has(t.to.toLowerCase())) throw bad("the buy route didn't check out (destination contract) - nothing was sent", 502);
@@ -381,7 +384,7 @@ export async function quoteRelayBuy(b: Record<string, unknown>): Promise<RelayQu
   checkDestinationCalls(j.protocol?.v2?.orderData?.output, txs);
   const inAmount = checkIn(j, origin, b.maxIn);
   const steps = await originSteps(j, origin, user, inAmount);
-  return finish(j, origin, cfg.chainId, recipient, steps, { venue: plan.venue, minOut: minOut.toString(), appFee: relayAppFee(plan).toString() });
+  return finish(j, origin, cfg.chainId, recipient, steps, { venue: plan.venue, minOut: minOut.toString(), appFee: relayAppFee(plan).toString(), gas: (plan.gas ?? 0n).toString() });
 }
 
 /**
@@ -529,6 +532,8 @@ export function relayStatus(requestId: unknown): Promise<{ status: string; inTx?
   p.catch(() => statusMemo.delete(id));
   return p;
 }
+/** Is this id's answer still held, so that asking for it sends nothing out? */
+export const relayStatusHeld = (id: string): boolean => Date.now() - (statusMemo.get(id.toLowerCase())?.at ?? 0) < 5_000;
 async function relayStatusRead(id: string): Promise<{ status: string; inTx?: string; outTx?: string; details?: string }> {
   if (!/^0x[0-9a-f]{64}$/.test(id)) throw bad("bad request id");
   const r = await fetch(`${RELAY_API}/intents/status/v3?requestId=${id}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) }).catch(() => null);

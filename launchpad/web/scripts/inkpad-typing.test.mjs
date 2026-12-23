@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { plainNumber, commaOf } = await import("../lib/inkpad/typing.ts");
+const { plainNumber, commaOf, enterDoes } = await import("../lib/inkpad/typing.ts");
 /** Types a text key by key, the way a field sees it: each step starts from what the last one left. */
 const type = (keys, comma) => [...keys].reduce((v, k) => plainNumber(v + k, comma), "");
 
@@ -23,10 +23,19 @@ test("a pasted number: its last separator is the decimal one", () => {
   for (const [text, want] of [["1,234.56", "1234.56"], ["1.234,56", "1234.56"], ["1,234,567", "1234567"], ["1234.5", "1234.5"], ["0,5", "0.5"], ["1,234,567.8", "1234567.8"]]) assert.equal(plainNumber(text, "group", true), want, text);
   assert.equal(plainNumber("1,5", "decimal", true), "1.5"); assert.equal(plainNumber("5,000", "group", true), "5000");
 });
+test("a pasted number written the way a program writes it", () => {
+  for (const [text, want] of [["2.5e-3", "0.0025"], ["2.5e-7", "0.00000025"], ["2.5e3", "2500"], ["1e18", "1000000000000000000"], ["1E-3", "0.001"], ["12.34e1", "123.4"], ["0.5e1", "5"], ["1e0", "1"], [" 3e2 ", "300"], ["2,5e1", "25"]]) assert.equal(plainNumber(text, "group", true), want, text);
+  for (const text of ["e5", "1e", "1e999"]) assert.equal(plainNumber(text, "group", true), text); // (no number: left as it is, and the field drops the letters)
+});
 test("what a field reads is a number the trade code accepts, or empty", () => {
   const ok = /^(?:0|[1-9]\d*)(?:\.\d*)?$/; // lib/client/walletWriteGuard.ts exactTradeAmount (a dot still being typed aside)
   for (const keys of ["0,5", "007", "00,7", ",", ".", "1,", "0", "٣٫٥", "1.5,", "000"]) assert.match(type(keys, "decimal"), ok, keys);
 });
 test("the reader's own decimal sign", () => {
   assert.equal(commaOf("de-DE"), "decimal"); assert.equal(commaOf("en-US"), "group"); assert.equal(commaOf("fr-FR"), "decimal"); assert.equal(commaOf("not a language"), "group");
+});
+test("Enter in a number field: a finger puts the pad away, a keyboard goes on to the button once there is an amount", () => {
+  assert.equal(enterDoes(true, "0.5", true), "close"); assert.equal(enterDoes(true, "", false), "close");
+  assert.equal(enterDoes(false, "0.5", true), "button"); assert.equal(enterDoes(false, "0.5", false), "nothing");
+  for (const empty of ["", "0", "0.", "."]) assert.equal(enterDoes(false, empty, true), "nothing", empty);
 });

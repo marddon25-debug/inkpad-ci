@@ -53,7 +53,7 @@ export function InkPortfolio() {
       <div className="space-y-4">
         {head}
         <div className="card space-y-4 p-6 text-center sm:flex sm:items-center sm:justify-between sm:gap-6 sm:space-y-0 sm:text-left" data-ink-portfolio-connect>
-          <p className="text-[14px] text-mut">Connect a wallet to see your ETH and tokens on {INKPAD.chainLabel}.</p>
+          <p className="text-[14px] text-mut [text-wrap:balance]">Connect a wallet to see your ETH and tokens on {INKPAD.chainLabel}.</p>
           <div className="shrink-0 sm:w-[240px]"><ConnectNetworkButton network="evm" label="Connect a wallet" fullWidth /></div>
         </div>
         <InkPick title={`Trading on ${INKPAD.chainLabel}`} href={inkTokenHref} max={6} />

@@ -1,6 +1,7 @@
 "use client";
 // What the connected wallet holds, in ETH and USDC, on the other chains this site connects to. Asked when the trade box
-// needs it (its "Pay with" list is open, or ETH on Ink does not reach): one request per chain, kept for a minute.
+// needs it (its "Pay with" list is open, or ETH on Ink does not reach): one request per chain, again every half minute
+// while it is needed and the page is looked at, and at once on coming back to it.
 import { useEffect, useState } from "react";
 import { parseAbi, type Address } from "viem";
 import { multicall } from "wagmi/actions";
@@ -18,7 +19,7 @@ export const MORE_ORIGINS: readonly RelayOrigin[] = elsewhere.filter((o) => !INK
 
 const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
 const ABI = parseAbi(["function getEthBalance(address) view returns (uint256)", "function balanceOf(address) view returns (uint256)"]);
-const KEEP_MS = 60_000, NONE: Funds = new Map();
+const KEEP_MS = 30_000, NONE: Funds = new Map();
 let kept: { of: string; tick: unknown; at: number; funds: Funds } | null = null;
 
 async function readFunds(of: Address): Promise<Funds> {
@@ -39,14 +40,27 @@ export function useInkFunds(of: string | undefined, want: boolean, tick: unknown
   const [read, setRead] = useState<{ of?: string; funds: Funds }>({ funds: NONE });
   useEffect(() => {
     if (!of || !want) return;
-    if (kept && kept.of === of && kept.tick === tick && Date.now() - kept.at < KEEP_MS) { setRead(kept); return; }
-    let dead = false;
-    void readFunds(of as Address).then((funds) => {
-      if (dead) return;
-      if (funds.size === INK_ORIGINS.length) kept = { of, tick, at: Date.now(), funds };
-      setRead({ of, funds });
-    });
-    return () => { dead = true; };
+    let dead = false, timer = 0, busy = false;
+    const go = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      window.clearTimeout(timer);
+      const mine = kept && kept.of === of && kept.tick === tick ? kept : null, age = mine ? Date.now() - mine.at : KEEP_MS;
+      if (mine) setRead(mine);
+      if (age >= KEEP_MS) {
+        busy = true;
+        const got = await readFunds(of as Address);
+        busy = false;
+        if (dead) return;
+        const funds: Funds = new Map([...(mine?.funds ?? NONE), ...got]); // (a chain that did not answer this time keeps its last figure)
+        if (got.size) kept = { of, tick, at: Date.now(), funds };
+        setRead({ of, funds });
+      }
+      timer = window.setTimeout(() => void go(), age < KEEP_MS ? KEEP_MS - age : KEEP_MS);
+    };
+    const back = () => void go();
+    void go();
+    document.addEventListener("visibilitychange", back); window.addEventListener("focus", back);
+    return () => { dead = true; window.clearTimeout(timer); document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); };
   }, [of, want, tick]);
   return of && read.of === of ? read.funds : NONE; // (never another wallet's)
 }

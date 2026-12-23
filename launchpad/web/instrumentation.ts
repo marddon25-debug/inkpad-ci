@@ -8,6 +8,12 @@ export async function register() {
     // A Vercel server lives for a request, not for a day: the jobs below (watchers, keepers, warmers of every site this code
     // serves) would start again with each one, spend its CPU and the nodes' quota, and stop half way.
     if (process.env.VERCEL) return;
+    // INK Launcher's own machine: none of the other sites' jobs, only its own pages kept ready. (No trade store either: the
+    // pad's history, lib/inkpad/padHistory.ts, is read and kept the same way everywhere.)
+    if ((process.env.NEXT_PUBLIC_CHAINS ?? "").trim() === "ink-mainnet") {
+      const { bootInkWarmer } = await import("./lib/inkpad/server/warmBoot");
+      return bootInkWarmer();
+    }
     // The trade indexer (lib/server/tradeIndexer.ts) starts once the server listens.
     const { bootTradeIndexer } = await import("./lib/server/tradeBoot");
     bootTradeIndexer();

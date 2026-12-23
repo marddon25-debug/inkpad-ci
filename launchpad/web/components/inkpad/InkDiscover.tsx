@@ -34,13 +34,16 @@ function Flags({ t }: { t: TokenSummary }) {
 // (on a phone's list line an ETH pair goes without saying: the ticker, the volume and the tax need the room; any other coin is named)
 const Pair = ({ t, line }: { t: TokenSummary; line?: boolean }) => <span className="truncate"><bdi dir="ltr">${t.symbol || "-"}</bdi>{t.quoteSymbol ? <span className={clsx("opacity-90", line && inkCoinName(t.quoteSymbol) === "ETH" && "max-sm:hidden")}> / {inkCoinName(t.quoteSymbol)}</span> : null}</span>;
 
+/** The row for somebody who hears the page: its name and its figures. */
+const aloud = (t: TokenSummary) => { const c = changeOf(t); return `${t.name || "-"} ($${t.symbol || "-"}), market cap ${capOf(t).text}, ${c === null ? "" : `24 hours ${c > 0 ? "+" : ""}${c.toFixed(1)}%, `}volume ${volOf(t)}, holders ${holdersOf(t)}`; };
+
 function Card({ t, i, now }: { t: TokenSummary; i: number; now: number }) {
   const cap = capOf(t);
   const pct = inkProgressPct(t);
   const href = inkTokenHref(t.address);
   if (!href) return null;
   return (
-    <Link href={href} prefetch={false} aria-label={`${t.name} ($${t.symbol})`} className="lq-card lq-token" data-wet="7" data-ink-card>
+    <Link href={href} prefetch={false} aria-label={aloud(t)} className="lq-card lq-token" data-wet="7" data-ink-card>
       <span className="flex min-w-0 items-center gap-3.5">
         <InkSpin address={t.address} symbol={t.symbol} logo={t.logo} size={54} i={i} spin={false} />
         <span className="min-w-0 flex-1">
@@ -65,7 +68,7 @@ function Row({ t, i, now }: { t: TokenSummary; i: number; now: number }) {
   const href = inkTokenHref(t.address);
   if (!href) return null;
   return (
-    <Link href={href} prefetch={false} aria-label={`${t.name} ($${t.symbol})`} className="lq-line-row" data-fill data-ink-row>
+    <Link href={href} prefetch={false} aria-label={aloud(t)} className="lq-line-row" data-fill data-ink-row>
       <span className="flex min-w-0 items-center gap-3.5">
         <InkSpin address={t.address} symbol={t.symbol} logo={t.logo} size={44} i={i} spin={false} />
         <span className="min-w-0">
@@ -78,7 +81,7 @@ function Row({ t, i, now }: { t: TokenSummary; i: number; now: number }) {
         <b key={cap.text} className="lq-num lq-roll block truncate text-[19px] leading-tight" title={cap.title || "Market cap"}>{cap.text}</b>
         <InkChange pct={changeOf(t)} title="24 hours" className="mt-1 text-[12.5px] sm:hidden" />
       </span>
-      <span className="lq-wide"><InkChange pct={changeOf(t)} title="24 hours" className="lq-change" /></span>
+      <span className="lq-wide"><InkChange pct={changeOf(t)} title="24 hours" className="lq-change" dash /></span>
       <span className="lq-wide num" data-ink-vol>{volOf(t)}</span>
       <span className="lq-wide num">{holdersOf(t)}</span>
       <span className="lq-wide lq-soft num">{ageOf(t, now)}</span>
@@ -152,7 +155,11 @@ export function InkDiscover({ title }: { title?: React.ReactNode }) {
           {!list ? (
             <div className={view === "grid" ? "lq-tokens" : "space-y-2 px-3 pb-3"}>{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className={view === "grid" ? "h-[300px] !rounded-[36px]" : "h-[66px] !rounded-[34px]"} />)}</div>
           ) : list.length === 0 ? (
-            <p className="lq-soft py-12 text-center text-[15px]">No token matches that search.</p>
+            // (this list holds what was launched here; the terminal has every token on Ink and opens any address)
+            <div className="grid justify-items-center gap-4 px-4 py-10 text-center" data-ink-elsewhere>
+              <p className="lq-soft text-[15px]">No token launched here matches.</p>
+              <Link href={`${INKPAD.home}/terminal?${/^0x[0-9a-f]{40}$/i.test(q.trim()) ? "t" : "q"}=${encodeURIComponent(q.trim().toLowerCase())}`} prefetch={false} className="lq-btn lq-btn-glass">Look on all of {INKPAD.chainLabel} <ArrowRight size={17} aria-hidden /></Link>
+            </div>
           ) : view === "grid" ? (
             <div className="lq-tokens" data-ink-cards>{list.slice(0, shown).map((t, i) => <Card key={t.address} t={t} i={i} now={now} />)}</div>
           ) : (

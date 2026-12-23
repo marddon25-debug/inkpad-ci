@@ -6,12 +6,15 @@
 import { cleanAmount } from "@/lib/starknet/deskInput";
 import { explainTradeError } from "@/lib/client/tradeErrors";
 import { SN_GAS_RESERVE } from "@/lib/bundle/snGasFit";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAccount } from "wagmi";
 import { parseUnits, formatUnits } from "viem";
-import { getBundleSeed, cachedBundleSeed } from "@/lib/client/bundleDerive";
-import { INK_BUNDLE_TEXT, inkSetKey } from "@/lib/inkpad/bundleText";
+import { getBundleSeed, cachedBundleSeed, clearBundleSeed, BUNDLE_DERIVE_MESSAGE } from "@/lib/client/bundleDerive";
+import { INK_BUNDLE_TEXT, INK_BUY_ROOM, INK_LEG_WORD, inkAsking, inkSetKey } from "@/lib/inkpad/bundleText";
+import { inkAddsUp, inkRow } from "@/lib/inkpad/bundleBook";
+import { forgetInkSeeds, inkBundleSeed } from "@/lib/inkpad/bundleSeed";
+import { inkReferralsOn } from "@/lib/inkpad/site";
 import { bundleFeeBps } from "@/lib/arcWalletBundle";
 import { ELYSIUM_BUNDLE_FEE_BPS } from "@/lib/bundle/specs/elysium";
 import { detectChains, type BundleAdapter, type BundleWallet, type LegResult, type WalletBalances } from "@/lib/bundle/adapter";
@@ -23,7 +26,7 @@ import { getHub } from "@/lib/client/wallets/hub";
 import { useStarknetWallet } from "@/lib/client/starknetWallet";
 import { cachedStarknetBundleSeed, getStarknetBundleSeed } from "@/lib/client/starknetBundleSeed";
 import { useToast } from "@/components/Toast";
-import { emptySet, parseSet, serializeSet, setKey, archive, restore, addFresh, defaultsSet, buildIds, parseId, tid, type WalletSet, type WalletId } from "@/lib/bundleWalletSet";
+import { emptySet, parseSet, serializeSet, setKey, archive, restore, addFresh, defaultsSet, buildIds, ensure, everIds, parseId, tid, type WalletSet, type WalletId } from "@/lib/bundleWalletSet";
 import { BundleWalletManager, type ArchivedRow } from "@/components/bundle/BundleWalletManager";
 import type { Hex } from "viem";
 import { recipientBlockReason, solRecipientBlockReason } from "@/lib/recipientSafety";
@@ -45,6 +48,9 @@ const CROSS_EXTRA_BPS = 50n;
 
 /** what an EVM bundle wallet keeps for its own gas on a buy (Elysium's legs cost ~0.0004 HYPE in all) */
 const EVM_GAS_ROOM = 10n ** 15n;
+/** how many of its numbered wallets are looked at in one go for money the list does not know of, and up to which number */
+const LOOK_AHEAD = 50, LOOK_MOST = 2_000;
+const UNREAD = "The balances could not be read. Try again.";
 const short = (a: string) => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 // lib/format: one locale, floored (a balance never reads more than the wallet holds)
 const fmt = (v: bigint, d: number) => fmtAmount(Number(formatUnits(v, d)));
@@ -89,6 +95,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   // (`only`, INK Launcher's desk: a flat 1% bundle fee on buys and sells, owner 2026-12-21; no funding fee)
   const feeOf = (n: number) => (only ? 100 : chain === ELYSIUM ? ELYSIUM_BUNDLE_FEE_BPS : bundleFeeBps(n));
   const fundBps = only ? 0n : 50n;
+  const gasRoom = only ? INK_BUY_ROOM : EVM_GAS_ROOM;
   const [adErr, setAdErr] = useState("");
   useEffect(() => { let dead = false; setAd(null); setAdErr(""); loadAdapter(chain).then((a) => { if (!dead) setAd(a); }, (e) => { if (!dead) setAdErr(e?.message ?? "unavailable"); }); return () => { dead = true; }; }, [chain]);
   const [input, setInput] = useState(initialToken ?? "");
@@ -128,7 +135,14 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   const [wset, setWset] = useState<WalletSet>(emptySet);
   const [keys, setKeys] = useState<Map<WalletId, BundleWallet>>(new Map());
   const [archBal, setArchBal] = useState<WalletBalances[]>([]);
-  useEffect(() => { if (evmOwner) void fetchReferrerOf(evmOwner).then(setRef); }, [evmOwner]);
+  // (`only`) which signature the wallet is asked for, and why the wallets did not open: whoever comes back from a wallet's
+  // app on a phone comes when a toast is long gone
+  const [asked, setAsked] = useState<{ n: number; of: number } | null>(null);
+  const [shut, setShut] = useState("");
+  // (`only`) why an address was not loaded, and the wallets past this browser's list that hold something ("unread": it could not be told)
+  const [refused, setRefused] = useState("");
+  const [more, setMore] = useState<{ id: WalletId; quote: bigint; tokens: bigint }[] | "unread" | null>(null);
+  useEffect(() => { if (evmOwner && (!only || inkReferralsOn())) void fetchReferrerOf(evmOwner).then(setRef); }, [evmOwner, only]);
 
   // the owner's address on THIS chain (for funding and the sweep's default destination)
   const { address: snOwner, conn: snConn } = useStarknetWallet();
@@ -152,9 +166,10 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
       const to = fits.find((c) => BUNDLE_CHAINS.some((b) => b.chain === c));
       if (to) { router.push(`/bundle?chain=${to}&token=${encodeURIComponent(t)}`); return; }
     }
+    setRefused("");
     try {
       const r = await ad.resolveToken(t);
-      if ("error" in r) { toast({ kind: "err", text: r.error }); return; }
+      if ("error" in r) { toast({ kind: "err", text: r.error }); if (only) setRefused(r.error); return; }
       if (r.note) toast({ kind: "info", text: `${r.note}: $${r.symbol}` });
       setToken({ token: r.token, symbol: r.symbol, decimals: r.decimals });
       setWallets([]); setBal([]); setLegs([]);
@@ -163,6 +178,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   useEffect(() => { if (initialToken) void load(initialToken); }, [initialToken, load]);
 
   // price + every wallet's buys and sells of this token (the same trade list the token page reads): per-wallet P&L
+  const readMarket = useRef<() => void>(() => {});
   useEffect(() => {
     setMkt(null); setBooks(new Map());
     if (!token || ad?.family !== "evm") return;
@@ -178,17 +194,20 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
           for (const x of d.trades as { side: string; baseAmount: number; tokenAmount: number; trader: string }[]) {
             const k = String(x.trader).toLowerCase();
             const b = m.get(k) ?? { buyQ: 0, sellQ: 0, buyTok: 0, sellTok: 0, n: 0 };
-            if (x.side === "buy") { b.buyQ += Number(x.baseAmount) || 0; b.buyTok += Number(x.tokenAmount) || 0; }
-            else { b.sellQ += Number(x.baseAmount) || 0; b.sellTok += Number(x.tokenAmount) || 0; }
+            // (`only`: the bundle's own 1% counted as well)
+            const { quote, tokens } = only ? inkRow(x) : { quote: Number(x.baseAmount) || 0, tokens: Number(x.tokenAmount) || 0 };
+            if (x.side === "buy") { b.buyQ += quote; b.buyTok += tokens; }
+            else { b.sellQ += quote; b.sellTok += tokens; }
             b.n++; m.set(k, b);
           }
           setBooks(m);
         }).catch(() => {});
     };
     load();
+    readMarket.current = load;
     const stop = visiblePoll(load, 15_000);
-    return () => { dead = true; stop(); };
-  }, [token, chain, ad?.family]);
+    return () => { dead = true; readMarket.current = () => {}; stop(); };
+  }, [token, chain, ad?.family, only]);
 
   useEffect(() => {
     setAtomicOk(false);
@@ -198,10 +217,13 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     return () => { dead = true; };
   }, [chain, token]);
 
+  /** the list on the page now ("" = none): what an answer that comes later is held against (another account, another token) */
+  const listNow = useRef("");
   const refresh = useCallback(async (ws: BundleWallet[] = wallets) => {
     if (!ad || !token || !ws.length) return;
+    const at = listNow.current;
     const r = await ad.readBalances(token.token, ws.map((w) => w.address)).catch(() => null);
-    if (r) setBal(r);
+    if (r && listNow.current === at) setBal(r);
   }, [ad, token, wallets]);
 
   // the wallet list is kept per (chain, the wallet whose seed made it, token): a Starknet-only owner's seed is its own
@@ -216,8 +238,36 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   const own = only && !old;
   const skey = own && key0 ? inkSetKey(key0) : key0;
   const swapSet = () => { setWallets([]); setBal([]); setSel(new Set()); setLegs([]); setOld((o) => !o); };
-  useEffect(() => { try { setWset(skey ? parseSet(localStorage.getItem(skey)) : emptySet()); } catch { setWset(emptySet()); } setKeys(new Map()); setArchBal([]); }, [skey]);
+  useEffect(() => { listNow.current = skey; setMore(null); try { setWset(skey ? parseSet(localStorage.getItem(skey)) : emptySet()); } catch { setWset(emptySet()); } setKeys(new Map()); setArchBal([]); }, [skey]);
+  // The wallets, their keys and figures, and the address to sweep to belong to the account that was connected when they were
+  // opened: another one, or none, starts empty.
+  const shownFor = useRef("");
+  useEffect(() => {
+    if (!ad) return;
+    const was = shownFor.current, now = (seedOwner ?? "").toLowerCase();
+    shownFor.current = now;
+    if (!was || was === now) return;
+    clearBundleSeed(); forgetInkSeeds();
+    setWallets([]); setBal([]); setSel(new Set()); setLegs([]); setManual({}); setSweepTo(""); setShut("");
+  }, [ad, seedOwner]);
   const saveSet = (s: WalletSet) => { setWset(s); if (skey) { try { localStorage.setItem(skey, serializeSet(s)); } catch { /* private window */ } } };
+  /** The list a change is made to. (`only`) as it is stored now: another tab may have added wallets since this one read it. */
+  const setNow = (): WalletSet => { if (only && skey) { try { const s = parseSet(localStorage.getItem(skey)); if (everIds(s).length) return s; } catch { /* private window */ } } return wset; };
+  /** (`only`) the seed of this token's wallets, asked for and checked in lib/inkpad/bundleSeed.ts. */
+  const inkSeed = async (): Promise<Hex> => {
+    if (!evmOwner) throw new Error("Connect your wallet first.");
+    try {
+      return await inkBundleSeed({
+        owner: evmOwner, text: old ? BUNDLE_DERIVE_MESSAGE : INK_BUNDLE_TEXT, list: skey, asking: (n, of) => setAsked({ n, of }),
+        held: async (seed) => {
+          const ws = await ad!.deriveWallets(seed, token!.token, 0, Math.min(ad!.limits.maxWallets, Math.max(LOOK_AHEAD, wset.next)));
+          const r = await ad!.readBalances(token!.token, ws.map((w) => w.address));
+          if (r.some((b) => !b.ok)) throw new Error(UNREAD);
+          return r.some((b) => b.quote > 0n || b.tokens > 0n);
+        },
+      });
+    } finally { setAsked(null); }
+  };
   /** The wallets for these ids (this launch's derived #i on this chain), in order, derived once per page. */
   const walletsFor = async (ids: readonly WalletId[], known = keys): Promise<{ list: BundleWallet[]; map: Map<WalletId, BundleWallet> }> => {
     if (!ad || !token) return { list: [], map: known };
@@ -225,7 +275,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     const snOnly = ad.family === "starknet" && !evmOwner && !!snConn && !!snOwner;
     const seed = (snOnly
       ? cachedStarknetBundleSeed(snOwner!) ?? (await getStarknetBundleSeed(snConn!, snOwner!))
-      : own ? cachedBundleSeed(INK_BUNDLE_TEXT) ?? (await getBundleSeed(INK_BUNDLE_TEXT))
+      : only ? await inkSeed()
       : cachedBundleSeed() ?? (await getBundleSeed())) as Hex;
     const map = new Map(known);
     for (const id of ids) {
@@ -234,6 +284,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
       const [w] = await ad.deriveWallets(seed, token.token, p.index, p.index + 1);
       if (w) map.set(id, w);
     }
+    if (listNow.current !== skey) throw new Error("The wallet or the token was changed. Unlock again.");
     setKeys(map);
     return { list: ids.flatMap((id) => { const w = map.get(id); return w ? [w] : []; }), map };
   };
@@ -242,20 +293,44 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     setWallets(list); setSel((cur) => new Set([...cur].filter((a) => list.some((w) => w.address === a))));
     await refresh(list);
   };
+  /** (`only`) Looks past this browser's list for wallets that hold something, used on another device or before its data was
+   *  cleared: fifty numbers at a time, for as long as some of them do. */
+  const lookOn = async (s: WalletSet) => {
+    if (!ad || !token) return;
+    const known = new Set(everIds(s)), found: { id: WalletId; quote: bigint; tokens: bigint }[] = [];
+    const tell = (m: typeof more) => { if (listNow.current === skey) setMore(m); };
+    tell(null);
+    try {
+      const seed = await inkSeed();
+      for (let i = 0, some = true; some && i < LOOK_MOST;) {
+        const look: number[] = [];
+        for (; look.length < LOOK_AHEAD; i++) if (!known.has(tid(i))) look.push(i);
+        const ws = (await ad.deriveWallets(seed, token.token, look[0], i)).filter((_, k) => look.includes(look[0] + k));
+        let r: WalletBalances[] = [];
+        for (let k = 0; k < 3 && !(r.length && r.every((b) => b.ok)); k++) { if (k) await new Promise((d) => setTimeout(d, 1_000)); r = await ad.readBalances(token.token, ws.map((w) => w.address)).catch(() => []); }
+        if (!r.length || r.some((b) => !b.ok)) throw new Error(UNREAD);
+        const here = r.flatMap((b, k) => (b.quote > 0n || b.tokens > 0n ? [{ id: tid(look[k]), quote: b.quote, tokens: b.tokens }] : []));
+        some = here.length > 0; found.push(...here);
+      }
+      tell(found.length ? found : null);
+    } catch { tell("unread"); }
+  };
   const unlock = async () => {
     if (!ad || !token) return;
-    setBusy(true);
+    setBusy(true); setShut("");
     try {
       // the saved set when there is one, else the platform defaults #1..#N
       const n = Math.max(1, Math.min(ad.limits.maxWallets, count));
-      const s = wset.active.length ? wset : buildIds(wset, n, ad.limits.maxWallets).set;
+      const kept = setNow();
+      const s = kept.active.length ? kept : buildIds(kept, n, ad.limits.maxWallets).set;
       if (s !== wset) saveSet(s);
       await show(s);
-    } catch (e: any) { toast({ kind: "err", text: (explainTradeError(e) || "Couldn't unlock.") }); }
+      if (only) void lookOn(s);
+    } catch (e: any) { const why = explainTradeError(e) || "Couldn't unlock."; toast({ kind: "err", text: why }); if (only) setShut(why); }
     finally { setBusy(false); }
   };
   const idOfAddr = (a: string) => [...keys].find(([, w]) => w.address === a)?.[0];
-  const manage = async (f: () => WalletSet) => { setBusy(true); try { const s = f(); saveSet(s); await show(s); } catch (e: any) { toast({ kind: "err", text: (explainTradeError(e) || "Failed.") }); } finally { setBusy(false); } };
+  const manage = async (f: (s: WalletSet) => WalletSet) => { setBusy(true); try { const s = f(setNow()); saveSet(s); await show(s); } catch (e: any) { toast({ kind: "err", text: (explainTradeError(e) || "Failed.") }); } finally { setBusy(false); } };
   const archivedRows: ArchivedRow[] = wset.archived.map((id) => {
     const w = keys.get(id), b = w ? archBal.find((x) => x.address === w.address) : undefined;
     return { id, address: w?.address ?? null, hasKey: !!w, quote: b?.ok ? fmt(b.quote, ad?.limits.quoteDecimals ?? 18) : null, tokens: b?.ok && token ? fmt(b.tokens, token.decimals) : null };
@@ -300,15 +375,15 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     if (!ad || !token) return null;
     const n = BigInt(picked.length || 0);
     const bps = BigInt(feeOf(wallets.length));
-    const reserve = ad.family === "starknet" ? SN_GAS_RESERVE : ad.family === "evm" ? EVM_GAS_ROOM : 0n;
+    const reserve = ad.family === "starknet" ? SN_GAS_RESERVE : ad.family === "evm" ? gasRoom : 0n;
     const roomOf = (w: BundleWallet) => { const q = balOf(w.address)?.quote ?? 0n; return q > reserve ? q - reserve : 0n; };
     const capped = (w: BundleWallet, v: bigint) => (v > roomOf(w) ? roomOf(w) : v);
-    let lo = 0n, hi = 0n;
+    let lo = 0n, hi = 0n, buyers = 0; // (`buyers`: those with something to spend; the others sit out)
     for (const w of picked) {
       const q = balOf(w.address)?.quote ?? 0n;
       const a = buyMode === "pct" ? capped(w, (q * BigInt(pct)) / 100n) : buyMode === "equal" ? capped(w, toUnits(eachBuy, qd)) : buyMode === "manual" ? capped(w, toUnits(manual[w.address] ?? "", qd)) : capped(w, toUnits(rMin, qd));
       const b = buyMode === "random" ? capped(w, toUnits(rMax, qd)) : a;
-      lo += a; hi += b;
+      lo += a; hi += b; if (b > 0n) buyers++;
     }
     const fundEach = fundMode === "each" ? toUnits(each, qd) * n : fundMode === "total" ? toUnits(fundTotal, qd) : null;
     const fundLo = fundEach ?? toUnits(fMin, qd) * n, fundHi = fundEach ?? toUnits(fMax, qd) * n;
@@ -318,8 +393,8 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     const sym = ad.limits.quoteSymbol;
     // (`only`, INK Launcher's desk: 1% on buys and sells to its own fee wallet, no referrer share, no funding fee)
     if (only) return {
-      buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym} across ${picked.length} wallet${picked.length === 1 ? "" : "s"} · fee ${range((lo * bps) / 10_000n, (hi * bps) / 10_000n)} ${sym} (1%) to INK Launcher` : null,
-      sell: `Fee 1% of the ${sym} each sale returns, taken from it in the same transaction, to INK Launcher`,
+      buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym} across ${buyers} wallet${buyers === 1 ? "" : "s"} · fee ${range((lo * bps) / 10_000n, (hi * bps) / 10_000n)} ${sym} (1%) to INK Launcher · accepts up to 5% less` : null,
+      sell: `Fee 1% of the ${sym} each sale returns, sent after it, to INK Launcher · accepts up to 5% less`,
       fund: fundHi > 0n ? `Sends ${range(fundLo, fundHi)} ${sym} from your wallet` : null,
     };
     return {
@@ -332,6 +407,9 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   const run = async (what: "buy" | "sell" | "fund" | "sweep") => {
     if (!ad || !token) return;
     setBusy(true); setLegs([]);
+    const at = listNow.current;
+    /** (`only`: the results of a run begun for another account stay off this one's page) */
+    const onLeg = (l: LegResult[]) => { if (!only || listNow.current === at) setLegs(l); };
     try {
       let res: LegResult[] = [];
       if (what === "fund") {
@@ -362,14 +440,26 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
             await waitForTransactionReceipt(wagmiConfig, { chainId: 99901, hash: fh, timeout: 300_000 });
           }
         }
-        res = await ad.fund({ owner, legs: legsIn, referrer, onLeg: setLegs, ...(only ? { feeBps: 0 } : {}) });
+        res = await ad.fund({ owner, legs: legsIn, referrer, onLeg, ...(only ? { feeBps: 0 } : {}) });
       } else if (what === "sweep") {
         if (!sweepTo || !ad.detect(sweepTo)) { toast({ kind: "err", text: `Enter a ${ad.label} address to sweep to.` }); return; }
         { const blocked = recipientBlockReason(sweepTo) ?? solRecipientBlockReason(sweepTo); if (blocked) { toast({ kind: "err", text: blocked }); return; } }
-        res = await ad.sweep({ token: token.token, to: sweepTo, wallets: picked, onLeg: setLegs });
+        res = await ad.sweep({ token: token.token, to: sweepTo, wallets: picked, onLeg });
       } else {
+        let now = bal;
+        const holds = (a: string) => now.find((b) => b.address.toLowerCase() === a.toLowerCase());
+        if (only) {
+          // no amount typed, or a balance that did not read, is not an empty wallet: the balances are read once more first
+          const set = what === "sell" || buyMode === "pct" || (buyMode === "equal" ? toUnits(eachBuy, qd) > 0n : buyMode === "random" ? toUnits(rMax, qd) > 0n && Number(rMax) >= Number(rMin) : picked.some((w) => toUnits(manual[w.address] ?? "", qd) > 0n));
+          if (!set) { toast({ kind: "err", text: "Set an amount first." }); return; }
+          if (picked.some((w) => !holds(w.address)?.ok)) {
+            now = (await ad.readBalances(token.token, wallets.map((w) => w.address)).catch(() => null)) ?? [];
+            if (picked.some((w) => !holds(w.address)?.ok)) { toast({ kind: "err", text: UNREAD }); return; }
+            if (listNow.current === at) setBal(now);
+          }
+        }
         const legsIn = picked.map((w) => {
-          const b = balOf(w.address);
+          const b = holds(w.address);
           if (what === "sell") {
             const held = b?.tokens ?? 0n;
             const p = sellMode === "pct" ? pct : Math.round(Math.max(0, Math.min(100, Number(sMin) + Math.random() * (Number(sMax) - Number(sMin)))));
@@ -377,7 +467,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
           }
           // a buy never spends the wallet's last gas: the EVM legs pay their own (wrap, approve, swap, fee)
           // (Starknet: the adapter keeps SN_GAS_RESERVE, 1.5 STRK, per wallet for gas itself)
-          const room = (b?.quote ?? 0n) > EVM_GAS_ROOM ? (b?.quote ?? 0n) - (ad.family === "evm" ? EVM_GAS_ROOM : 0n) : 0n;
+          const room = (b?.quote ?? 0n) > gasRoom ? (b?.quote ?? 0n) - (ad.family === "evm" ? gasRoom : 0n) : 0n;
           const want = buyMode === "pct" ? ((b?.quote ?? 0n) * BigInt(pct)) / 100n
             : buyMode === "equal" ? toUnits(eachBuy, qd)
             : buyMode === "random" ? between(rMin, rMax, qd)
@@ -391,17 +481,18 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
           const { atomicElysiumBuy } = await import("@/lib/client/bundle/elysiumAtomic");
           const amounts = picked.map((w) => ({ address: w.address, amount: buyMode === "equal" ? toUnits(eachBuy, qd) : buyMode === "random" ? between(rMin, rMax, qd) : toUnits(manual[w.address] ?? "", qd) })).filter((l) => l.amount > 0n);
           if (!amounts.length) { toast({ kind: "err", text: "Set an amount first." }); return; }
-          res = await atomicElysiumBuy({ token: token.token as `0x${string}`, owner: evmOwner, legs: amounts, feeBps: feeOf(wallets.length), onLeg: setLegs });
+          res = await atomicElysiumBuy({ token: token.token as `0x${string}`, owner: evmOwner, legs: amounts, feeBps: feeOf(wallets.length), onLeg });
         } else {
-          res = await ad.trade({ token: token.token, side: what, legs: legsIn, feeBps: feeOf(wallets.length), referrer: only ? null : referrer, onLeg: setLegs });
+          res = await ad.trade({ token: token.token, side: what, legs: legsIn, feeBps: feeOf(wallets.length), referrer: only ? null : referrer, onLeg });
           // (`only`, INK Launcher's desk) a picked wallet that had nothing to trade with is listed as sat out, not left out
           const out = only ? picked.filter((w) => !legsIn.some((l) => l.wallet.address === w.address)) : [];
-          if (out.length) { res = [...res, ...out.map((w) => ({ address: w.address, phase: "skipped" as const, note: what === "sell" ? "holds none of the token" : `not enough ${ad.limits.quoteSymbol} to buy` }))]; setLegs(res); }
+          if (out.length) { res = [...res, ...out.map((w) => ({ address: w.address, phase: "skipped" as const, note: what === "sell" ? "holds none of the token" : `not enough ${ad.limits.quoteSymbol} to buy` }))]; onLeg(res); }
         }
       }
       const t = tallyLegs(res);
       toast({ kind: t.failed ? "err" : "ok", text: `${t.landed} landed${t.failed ? ` · ${t.failed} failed` : ""}${t.skipped ? ` · ${t.skipped} sat out` : ""}` });
       await refresh();
+      if (only) setTimeout(() => readMarket.current(), 2_500); // (the list of trades has them a moment later)
     } catch (e: any) { toast({ kind: "err", text: (explainTradeError(e) || "Failed.") }); }
     finally { setBusy(false); }
   };
@@ -434,7 +525,9 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     const heldQ = heldT === null ? null : heldT === 0 ? 0 : mkt.priceBase > 0 ? heldT * mkt.priceBase : null;
     if (!k && heldQ === 0) return null;
     const buyQ = k?.buyQ ?? 0, sellQ = k?.sellQ ?? 0;
-    return { buyQ, sellQ, heldQ, pnl: heldQ === null ? null : sellQ + heldQ - buyQ };
+    // (`only`) tokens that came or went by another way than a trade are neither gain nor loss: what was gained is unknown then
+    const whole = !only || (heldT !== null && inkAddsUp(k?.buyTok ?? 0, k?.sellTok ?? 0, heldT));
+    return { buyQ, sellQ, heldQ, pnl: heldQ === null || !whole ? null : sellQ + heldQ - buyQ };
   };
   const pnlTotal = (() => {
     const rows = wallets.map((w) => plOf(w.address, balOf(w.address))).filter((x): x is NonNullable<ReturnType<typeof plOf>> => !!x);
@@ -444,12 +537,19 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     return rows.reduce<{ buyQ: number; sellQ: number; heldQ: number | null; pnl: number | null }>((a, r) => ({ buyQ: a.buyQ + r.buyQ, sellQ: a.sellQ + r.sellQ, heldQ: add(a.heldQ, r.heldQ), pnl: add(a.pnl, r.pnl) }), { buyQ: 0, sellQ: 0, heldQ: 0, pnl: 0 });
   })();
   /** The loaded wallets' keys as a CSV the owner saves (the Arc desk's export): nothing leaves the browser. */
-  const exportKeys = () => {
+  const exportKeys = async () => {
     if (!token || !wallets.length) return;
-    const csv = ["address,private_key", ...wallets.map((w) => `${w.address},${w.secret}`)].join("\n");
+    // (`only`) the wallets that were put away are in the file as well, marked: it is the way back when the signature is gone
+    let away: BundleWallet[] = [];
+    if (only && wset.archived.length) {
+      try { away = (await walletsFor(wset.archived)).list; } catch (e) { toast({ kind: "err", text: explainTradeError(e) || "Failed." }); return; }
+    }
+    const csv = away.length
+      ? ["address,private_key,archived", ...wallets.map((w) => `${w.address},${w.secret},no`), ...away.map((w) => `${w.address},${w.secret},yes`)].join("\n")
+      : ["address,private_key", ...wallets.map((w) => `${w.address},${w.secret}`)].join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
-    a.href = url; a.download = `bundle-${chain}-${token.symbol.toLowerCase()}-${wallets.length}.csv`; a.click();
+    a.href = url; a.download = `bundle-${chain}-${token.symbol.toLowerCase()}-${wallets.length + away.length}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000); // (an iPhone asks first: the file must still be there when the answer comes)
   };
   /** Starknet: the same keys as an ENCRYPTED file (AES-GCM, password-derived; lib/starknet/walletGen.ts), which the
@@ -470,6 +570,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
 
   if (!ad) return <p className="py-10 text-center text-[13px] text-mut">{adErr || "Loading…"}</p>;
   const tot = bal.reduce((a, b) => ({ q: a.q + b.quote, t: a.t + b.tokens }), { q: 0n, t: 0n });
+  const extra = Array.isArray(more) ? more.filter((x) => !everIds(wset).includes(x.id)) : [];
   const t = tallyLegs(legs);
   return (
     <div className="mx-auto w-full max-w-[1100px] space-y-4">
@@ -480,6 +581,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
             className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-[12px] text-fg outline-none focus:border-acc/50" />
           <button onClick={() => void load(input)} className="btn btn-primary !min-h-9 px-4 text-[13px]">Load</button>
         </div>
+        {refused && <p role="alert" data-bundle-refused className="text-[12px] text-down">{refused}</p>}
         <ul className="list-disc space-y-0.5 pl-5 text-[11px] text-mut">{ad.limits.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       </div>
 
@@ -492,24 +594,28 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
             {wallets.length > 0 && <span className="ml-auto font-mono text-mut">{wallets.length} wallets · {fmt(tot.q, qd)} {ad.limits.quoteSymbol} · {fmt(tot.t, token.decimals)} ${token.symbol}</span>}
           </div>
           {!wallets.length ? (
+            <>
             <div className="flex items-center gap-2">
               <input type="number" min={1} max={ad.limits.maxWallets} value={count} onChange={(e) => setCount(+e.target.value || 1)} aria-label="Wallets" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-right font-mono text-fg outline-none" />
               <span className="text-mut">wallets (up to {ad.limits.maxWallets})</span>
-              <button onClick={() => void unlock()} disabled={busy} className="btn btn-primary ml-auto !min-h-9 px-4 text-[13px] disabled:opacity-40">Unlock bundle wallets</button>
+              <button onClick={() => void unlock()} disabled={busy} className="btn btn-primary ml-auto !min-h-9 px-4 text-[13px] disabled:opacity-40">{asked ? inkAsking(asked) : "Unlock bundle wallets"}</button>
             </div>
+            {asked?.n === 2 && <p role="status" data-bundle-asked className="text-mut">Once more, to see that your wallet always signs the same.</p>}
+            {shut && !busy && <p role="alert" data-bundle-shut className="text-down">{shut}</p>}
+            </>
           ) : (
             <>
               <BundleWalletManager
                 activeCount={wallets.length} max={ad.limits.maxWallets} selectedCount={sel.size} busy={busy} archived={archivedRows}
-                onAdd={(n) => void manage(() => addFresh(wset, n, ad.limits.maxWallets).set)}
-                onArchiveSelected={() => void manage(() => archive(wset, [...sel].map(idOfAddr).filter((x): x is WalletId => !!x)))}
-                onRestore={(ids) => void manage(() => restore(wset, ids, ad.limits.maxWallets).set)}
-                onRestoreNumber={(k) => void manage(() => restore(wset, [tid(k - 1)], ad.limits.maxWallets).set)}
-                onDefaults={(n) => void manage(() => defaultsSet(wset, n, ad.limits.maxWallets))}
+                onAdd={(n) => void manage((s) => addFresh(s, n, ad.limits.maxWallets).set)}
+                onArchiveSelected={() => void manage((s) => archive(s, [...sel].map(idOfAddr).filter((x): x is WalletId => !!x)))}
+                onRestore={(ids) => void manage((s) => restore(s, ids, ad.limits.maxWallets).set)}
+                onRestoreNumber={(k) => void manage((s) => restore(s, [tid(k - 1)], ad.limits.maxWallets).set)}
+                onDefaults={(n) => void manage((s) => defaultsSet(s, n, ad.limits.maxWallets))}
                 onRefreshArchived={() => void readArchived()} onSweepArchived={(ids) => void sweepArchived(ids)}
                 quoteSymbol={ad.limits.quoteSymbol} tokenSymbol={token.symbol}
               />
-              <div className="max-h-[360px] overflow-y-auto rounded-lg border border-white/[0.06]">
+              <div data-desk-wallets className="max-h-[360px] overflow-y-auto rounded-lg border border-white/[0.06]">
                 {wallets.map((w) => { const b = balOf(w.address); const pl = plOf(w.address, b); return (
                   <label key={w.address} style={{ contentVisibility: "auto", containIntrinsicSize: "auto 30px" }} className="flex flex-wrap items-center gap-2 border-t border-white/[0.04] px-3 py-1.5 font-mono first:border-t-0">
                     <input type="checkbox" checked={sel.has(w.address)} onChange={() => setSel((s) => { const n = new Set(s); n.has(w.address) ? n.delete(w.address) : n.add(w.address); return n; })} />
@@ -523,6 +629,17 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
                   </label>
                 ); })}
               </div>
+              {more === "unread" ? (
+                <div role="status" data-bundle-more="unread" className="flex flex-wrap items-center gap-2 text-mut">
+                  <span>Wallets used on another device could not be looked up.</span>
+                  <button type="button" onClick={() => void lookOn(wset)} disabled={busy} className="btn-ghost btn-sm disabled:opacity-40">Look again</button>
+                </div>
+              ) : extra.length > 0 && (
+                <div role="status" data-bundle-more={extra.length} className="flex flex-wrap items-center gap-2">
+                  <span>{extra.length === 1 ? "1 more of your wallets holds" : `${extra.length} more of your wallets hold`} <b className="font-mono">{[[extra.reduce((a, x) => a + x.quote, 0n), qd, ad.limits.quoteSymbol] as const, [extra.reduce((a, x) => a + x.tokens, 0n), token.decimals, `$${token.symbol}`] as const].filter(([v]) => v > 0n).map(([v, d, s]) => `${fmt(v, d)} ${s}`).join(" · ")}</b></span>
+                  <button type="button" onClick={() => void manage((s) => ensure(s, extra.map((x) => x.id), ad.limits.maxWallets))} disabled={busy} className="btn-ghost btn-sm disabled:opacity-40">{extra.length === 1 ? "Add it" : "Add them"}</button>
+                </div>
+              )}
               {pnlTotal && (
                 <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-mut">
                   <span>Bought <b className="text-fg">{fmtAmount(pnlTotal.buyQ)}</b> {ad.limits.quoteSymbol}</span>
@@ -535,10 +652,10 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
                 <span className="text-mut">{sel.size ? `${sel.size} selected` : `all ${wallets.length}`}</span>
                 <button onClick={() => setSel(new Set(wallets.map((w) => w.address)))} className="text-acc hover:underline">all</button>
                 <button onClick={() => setSel(new Set())} className="text-acc hover:underline">none</button>
-                <button onClick={() => setSel(new Set(wallets.filter((w) => (balOf(w.address)?.quote ?? 0n) > EVM_GAS_ROOM).map((w) => w.address)))} className="text-acc hover:underline">funded</button>
+                <button onClick={() => setSel(new Set(wallets.filter((w) => (balOf(w.address)?.quote ?? 0n) > gasRoom).map((w) => w.address)))} className="text-acc hover:underline">funded</button>
                 <button onClick={() => setSel(new Set(wallets.filter((w) => (balOf(w.address)?.tokens ?? 0n) > 0n).map((w) => w.address)))} className="text-acc hover:underline">holders</button>
                 <button onClick={() => setSel((s) => new Set(wallets.filter((w) => !s.has(w.address)).map((w) => w.address)))} className="text-acc hover:underline">invert</button>
-                <button onClick={exportKeys} className="ml-auto text-mut hover:text-fg" title="Addresses and private keys of these wallets, as a CSV file only you hold">Export keys</button>
+                <button onClick={() => void exportKeys()} className="ml-auto text-mut hover:text-fg" title="Addresses and private keys of these wallets, as a CSV file only you hold">Export keys</button>
                 {ad.family === "starknet" && <button onClick={() => void exportKeysEncrypted()} className="text-mut hover:text-fg" title="The same keys in a password-encrypted file">Encrypted</button>}
                 {ad.family === "starknet" && (() => {
                   // addresses only (public): the selection, or every wallet when none is selected
@@ -613,23 +730,23 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
               </div>
               {/* (`only`, INK Launcher's desk: auto orders are left out until they are proven on its chain) */}
               {!only && ad.family === "evm" && mkt && <AdapterAutoOrders chain={chain} token={token.token} symbol={token.symbol} selected={sel} run={runAuto} />}
-              <p className="text-[10px] text-mut">Each wallet trades in its own transaction{atomicOk ? " (or all in one, paid from your wallet)" : ""}. {only ? "Bundle fee 1% on buys and sells, no fee to fund wallets" : <>Bundle fee {feeOf(wallets.length) / 100}% on buys and sells</>}{referrer && !only ? " (20% of it to your referrer)" : ""}. A buy keeps {fmt(EVM_GAS_ROOM, 18)} {ad.limits.gasSymbol} in each wallet for gas. Your keys never leave this browser.</p>
+              <p className="text-[10px] text-mut">Each wallet trades in its own transaction{atomicOk ? " (or all in one, paid from your wallet)" : ""}. {only ? "Bundle fee 1% on buys and sells, no fee to fund wallets" : <>Bundle fee {feeOf(wallets.length) / 100}% on buys and sells</>}{referrer && !only ? " (20% of it to your referrer)" : ""}. A buy keeps {formatUnits(gasRoom, 18)} {ad.limits.gasSymbol} in each wallet for gas. Your keys never leave this browser.</p>
             </>
           )}
         </div>
       )}
 
-      {token && mkt && ad.family === "evm" && <BundleMarket chain={chain} token={token.token} pool={mkt.pool} wallets={wallets.map((w) => w.address)} />}
+      {token && mkt && ad.family === "evm" && <BundleMarket chain={chain} token={token.token} pool={mkt.pool} wallets={wallets.map((w) => w.address)} symbol={token.symbol} />}
 
       {legs.length > 0 && (
         <div className="glass space-y-1 p-3 text-[11px]">
           <div className="font-semibold">Results · {t.landed} landed{t.failed ? ` · ${t.failed} failed` : ""}{t.working ? ` · ${t.working} in flight` : ""}{t.skipped ? ` · ${t.skipped} sat out` : ""}</div>
-          <div className="max-h-48 overflow-y-auto font-mono">
+          <div data-desk-results className="max-h-48 overflow-y-auto font-mono">
             {legs.map((l) => (
-              <div key={l.address} className="flex justify-between gap-2">
+              <div key={l.address} data-leg={l.phase} className="flex justify-between gap-2">
                 <span className="text-mut">{short(l.address)}</span>
                 <span className={`truncate ${l.phase === "done" ? "text-up" : l.phase === "failed" ? "text-down" : "text-mut"}`} title={l.note}>
-                  {l.phase}{l.note ? ` · ${l.note}` : ""}{l.hash ? <> · <a href={ad.explorerTx(l.hash)} target="_blank" rel="noreferrer" className="underline decoration-dotted">{short(l.hash)}</a></> : null}{l.block != null ? ` #${l.block}` : ""}
+                  {only ? INK_LEG_WORD[l.phase] ?? l.phase : l.phase}{l.note ? ` · ${l.note}` : ""}{l.hash ? <> · <a href={ad.explorerTx(l.hash)} target="_blank" rel="noreferrer" className="whitespace-nowrap underline decoration-dotted">{short(l.hash)}</a></> : null}{l.block != null ? ` #${l.block}` : ""}
                 </span>
               </div>
             ))}

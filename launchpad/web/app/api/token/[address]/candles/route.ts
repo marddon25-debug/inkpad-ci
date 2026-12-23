@@ -19,6 +19,20 @@ export const dynamic = "force-dynamic";
 // This is the one directive that turns that off for the whole request. See lib/server/client.ts.
 export const fetchCache = "force-no-store";
 
+interface Folded { all: Candle[]; asOf: number; syncing: boolean; initial: CandleTf | "tick" }
+const folded = new WeakMap<object, Map<number, Folded>>();
+/** Ink: `asOf` is the second after the last trade that is in the candles, not the clock: a trade between the two was in
+ *  neither, and left the chart again for 15 s or more just after it had landed. (Ink's blocks are a second apart, so a second
+ *  is read whole or not at all.) Folded once for as long as the tape does not change. */
+async function inkCandles(chain: string, address: string, tf: number): Promise<Folded> {
+  const { trades, syncing } = await tokenTape(chain, address);
+  let by = folded.get(trades);
+  if (!by) folded.set(trades, (by = new Map()));
+  let v = by.get(tf);
+  if (!v) { const asOf = trades.length ? trades[trades.length - 1].time + 1 : 0; by.set(tf, (v = { all: foldCandles(trades, tf, asOf), asOf, syncing: !!syncing, initial: autoCandleTf(trades) })); }
+  return v;
+}
+
 // One bar per stored trade (PriceChart re-buckets them), from the trade store only: the chart is
 // as instant as the tape. `syncing` / `history` as in the trades route.
 export async function GET(req: Request, { params }: { params: Promise<{ address: string }> }) {
@@ -45,19 +59,21 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
     const before = beforeRaw && /^\d{1,12}$/.test(beforeRaw) ? Number(beforeRaw) : null;
     try {
       // per (chain, token, tf): fresh 3 s, served up to 30 s old while one refresh runs (the tape itself is cached too)
-      const v = await swr(`candles:${chain}:${address.toLowerCase()}:${tf.s}`, 3_000, 30_000, async (): Promise<{ all: Candle[]; asOf: number; syncing: boolean; initial: CandleTf | "tick" }> => {
+      const ink = chain === "ink-mainnet";
+      const v = ink ? await inkCandles(chain, address, tf.s) : await swr(`candles:${chain}:${address.toLowerCase()}:${tf.s}`, 3_000, 30_000, async (): Promise<Folded> => {
         const tape = await tokenTape(chain, address);
         const asOf = Math.floor(Date.now() / 1000);
         return { all: foldCandles(tape.trades, tf.s, asOf), asOf, syncing: !!tape.syncing, initial: autoCandleTf(tape.trades) };
       });
       const page = candlePage(v.all, limit, before);
-      return NextResponse.json({ ...page, asOf: v.asOf, ...(v.syncing ? { syncing: true } : {}), initial: v.initial }, { headers: v.syncing ? { "cache-control": "no-store" } : cdnHeaders(3, 30) });
+      // (Ink: the page draws the newest trades on top by itself, so these may be some seconds behind them)
+      return NextResponse.json({ ...page, asOf: v.asOf, ...(v.syncing ? { syncing: true } : {}), initial: v.initial }, { headers: v.syncing ? { "cache-control": "no-store" } : ink ? cdnHeaders(10, 4) : cdnHeaders(3, 30) });
     } catch (e: any) {
       return apiFail("read", e, { candles: [], more: false });
     }
   }
   try {
-    if (storeReady()) {
+    if (chain !== "ink-mainnet" && storeReady()) { // (Ink's one source is the pad's history: read.ts getTrades)
       const a = padCandles(chain, address);
       return NextResponse.json(a, { headers: a.syncing ? { "cache-control": "no-store" } : cdnHeaders(3, 30) });
     }

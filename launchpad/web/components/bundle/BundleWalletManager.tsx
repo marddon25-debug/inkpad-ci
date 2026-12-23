@@ -5,7 +5,7 @@
 // and the multi-chain page; the parent owns the money paths and passes them in.
 import { useState } from "react";
 import { idLabel, type WalletId } from "@/lib/bundleWalletSet";
-import { Copy } from "@/components/icons";
+import { CaretDown, Copy } from "@/components/icons";
 
 export interface ArchivedRow { id: WalletId; address: string | null; quote: string | null; tokens: string | null; hasKey: boolean }
 
@@ -82,14 +82,14 @@ export function BundleWalletManager(p: {
       {p.archived.length > 0 && (
         <div className="space-y-1.5 border-t border-white/[0.06] pt-2">
           <div className="flex items-center gap-2">
-            <button onClick={() => { setShowArch((o) => !o); if (!showArch) p.onRefreshArchived?.(); }} className="text-[11px] text-fg hover:text-acc">{showArch ? "▾" : "▸"} Archived · {p.archived.length}</button>
+            <button onClick={() => { setShowArch((o) => !o); if (!showArch) p.onRefreshArchived?.(); }} aria-expanded={showArch} data-desk-archived className="text-[11px] text-fg hover:text-acc">Archived · {p.archived.length}<span className="ink-fold-dot" aria-hidden><CaretDown size={15} /></span></button>
             {showArch && withFunds.length > 0 && p.onSweepArchived && (
               <button onClick={() => p.onSweepArchived!(withFunds.map((a) => a.id))} disabled={p.busy} className="ml-auto text-[11px] text-acc hover:underline disabled:opacity-40">Sweep {withFunds.length} with funds</button>
             )}
             {showArch && <button onClick={() => p.onRestore(p.archived.slice(0, room).map((a) => a.id))} disabled={p.busy || !room} className={`${withFunds.length && p.onSweepArchived ? "" : "ml-auto "}text-[11px] text-acc hover:underline disabled:opacity-40`}>Restore all</button>}
           </div>
           {showArch && (
-            <div className="max-h-56 overflow-y-auto rounded-lg border border-white/[0.06]">
+            <div data-desk-archive className="max-h-56 overflow-y-auto rounded-lg border border-white/[0.06]">
               {p.archived.map((a) => (
                 <div key={a.id} style={{ contentVisibility: "auto", containIntrinsicSize: "auto 28px" }} className="flex items-center gap-2 border-t border-white/[0.04] px-2.5 py-1 font-mono text-[11px] first:border-t-0">
                   <span className="w-12 shrink-0 text-mut">{idLabel(a.id)}</span>

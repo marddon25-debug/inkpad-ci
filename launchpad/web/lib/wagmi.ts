@@ -1,4 +1,4 @@
-import { createConfig, createConnector, fallback, http } from "wagmi";
+import { createConfig, createConnector, createStorage, fallback, http } from "wagmi";
 import { defineChain, type Chain } from "viem";
 import { injected } from "wagmi/connectors/injected";
 import { walletConnect } from "wagmi/connectors/walletConnect";
@@ -242,8 +242,18 @@ function siteMeta() {
   return { name: "UniPad", description: "Multi-chain token launchpad and trading", url: o, icons: [`${o}/icon.svg`] };
 }
 
+/** wagmi's own store is window.localStorage, which it touches while this file loads: in a browser that refuses storage to the
+ *  site ("block all cookies") that threw, and no page worked. There the connection is remembered for the visit alone. */
+function visitStore() {
+  if (typeof window === "undefined") return undefined; // wagmi's own
+  try { if (window.localStorage !== undefined) return undefined; } catch { /* refused */ }
+  const held = new Map<string, string>();
+  return createStorage({ storage: { getItem: (k) => held.get(k) ?? null, setItem: (k, v) => void held.set(k, v), removeItem: (k) => void held.delete(k) } });
+}
+
 export const wagmiConfig = createConfig({
   chains: viemChains,
+  storage: visitStore(),
   // How often a "wait until mined" (and block watching) asks the chain. wagmi's default is 4 s: on Arc (a block
   // every ~0.5 s) every buy sat idle up to 4 s per transaction it waited on - approve + trade = up to 8 s of
   // nothing (owner, 2026-10-26: "the delay is very long to buy"). 250 ms tracks the chain.

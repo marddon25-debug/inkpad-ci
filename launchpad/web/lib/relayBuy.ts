@@ -137,7 +137,7 @@ export const nonArcBridgeOrigins = (): RelayOrigin[] => RELAY_ORIGINS.filter((o)
 export const GAS_TOPUP: Record<number, bigint> = {
   1: 2_000_000_000_000_000n, // 0.002 ETH (L1 gas)
   8453: 300_000_000_000_000n, 42161: 300_000_000_000_000n, 10: 300_000_000_000_000n,
-  4663: 300_000_000_000_000n, 324: 300_000_000_000_000n,
+  4663: 300_000_000_000_000n, 324: 300_000_000_000_000n, 57073: 300_000_000_000_000n,
   56: 2_000_000_000_000_000n, // 0.002 BNB
   143: 2_000_000_000_000_000_000n, // 2 MON
   137: 1_000_000_000_000_000_000n, // 1 POL
@@ -179,6 +179,8 @@ export interface BuyPlan {
    *  null for NO fee: always null on the curve (the pad's own curve takes the protocol fee
    *  in-contract), and null when the fee wallet could not be read (fail closed). */
   feeTo?: Address | null;
+  /** Native coin handed to the recipient beside the tokens: a buyer who has none there could not sell again. */
+  gas?: bigint;
 }
 
 /** The app fee a plan pays: 0.3% of `amountIn` on a router / pair buy with a fee wallet, else 0. */
@@ -206,12 +208,13 @@ export function encodeBuyTxs(p: BuyPlan): { txs: RelayTx[]; destCurrency: string
   if (p.minOut <= 0n) throw new Error("a minimum-out floor is required");
   const to = getAddress(p.recipient);
   const enc = (functionName: string, args: readonly unknown[]) => encodeFunctionData({ abi: RELAY_BUY_ABI, functionName: functionName as never, args: args as never });
+  const gas = p.quoteIsWrappedNative ? p.gas ?? 0n : 0n, along: RelayTx[] = gas > 0n ? [{ to, value: gas.toString(), data: "0x" }] : [];
   if (p.venue === "curve") {
     if (!p.quoteIsWrappedNative) throw new Error("the curve bundler only takes the native coin");
     return {
-      txs: [{ to: getAddress(p.target), value: p.amountIn.toString(), data: enc("bundleBuyCurveMin", [p.token, [to], [p.amountIn], [p.minOut], 0, p.deadline]) }],
+      txs: [{ to: getAddress(p.target), value: p.amountIn.toString(), data: enc("bundleBuyCurveMin", [p.token, [to], [p.amountIn], [p.minOut], 0, p.deadline]) }, ...along],
       destCurrency: NATIVE_EVM,
-      amount: p.amountIn,
+      amount: p.amountIn + gas,
     };
   }
   const fee = relayAppFee(p);
@@ -228,7 +231,8 @@ export function encodeBuyTxs(p: BuyPlan): { txs: RelayTx[]; destCurrency: string
       ? enc("buy", [p.token, net, p.minOut, to, p.deadline])
       : enc("swapExactTokensForTokensSupportingFeeOnTransferTokens", [net, p.minOut, [p.quote, p.token], to, p.deadline]),
   });
-  return { txs, destCurrency: p.quoteIsWrappedNative ? NATIVE_EVM : getAddress(p.quote).toLowerCase(), amount: p.amountIn };
+  txs.push(...along);
+  return { txs, destCurrency: p.quoteIsWrappedNative ? NATIVE_EVM : getAddress(p.quote).toLowerCase(), amount: p.amountIn + gas };
 }
 
 // ── Checking Relay's answer ──────────────────────────────────────────────────────────────

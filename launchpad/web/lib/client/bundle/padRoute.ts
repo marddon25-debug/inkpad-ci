@@ -137,12 +137,15 @@ export function padRouteFor(chainKey: string, pub: () => PublicClient) {
     const venue = st.venue;
     // what this wallet already holds of the wrapped base: only what THIS trade wraps / receives is unwrapped (a sell's
     // bundle fee is charged on the native it gained, so unwrapping older WETH would charge the fee on it too)
-    const wethBefore = await pub().readContract({ address: weth, abi: WETH, functionName: "balanceOf", args: [who] });
+    // (INK Launcher: the adapter has made it ETH before it asks for a route, so all there is belongs to this trade)
+    const ink = chainKey === "ink-mainnet", gas = ink ? { gas: 80_000n } : {};
+    const wethBefore = ink ? 0n : await pub().readContract({ address: weth, abi: WETH, functionName: "balanceOf", args: [who] });
     const callData = (min: bigint): Hex => venue === "curve"
       ? encodeFunctionData({ abi: PAD, functionName: buy ? "buy" : "sell", args: [token, amountIn, min, deadline()] })
       : encodeFunctionData({ abi: ROUTER, functionName: buy ? "buy" : "sell", args: [token, amountIn, min, who, deadline()] });
-    const unwrapNew = async (): Promise<RouteTx[]> => {
-      const w = (await pub().readContract({ address: weth, abi: WETH, functionName: "balanceOf", args: [who] })) - wethBefore;
+    const unwrapNew = async (got = 0n): Promise<RouteTx[]> => {
+      const has = await pub().readContract({ address: weth, abi: WETH, functionName: "balanceOf", args: [who] });
+      const w = (has > got ? has : got) - wethBefore; // (`got`: a node that is a block behind does not show it yet)
       return w > 0n ? [{ to: weth, data: encodeFunctionData({ abi: WETH, functionName: "withdraw", args: [w] }), value: 0n }] : [];
     };
     return {
@@ -150,8 +153,9 @@ export function padRouteFor(chainKey: string, pub: () => PublicClient) {
       pre: buy ? [
         // no fixed gas limits: each is estimated (+30%) when signed. Robinhood Chain is an Arbitrum Orbit chain, whose gas
         // limit also carries the L1 data cost, so a fixed 80k that clears today can fall short when L1 fees rise
-        { to: weth, data: encodeFunctionData({ abi: WETH, functionName: "deposit" }), value: amountIn },
-        { to: weth, data: encodeFunctionData({ abi: WETH, functionName: "approve", args: [spender, amountIn] }), value: 0n }, // exact
+        // (Ink's does not carry it: there the two are not asked for, a second per wallet)
+        { to: weth, data: encodeFunctionData({ abi: WETH, functionName: "deposit" }), value: amountIn, ...gas },
+        { to: weth, data: encodeFunctionData({ abi: WETH, functionName: "approve", args: [spender, amountIn] }), value: 0n, ...gas }, // exact
       ] : [],
       // built after `pre` landed: this wallet's own simulated output from the pad / router, less slippage
       async main(): Promise<RouteTx> {
@@ -171,7 +175,7 @@ export function padRouteFor(chainKey: string, pub: () => PublicClient) {
         return { to: spender, data: callData(floor(out, slipBps)), value: 0n };
       },
       // a sell pays the wrapped base: unwrap what it received to the native coin
-      async after(): Promise<RouteTx[]> { return buy ? [] : unwrapNew(); },
+      async after(got?: bigint): Promise<RouteTx[]> { return buy ? [] : unwrapNew(got); },
       // a buy that failed after wrapping gives the wrapped base back as the native coin (a sweep moves native + token)
       async undo(): Promise<RouteTx[]> { return unwrapNew(); },
     };
