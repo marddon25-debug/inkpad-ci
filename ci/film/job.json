@@ -1,0 +1,1 @@
+[{"name": "cap", "on": "ubuntu-latest", "run": "cap https://inklauncher.fun ^p-terminal$"}]
