@@ -15,6 +15,27 @@ import { isFinal, isStuck, lifiDelivery, relayDelivery, stuckAdvice, type Delive
 const SOLANA_IDS = new Set([792703809, 1151111081099710]);
 const WATCH_MS = 5_000;
 const MAX_AGE_MS = 7 * 24 * 3600_000;
+/** How long after the signature Solana itself is asked, and from when a payment nobody has seen counts as never sent: a
+ *  signature is good for about a minute and a half. */
+const SOL_ASK_MS = 20_000, SOL_GONE_MS = 3 * 60_000;
+/** A payment with no receipt under its hash: from when, and how often, the bridge is asked whether it has it. */
+const ASK_BRIDGE_MS = 60_000, ASK_AGAIN_MS = 30_000;
+const askedAt = new Map<string, number>();
+
+/** The bridge's own word on a transfer; null when it could not be read. `seen`: it has the payment. "gone" on Solana counts
+ *  only when Relay has not seen the payment either. */
+async function bridgeSays(e: BridgeHistoryEntry, sol?: { sig: string; until?: number }): Promise<{ d: Delivery; seen: boolean; inTx?: string; sol?: string } | null> {
+  if (e.engine === "relay" && e.requestId) {
+    const s = await relayTransferStatus(e.requestId, sol).catch(() => null), word = s?.status ?? "unknown", d = relayDelivery(s);
+    if (!s || (word === "unknown" && !s.sol)) return null;
+    return { d, seen: isFinal(d.state) || /^(pending|submitted|delayed)$/.test(word), inTx: s.inTx, sol: s.sol === "gone" && word !== "waiting" ? "open" : s.sol };
+  }
+  if (e.engine === "lifi" && e.srcHash && e.srcChainId && e.dstChainId) {
+    const s = await lifiTransferStatus(e.srcHash, e.srcChainId, e.dstChainId).catch(() => null);
+    return s && { d: lifiDelivery(s), seen: /^(PENDING|DONE|FAILED)$/.test(s.status ?? "") };
+  }
+  return { d: { state: "delivering" }, seen: false }; // nobody to ask
+}
 
 /** One step for one entry. Exported for the node test's sake of naming; it needs a browser. */
 export async function watchOnce(e: BridgeHistoryEntry, now = Date.now()): Promise<void> {
@@ -23,14 +44,31 @@ export async function watchOnce(e: BridgeHistoryEntry, now = Date.now()): Promis
   const since = e.stateAt ?? e.at;
   const inSource = e.state === "confirming" || (e.state === "stuck" && e.phase === "source");
   if (inSource) {
-    if (!e.srcChainId || SOLANA_IDS.has(e.srcChainId)) { setBridgeState(e.id, "delivering", { phase: "delivery" }); return; }
-    const client = getPublicClient(wagmiConfig, { chainId: e.srcChainId });
-    if (!client) return;
-    const r = await client.getTransactionReceipt({ hash: e.srcHash as Hex }).catch(() => null);
-    if (r?.status === "success") setBridgeState(e.id, "delivering", { phase: "delivery" });
-    else if (r) setBridgeState(e.id, "failed", { note: "The source transaction reverted on-chain - nothing was bridged (only gas was spent)." });
-    else if (e.state !== "stuck" && isStuck("confirming", since, now)) {
-      setBridgeState(e.id, "stuck", { phase: "source", note: "Not confirmed after 10 minutes - it may have been dropped. Check it on the explorer; if it isn't there, send it again." });
+    const solana = SOLANA_IDS.has(e.srcChainId ?? 0);
+    if (!e.srcChainId || (solana && e.engine !== "relay")) { setBridgeState(e.id, "delivering", { phase: "delivery" }); return; }
+    // null: the network has no receipt. undefined: it gave no answer, and nothing is concluded from that.
+    let r: { status: string } | null | undefined = null;
+    if (!solana) {
+      const client = getPublicClient(wagmiConfig, { chainId: e.srcChainId });
+      if (!client) return;
+      r = await client.getTransactionReceipt({ hash: e.srcHash as Hex }).catch((x) => ((x as Error)?.name === "TransactionReceiptNotFoundError" ? null : undefined));
+      if (r?.status === "success") { setBridgeState(e.id, "delivering", { phase: "delivery" }); return; }
+      if (r) { setBridgeState(e.id, "failed", { note: "The source transaction reverted on-chain - nothing was bridged (only gas was spent)." }); return; }
+      // Sped up in the wallet it goes through under another hash, and only the bridge knows it then.
+      if (now - e.at < ASK_BRIDGE_MS || now - (askedAt.get(e.id) ?? 0) < ASK_AGAIN_MS) return;
+      askedAt.set(e.id, now);
+    }
+    const b = await bridgeSays(e, solana && now - e.at > SOL_ASK_MS ? { sig: e.srcHash, until: e.lastValid } : undefined);
+    if (!b) return;
+    if (b.seen && b.inTx && b.inTx !== e.srcHash) updateBridge(e.id, { srcHash: b.inTx });
+    if (b.seen && isFinal(b.d.state)) setBridgeState(e.id, b.d.state, { note: b.d.note, outTx: b.d.outTx ?? e.outTx });
+    else if (b.seen || b.sol === "landed") setBridgeState(e.id, "delivering", { phase: "delivery" });
+    else if (b.sol === "failed") setBridgeState(e.id, "failed", { note: `Solana refused the payment. Your ${e.fromSymbol} stayed in your wallet.` });
+    else if (b.sol === "gone" && now - e.at > SOL_GONE_MS) setBridgeState(e.id, "failed", { note: `Not sent. The payment never got into a block, and your ${e.fromSymbol} stayed in your wallet.` });
+    else if (r === null && e.state !== "stuck" && isStuck("confirming", since, now)) {
+      setBridgeState(e.id, "stuck", { phase: "source", note: solana
+        ? "Solana has not shown this payment yet. Look at your wallet's activity before you send again."
+        : "Not confirmed after 10 minutes, and the bridge has not seen it. Look in your wallet: if it is still pending there, speed it up or cancel it. Send again only when it is gone." });
     }
     return;
   }

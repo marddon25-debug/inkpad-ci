@@ -1,0 +1,271 @@
+"use client";
+// A trade on INK, from the first typed digit to the receipt.
+//
+//   quote   one question to Ink's node plays the whole trade for this very wallet (sim.ts). The next node joins in when it is
+//           silent, so a stalled line costs 0.4 s and not the trade.
+//   press   the trade that was just played is put to the wallet at once: nothing is asked of a node in between. The page
+//           plays it once more as the finger comes down; a figure older than two seconds is played again first.
+//   land    the receipt from whichever node has it first, while the block is still being built (receipt.ts).
+//
+// The floor is what the page showed at the press, never less. Nothing is told as done before its receipt, and "not known yet"
+// is never told as failed.
+import { getAccount, multicall, readContract, switchChain } from "wagmi/actions";
+import { encodeFunctionData, getAddress, type Address, type Hex, type TransactionReceipt } from "viem";
+import { netMinOut } from "@/lib/feeRouter";
+import { venueFeeRouterAddress } from "@/lib/client/feeRouter";
+import { sendCode, warmSend } from "@/lib/client/sending";
+import { tokenPad } from "@/lib/client/tokenPad";
+import { walletWriteGuard, type WalletWriteGuard } from "@/lib/client/walletWriteGuard";
+import { inkChain } from "@/components/inkpad/inkChain";
+import { wagmiConfig } from "@/lib/wagmi";
+import { heldFloor, PriceMoved } from "../liveQuote";
+import { INK_EARLY, INK_SPARE, ownNode } from "../nodes";
+import type { PoolKey, SiteFee } from "../oneStep";
+import { INKPAD } from "../site";
+import { checkingSent, tellPlan, whileSwitching, type Step } from "../tradeStep";
+import { askAt, firstNode } from "./ask";
+import { refusedByOwner } from "./box";
+import { firstGood } from "./race";
+import { landed, moved, TRANSFER, TurnedBack, word } from "./receipt";
+import { callOf, feeOn, preludes, restOf, WETH, type Call, type Route } from "./route";
+import { ask, isRefused, NOBODY, Refused, refusal, type Answer } from "./sim";
+import { tryOut, type Trial } from "./tried";
+import { inkReceipt, sentSoFar, sentUnnamed, type Mark } from "./wait";
+import { TO_COIN, wayThrough } from "./ways";
+
+export type Side = "buy" | "sell";
+export interface Deal { side: Side; amount: bigint; who?: Address; /** the wallet is known to hold less than it would sell */ short?: boolean }
+export interface Quote extends Answer { route: Route; side: Side; amount: bigint; who: Address; fee: SiteFee; /** somebody who does not hold the tokens: a figure, no dry run */ lent: boolean; at: number }
+
+/** A played trade this fresh is the one that is sent. The page plays it again every few seconds while it is on screen, and
+ *  once more when a finger or the pointer comes to the button, so a press seldom has to ask. */
+export const FRESH_MS = 2_000;
+const HEAD_START_MS = 400, FEE_MS = 60_000, LIFE_S = 1_200;
+
+/** The nodes that can play a trade, quickest first. */
+const players = () => { const first = firstNode(); return (ownNode(first) ? [first] : [...new Set([INK_EARLY, first, ...INK_SPARE])]).map((url) => askAt(url, 8_000)); };
+
+const play = (q: Parameters<typeof ask>[0]): Promise<Answer> => {
+  const { params, read } = ask(q);
+  return firstGood(players().map((node) => () => node("eth_simulateV1", params).then(read)), HEAD_START_MS, isRefused);
+};
+
+// ------------------------------------------------------------------------------------------------ what a trade is made of
+
+const FEE_ABI = [
+  { type: "function", name: "appFeeBps", stateMutability: "view", inputs: [], outputs: [{ type: "uint16" }] },
+  { type: "function", name: "feeRecipient", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+] as const;
+const KEY_OF = [{ type: "function", name: "keyOf", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "tuple", components: [{ name: "currency0", type: "address" }, { name: "currency1", type: "address" }, { name: "fee", type: "uint24" }, { name: "tickSpacing", type: "int24" }, { name: "hooks", type: "address" }] }] }] as const;
+
+/** The contract that names the site's fee and carries the curve's trades. */
+async function feeRouter(): Promise<Address> {
+  const c = inkChain()?.contracts, at = c?.padFeeRouter || (await venueFeeRouterAddress(INKPAD.chainId, c?.router as Address | undefined));
+  if (!at) throw new Error("Trading is not switched on here.");
+  return getAddress(at);
+}
+let fee: { at: number; now: SiteFee } | null = null, asking: Promise<SiteFee> | null = null;
+/** The site's fee as the chain has it. Kept for a minute; an older one still counts while it is read again. */
+export function siteFeeNow(): Promise<SiteFee> {
+  if (!asking && (!fee || Date.now() - fee.at > FEE_MS)) {
+    asking = (async () => {
+      const address = await feeRouter(), [bps, recipient] = await multicall(wagmiConfig, { chainId: INKPAD.chainId, allowFailure: false, contracts: [{ address, abi: FEE_ABI, functionName: "appFeeBps" }, { address, abi: FEE_ABI, functionName: "feeRecipient" }] });
+      fee = { at: Date.now(), now: { bps: Number(bps), recipient: getAddress(recipient) } };
+      return fee.now;
+    })().finally(() => { asking = null; });
+    asking.catch(() => {});
+  }
+  return fee ? Promise.resolve(fee.now) : asking!;
+}
+
+const ways = new Map<string, Promise<Route[]>>();
+/** The way to a token launched here: its curve, or its pool. None: a pool in a coin that no way from ETH reaches (the pad's
+ *  own box pays in that coin). Kept for the visit; `again` when the curve has closed and the pool has opened. */
+export function padWays(token: Address, again = false): Promise<Route[]> {
+  const k = token.toLowerCase(), hit = again ? undefined : ways.get(k);
+  if (hit) return hit;
+  const look = (async (): Promise<Route[]> => {
+    const cfg = inkChain();
+    const own = cfg && (await tokenPad(cfg, token));
+    if (!own) return [];
+    const l = own.launch as { mode?: number | bigint; graduated?: boolean; gradV2?: boolean };
+    if (Number(l.mode) === 1 && !l.graduated) return [{ via: "curve", token, pad: own.wiring.pad, router: await feeRouter() }];
+    const key = (await readContract(wagmiConfig, { chainId: INKPAD.chainId, address: own.wiring.router, abi: KEY_OF, functionName: "keyOf", args: [token] })) as PoolKey;
+    const way = wayThrough(token, { v: 4, key });
+    return way ? [way] : [];
+  })();
+  ways.set(k, look);
+  look.catch(() => { if (ways.get(k) === look) ways.delete(k); }); // (not read is not "none")
+  return look;
+}
+
+/** Which of these ways really buy and sell, played through on the chain just now with a little ETH. A way that no node
+ *  played is left out; when none was played there is no answer. */
+export async function testWays(routes: readonly Route[], amount: bigint): Promise<Trial[]> {
+  const now = await siteFeeNow(), all = await Promise.allSettled(routes.map((r) => firstGood(players().map((node) => () => tryOut(node, r, amount, now)), 2 * HEAD_START_MS, () => false)));
+  const played = all.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  if (routes.length && !played.length) throw (all[0] as PromiseRejectedResult).reason;
+  return played;
+}
+
+// ------------------------------------------------------------------------------------------------------------------ quote
+
+/** What the trade brings, by the best of the token's ways. Throws Refused when the chain says no. */
+export async function quoteOf(routes: readonly Route[], d: Deal): Promise<Quote> {
+  if (!routes.length) throw new Error("This token cannot be traded here.");
+  const now = await siteFeeNow(), who = d.who ?? NOBODY, sell = d.side === "sell";
+  const one = async (route: Route): Promise<Quote> => {
+    const q = { route, side: d.side, amount: d.amount, who, fee: now };
+    const full = (a: Answer, lent: boolean): Quote => ({ ...a, ...q, lent, at: Date.now() });
+    if (sell && (!d.who || d.short)) return full(await play({ ...q, lend: true }), true);
+    try {
+      let a = await play(q), paid = d.amount;
+      // a pool whose money ends before the amount does: the figures of the part that it takes (found in a step or two)
+      for (let n = 0; n < 3 && route.via === "uni" && a.used < paid; n++) { paid = a.used; a = await play({ ...q, amount: paid }); }
+      return full(a, false);
+    } catch (e) { if (sell && isRefused(e) && e.why === "short") return full(await play({ ...q, lend: true }), true); throw e; }
+  };
+  const all = await Promise.allSettled(routes.map(one)), good = all.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  if (good.length) return good.reduce((a, b) => (b.out > a.out ? b : a));
+  const no = all.map((r) => (r as PromiseRejectedResult).reason);
+  throw no.find((e) => !isRefused(e)) ?? no[0]; // (a way that was not asked could have been the good one: that is not a no)
+}
+
+// ------------------------------------------------------------------------------------------------------------------ trade
+
+/** The wallet answered with an error, and nobody can say whether it sent the transaction all the same. */
+export class MaybeSent extends Error {
+  constructor(step: Step) { super(step === "trade" ? "Your wallet may have sent this trade. Look at the trades before you press again." : "Your wallet may have sent this step. Look at your balance before you press again."); this.name = "MaybeSent"; }
+}
+/** The visitor stopped waiting for the wallet. */
+export class Stopped extends Error { constructor() { super("Stopped."); this.name = "Stopped"; } }
+/** Pressed before the page had a figure for this amount, and it is one to look at first. Nothing was sent. */
+export class LookFirst extends Error { constructor() { super("Look at the figure first."); this.name = "LookFirst"; } }
+
+export interface Press {
+  side: Side; amount: bigint; routes: readonly Route[];
+  /** how much less than the played trade it may bring, in hundredths of a percent */ slippageBps: (q: Quote) => number;
+  /** the last played trade the page has, and the answer it is still waiting for */ last?: Quote | null; coming?: Promise<Quote> | null;
+  /** the least the page showed at the press; null: the end of a curve, which is worked out again */ seen?: bigint | null;
+  /** the trade as it was played just now, before the wallet is asked: the page shows it. false: it has to be looked at first */ played?: (q: Quote) => boolean;
+  /** asked before every question to the wallet */ stopped?: () => boolean;
+  /** the trade itself is on its way */ onSent?: (hash: Hex) => void;
+}
+export interface Traded { side: Side; hash: Hex; receipt: TransactionReceipt; who: Address; /** a sale that paid wrapped ETH (a curve) */ wrapped: boolean; tokens: bigint; eth: bigint; /** what a pool did not take of a buy and came back in another coin than ETH */ back: { coin: Address; amount: bigint; symbol?: string; decimals?: number }[]; /** the time of its block, in seconds */ time: number; /** wei for the token's smallest unit after it (with 18 decimals the same number as ETH for a token) */ price: number | null }
+
+/** One press: how many transactions the wallet had before it, and the steps that went out since. */
+interface Book { /** null: not known */ count: Promise<number | null>; /** null as well when it took so long that it may count what was sent meanwhile */ inTime: Promise<number | null>; out: Step[] }
+const bookOf = (who: Address, out: Step[] = []): Book => {
+  const count = sentSoFar(who);
+  return { count, inTime: Promise.race([count, new Promise<null>((r) => setTimeout(() => r(null), 1_500))]), out };
+};
+
+async function send(guard: WalletWriteGuard, book: Book, step: Step, c: Call, mark: Mark, gas: bigint | undefined, stopped: () => boolean): Promise<{ hash: Hex; done: Promise<TransactionReceipt> }> {
+  if (stopped()) throw new Stopped();
+  const { sendTransaction } = await sendCode();
+  const who = guard.binding.account, since = Date.now(), before = book.out.length, at = (n: number | null) => (n === null ? null : n + before);
+  let hash: Hex, asked = false;
+  try {
+    hash = await guard.run(async (bound) => {
+      if (stopped()) throw new Stopped();
+      asked = true;
+      return sendTransaction(wagmiConfig, { ...bound, to: c.to, data: c.data, value: c.value, ...(gas ? { gas } : {}) });
+    });
+  } catch (e) {
+    if (!asked || refusedByOwner(e)) throw e;
+    const looked = checkingSent(), found = await sentUnnamed(who, { data: c.data, mark }, at(await book.inTime), since);
+    looked(!!found && found !== "no");
+    if (found === "no") throw e;
+    if (!found) throw new MaybeSent(step);
+    hash = found;
+  }
+  book.out.push(step);
+  const done = inkReceipt(hash, { from: who, nonce: book.count.then(at) });
+  done.catch(() => {});
+  return { hash, done };
+}
+
+/** Why a trade that landed was turned back: the same call, asked at the block before it. */
+async function whyTurnedBack(c: Call, who: Address, receipt: TransactionReceipt, side: Side): Promise<string> {
+  const nothing = side === "buy" ? "Nothing was bought, only the network fee was spent." : "Nothing was sold, only the network fee was spent.";
+  try {
+    await players()[0]("eth_call", [{ from: who, to: c.to, data: c.data, value: `0x${c.value.toString(16)}` }, `0x${(receipt.blockNumber - 1n).toString(16)}`]);
+  } catch (e) {
+    const x = e as { data?: unknown; message?: string };
+    if (refusal(`${typeof x.data === "string" ? x.data : JSON.stringify(x.data ?? "")} ${x.message ?? ""}`, true).why === "slipped") return `The price moved past your slippage limit while the trade was landing. ${nothing}`;
+  }
+  return `The trade was turned back on Ink. ${nothing}`;
+}
+
+const WITHDRAWAL = "0x7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a95bf5081b65";
+/** The ETH a sale paid out. The router unwraps it for the seller and says how much; ETH that was never wrapped leaves no
+ *  trace in a receipt, and there the played trade's figure stands. */
+function paidOut(route: Route, receipt: TransactionReceipt, who: Address, played: bigint): bigint {
+  if (route.via === "curve") return moved(receipt, WETH, who).got || played;
+  return unwrapped(receipt) || played;
+}
+const unwrapped = (receipt: TransactionReceipt): bigint => receipt.logs.filter((l) => l.address.toLowerCase() === WETH && l.topics[0] === WITHDRAWAL).reduce((n, l) => n + BigInt(l.data.slice(0, 66)), 0n);
+
+/** What it throws says as well what had gone out by then (`out`), and which step it speaks of when that is not the trade
+ *  itself (`step`): wrapped ETH and an allowance stay when the trade does not come. */
+export function trade(p: Press): Promise<Traded> {
+  const out: Step[] = [];
+  return putThrough(p, out).catch((e: unknown) => { throw e && typeof e === "object" ? Object.assign(e, { out }) : e; });
+}
+async function putThrough(p: Press, out: Step[]): Promise<Traded> {
+  warmSend();
+  const { chainId } = INKPAD, stopped = p.stopped ?? (() => false), guard = walletWriteGuard(chainId), who = guard.binding.account;
+  if (getAccount(wagmiConfig).chainId !== chainId) await whileSwitching(() => switchChain(wagmiConfig, { chainId, connector: guard.binding.connector }));
+  const deal: Deal = { side: p.side, amount: p.amount, who }, book = bookOf(who, out);
+  if (stopped()) throw new Stopped();
+  const fits = (q: Quote | null | undefined): q is Quote => !!q && q.side === p.side && q.amount === p.amount && !q.lent && q.who.toLowerCase() === who.toLowerCase() && Date.now() - q.at < FRESH_MS;
+  const had = fits(p.last) ? p.last : await p.coming?.catch(() => null);
+  let q = fits(had) ? had : await quoteOf(p.routes, deal);
+  if (q.lent) throw new Refused("", "short");
+  if (p.played && !p.played(q)) throw new LookFirst();
+  // only a part of it can be bought (a pool's money ends, or a curve does before the page had a figure): the page shows how much now
+  if (p.side === "buy" && q.used < p.amount && (q.route.via === "uni" || p.seen === undefined)) throw new PriceMoved();
+  const seen = p.seen === undefined ? netMinOut(q.out, p.slippageBps(q)) : p.seen ?? undefined; // (what the page shows from here on binds as well)
+  const ahead = preludes(q.route, p.side, p.amount, q.stands, q.chainNow);
+  const wrapped = p.side === "sell" && q.route.via === "curve"; // (a curve pays wrapped ETH: `unwrap` is this plan's last step)
+  tellPlan([...ahead.map((a) => a.step), "trade", ...(wrapped ? ["unwrap" as const] : [])]);
+  if (ahead.length) {
+    // put to the wallet one after another, without waiting for the one before to land: by the time the last is confirmed the
+    // first usually has
+    const under: Promise<unknown>[] = [];
+    for (const a of ahead) { const s = await send(guard, book, a.step, a, { address: a.to, topics: [null, word(who)] }, undefined, stopped); const done = s.done.then((r) => landed(r, s.hash, who, a.to)).catch((e: Error) => { throw Object.assign(e, { step: a.step }); }); done.catch(() => {}); under.push(done); }
+    await Promise.all(under);
+    for (let n = 0; ; n++) {
+      q = await quoteOf([q.route], deal);
+      if (!q.lent && !preludes(q.route, p.side, p.amount, q.stands, q.chainNow).length) break;
+      if (n >= 6) throw new Error("Your wallet allowed less than this trade needs. Allow at least that amount, then try again.");
+      await new Promise((r) => setTimeout(r, 400)); // (a node that is a moment behind)
+    }
+    p.played?.(q);
+  }
+  const minOut = heldFloor(q.out, netMinOut(q.out, p.slippageBps(q)), seen);
+  const taxed = p.side === "buy" && q.route.via === "uni" && q.route.taxed;
+  const call = callOf(q.route, { side: p.side, amount: p.amount, minOut, fee: feeOn(q.route, q.fee), deadline: BigInt(q.chainNow + Math.ceil((Date.now() - q.at) / 1000) + LIFE_S), who, ...(taxed ? { holdAtLeast: q.held + minOut } : {}) });
+  const s = await send(guard, book, "trade", call, { address: q.route.token, topics: p.side === "buy" ? [TRANSFER, null, word(who)] : [TRANSFER, word(who)] }, q.gas, stopped);
+  p.onSent?.(s.hash);
+  const receipt = await s.done;
+  if (receipt.status !== "success") throw new TurnedBack(s.hash, await whyTurnedBack(call, who, receipt, p.side));
+  landed(receipt, s.hash, who, call.to, (r) => { const m = moved(r, q.route.token, who); return p.side === "buy" ? m.got > 0n : m.gave > 0n; });
+  const m = moved(receipt, q.route.token, who), rest = p.side === "buy" ? restOf(q.route, "buy").map((r) => r.coin) : [], isWeth = (c: Address) => c.toLowerCase() === WETH;
+  const back = rest.filter((c) => !isWeth(c)).map((coin) => { const known = TO_COIN.find((c) => c.coin.toLowerCase() === coin.toLowerCase()); return { coin, amount: moved(receipt, coin, who).got, symbol: known?.symbol, decimals: known?.decimals }; }).filter((b) => b.amount > 0n);
+  return {
+    side: p.side, wrapped, hash: s.hash, receipt, who, tokens: p.side === "buy" ? m.got || q.out : m.gave || p.amount,
+    eth: p.side === "buy" ? p.amount - (rest.some(isWeth) ? unwrapped(receipt) : 0n) : paidOut(q.route, receipt, who, q.out), back,
+    time: q.chainNow + Math.max(0, Number(receipt.blockNumber) - q.block), price: q.priceAfter,
+  };
+}
+
+const WITHDRAW = [{ type: "function", name: "withdraw", stateMutability: "nonpayable", inputs: [{ type: "uint256" }], outputs: [] }] as const;
+/** Wrapped ETH back to ETH: one confirmation, the coin's own `withdraw`. The last step of a sale on a curve, or by itself. */
+export async function unwrap(amount: bigint, stopped: () => boolean = () => false): Promise<TransactionReceipt> {
+  const { chainId } = INKPAD, guard = walletWriteGuard(chainId), who = guard.binding.account;
+  if (getAccount(wagmiConfig).chainId !== chainId) await whileSwitching(() => switchChain(wagmiConfig, { chainId, connector: guard.binding.connector }));
+  const s = await send(guard, bookOf(who), "unwrap", { to: WETH, data: encodeFunctionData({ abi: WITHDRAW, functionName: "withdraw", args: [amount] }), value: 0n }, { address: WETH, topics: [null, word(who)] }, undefined, stopped), receipt = await s.done;
+  landed(receipt, s.hash, who, WETH, () => true, "The unwrap was turned back on Ink. Your wrapped ETH is where it was.");
+  return receipt;
+}

@@ -37,13 +37,22 @@ const STARKPAD_CSP_REPORT_ONLY = [
 ].join("; ");
 /** INK Launcher's own build: it serves Ink and nothing else, on any host. */
 const inkOnlyBuild = (served) => served.length === 1 && served[0] === "ink-mainnet";
-/** The API that INK Launcher's pages use. This code also serves other sites, and their routes (some open to anybody and
- *  heavy, some with another site's name in the answer) are not INK's to answer: on INK's own build everything that is not
- *  named here is a plain 404. scripts/inkpad-server.test.mjs walks INK's pages and fails when they name a route that is
+/** On INK Launcher's own build every page runs scripts of this site alone: the Bundler and the bulk bridge hold private keys
+ *  in the tab. Inline ones stay allowed (Next starts its pages with them), and so does what a wallet's extension or a
+ *  worker of the page itself brings. Where a page may send to is not limited: a list too short would cut a wallet off.
+ *  Not in `next dev`, which runs its pages through eval. */
+const inkScripts = () => (process.env.NODE_ENV === "production" && inkOnlyBuild(String(process.env.NEXT_PUBLIC_CHAINS ?? "").split(",").map((k) => k.trim()).filter(Boolean))
+  ? "; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: chrome-extension: moz-extension: safari-web-extension:" : "");
+/** The API that INK Launcher's pages use, beside its own routes (/api/ink-…) and /api/token/<address>/…. This code also
+ *  serves other sites, and their routes (some open to anybody and heavy, some with another site's name in the answer) are
+ *  not INK's to answer: on INK's own build everything that is not named here is a plain 404. Whole names: "health" does not
+ *  open what lies below it. scripts/inkpad-rules.test.mjs walks INK's pages and fails when they name a route that is
  *  neither here nor on its list of what INK does not have. */
-const INK_API = ["account", "account-value", "arc/rpc", "bridge", "cctp", "client-error", "dev-wallets", "dev/price", "elysium/exit-delay", "elysium/fastexit",
-  "elysium/rpc", "fee-model", "health", "ink-board", "ink-token", "live/conditions", "logo", "pad/exempt", "pairing/price", "referral", "relay",
-  "starknet/balances", "starknet/route", "starknet/rpc", "starknet/tx", "sui/bridge", "token", "tokens", "viewer-role", "wallet"];
+const INK_API = ["account-value", "bridge", "client-error", "dev/price", "fee-model", "health", "logo", "relay", "tokens", "wallet",
+  // resting orders and referrals, in a build that has them (lib/live/flag.ts, lib/inkpad/site.ts)
+  ...(process.env.NEXT_PUBLIC_LIVE_ORDERS === "1" ? ["live/conditions"] : []), ...(process.env.NEXT_PUBLIC_INK_REFERRALS === "1" ? ["referral"] : [])];
+/** Asked by the bridge page alone, to finish a transfer that was started on the page it had before. */
+const INK_BRIDGE_API = ["arc/rpc", "cctp"];
 /** Who asks for a token page only to show a link to it: X, Telegram, Discord, search engines, scripts. */
 const LINK_READERS = ".*(?:[Bb]ot|[Cc]rawl|[Ss]pider|[Ss]lurp|[Pp]review|facebookexternalhit|facebookcatalog|Facebot|WhatsApp|Viber|Yeti|Google-|-Google|GoogleOther|Lighthouse|ia_archiver|bitly|tumblr|vkShare|quora|[Ee]mbedly|[Oo]pen[Gg]raph|[Uu]nfurl|curl/|[Ww]get|python|axios|node|undici|okhttp|Go-http|Java/).*";
 const nextConfig = {
@@ -98,7 +107,7 @@ const nextConfig = {
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
           // No framing by other sites (clickjacking on pages that sign), and safe baselines that
           // don't restrict scripts or styles.
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; upgrade-insecure-requests" },
+          { key: "Content-Security-Policy", value: `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; upgrade-insecure-requests${inkScripts()}` },
         ],
       },
       // The Solana ⇄ Arc tools hold the visitor's derived wallet keys in the tab: in production the page may load
@@ -351,10 +360,7 @@ const nextConfig = {
         beforeFiles: [
           // (the shared file at this address describes another site)
           ...["/llms.txt", "/llms-full.txt"].map((source) => ({ source, destination: "/ink/llms.txt" })),
-          { source: `/api/:path((?!(?:${INK_API.join("|")}|trade-index)(?:/|$)).+)`, destination: "/api/closed" },
-          // A server of INK's own (not Vercel) asks itself for this address when it starts, which is what opens its trade
-          // store (lib/server/tradeBoot.ts). Nobody else has any use for it.
-          { source: "/api/trade-index", missing: [{ type: "host", value: "127\\.0\\.0\\.1" }], destination: "/api/closed" },
+          { source: `/api/:path((?!(?:${[...INK_API, ...INK_BRIDGE_API].join("|")})$|(?:ink-[a-z-]+|token)(?:/|$)).+)`, destination: "/api/closed" },
           // not an address at all
           { source: "/ink/token/:path((?!0x[0-9a-fA-F]{40}(?:/|$)).+)", destination: "/ink/lost" },
           // A token page is one kept copy for people. A link preview gets the token as it reads at that moment: X keeps the

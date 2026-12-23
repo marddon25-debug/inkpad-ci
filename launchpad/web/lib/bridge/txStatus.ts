@@ -56,8 +56,9 @@ export function deliveryStuckAfterMs(etaS?: number, tool?: string): number {
 
 /** What to do when a delivery is past due - plain, and naming who holds the funds. */
 export function stuckAdvice(tool?: string): string {
-  const t = tool ? tool.replace(/^\w/, (c) => c.toUpperCase()) : "The bridge";
-  return `Over ${t === "The bridge" ? "the bridge's" : `${t}'s`} usual time. Your funds are with ${t}: it either pays out or refunds - nothing is lost. Check the status links; if it is still pending after an hour, contact LI.FI support (help.li.fi) with the source transaction hash.`;
+  const t = /^relay/i.test(tool ?? "") ? "Relay" : tool ? tool.replace(/^\w/, (c) => c.toUpperCase()) : "The bridge";
+  const help = t === "Relay" ? "Relay's support (support.relay.link)" : "LI.FI support (help.li.fi)";
+  return `Over ${t === "The bridge" ? "the bridge's" : `${t}'s`} usual time. Your funds are with ${t}: it either pays out or refunds - nothing is lost. Check the status links; if it is still pending after an hour, contact ${help} with the source transaction hash.`;
 }
 
 /** LI.FI's substatus codes in plain words (its own messages are developer-facing). */

@@ -8,15 +8,17 @@ export function useInkBead(): (el: HTMLElement | null) => void {
   const [box, setBox] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!box) return;
+    let frame = 0;
     const lay = () => {
       const on = box.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (!on?.offsetWidth) return; // (folded away: laid when it opens, by the size observer)
-      box.style.setProperty("--bx", `${on.offsetLeft}px`);
-      box.style.setProperty("--bw", `${on.offsetWidth}px`);
+      if (!on) return void box.style.setProperty("--bw", "0px"); // (none is on: no bead)
+      const at = on.offsetLeft, wide = on.offsetWidth;
+      if (!wide) return; // (folded away: laid when it opens, by the size observer)
+      box.style.setProperty("--bx", `${at}px`);
+      box.style.setProperty("--bw", `${wide}px`);
+      if (!frame) frame = requestAnimationFrame(() => { box.dataset.bead = "on"; }); // it slides from now on, not into its first place
     };
-    lay();
-    const frame = requestAnimationFrame(() => { box.dataset.bead = "on"; }); // it slides from now on, not into its first place
-    const sized = new ResizeObserver(lay);
+    const sized = new ResizeObserver(lay); // (it is called once at the start as well, when the page has been laid out)
     const watch = () => { for (const b of box.querySelectorAll("button")) sized.observe(b); };
     watch();
     // (a tab is pressed, or one is added: "Yours" comes with the wallet)

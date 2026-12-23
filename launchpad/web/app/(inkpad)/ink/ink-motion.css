@@ -2,16 +2,20 @@
    and designs needs to be better", "make them purple based", "add black and dark but not too much"). A violet page that goes
    dark at its foot, cards of four kinds (lit violet, white, pale lilac, black ink), and INK's own solid icons that turn in
    the light (lib/inkpad/motion/solid.ts). Ink's own colours only. Everything is readable with no script, and still for a reader who asked for less motion. */
+@font-face { font-family: "Ink Sans Fallback"; src: local("Arial"); ascent-override: 104.72%; descent-override: 30.74%; line-gap-override: 0%; size-adjust: 104.08%; } /* (as wide and as tall as the face: nothing moves when it arrives) */
 .lq {
   --v: 113 50 245; --l: 206 184 255; --p: 236 228 255;
-  --lq-face: var(--font-ink-display), "Mona Sans", "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --lq-face: var(--ink-sans), var(--ink-sans-more), var(--ink-sans-ext), var(--ink-sans-vn), "Ink Sans Fallback", "Helvetica Neue", Arial, sans-serif;
   --lq-ink: var(--ink-milk);
   --lq-spring: cubic-bezier(0.25, 1.5, 0.4, 1);
   /* the shared parts (trade box, wallet button, forms) read these three: one face on the whole site */
-  --font-sans: var(--font-ink-display), "Mona Sans"; --font-display: var(--font-ink-display), "Mona Sans"; --font-mono: var(--font-ink-display), "Mona Sans";
+  --font-sans: var(--lq-face); --font-display: var(--lq-face); --font-mono: var(--lq-face);
   font-family: var(--lq-face); overflow-x: clip;
 }
 .lq-soft { color: rgb(var(--p) / 0.80); }
+/* what stands outside the shell waits for the face in the system's letters (components/inkpad/InkpadTheme.tsx hands it over):
+   the shared app's two other faces were fetched here for one unseen link */
+html[data-inkpad] body { --font-sans: ui-sans-serif, system-ui, sans-serif; --font-display: var(--font-sans); --font-mono: ui-monospace, monospace; }
 /* figures in the same face. Not its fixed-width digits: those come with a struck-through 0 and a typewriter 1 */
 .lq :is(.num, .font-mono, .amount-input, .tabular-nums) { font-family: var(--lq-face); font-variant-numeric: proportional-nums !important; }
 /* the face's own word space is narrow: a little more, or small words run together ("For 1other wallet") */
@@ -28,9 +32,14 @@
 .lq-wet {
   background: linear-gradient(100deg, #c9aeff 0%, #dccbff 18%, #ffffff 34%, #dccbff 50%, #c9aeff 68%, #dccbff 84%, #c9aeff 100%); background-size: 300% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
-  padding: 0.06em 0.05em 0.12em; margin: -0.06em -0.05em -0.12em; animation: lq-run 9s linear infinite;
+  padding: 0.06em 0.05em 0.12em; margin: -0.06em -0.05em -0.12em; animation: lq-run 4.5s steps(135) infinite; /* (thirty pictures a second: letters are painted anew for each. One wave, then a rest: motion/rest.ts) */
 }
-@keyframes lq-run { to { background-position: -300% 0; } }
+@keyframes lq-run { to { background-position: -150% 0; } }
+/* what never ends rests while it is out of view (lib/inkpad/motion/rest.ts) */
+[data-rest], [data-rest]::before, [data-rest]::after { animation-play-state: paused !important; }
+/* and while a page opens no ink runs: a phone has the page's scripts to run then (the letters that fall into place, [data-l],
+   do so at once) */
+html:not([data-ink-awake]) .lq-wet:not([data-l]) { animation-play-state: paused; }
 /* letters fall in like drops: stretched on the way down, squashed on landing */
 .lq-letters { display: inline-block; white-space: nowrap; }
 .lq-letters > i { display: inline-block; font-style: normal; transform-origin: 50% 90%; animation: lq-drop 0.85s cubic-bezier(0.3, 0.7, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 26ms + 60ms); will-change: transform; }
@@ -57,7 +66,7 @@
 @keyframes lq-roll { from { opacity: 0; translate: 0 -0.42em; } to { opacity: 1; translate: 0 0; } }
 
 /* ── buttons: wet beads of ink ── */
-.lq-btn { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; padding: 0 28px; border-radius: 999px; overflow: hidden; font-weight: 750; font-size: 16.5px; letter-spacing: -0.01em; white-space: nowrap; color: #fff; cursor: pointer; border: 0; text-decoration: none; transition: transform 0.45s cubic-bezier(0.2, 1.6, 0.35, 1), box-shadow 0.3s ease; -webkit-tap-highlight-color: transparent; }
+.lq-btn { --tall: 56px; position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: var(--tall); padding: 0 28px; border-radius: 999px; overflow: hidden; font-weight: 750; font-size: 16.5px; letter-spacing: -0.01em; white-space: nowrap; color: #fff; cursor: pointer; border: 0; text-decoration: none; transition: transform 0.45s cubic-bezier(0.2, 1.6, 0.35, 1), box-shadow 0.3s ease; -webkit-tap-highlight-color: transparent; }
 .lq-btn-ink { background: var(--lq-ink); color: var(--ink-letter); box-shadow: var(--ink-wet-edge), 0 20px 40px -16px rgb(var(--ink-night) / 0.85); }
 .lq-btn-ink::before { content: ""; position: absolute; z-index: -1; left: 8%; right: 30%; top: 4px; height: 30%; border-radius: 999px; background: linear-gradient(90deg, #fff, rgb(255 255 255 / 0)); filter: blur(1px); transition: right 0.5s cubic-bezier(0.2, 1.3, 0.35, 1); }
 .lq-btn-glass { background: rgb(255 255 255 / 0.15); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.26); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
@@ -83,6 +92,7 @@
 /* letters on the two light ones are violet */
 :is(.f-milk, .f-pale) :is(.lq-h2, .lq-h3, .lq-num) { color: #3a0fae; }
 :is(.f-milk, .f-pale) .lq-chip { color: #3a0fae; background: rgb(90 31 214 / 0.11); box-shadow: inset 0 0 0 1px rgb(90 31 214 / 0.16); }
+.f-lit .lq-chip { background: rgb(40 8 120 / 0.24); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.17); }
 .f-pale .lq-chip { color: #2f0b92; background: rgb(255 255 255 / 0.56); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.55); }
 :is(.f-milk, .f-pale) .lq-round { color: #fff; background: #6426e6; box-shadow: none; }
 :is(.f-milk, .f-pale)::after { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), #7132f5, rgb(113 50 245 / 0.5) 35%, transparent 75%); }
@@ -213,6 +223,9 @@ a:hover .lq-coin-rest, button:hover .lq-coin-rest { transform: rotateY(346deg) r
 .lq-tile.side { --w: 176px; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 6px; min-height: 212px; padding: 18px 16px 18px 26px; }
 .lq-tile.side .lq-solid { margin: -6px 0; } .lq-tile.side .lq-tile-foot { flex: 1 1 0; min-width: 0; align-items: center; } .lq-tile.side .lq-round { display: none; }
 .lq-tile.w12.side { --w: 212px; }
+/* a tile with a moving picture across it (the Bundler): the picture on top at every width, the words under it */
+.lq-tile.show.show { flex-direction: column; align-items: stretch; }
+.lq-tile.show .lq-still { object-fit: contain; object-position: 50% 100%; } .lq-tile.show .lq-pic { width: auto; min-height: 236px; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); } .lq-tile.show .lq-tile-foot { flex: none; }
 @media (hover: hover) { .lq-tile .lq-solid { transition: scale 0.6s cubic-bezier(0.2, 1.5, 0.35, 1), translate 0.6s cubic-bezier(0.2, 1.5, 0.35, 1); } .lq-tile:hover .lq-solid { scale: 1.07; translate: 0 -4px; } }
 /* lines of speed past the rocket and the plane */
 .lq-trail { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; -webkit-mask-image: linear-gradient(90deg, transparent 38%, #000 62%); mask-image: linear-gradient(90deg, transparent 38%, #000 62%); }
@@ -242,9 +255,12 @@ a:hover .lq-coin-rest, button:hover .lq-coin-rest { transform: rotateY(346deg) r
 /* the Tools page: the same tiles, low and wide, three to a row */
 .lq-desk { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
 .lq-desk .lq-tile { --w: 136px; grid-column: span 2; min-height: 178px; padding: 16px 10px 16px 22px; }
-/* two or four tools fill their rows in halves, so no row ends in a hole */
-.lq-desk > .lq-tile:first-child:nth-last-child(2), .lq-desk > .lq-tile:first-child:nth-last-child(2) ~ .lq-tile, .lq-desk > .lq-tile:first-child:nth-last-child(4), .lq-desk > .lq-tile:first-child:nth-last-child(4) ~ .lq-tile { --w: 158px; grid-column: span 3; }
-.lq-desk .lq-h3 { font-size: 22px; }
+/* two or four tools fill their rows in halves, so no row ends in a hole (a tablet has halves anyway, a phone a row for each) */
+@media (min-width: 900px) { .lq-desk > .lq-tile:first-child:nth-last-child(2), .lq-desk > .lq-tile:first-child:nth-last-child(2) ~ .lq-tile, .lq-desk > .lq-tile:first-child:nth-last-child(4), .lq-desk > .lq-tile:first-child:nth-last-child(4) ~ .lq-tile { --w: 158px; grid-column: span 3; } }
+.lq-desk > .lq-tile.lq-tile:only-child { --w: 158px; grid-column: 1 / -1; } .lq-desk .lq-h3 { font-size: 22px; }
+/* (half a row of a small tablet, or a third of a large one, is 280 px: a larger picture would break the names) */
+@media (min-width: 640px) and (max-width: 767px) { .lq-desk > .lq-tile.lq-tile:not(:last-child:nth-child(odd)) { --w: 104px; } }
+@media (min-width: 900px) and (max-width: 1023px) { .lq-desk .lq-tile { --w: 96px; } }
 
 /* ── the launch, told by scrolling ── */
 .lq-story { position: relative; margin-inline: calc(50% - 50vw); height: 460vh; }
@@ -306,7 +322,8 @@ a:hover .lq-coin-rest, button:hover .lq-coin-rest { transform: rotateY(346deg) r
 
 /* ── a token's own page ── */
 /* by the card's own width, since the terminal's column is narrower than the token page: on a phone the buttons take a row of
-   their own, on a wide card everything stands in one row so the chart and the trade box start higher */
+   their own, on a wide card the figures stand beside the name and the buttons run on under them, so that nothing wraps
+   however many links a token has and the chart and the trade box start higher */
 .lq-tk { container-type: inline-size; padding: 16px; }
 .lq-tk-in { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "coin name price" "acts acts acts" "figs figs figs"; gap: 12px 14px; align-items: start; }
 .lq-tk-coin { --s: 56px !important; }
@@ -318,22 +335,37 @@ a:hover .lq-coin-rest, button:hover .lq-coin-rest { transform: rotateY(346deg) r
   .lq-figs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 6px; } .lq-fig { flex-direction: column; gap: 2px; } .lq-fig .lq-num { font-size: 20px; line-height: 1.15; }
 }
 @container (min-width: 1040px) {
-  .lq-tk-in { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "coin name figs price" "coin acts figs price"; }
+  .lq-tk-in { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "coin name figs price" "coin acts acts price"; }
   .lq-figs { grid-template-columns: repeat(5, auto); gap: 22px; align-self: center; margin: 0 26px 0 0; padding: 0; border: 0; }
 }
-/* (a laptop's terminal: the token's buttons keep to one row beside its figures, with its website, X and Telegram too) */
+/* (a laptop's terminal) */
 @container (min-width: 1040px) and (max-width: 1190px) {
   .lq-tk-in .lq-figs { gap: 16px; margin-right: 14px; }
   .lq-tk-in [data-ink-price] { font-size: 33px; }
-  .lq-tk-in .lq-w-short { display: inline; } .lq-tk-in .lq-w-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-/* (an upright tablet: the same short label, so that they keep to one row there too) */
+/* (an upright tablet: a short label for the wallet button, so that they keep to one row there too) */
 @container (min-width: 560px) and (max-width: 720px) { .lq-tk-in .lq-w-short { display: inline; } .lq-tk-in .lq-w-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-.lq-roll[data-dir="up"] { animation: lq-roll 0.5s cubic-bezier(0.2, 1.3, 0.35, 1), lq-up 1.7s ease-out; }
-.lq-roll[data-dir="down"] { animation: lq-roll 0.5s cubic-bezier(0.2, 1.3, 0.35, 1), lq-down 1.7s ease-out; }
-@keyframes lq-up { 0%, 35% { color: #8df5bd; } } @keyframes lq-down { 0%, 35% { color: #ffb0b0; } }
-.lq-new-up { animation: lq-pour-up 2.4s ease-out; } .lq-new-down { animation: lq-pour-down 2.4s ease-out; }
-@keyframes lq-pour-up { from { background-color: rgb(98 224 158 / 0.40); } } @keyframes lq-pour-down { from { background-color: rgb(255 144 144 / 0.38); } }
+/* (five of them and more on an upright tablet or in a small laptop's terminal: they run on under the price) */
+@container (min-width: 540px) and (max-width: 860px) { .lq-tk-in:has([data-ink-actions] > :nth-child(5)) { grid-template-areas: "coin name price" "coin acts acts" "figs figs figs"; } }
+/* (six of them on a phone, a website, X and Telegram too: the wallet button is a picture like the rest) */
+.lq-w-icon { display: none; }
+@container (max-width: 539.9px) {
+  .lq-tk [data-ink-actions]:has(> :nth-child(6)) .lq-w-icon { display: inline-flex; }
+  .lq-tk [data-ink-actions]:has(> :nth-child(6)) :is(.lq-w-short, .lq-w-long) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 639px) { .lq-tk [data-ink-actions]:has(> :nth-child(6)) > :is(a, button) { min-width: 36px; padding-inline: 8px; } }
+@media (max-width: 374px) { .lq-tk [data-ink-actions]:has(> :nth-child(6)) { column-gap: 2px; } }
+/* The price turns green or red and back to white, a new trade glows and fades. Neither changes a colour: a second price in
+   green or red lies over the white one, a sheet of light under the trade's words, and only their opacity moves. (A colour that
+   changes is painted anew sixty times a second, and a busy token's price hardly ever rests.) */
+.lq-roll[data-dir] { position: relative; }
+.lq-roll[data-dir]::after { content: attr(data-t); content: attr(data-t) / ""; position: absolute; inset: 0; color: #8df5bd; opacity: 0; pointer-events: none; animation: lq-fade 1.7s ease-out; }
+.lq-roll[data-dir="down"]::after { color: #ffb0b0; }
+@keyframes lq-fade { 0%, 35% { opacity: 1; } }
+:is(.lq-new-up, .lq-new-down) { isolation: isolate; }
+:is(.lq-new-up, .lq-new-down)::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: rgb(98 224 158 / 0.40); opacity: 0; pointer-events: none; animation: lq-glow 2.4s ease-out; }
+.lq-new-down::after { background: rgb(255 144 144 / 0.38); }
+@keyframes lq-glow { from { opacity: 1; } }
 /* (each tab as wide as its own words need, the rest of the room shared out; the bead goes where the pressed one stands: useInkBead.ts) */
 .lq-pick-tabs { min-width: min(100%, 318px); padding: 4px; grid-auto-columns: auto; } .lq-pick-tabs button { min-height: 38px; padding: 0 6px; font-size: 13.5px; white-space: nowrap; }
 .lq-pick-tabs::before { top: 4px; bottom: 4px; left: var(--bx, calc(4px + (100% - 8px) / var(--n, 3) * var(--at, 0))); width: var(--bw, calc((100% - 8px) / var(--n, 3))); transition: left 0.55s cubic-bezier(0.25, 1.5, 0.4, 1), width 0.35s ease; }
@@ -422,7 +454,7 @@ a:hover .lq-coin-rest, button:hover .lq-coin-rest { transform: rotateY(346deg) r
 .lq-wal-get a > span:nth-child(2) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lq-wal-get a > svg { flex: none; opacity: 0.7; }
 @media (max-width: 379px) { .lq-wal-get a { gap: 8px; padding: 8px 9px 8px 8px; font-size: 13.5px; } }
-.lq-wal-line { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 50px; padding: 0 16px; border: 0; border-radius: 999px; font-size: 14.5px; font-weight: 700; color: #fff; background: rgb(255 255 255 / 0.13); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); cursor: pointer; transition: background 0.2s; }
+.lq-wal-line { --tall: 50px; display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: var(--tall); padding: 0 16px; border: 0; border-radius: 999px; font-size: 14.5px; font-weight: 700; color: #fff; background: rgb(255 255 255 / 0.13); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); cursor: pointer; transition: background 0.2s; }
 .lq-wal-none { margin: 2px 6px; font-size: 14.5px; line-height: 1.45; color: rgb(var(--p) / 0.92); }
 .lq-wal-more > summary { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; border-radius: 999px; font-size: 14px; font-weight: 700; color: rgb(var(--p) / 0.95); list-style: none; cursor: pointer; transition: background 0.2s; }
 .lq-wal-more > summary::-webkit-details-marker { display: none; }
@@ -458,8 +490,8 @@ a:hover .lq-coin-rest, button:hover .lq-coin-rest { transform: rotateY(346deg) r
 .lq-end { position: relative; isolation: isolate; margin: clamp(64px, 9vw, 132px) calc(50% - 50vw) 0; height: clamp(460px, 72svh, 700px); overflow: hidden; text-align: center; background: radial-gradient(70% 90% at 50% 108%, rgb(196 160 255 / 0.45), transparent 70%); }
 .lq-end .lq-pic { position: absolute; inset: 0; margin: 0; z-index: -1; }
 /* its columns stand on the footer */
-main:has(.lq-end) { padding-bottom: 0 !important; }
-main:has(.lq-end) + footer { margin-top: 0; }
+.ink-shell[data-page="home"] > main { padding-bottom: 0 !important; }
+.ink-shell[data-page="home"] > footer { margin-top: 0; }
 .lq-end-in { display: flex; flex-direction: column; align-items: center; gap: 30px; padding: clamp(44px, 9svh, 96px) 16px 0; }
 .lq-end .lq-h2 { font-size: clamp(50px, 10vw, 158px); }
 
@@ -491,6 +523,8 @@ main:has(.lq-end) + footer { margin-top: 0; }
   /* three tools of a third each: two halves and one whole row */
   .lq-tile:not([class*=" w"]):nth-child(5) { --w: 200px; grid-column: span 12; flex-direction: row-reverse; align-items: center; min-height: 196px; } .lq-tile:not([class*=" w"]):nth-child(5) .lq-tile-foot { flex: 1 1 0; } .lq-tile:not([class*=" w"]):nth-child(5) .lq-solid { margin: -8px 0 -8px auto; } .lq-tile:not([class*=" w"]):nth-child(5) .lq-round { display: none; }
   .lq-tile.side { grid-column: span 12; }
+  .lq-tile.show .lq-still { -webkit-mask-image: linear-gradient(90deg, transparent 18%, #000 26%, #000 74%, transparent 82%); mask-image: linear-gradient(90deg, transparent 18%, #000 26%, #000 74%, transparent 82%); }
+  .lq-tile.show.show { min-height: 356px; } .lq-tile.show .lq-round { display: grid; }
   .lq-line-row, .lq-line-head { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.1fr) 84px 84px 70px 46px; column-gap: 12px; }
   .lq-row-spark, .lq-line-head > :nth-child(2) { display: none; }
   .lq-fees { grid-template-columns: minmax(0, 1fr); }
@@ -502,12 +536,14 @@ main:has(.lq-end) + footer { margin-top: 0; }
   .lq-act { grid-area: 1 / 1; padding: 0; opacity: 0; transform: translateY(18px); pointer-events: none; }
   .lq-act[data-on="1"] { transform: none; pointer-events: auto; }
 }
+/* under a finger a shared rule gives every button of one icon and bare words 40 px and outranks a class: these keep their own height */
+@media (pointer: coarse) { html[data-inkpad] :is(.lq-btn, .lq-wal-line) { min-height: var(--tall); } html[data-inkpad] .ink-toptab { min-height: 44px; } }
 @media (max-width: 899px) { .lq-hero { --mr: min(33.5vw, calc(var(--hh) * 0.225)); } .lq-hero-still { bottom: calc(var(--mr) * 0.06); --melt: linear-gradient(transparent, #000 16%, #000 calc(100% - var(--hh) * 0.18 + var(--mr) * 0.06), transparent); } }
 @media (max-width: 639px) {
   .lq-hero { --hh: clamp(520px, calc(100svh - 172px), 680px); }
   .lq-hero .lq-h1 br { display: inline; }
   .lq-hero .lq-h1 { font-size: clamp(41px, 13.2vw, 64px); }
-  .lq-btn { min-height: 50px; padding: 0 17px; font-size: 14.5px; gap: 7px; }
+  .lq-btn { --tall: 50px; padding: 0 17px; font-size: 14.5px; gap: 7px; }
   .lq-cta { gap: 8px; flex-wrap: nowrap; }
   .lq-h2 { font-size: clamp(33px, 9.8vw, 44px); }
   .lq-round { width: 42px; height: 42px; }
@@ -521,6 +557,7 @@ main:has(.lq-end) + footer { margin-top: 0; }
   .lq-tile:is(.w5, .w7), .lq-tile.w7.tall { --w: 43%; min-height: 196px; } .lq-tile:is(.w5, .w7) { padding: 14px 4px 14px 18px; } .lq-tile:is(.w5, .w7, .side, :nth-child(5)) .lq-tile-foot { margin-top: 0; } .lq-tile:is(.w5, .w7) .lq-h3 { font-size: 24px; } .lq-tile:is(.w5, .w7).tall .lq-solid { margin: -6px 0 -6px auto; }
   .lq-tile:not([class*=" w"]):nth-child(5), .lq-tile.side { --w: 38%; grid-column: span 12; min-height: 132px; padding: 10px 6px 10px 18px; }
   .lq-tile:not([class*=" w"]):nth-child(5) .lq-solid, .lq-tile.side .lq-solid { max-width: 150px; margin: -6px 0 -6px auto; } .lq-tile:not([class*=" w"]):nth-child(5) .lq-h3, .lq-tile.side .lq-h3 { font-size: 21px; }
+  .lq-tile.show.show { min-height: 0; padding: 0 18px 18px; } .lq-tile.show .lq-pic { min-height: 0; height: 168px; flex: none; margin: 0 -18px 2px; } .lq-tile.show .lq-still { -webkit-mask-image: none; mask-image: none; } .lq-tile.show .lq-round { display: none; }
   .lq-desk { gap: 10px; } .lq-desk > .lq-tile.lq-tile.lq-tile { --w: 112px; grid-column: span 6; min-height: 112px; padding: 10px 8px 10px 18px; }
   .lq-head { gap: 16px; }
   /* the title keeps a line of its own; the link and the two arrows share the next one */
@@ -545,6 +582,31 @@ main:has(.lq-end) + footer { margin-top: 0; }
   .lq-fee-key dt { display: flex; align-items: center; gap: 9px; font-size: 13.5px; } .lq-fee-key dt::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c, #8f5bff); }
   .lq-fee-key dd { font-size: 14.5px; }
 }
+/* narrower still: both big buttons stay side by side and inside the screen (under 300 px one stands below the other) */
+@media (max-width: 379px) {
+  .lq-btn { padding: 0 14px; gap: 6px; }
+  .lq-foot-nav { width: 100%; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 10px; } /* (each column as wide as its words, or the last one runs past the edge) */
+}
+@media (max-width: 359px) { .lq-btn { padding: 0 12px; font-size: 13.5px; } }
+@media (max-width: 343px) {
+  .lq-btn { padding: 0 10px; font-size: 13px; }
+  .lq-cta { gap: 6px; }
+  .lq-wal-row { gap: 9px; min-height: 62px; padding: 9px 9px 9px 10px; }
+  .lq-wal-row > i { width: 32px; height: 32px; }
+  .lq-wal-row small { font-size: 12.5px; }
+  .lq-wal-line { gap: 7px; padding: 0 10px; font-size: 13.5px; }
+  .lq-wal-row em { padding: 9px 10px; }
+  .lq-wal-row b { font-size: 14.5px; font-stretch: 100%; }
+  .lq-foot-nav a { font-size: 15px; }
+}
+/* the outer screen of a folding phone (280 px): smaller pictures and names, and a token's price under its name, so that no word is cut in two */
+@media (max-width: 319px) {
+  .lq-desk > .lq-tile.lq-tile.lq-tile { --w: 84px; } .lq-tile.side .lq-h3 { font-size: 18px; }
+  .lq-page .lq-h2 { font-size: 24px; } .lq-page .lq-solid { --w: 84px; }
+  .lq-tk-in { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "coin name" "coin price" "acts acts" "figs figs"; row-gap: 8px; }
+  .lq-tk-in > .text-right { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; } .lq-tk-in > .text-right > .mt-2 { margin-top: 0; }
+}
+@media (max-width: 299px) { .lq-cta { flex-wrap: wrap; } .lq-foot-nav a { font-size: 13.5px; } }
 /* a phone on its side: the words on the left, one step at a time, and the picture beside them */
 @media (min-width: 600px) and (max-height: 520px) {
   .lq-story-in { grid-template: "head pic" auto "acts pic" auto / minmax(0, 0.86fr) minmax(0, 1.14fr); align-content: center; padding: 0 calc(24px + env(safe-area-inset-right)) 0 calc(24px + env(safe-area-inset-left)); }

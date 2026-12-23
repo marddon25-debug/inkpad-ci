@@ -29,7 +29,7 @@ jobs:
         with: { node-version-file: launchpad/web/.nvmrc }
       - name: web deps
         working-directory: launchpad/web
-        run: npm ci --no-audit --no-fund --loglevel=error
+        run: npm ci --no-audit --no-fund --loglevel=error || npm ci --cache "$RUNNER_TEMP/npm-again" --no-audit --no-fund --loglevel=error
       - name: contracts deps
         working-directory: launchpad/contracts
         run: npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || npm install --ignore-scripts --no-audit --no-fund --no-save --loglevel=error

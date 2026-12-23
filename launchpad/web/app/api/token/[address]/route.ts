@@ -74,8 +74,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
     const token = early === PENDING
       ? await Promise.race([read, new Promise<never>((_, no) => setTimeout(() => no(UNREAD()), Math.max(0, t0 + LIMIT_MS - Date.now())))])
       : early;
-    if (!token) return NextResponse.json({ error: "not found" }, { status: 404 });
-    return NextResponse.json({ token }, { headers: { ...cdnHeaders(5, 60), "server-timing": `token;dur=${Date.now() - t0}` } });
+    // (Ink: that the pad never launched it says nothing about whether there is such a token on the chain)
+    const ink = chain === "ink-mainnet";
+    if (!token) return ink ? NextResponse.json({ error: "not found", launchedHere: false }, { status: 404, headers: cdnHeaders(2, 5) }) : NextResponse.json({ error: "not found" }, { status: 404 });
+    return NextResponse.json({ token }, { headers: { ...(ink ? cdnHeaders(5, 2) : cdnHeaders(5, 60)), "server-timing": `token;dur=${Date.now() - t0}` } });
   } catch (e: any) {
     return apiFail("read", e);
   }
@@ -96,6 +98,8 @@ async function readToken(chain: string, address: string) {
   if (arc) return arc;
   // (a multi-chain token whose registered home pool is not a launch of ours: its pool's own summary)
   const found = await getTokenLookup(chain, address);
+  // (Ink has neither multi-chain pools nor a platform's hold on the liquidity: the pad's answer is all there is)
+  if (chain === "ink-mainnet") { if (found.state === "unread") throw UNREAD(); return found.token; }
   const token = found.token ?? (await multichainHomeSummary(chain, address).catch(() => null));
   // (the chain did not answer: that is not "no such token", which the page would tell the visitor as a fact)
   if (!token && found.state === "unread") throw UNREAD();

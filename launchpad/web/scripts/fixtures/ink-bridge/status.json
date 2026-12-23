@@ -1,0 +1,130 @@
+{
+ "across-filled": {
+  "status": 200,
+  "body": {
+   "sweepTxnRef": null,
+   "actionsTargetRecipient": null,
+   "actionsTargetToken": null,
+   "actionsTargetAmount": null,
+   "actionsTargetTxnRef": null,
+   "actionsTargetBlockTimestamp": null,
+   "status": "filled",
+   "originChainId": 1,
+   "depositId": "5060592",
+   "depositTxHash": "0x02972a0cc7f76fad8fd3b24def20826c2ae6ef54f134f3b8c7964995f2f350d2",
+   "depositTxnRef": "0x02972a0cc7f76fad8fd3b24def20826c2ae6ef54f134f3b8c7964995f2f350d2",
+   "fillTx": "0x36e4fc9865f77f1e6ce68b61b2677c45a92f773464a8fd822afd989c2aef2b78",
+   "fillTxnRef": "0x36e4fc9865f77f1e6ce68b61b2677c45a92f773464a8fd822afd989c2aef2b78",
+   "destinationChainId": 57073,
+   "depositRefundTxHash": null,
+   "depositRefundTxnRef": null,
+   "actionsSucceeded": null,
+   "actionsTargetChainId": null,
+   "pagination": {
+    "currentIndex": 0,
+    "maxIndex": 0
+   }
+  }
+ },
+ "across-swap": {
+  "status": 200,
+  "body": {
+   "sweepTxnRef": null,
+   "actionsTargetRecipient": null,
+   "actionsTargetToken": null,
+   "actionsTargetAmount": null,
+   "actionsTargetTxnRef": null,
+   "actionsTargetBlockTimestamp": null,
+   "status": "filled",
+   "originChainId": 8453,
+   "depositId": "87416216195353377063800456533746671908128313406618403814832981766970692036419",
+   "depositTxHash": "0xcd51a4bc898b8dfd7ea7d9d4f889d7157c563f39fa432989daf408025db50d82",
+   "depositTxnRef": "0xcd51a4bc898b8dfd7ea7d9d4f889d7157c563f39fa432989daf408025db50d82",
+   "fillTx": "0x3065f746108b51241809fad4151cb2de5353e382d1fc791ecc9b08e549a97602",
+   "fillTxnRef": "0x3065f746108b51241809fad4151cb2de5353e382d1fc791ecc9b08e549a97602",
+   "destinationChainId": 57073,
+   "depositRefundTxHash": null,
+   "depositRefundTxnRef": null,
+   "actionsSucceeded": true,
+   "actionsTargetChainId": null,
+   "pagination": {
+    "currentIndex": 0,
+    "maxIndex": 0
+   }
+  }
+ },
+ "across-unknown": {
+  "status": 404,
+  "body": {
+   "error": "DepositNotFoundException",
+   "message": "Deposit not found given the provided constraints"
+  }
+ },
+ "relay-waiting": {
+  "status": 200,
+  "body": {
+   "status": "waiting",
+   "quoteCreatedAt": 1797975723865,
+   "revertReason": null
+  }
+ },
+ "relay-unknown": {
+  "status": 200,
+  "body": {
+   "status": "unknown",
+   "revertReason": null
+  }
+ },
+ "lifi-done": {
+  "status": 200,
+  "body": {
+   "status": "DONE",
+   "substatus": "COMPLETED",
+   "tool": "relaydepository",
+   "sending": {
+    "txHash": "0xe5ae2f0fce707a57e0f3d4a019f59346c6374f18b6a5bb491fdac52565d11d2a",
+    "chainId": 57073,
+    "amount": "10196105087856438"
+   },
+   "receiving": {
+    "txHash": "0x7a56fc0246058590e4467bbd82e3561507b24056314961c897ecfc6e042f67e4",
+    "chainId": 8453,
+    "amount": "10162447835208200",
+    "token": {
+     "address": "0x0000000000000000000000000000000000000000",
+     "symbol": "ETH",
+     "decimals": 18
+    }
+   },
+   "toAddress": "0xcd79c1c065ce372d2f664014fd84b80ce677cae7",
+   "fromAddress": "0xcd79c1c065ce372d2f664014fd84b80ce677cae7"
+  }
+ },
+ "lifi-none": {
+  "status": 404,
+  "body": {
+   "message": "Transaction hash '0x7a1f8678d5ca5d1da52be9d0f295830c134819d29aef828612740ddd1deec437' not found on chain '57073'",
+   "code": 1003
+  }
+ },
+ "lifi-somebody-else": {
+  "status": 200,
+  "body": {
+   "status": "DONE",
+   "substatus": "COMPLETED",
+   "tool": "merkle",
+   "sending": {
+    "txHash": "0xbb94bbc9ce4f8d8f76a082fb9ffe9c790f9efe3b851a9473eb190de478d40219",
+    "chainId": 1,
+    "amount": "1000"
+   },
+   "receiving": {
+    "txHash": "0xbb94bbc9ce4f8d8f76a082fb9ffe9c790f9efe3b851a9473eb190de478d40219",
+    "chainId": 1,
+    "amount": "176554000000000000000000"
+   },
+   "toAddress": "0x5a88eed66dedb0ba1c7a2fbdc8a5712ac18202b3",
+   "fromAddress": "0x412a1576721f3f58ca8c53a3d81379441014426c"
+  }
+ }
+}

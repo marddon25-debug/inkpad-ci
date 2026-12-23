@@ -5,7 +5,6 @@
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { useAccount } from "wagmi";
-import { ChainLogo } from "@/components/ChainLogo";
 import { CaretDown, Wallet } from "@/components/icons";
 import { emitIntent, getHub, openWalletSheet } from "@/lib/client/wallets/hub";
 import { NETWORK_META, NETWORKS, shortAddress, type Network } from "@/lib/client/wallets/core";
@@ -29,6 +28,13 @@ function useMounted() {
   return m;
 }
 
+/** The one network of this site's wallets, drawn in place. */
+const Ether = ({ size }: { size: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path fill="#8FFCF3" d="M12 3v6.651l5.625 2.516z" /><path fill="#CABCF8" d="m12 3-5.625 9.166L12 9.653z" /><path fill="#CBA7F5" d="M12 16.478V21l5.625-7.784z" />
+    <path fill="#74A0F3" d="M12 21v-4.522l-5.625-3.262z" /><path fill="#CBA7F5" d="m12 15.43 5.625-3.263L12 9.652z" /><path fill="#74A0F3" d="M6.375 12.167 12 15.43V9.652z" />
+  </svg>
+);
 const Spin = () => <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />;
 
 /** The nav's wallet control: "Connect" when nothing is connected, otherwise the connected
@@ -107,7 +113,7 @@ export function WalletButton({ variant = "nav", fullWidth = false }: { variant?:
       <span className="flex items-center -space-x-1.5">
         {nets.slice(0, 3).map((n) => (
           <span key={n} className="grid h-5 w-5 place-items-center rounded-full border border-black/40 bg-[rgb(var(--surface-strong-rgb))]">
-            <ChainLogo bare chainKey={NETWORK_META[n].logoKey} label={NETWORK_META[n].label} size={13} />
+            <Ether size={13} />
           </span>
         ))}
         {nets.length > 3 && <span className="grid h-5 min-w-5 place-items-center rounded-full border border-black/40 bg-[rgb(var(--surface-strong-rgb))] px-1 text-[9px] text-mut">+{nets.length - 3}</span>}
@@ -139,7 +145,7 @@ export function ConnectNetworkButton({
       aria-haspopup="dialog"
       className={clsx("btn-primary btn-sm gap-2", fullWidth && "w-full justify-center !py-3 !text-[14px]", className)}
     >
-      {restoring ? <Spin /> : network === "evm" ? <Wallet size={14} /> : <ChainLogo bare chainKey={meta.logoKey} label={meta.label} size={14} />}
+      {restoring ? <Spin /> : <Wallet size={14} />}
       {restoring ? "Reconnecting…" : label ?? `Connect ${meta.label}`}
     </button>
   );
@@ -167,7 +173,7 @@ export function NetworkConnectPrompt({ network, title }: { network: Network; tit
       {title && <span className="label block">{title}</span>}
       {c ? (
         <button type="button" className="btn-primary btn-sm w-full justify-center gap-2" onClick={() => emitIntent(network, { type: "connect", conn: c })}>
-          <ChainLogo bare chainKey={NETWORK_META[network].logoKey} label={NETWORK_META[network].label} size={14} /> Use {c.name} · <span className="num">{shortAddress(c.address)}</span>
+          <Ether size={14} /> Use {c.name} · <span className="num">{shortAddress(c.address)}</span>
         </button>
       ) : (
         <ConnectNetworkButton network={network} fullWidth />

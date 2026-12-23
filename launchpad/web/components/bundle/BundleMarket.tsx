@@ -8,17 +8,20 @@ import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { visiblePoll } from "@/lib/client/visibleInterval";
 import dynamic from "next/dynamic";
+import { part } from "@/lib/inkpad/parts";
 import { getChain } from "@/lib/chains";
 import { ARC_DYN_FEE_HOOKS } from "@/lib/arcFeeResolver";
 import { withBase } from "@/lib/basePath";
 import { fromPadTrades } from "@/lib/chartAdapters";
 import { TRADES_KICK, useLiveTrades } from "@/lib/client/liveTrades";
+import { deskFeed } from "@/lib/client/bundle/deskFeed";
 import { isUnread, UNREAD_QUOTE_USD } from "@/lib/unread";
 import { tapeKey } from "@/lib/bundleDesk";
 import { elysiumTapeKey, elysiumTxUrl, filterTape, mergeTape, pickElysiumTrades, type ElysiumDetail, type TapeFilter } from "@/lib/elysium/market";
 import { useOlderTrades } from "@/lib/elysium/useOlderTrades";
+import { InkTape } from "@/components/inkpad/InkTape";
 
-const TokenChart = dynamic(() => import("@/components/TokenChart").then((m) => m.TokenChart), { ssr: false });
+const TokenChart = dynamic(() => part(() => import("@/components/TokenChart")).then((m) => m.TokenChart), { ssr: false });
 
 type Trade = { time: number; side: "buy" | "sell"; priceBase: number; baseAmount: number; tokenAmount: number; trader: string; txHash: string };
 const ago = (t: number) => {
@@ -33,7 +36,7 @@ const termPick = (j: unknown) => { const t = (j as { trades?: TermTrade[] })?.tr
 
 /** `chain` (default Arc): the Elysium bundler shows the same chart and tape for its pad launches (owner 2026-11-03:
  *  "make the bundle works exactly like the arc one"). Off Arc, candles come from the tape (no GeckoTerminal pool). */
-export function BundleMarket({ token, pool, wallets, external = false, supply = 1_000_000_000, chain = "arc-mainnet" }: { token: string; pool: string; wallets: readonly string[]; external?: boolean; supply?: number; chain?: string }) {
+export function BundleMarket({ token, pool, wallets, external = false, supply = 1_000_000_000, chain = "arc-mainnet", symbol = "Tokens" }: { token: string; pool: string; wallets: readonly string[]; external?: boolean; supply?: number; chain?: string; symbol?: string }) {
   const cfg = getChain(chain);
   // INK: its host counts every call. The whole tape is one answer that the CDN keeps for seconds and everybody shares, so
   // the desk reads that one (as the token page does) instead of asking for its own newest trades every 1.5 s.
@@ -46,6 +49,17 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
   const [qSym, setQSym] = useState<string | null>(null);
 
   useEffect(() => {
+    if (ink) {
+      const feed = deskFeed(chain, token, 6_000, ({ market: m, trades: rows }) => {
+        if (rows) setTrades(rows as Trade[]);
+        if (m) { if (!isUnread(m, UNREAD_QUOTE_USD)) setQUsd(Number(m.quoteUsd) || 0); setPriceUsd(Number(m.priceUsd) || 0); setQSym(String(m.quoteSymbol ?? "")); }
+      });
+      // a trade sent from this page: the tape is read again while it lands
+      const soon: ReturnType<typeof setTimeout>[] = [];
+      const onKick = () => { feed.again(); soon.push(setTimeout(feed.again, 2_000), setTimeout(feed.again, 4_500)); };
+      window.addEventListener(TRADES_KICK, onKick);
+      return () => { feed.stop(); soon.forEach(clearTimeout); window.removeEventListener(TRADES_KICK, onKick); };
+    }
     let dead = false;
     const load = () => {
       // Elysium: every token (any launchpad) from ElysPad's indexer, one cached read with the trader on each row - no
@@ -63,16 +77,11 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
       fetch(withBase(`/api/token/${token}/trades?chain=${chain}`), { cache: "no-store" }).then((r) => r.json())
         .then((d) => { if (!dead && Array.isArray(d?.trades)) setTrades(d.trades); }).catch(() => {});
       fetch(withBase(`/api/token/${token}/market?chain=${chain}`), { cache: "no-store" }).then((r) => r.json())
-        .then((d) => { if (!dead && d?.market) { if (!ink) setQUsd(d.market.quoteUsd || 1); else if (!isUnread(d.market, UNREAD_QUOTE_USD)) setQUsd(Number(d.market.quoteUsd) || 0); setPriceUsd(d.market.priceUsd || 0); setQSym(String(d.market.quoteSymbol ?? "")); } }).catch(() => {});
+        .then((d) => { if (!dead && d?.market) { setQUsd(d.market.quoteUsd || 1); setPriceUsd(d.market.priceUsd || 0); setQSym(String(d.market.quoteSymbol ?? "")); } }).catch(() => {});
     };
     load();
-    const stop = visiblePoll(load, ink ? 6_000 : 30_000); // full tape + price; new trades arrive through the live feed
-    if (!ink) return () => { dead = true; stop(); };
-    // a trade sent from this page: the tape is read again while it lands
-    const soon: ReturnType<typeof setTimeout>[] = [];
-    const onKick = () => { load(); soon.push(setTimeout(load, 2_000), setTimeout(load, 4_500)); };
-    window.addEventListener(TRADES_KICK, onKick);
-    return () => { dead = true; stop(); soon.forEach(clearTimeout); window.removeEventListener(TRADES_KICK, onKick); };
+    const stop = visiblePoll(load, 30_000); // full tape + price; new trades arrive through the live feed
+    return () => { dead = true; stop(); };
   }, [token, external, chain, ink]);
 
   // New trades within ~1.5 s (only the newest blocks are asked for); the full tape above refreshes slowly.
@@ -114,7 +123,11 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
           <span className="text-mut">{filtered.length.toLocaleString("en-US")} trade{filtered.length === 1 ? "" : "s"} loaded{hist.more ? "" : " · full history"}</span>
         </div>
       )}
-      <div className={clsx("overflow-y-auto rounded-xl border border-white/[0.06]", elys ? "max-h-[28rem]" : "h-56")}>
+      {ink ? (recent.length
+        ? <InkTape symbol={symbol} names={label} worth={(v) => (inUsd ? fmtUsd(v * qUsd) : "-")} rows={recent.map((t) => ({ key: `${t.txHash}:${t.trader}:${t.side}:${t.tokenAmount}`, time: t.time, side: t.side, tokens: t.tokenAmount, base: t.baseAmount, trader: t.trader, txHash: t.txHash }))}
+            txUrl={(h) => (cfg.explorer ? `${cfg.explorer}/tx/${h}` : "")} whoUrl={(w) => (cfg.explorer ? `${cfg.explorer}/address/${w}` : "")} />
+        : <p className="py-6 text-center text-sm text-mut">No trades yet</p>)
+      : <div className={clsx("overflow-y-auto rounded-xl border border-white/[0.06]", elys ? "max-h-[28rem]" : "h-56")}>
         <table className="w-full text-[11px]">
           <thead className="sticky top-0 bg-black/40 text-mut">
             <tr><th className="p-2 text-left font-medium">Side</th><th className="p-2 text-right font-medium">Value</th><th className="p-2 text-right font-medium">Tokens</th><th className="p-2 text-left font-medium">Wallet</th><th className="p-2 text-right font-medium">When</th></tr>
@@ -146,7 +159,7 @@ export function BundleMarket({ token, pool, wallets, external = false, supply = 
             {hist.err && <div className="mt-1 text-[11px] text-down">{hist.err}</div>}
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

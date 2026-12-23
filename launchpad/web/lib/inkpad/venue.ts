@@ -20,9 +20,9 @@ export function inkPoolFeeText(ppm: number | null): string {
   return `${(ppm / 10_000).toFixed(4).replace(/\.?0+$/, "")}%`;
 }
 
-/** The creator-tax hint: who is paid, and the platform's own share of it as the contract holds it now. The locker's
- *  owner can change that share at any time, up to half, for existing tokens too; saying only "paid to you" would hide it. */
+/** The creator-tax hint: who is paid, and what the platform can do about it, for existing tokens too: take a share (as the
+ *  contract holds it now), or name another wallet (the locker's setTaxReceiver). Saying only "paid to you" would hide it. */
 export function inkCreatorTaxNote(platformShareBps: number | null): string {
   const now = platformShareBps === null ? "" : platformShareBps === 0 ? " (none of it now)" : ` (${platformShareBps / 100}% of it now)`;
-  return `Paid to you. The platform can take a share of it${now}, at most half.`;
+  return `Paid to you. The platform can take a share of it${now}, or pay it to another wallet.`;
 }

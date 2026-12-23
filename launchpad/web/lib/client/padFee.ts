@@ -8,6 +8,7 @@
 import type { Address } from "viem";
 import { readContract } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
+import { chainSaidNo } from "@/lib/server/chainAnswer";
 import { ARC_BUNDLE_FEE_BPS } from "@/lib/arcBundle";
 import { venueHookOf } from "@/lib/client/v4Venue";
 import { ELYSIUM_BUNDLE_FEE_BPS } from "@/lib/bundle/specs/elysium";
@@ -31,7 +32,8 @@ export async function padV32(chainId: number, pad: Address): Promise<{ v32: bool
   try {
     const off = await readContract(wagmiConfig, { chainId, address: pad, abi: padV32Abi, functionName: "v3lpOff" });
     out = { v32: true, v3lpOff: Boolean(off) };
-  } catch {
+  } catch (e) {
+    if (!chainSaidNo(e)) throw e; // (not read is not "an older pad": kept, it left the site's fee out for the visit)
     out = { v32: false, v3lpOff: false };
   }
   // Only a true answer is cached: a v3.2 pad can still flip the switch ON (never off), so a

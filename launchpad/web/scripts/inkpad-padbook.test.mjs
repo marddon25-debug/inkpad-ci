@@ -44,6 +44,22 @@ test("the live pad: every token, every trade under the wallet that made it, ever
   for (const x of book.tokens.values()) { assert.ok(whole(x)); assert.equal([...x.bal.values()].reduce((s, v) => s + v, 0n), 10n ** 27n); }
 });
 
+// (two parts of the site count the same thing: the list of trades, and the Bundler's profit, which is made from it)
+test("the live pad: a wallet that only traded holds what the list's rows leave it, the way the Bundler counts them", async () => {
+  const { inkAddsUp, inkRow } = await import("../lib/inkpad/bundleBook.ts"), hooks = new Set([LIVE.fees[0][0]]);
+  const fees = LIVE.fees.map(([address, topics, data, block, time, transactionHash, i]) => ({ address, topics, data, blockNumber: "0x" + block.toString(16), blockTimestamp: "0x" + time.toString(16), transactionHash, logIndex: "0x" + i.toString(16) }));
+  const { book } = digest([...liveLogs, ...fees], livePools, { ...livePlaces, hooks }), said = [];
+  for (const [token, t] of book.tokens) for (const who of new Set(t.trades.map((x) => x.trader))) {
+    const sum = (side) => t.trades.filter((x) => x.trader === who && x.side === side).reduce((n, x) => n + inkRow(x).tokens, 0);
+    said.push([`${token.slice(0, 8)} ${who.slice(0, 8)}`, inkAddsUp(sum("buy"), sum("sell"), Number(t.bal.get(who) ?? 0n) / 1e18)]);
+  }
+  assert.equal(said.length, 12);
+  assert.deepEqual(said.filter(([, ok]) => !ok).map(([k]) => k), ["0x99c7a1 0xe93685"], "its creator got tokens in the launch: his gain cannot be told from trades");
+  // ETH: the bundle's 1% goes on top of a buy, and out of what a sale paid
+  const near = (a, b) => assert.ok(Math.abs(a / b - 1) < 1e-12, `${a} is not ${b}`);
+  near(inkRow({ side: "buy", baseAmount: 0.99, tokenAmount: 5 }).quote, 1); near(inkRow({ side: "sell", baseAmount: 1, tokenAmount: 5 }).quote, 0.99);
+});
+
 test("cut anywhere, kept as text and put together again, it is the same history", () => {
   const all = digest(liveLogs, livePools, livePlaces).book; let s = 9;
   const rnd = (n) => { s = (s * 1103515245 + 12345) % 2147483648; return s % n; };
@@ -52,7 +68,7 @@ test("cut anywhere, kept as text and put together again, it is the same history"
     const parts = edges.slice(1).map((hi, i) => unpack(pack(digest(liveLogs.filter((l) => Number(l.blockNumber) > edges[i] && Number(l.blockNumber) <= hi), livePools, livePlaces).book)));
     assert.deepEqual(plain(parts.reduce((x, y) => follow(x, y), emptyBook())), plain(all));
   }
-  assert.throws(() => unpack(pack(all).replace(/^\[1,/, "[0,")));
+  assert.throws(() => unpack(pack(all).replace(/^\[\d+,/, "[0,")));
   assert.throws(() => unpack("nothing"));
 });
 
@@ -192,6 +208,18 @@ test("a made-up chain: launches, curves, pools, moves to a pool and bundles, all
     assert.equal(n.calls.length, before, "nothing is read again while it is fresh");
     assert.equal(await h.read(addr(0xbeef)), null);
   }
+});
+
+test("the past that comes with the site: of this format and this pad, without a gap, and as the chain's own logs tell it", async () => {
+  const { PAD_SEED } = await import("../lib/inkpad/server/padSeed.data.ts"), { PAD_FORMAT, tokenIn } = await import("../lib/inkpad/padBook.ts"), { inflateRawSync } = await import("node:zlib");
+  const rows = Object.entries(PAD_SEED).map(([k, v]) => { const [format, chain, pads, edition, floor, from, size] = k.split(":"); return { format, chain, pads, edition, floor: +floor, from: +from, size: +size, book: unpack(inflateRawSync(Buffer.from(v, "base64")).toString("utf8")) }; }).filter((x) => x.size === 36_000).sort((x, y) => x.from - y.from);
+  assert.ok(rows.length >= 10, `${rows.length} stretches`);
+  for (const [i, x] of rows.entries()) assert.deepEqual([x.format, x.chain, x.pads, x.edition, x.floor, x.from], [String(PAD_FORMAT), "57073", LIVE.pad, "0", 64_125_669, 64_125_669 + i * 36_000], "made for another format or pad: run design/pad/seed.mjs again");
+  // the recorded logs reach to block 64,200,000: the first two stretches lie in them as a whole
+  const gist = (b) => [...b.tokens].map(([t, x]) => [t, x.born?.block ?? null, [...x.bal].map(([a, v]) => [a, String(v)]).sort(), x.trades.map((r) => `${r.side} ${r.txHash} ${r.trader}`)]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  for (const x of rows.slice(0, 2)) { const own = liveLogs.filter((l) => Number(l.blockNumber) >= x.from && Number(l.blockNumber) < x.from + x.size); assert.deepEqual(gist(x.book), gist(digest(own, livePools, livePlaces).book)); }
+  const all = emptyBook(); for (const x of rows) follow(all, x.book);
+  for (const token of all.tokens.keys()) assert.ok(whole(tokenIn(all, emptyBook(), token)), `${token}: more left a wallet than reached it`);
 });
 
 test("a server that wakes up starts from what was kept: the past is not read from the chain again", async () => {

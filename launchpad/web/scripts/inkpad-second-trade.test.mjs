@@ -1,0 +1,452 @@
+// What went wrong for a person who trades on INK Launcher, found in the second look of 2026-12-23, and must not come back. The real
+// trade box, its engine and the payment from another chain run in the made-up world of inkpad-launchfix-world.mjs: no network, no
+// key, nothing signed. This file adds what a trade needs to it: Uniswap's router, two kinds of pool, a curve, Permit2, Relay.
+// INK_WEB names another copy of the web folder, to see a test fail on the code from before a fix.
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import * as Loader from "node:module";
+import { after, afterEach, test } from "node:test";
+import * as V from "viem";
+import * as World from "./inkpad-launchfix-world.mjs";
+export * from "./inkpad-launchfix-world.mjs";
+export { default } from "./inkpad-launchfix-world.mjs";
+
+const { app, all, calm, draw, E, end, HOOK, leave, leaveAll, makeInk, ME, MC3, PAD, pause, refused, Revert, say, skip, store, text, TOKEN, USDC, until, VENUE, wagmiConfig, wallet, WEB, WETH } = World;
+// (the same loader once more, with this file as the world: it brings a few stand-ins of its own, below)
+Loader.register(new URL("./inkpad-launchfix-hook.mjs?trade", import.meta.url), { data: { web: WEB, world: import.meta.url, plain: { "server-only": "export {}", "next/link": 'export default "a"', "next/image": 'export default "img"', "next/dynamic": `export { late as default } from ${JSON.stringify(new URL("./inkpad-launchfix-world.mjs", import.meta.url).href)};` }, stubs: [
+  "react", "react/jsx-runtime", "next/navigation", "wagmi", "wagmi/actions", "@/lib/wagmi", "@/components/Toast", "@/components/ChainProvider", "@/components/ConnectWallet", "@/components/wallet/WalletButton",
+  "@/lib/client/wallets/hub", "@/lib/client/wallets/adapters", "@/lib/client/referral", "@/lib/client/visibleInterval", "@/lib/inkpad/logoFile", "@/components/inkpad/InkToken",
+] } });
+
+/** The part of the app that comes by itself, after the box (lib/client/sendCode.ts): how often it was asked for, and `cut`: it does not come. */
+const later = { asked: 0, cut: false };
+Loader.registerHooks?.({ resolve: (spec, ctx, next) => { if (/\/sendCode$/.test(spec)) { later.asked++; if (later.cut) throw new Error("Loading chunk 812 failed."); } return next(spec, ctx); } });
+
+const low = (a) => String(a).toLowerCase(), key = (...a) => a.map(low).join(":"), hx = (n) => V.toHex(BigInt(n));
+/** What the wallet's app does about the page's own small questions; `mute`: which of them it leaves without an answer. */
+const connector = { id: "wallet", uid: "w1", name: "Wallet", getProvider: async () => ({ request: ({ method }) => (wallet.mute?.(method) ? new Promise(() => {}) : Promise.resolve(method === "eth_chainId" ? hx(wallet.chainId) : [wallet.me])) }) };
+export const getAccount = () => ({ ...World.getAccount(), connector }), useAccount = () => ({ ...World.useAccount(), connector });
+export const multicall = async (c, p) => { const said = await World.readContracts(c, p); if (p.allowFailure !== false) return said; const bad = said.find((r) => r.status !== "success"); if (bad) throw bad.error; return said.map((r) => r.result); };
+/** Every pop-up: { kind, text }. */
+const popups = [], pop = (t) => { popups.push(t); };
+export const useToast = () => pop, reportTrade = async () => {}, ConnectWallet = () => null, WalletButton = () => null, disconnectAll = () => {}, disconnectNet = () => {}, getGroups = () => [], getGroupsServer = () => [], subscribeDetected = () => () => {}, subscribeHub = () => () => {}, getHub = () => wallet.hub ?? { conns: {} }, getHubServer = () => ({ conns: {} }), openWalletSheet = () => {}, closeWalletSheet = () => {};
+Object.assign(globalThis.window, { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval, innerHeight: 900 });
+const session = new Map();
+globalThis.sessionStorage = { getItem: (k) => session.get(k) ?? null, setItem: (k, v) => { session.set(k, String(v)); }, removeItem: (k) => { session.delete(k); } };
+/** Whether the box is on the screen. */
+let inView = true;
+globalThis.document.getElementById = (id) => (id === "trade-panel" ? { getBoundingClientRect: () => (inView ? { height: 500, top: 100, bottom: 600 } : { height: 500, top: -900, bottom: -400 }) } : null);
+
+// ── What a trade needs on Ink ───────────────────────────────────────────────────────────────────────────────────────
+const UNI = "0x112908daC86e20e7241B0927479Ea3Bf935d1fa0", P2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3", VIEW = "0x76Fd297e2D437cd7f76d50F01AfE6160f86e9990", MANAGER = "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32";
+const FEE_ROUTER = "0x260c299FB916F7A68cBD82ff0F1b9aCE02828f7F", SITE = V.getAddress("0xa6274c9b22c127143b201294eddc51c344444444"), V3POOL = V.getAddress("0x00000000000000000000000000000000000003b0"), ZERO = V.zeroAddress;
+const OTHER = V.getAddress("0x99c7a1c652ee73379b0292318603de5636187744");
+const abi = (...lines) => V.parseAbi(lines), WITHDRAWN = "0x7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a95bf5081b65";
+const open = (types, d) => V.decodeAbiParameters(types.map((type) => ({ type })), d);
+const SWAP = [{ type: "tuple", components: [{ type: "tuple", components: [{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }] }, { type: "bool" }, { type: "uint128" }, { type: "uint128" }, { type: "bytes" }] }];
+const keyOf = (t) => (BigInt(t) < BigInt(WETH) ? { currency0: t, currency1: WETH, fee: 0, tickSpacing: 60, hooks: HOOK } : { currency0: WETH, currency1: t, fee: 0, tickSpacing: 60, hooks: HOOK });
+const poolWay = (t = TOKEN) => [{ via: "uni", token: t, hops: [{ v: 4, key: keyOf(t) }] }], curveWay = (t = TOKEN) => [{ via: "curve", token: t, pad: PAD, router: FEE_ROUTER }];
+const oldPoolWay = (t = TOKEN) => [{ via: "uni", token: t, hops: [{ v: 3, pool: V3POOL, a: t, b: WETH, fee: 10_000 }] }];
+
+/** Ink with everything a trade touches. A pool pays along x * y = k, less 4% in fees; `C.deep`: the ETH in it. A v3 pool takes no more
+ *  than `C.room` ETH and leaves the rest where it is; `C.walked`: a trade left the range where its money lies, and its price stands so
+ *  many times higher. `C.ends`: the ETH a curve still takes, the rest comes back. `C.line`: what is wrong with a node's line. */
+async function makeTrading(o = {}) {
+  const C = await makeInk(o), get = (m, k) => m.get(k) ?? 0n;
+  C.deep = 1_000_000n * E; C.room = null; C.line = null; C.cut = 40n; C.walked = null; C.ends = null;
+  const pool = (S, t) => S.own.get(`pool:${low(t)}`) ?? { eth: C.deep, tok: C.deep * C.price };
+  const put = (x, t, p) => x.S.own.set(`pool:${low(t)}`, p), left = (S) => (C.room === null ? null : C.room - (S.own.get("taken") ?? 0n)), far = (S) => C.walked !== null && S.own.has("taken");
+  const give = (x, t, to, n) => { x.S.bal.set(key(t, MANAGER), get(x.S.bal, key(t, MANAGER)) + n); C.move(x, t, MANAGER, to, n); };
+  const buys = (x, t, n) => { const p = pool(x.S, t), net = (n * (1000n - C.cut)) / 1000n, out = (p.tok * net) / (p.eth + net); put(x, t, { eth: p.eth + net, tok: p.tok - out }); return out; };
+  const sells = (x, t, n) => { const p = pool(x.S, t), net = (n * (1000n - C.cut)) / 1000n, out = (p.eth * net) / (p.tok + net); put(x, t, { eth: p.eth - out, tok: p.tok + net }); return out; };
+  const root = (S, t, end) => { const p = pool(S, t), up = BigInt(t) < BigInt(WETH), [a, b] = up ? [p.tok, p.eth] : [p.eth, p.tok]; return end ? (up ? 1461446703485210103287273052203988822378723970341n : 4295128740n) : BigInt(Math.round(Math.sqrt(Number(b) / Number(a)) * 2 ** 48)) << 48n; };
+  C.token(OTHER, { symbol: "OTHER", name: "Other" });
+  C.put(MC3, abi("function aggregate3((address target,bool allowFailure,bytes callData)[] calls) payable returns ((bool success,bytes returnData)[])", "function getEthBalance(address) view returns (uint256)", "function getBlockNumber() view returns (uint256)", "function getBasefee() view returns (uint256)"), {
+    aggregate3: ([calls], x) => calls.map((c) => x.may(c.allowFailure, () => x.raw(c.target, c.callData, 0n))), getEthBalance: ([a], x) => get(x.S.eth, low(a)), getBlockNumber: () => BigInt(C.block().number), getBasefee: () => 1_000_000n, // (what the box asks for the wallet's amounts)
+  });
+  C.put(VIEW, abi("function getSlot0(bytes32) view returns (uint160,int24,uint24,uint24)", "function getLiquidity(bytes32) view returns (uint128)"), { getSlot0: ([id], x) => [root(x.S, id === C.otherId ? OTHER : TOKEN), 0, 0, 0], getLiquidity: () => 10n ** 24n });
+  C.put(V3POOL, abi("function slot0() view returns (uint160,int24,uint16,uint16,uint16,uint8,bool)", "function liquidity() view returns (uint128)"), { slot0: (_, x) => [far(x.S) ? (BigInt(TOKEN) < BigInt(WETH) ? root(x.S, TOKEN) * C.walked : root(x.S, TOKEN) / C.walked) : root(x.S, TOKEN, left(x.S) === 0n), 0, 0, 0, 0, 0, true], liquidity: (_, x) => (left(x.S) === 0n ? 0n : far(x.S) ? 10n ** 20n : 10n ** 24n) });
+  C.put(P2, abi("function approve(address token,address spender,uint160 amount,uint48 expiration)", "function allowance(address user,address token,address spender) view returns (uint160 amount,uint48 expiration,uint48 nonce)"), {
+    approve: ([t, s, n, end], x) => { x.use(26_000n); x.S.own.set(key("p2", x.from, t, s), { n, end }); },
+    allowance: ([u, t, s], x) => { const a = x.S.own.get(key("p2", u, t, s)); return a ? [a.n, Number(a.end), 0] : [0n, 0, 0]; },
+  });
+  const now = () => BigInt(Math.floor((C.chainTime?.() ?? Date.now()) / 1000));
+  C.put(UNI, abi("function execute(bytes commands,bytes[] inputs,uint256 deadline) payable"), { execute: ([codes, inputs, deadline], x) => {
+    x.use(150_000n);
+    if (deadline < now()) throw new Revert("execution reverted", "0x5bf6f916");
+    const me = low(x.from), it = low(UNI), who = (a) => (BigInt(a) === 1n ? me : BigInt(a) === 2n ? it : low(a)), eth = (a, n) => x.S.eth.set(a, get(x.S.eth, a) + n), has = (t) => (t === ZERO ? get(x.S.eth, it) : get(x.S.bal, key(t, it))), all = (n, t) => (n === 1n << 255n ? has(t) : n);
+    const pay = (t, to, n) => { if (n <= 0n || to === it) return; if (t === ZERO) { eth(it, -n); eth(to, n); } else C.move(x, t, UNI, to, n); };
+    const take = (t, n, to = MANAGER) => { // from the seller, through Permit2
+      const p = x.S.own.get(key("p2", me, t, UNI));
+      if (!p || p.n < n || BigInt(p.end) < now()) throw new Revert("execution reverted", "0xd81b2f2e");
+      if (get(x.S.allow, key(t, me, P2)) < n) throw new Revert("execution reverted: TRANSFER_FROM_FAILED");
+      C.move(x, t, me, to, n);
+    };
+    const few = () => new Revert("execution reverted", `0x8b063d73${"0".repeat(128)}`);
+    codes.slice(2).match(/../g).forEach((code, i) => {
+      const d = inputs[i];
+      if (code === "0b") { const n = all(open(["address", "uint256"], d)[1], ZERO); eth(it, -n); x.S.bal.set(key(WETH, it), has(WETH) + n); }
+      else if (code === "06") { const [t, to, bps] = open(["address", "address", "uint256"], d); pay(low(t), who(to), (has(low(t)) * bps) / 10_000n); }
+      else if (code === "04") { const [t, to, least] = open(["address", "address", "uint256"], d), n = has(low(t)); if (n < least) throw few(); x.use(2_000n); pay(low(t), who(to), n); }
+      else if (code === "0c") { const [to, least] = open(["address", "uint256"], d), n = has(WETH); if (n < least) throw few(); x.use(2_000n); if (n > 0n) { x.S.bal.set(key(WETH, it), 0n); eth(it, n); x.event(WETH, [WITHDRAWN, V.pad(it)], V.toHex(n, { size: 32 })); pay(ZERO, who(to), n); } }
+      else if (code === "0e") { const [o, t, least] = open(["address", "address", "uint256"], d); if (get(x.S.bal, key(t, o)) < least) throw few(); }
+      else if (code === "00") { // a v3 pool: what is beyond its money stays with whoever pays
+        const [to, amount, least, way, mine] = open(["address", "uint256", "uint256", "bytes", "bool"], d), a = V.getAddress(way.slice(0, 42)), b = V.getAddress(`0x${way.slice(-40)}`), wants = all(amount, a), free = left(x.S);
+        const n = low(a) === low(WETH) && free !== null && wants > free ? free : wants;
+        if (mine) take(a, n, V3POOL); else pay(low(a), low(V3POOL), n);
+        x.S.own.set("taken", (x.S.own.get("taken") ?? 0n) + n);
+        const out = low(a) === low(WETH) ? buys(x, b, n) : sells(x, a, n);
+        if (out < least) throw new Revert("execution reverted", "0x849eaf98");
+        give(x, b, who(to), out);
+      } else if (code === "10") {
+        const [acts, parts] = open(["bytes", "bytes[]"], d), a = acts.slice(2).match(/../g), s = V.decodeAbiParameters(SWAP, parts[a.indexOf("06")])[0], [, to] = open(["address", "address"], parts[a.indexOf("0e")]), [t0, t1] = s[0], [from, into] = s[1] ? [t0, t1] : [t1, t0];
+        const buy = low(from) === low(WETH), n = s[2] || has(WETH);
+        if (buy) pay(low(WETH), low(MANAGER), n); else take(from, n);
+        const out = buy ? buys(x, into, n) : sells(x, from, n);
+        if (out < s[3]) throw few();
+        give(x, into, who(to), out);
+      } else throw new Error(`the made-up router does not know ${code}`);
+    });
+  } });
+  C.put(FEE_ROUTER, abi("function appFeeBps() view returns (uint16)", "function feeRecipient() view returns (address)", "function curveBuy(address,address,uint256,uint256,address,uint256) returns (uint256)", "function curveSell(address,address,uint256,uint256,address,uint256) returns (uint256)"), {
+    appFeeBps: () => 30, feeRecipient: () => SITE,
+    curveBuy: ([, t, n, least, to], x) => { x.use(260_000n); x.pull(WETH, n); const cut = (n * 30n) / 10_000n, takes = C.ends !== null && C.ends < n - cut ? C.ends : n - cut, out = (takes * C.price * 99n) / 100n; if (out < least) throw new Revert("execution reverted", "0x7dd37f70"); C.move(x, WETH, FEE_ROUTER, SITE, cut); if (takes < n - cut) C.move(x, WETH, FEE_ROUTER, to, n - cut - takes); give(x, t, to, out); return out; },
+    curveSell: ([, t, n, least, to], x) => { x.use(260_000n); x.pull(t, n); const all = (n * 99n) / (C.price * 100n), out = all - (all * 30n) / 10_000n; if (out < least) throw new Revert("execution reverted", "0x7dd37f70"); give(x, WETH, to, out); return out; },
+  });
+  C.put(VENUE, abi("function pad() view returns (address)", "function quote() view returns (address)", "function hook() view returns (address)", "function poolManager() view returns (address)", "function feeRouter() view returns (address)", "function keyOf(address) view returns ((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks))"), { pad: () => PAD, quote: () => WETH, hook: () => HOOK, poolManager: () => MANAGER, feeRouter: () => FEE_ROUTER, keyOf: ([t]) => keyOf(t) });
+  C.row.virtualBase = 5n * E; C.row.virtualToken = 5n * E * C.price; C.api["/api/relay"] = { chains: [{ key: "ink", chainId: 57073, label: "Ink", relay: true }] };
+  // a question that plays a trade: one call after another, on the balances it is given, and all of it is forgotten again
+  const play = ([{ blockStateCalls: [b] }]) => {
+    const S = C.state(), real = { ...S };
+    Object.assign(S, structuredClone(real));
+    for (const [a, set] of Object.entries(b.stateOverrides ?? {})) if (set.balance) S.eth.set(low(a), BigInt(set.balance));
+    try {
+      const calls = b.calls.map((c) => { const r = C.run(c); if (r.ok) Object.assign(S, r.next); return r.ok ? { status: "0x1", gasUsed: hx(r.used), returnData: r.data, logs: [] } : { status: "0x0", gasUsed: hx(r.used), returnData: r.error.data ?? "0x", logs: [], error: { code: 3, message: r.error.message, data: r.error.data } }; });
+      return { result: [{ number: hx(Number(C.block().number) + 1), timestamp: hx(now() + 1n), calls }] };
+    } finally { Object.assign(S, real); }
+  };
+  // what a node hands out of a transaction: the call it carries (a smart account's stands inside its carrier's)
+  const pay = C.pay, sent = new Map(), carried = ([h]) => { const tx = sent.get(h); return tx ? { result: { hash: h, from: tx.by ?? tx.from, to: tx.to, input: tx.by ? `0x765e827f${"0".repeat(64)}${tx.data.slice(2)}` : tx.data } } : undefined; };
+  C.pay = (tx) => { const h = pay(tx); sent.set(h, tx); return h; };
+  C.fault = (m, host, p) => C.line?.(m, host, p) ?? (m === "eth_simulateV1" ? play(p) : m === "eth_getTransactionByHash" ? carried(p) : undefined);
+  C.setEth(ME, 40n * E); wallet.hub = null; wallet.mute = null; popups.length = 0; session.clear(); inView = true;
+  return C;
+}
+
+// ── The box, and a person in front of it ────────────────────────────────────────────────────────────────────────────
+const box = (props = {}) => draw("components/inkpad/InkTradeBox.tsx", "InkTradeBox", { token: TOKEN, symbol: "PROOF", decimals: 18, supply: 1e9, price: 1e-6, ethUsd: 2500, own: true, taxBps: 300, ways: poolWay(props.token), onDone: () => {}, ...props });
+const field = (h) => all(h).find((e) => e.props?.id === "trade-amount"), typing = async (h, v) => { field(h).props.onChange({ target: { value: v } }); await pause(20); };
+const go = (h) => all(h).find((e) => e.props?.["data-ink-trade-go"] !== undefined), words = (n) => text(n).replace(/\s+/g, " ").trim();
+const state = (h) => all(h).find((e) => e.props?.id === "trade-panel")?.props["data-priced"], priced = (h) => until(() => state(h) === "yes", () => `a figure (${state(h)}): ${words(h).slice(0, 300)}`, 20_000);
+const told = (h) => words(all(h).find((e) => e.props?.["data-ink-told"] !== undefined));
+/** The finger comes down on the button and leaves it again a tenth of a second later. */
+async function tap(h, ms = 100) {
+  const b = await until(() => { const b = go(h); return b && !b.props.disabled ? b : null; }, () => `the button (${words(go(h))})`, 20_000);
+  b.props.onPointerDown?.({}); await pause(ms); go(h).props.onClick?.({}); await pause(20);
+}
+/** The box with an amount in it that has its figure. */
+async function ready(C, amount = "1", props) { const h = await box(props); await pause(500); await typing(h, amount); await priced(h); return h; }
+const bought = (C) => C.log.filter((l) => l.ok && (l.name === "execute" || l.name === "curveBuy")).length;
+const ends = (h) => until(() => told(h) || popups.length, () => `an end (${words(go(h))})`, 60_000);
+
+afterEach(async () => { wallet.takes = 0; wallet.says = null; wallet.mute = null; wallet.hub = null; wallet.chainId = 57073; await calm(); leaveAll(); });
+after(end);
+
+// ── The code that only sending needs ────────────────────────────────────────────────────────────────────────────────
+// (this one is first: that part of the page is fetched once, and all the tests below have it)
+test("the part of the page that sends does not come: the box says so and asks no wallet, and the next press sends the trade", async () => {
+  later.cut = true; const C = await makeTrading(), h = await ready(C); assert.ok(later.asked > 0, "it comes by itself, before anybody presses");
+  await tap(h); await ends(h); assert.equal(told(h), "A part of this page could not be loaded, so nothing was sent. Reload the page and try again."); assert.equal(wallet.asked.length, 0);
+  later.cut = false; await tap(h); await until(() => bought(C), "the trade", 30_000); assert.equal(wallet.asked.length, 1);
+});
+
+test("the box is drawn without the code that only sending needs", () => {
+  const SENDS = /^(sendTransaction|writeContract|deployContract|sendCalls|prepareTransactionRequest|simulateContract|waitForTransactionReceipt|useSendTransaction|useWriteContract|useWaitForTransactionReceipt)\b/, seen = new Set(), found = [];
+  const file = (from, spec) => { const at = spec.startsWith("@/") ? path.join(WEB, spec.slice(2)) : spec.startsWith(".") ? path.resolve(path.dirname(from), spec) : null; return at && [".ts", ".tsx", "/index.ts", "/index.tsx"].map((e) => at + e).find(existsSync); };
+  const walk = (f) => {
+    if (seen.has(f)) return; seen.add(f);
+    for (const [, names, spec] of readFileSync(f, "utf8").matchAll(/^(?:import|export)\s+(?!type\b)(?:([\w$*\s{},]*?)\s*from\s*)?["']([^"']+)["']/gm)) {
+      const real = (names ?? "").replace(/[{}]/g, "").split(",").map((n) => n.trim()).filter((n) => n && !n.startsWith("type ")), to = file(f, spec);
+      if (names?.trim().startsWith("{") && !real.length) continue; // (types alone)
+      if (to) walk(to); else if (/^(wagmi|@wagmi|viem)/.test(spec)) for (const n of real) if (SENDS.test(n)) found.push(`${path.relative(WEB, f)}: ${n}`);
+    }
+  };
+  walk(path.join(WEB, "components/inkpad/InkTradeBox.tsx")); assert.ok(seen.size > 60, `only ${seen.size} files`); assert.deepEqual(found, []);
+});
+
+// ── Money that a pool does not take ─────────────────────────────────────────────────────────────────────────────────
+test("a buy that is larger than a pool's money: the box says how much it takes, warns, and nothing stays in the router", async () => {
+  const C = await makeTrading(); C.deep = 10n * E; C.room = 4n * E;
+  let trade = null; const h = await ready(C, "20", { ways: oldPoolWay(), onDone: (t) => { trade = t; } }), page = words(h);
+  assert.match(page, /This pool takes only 4\.00\d* ETH\. That is what you pay\./);
+  assert.match(page, /This buy moves the price by [23]\d(\.\d+)?%/);
+  const had = C.eth(ME); await tap(h); await until(() => trade, "the end", 30_000); await calm();
+  const paid = wallet.asked.at(-1).value;
+  assert.ok(paid >= 4n * E && (paid * 997n) / 1000n < 4n * E, `the wallet was asked for ${paid}`);
+  assert.equal(C.weth(UNI), 0n); assert.equal(C.eth(UNI), 0n); assert.equal(trade.eth, paid);
+  assert.ok(had - C.eth(ME) - paid < E / 1000n, "only the network's fee on top");
+});
+
+test("a pool whose money shrinks while a buy lands: the rest comes back in the same transaction, and the trade counts what was spent", async () => {
+  const C = await makeTrading(); C.room = 100n * E;
+  let trade = null; const h = await ready(C, "10", { ways: oldPoolWay(), onDone: (t) => { trade = t; } });
+  wallet.says = (q, send) => { C.room = (9_990n * E) / 1000n - E / 25n; return send(); }; // (somebody else was quicker: a bit less than 10 ETH is left, the site's fee is off it)
+  const had = C.eth(ME); await tap(h); await until(() => trade, () => `the end: ${told(h)}`, 30_000); await calm();
+  assert.equal(C.weth(UNI), 0n, "wrapped ETH in the router belongs to whoever calls it next"); assert.equal(C.eth(UNI), 0n);
+  const spent = had - C.eth(ME);
+  assert.ok(spent < 10n * E - E / 100n, "a part came back"); assert.ok(spent - trade.eth < E / 1000n && trade.eth < 10n * E, `counted ${trade.eth}, spent ${spent}`);
+});
+
+test("every coin that a v3 pool may leave in the router is sent back to the buyer; ways without one stay as they were, to the last byte", async () => {
+  const R = await app("lib/inkpad/swap/route.ts"), W = await app("lib/inkpad/swap/ways.ts");
+  const parts = (way, side) => { const { args } = V.decodeFunctionData({ abi: abi("function execute(bytes commands,bytes[] inputs,uint256 deadline) payable"), data: R.callOf(way, { side, amount: E, minOut: 5n, fee: { bps: 30, recipient: SITE }, deadline: 1_900_000_000n, who: ME }).data }); return args[0].slice(2).match(/../g).map((c, i) => [c, args[1][i]]); };
+  const back = (p) => p.map(([c, d]) => (c === "04" ? open(["address", "address", "uint256"], d) : c === "0c" ? [WETH, ...open(["address", "uint256"], d)] : null)).filter((x) => x && BigInt(x[1]) === 1n && x[2] === 0n).map((x) => low(x[0]));
+  const v3 = (a, b, n) => ({ v: 3, pool: V.getAddress(V.pad(hx(n), { size: 20 })), a, b, fee: 500 });
+  const one = { via: "uni", token: TOKEN, hops: [v3(TOKEN, WETH, 1)] }, two = { via: "uni", token: TOKEN, hops: [v3(WETH, USDC, 1), v3(USDC, TOKEN, 2)] }, mixed = W.wayThrough(TOKEN, { v: 3, pool: V3POOL, a: TOKEN, b: W.USDG, fee: 500 });
+  assert.deepEqual(back(parts(one, "buy")), [low(WETH)]); assert.deepEqual(back(parts(mixed, "buy")), [low(W.USDG)]); assert.deepEqual(back(parts(two, "buy")).sort(), [low(WETH), low(USDC)].sort());
+  assert.deepEqual(back(parts(two, "sell")), [low(USDC)], "a seller's own tokens never leave his wallet, the coin in the middle does");
+  assert.deepEqual(back(parts(one, "sell")), []); assert.deepEqual(back(parts(poolWay()[0], "buy")), []); assert.deepEqual(parts(poolWay()[0], "buy").map(([c]) => c), ["0b", "06", "10"]);
+});
+
+test("a trade that walks out of the range where a pool's money lies: the box says what it costs and warns, and \"Fees\" are the fees", async () => {
+  const C = await makeTrading(); C.deep = 6n * E; C.cut = 10n; C.walked = 5n;
+  const h = await ready(C, "3", { ways: oldPoolWay(), own: false, taxBps: 0 });
+  assert.match(words(h), /This buy moves the price by 3[23](\.\d+)?%/); assert.equal(words(all(h).find((e) => e.props?.["data-fee-total"] !== undefined)), "1.3%");
+});
+
+// ── The wallet sends, and its answer is an error ────────────────────────────────────────────────────────────────────
+const lostLine = () => new Error("Failed to fetch"), says = () => [told, (h) => popups.map((p) => p.text).join(" / ")];
+/** Everything the page has said so far: the line under the button and the pop-ups. */
+const heard = (h) => says().map((f) => f(h)).filter(Boolean).join(" | ");
+for (const [name, spoil] of [
+  ["and the line is fine", (C) => { wallet.says = (q, send) => { send(); throw lostLine(); }; }],
+  ["and Ink cannot be reached for ten seconds", (C) => { wallet.takes = 1_500; wallet.says = (q, send) => { send(); const end = Date.now() + 10_000; C.line = () => (Date.now() < end ? "away" : undefined); throw lostLine(); }; }],
+  ["and the page slept meanwhile: its count of the wallet's transactions comes when the trade is in a block already", (C) => { let asleep = true; const real = globalThis.fetch; globalThis.fetch = async (u, i) => { if (String(i?.body).includes("eth_getTransactionCount")) while (asleep) await pause(50); return real(u, i); }; wallet.says = async (q, send) => { send(); await pause(3_000); asleep = false; throw lostLine(); }; }],
+  ["and no node counts the wallet's transactions", (C) => { C.line = (m) => (m === "eth_getTransactionCount" ? "busy" : undefined); wallet.says = async (q, send) => { send(); await pause(1_500); throw lostLine(); }; }],
+  ["and it is a smart account, whose own count stands still", (C) => { wallet.by = V.getAddress("0x00000000000000000000000000000000000ca44e"); C.line = (m) => (m === "eth_getTransactionCount" ? { result: "0x1" } : undefined); wallet.says = (q, send) => { send(); throw lostLine(); }; }],
+]) test(`the wallet sends the buy and answers with an error, ${name}: the buy is found and told, never "not sent"`, async () => {
+  const C = await makeTrading(); let trade = null; const h = await ready(C, "1", { onDone: (t) => { trade = t; } });
+  spoil(C); await tap(h); await ends(h);
+  assert.match(heard(h), /^Bought [\d,]+(\.\d+)? \$PROOF · confirmed$/); assert.equal(bought(C), 1);
+  assert.equal(trade.hash, C.log.find((l) => l.name === "execute").hash); assert.equal(field(h).props.value, "", "nothing stands there to be pressed again");
+});
+
+test("the wallet's answer is an error and nobody can say what it did: that is what the box says, and not \"nothing was sent\"", async () => {
+  const C = await makeTrading(), h = await ready(C);
+  wallet.says = () => { C.line = () => "away"; throw lostLine(); };
+  await tap(h); await until(() => /Checking if it was sent/.test(words(go(h))), "the button says what it is doing", 5_000); await skip(28_000); await ends(h);
+  assert.equal(told(h), "Your wallet may have sent this trade. Look at the trades before you press again."); assert.doesNotMatch(heard(h), /[Nn]othing was sent/);
+});
+
+test("a smart account's wallet answers with an error and nothing of it is seen: its own count proves nothing, so the box does not say \"nothing was sent\"", async () => {
+  const C = await makeTrading(), h = await ready(C); C.line = (m, host, p) => (m === "eth_getCode" && low(p[0]) === low(ME) ? { result: `0xef0100${"ab".repeat(20)}` } : undefined);
+  wallet.says = () => { throw lostLine(); };
+  await tap(h); await ends(h); assert.equal(told(h), "Your wallet may have sent this trade. Look at the trades before you press again."); assert.doesNotMatch(heard(h), /[Nn]othing was sent/);
+});
+
+test("the wallet's answer is an error and it sent nothing: the box says so once Ink has been asked", async () => {
+  const C = await makeTrading(), h = await ready(C), at = Date.now();
+  wallet.says = () => { throw lostLine(); };
+  await tap(h); await ends(h);
+  assert.match(told(h), /Nothing was sent\. Try again\./); assert.ok(Date.now() - at > 5_000, "a wallet may send a moment after its error"); assert.equal(C.log.length, 0);
+  wallet.says = null; await priced(h); popups.length = 0; await tap(h); await until(() => popups.length, "the second press"); assert.match(heard(h), /Bought/); assert.equal(bought(C), 1);
+});
+
+test("Ink's first node is silent: \"Bought\" comes as soon as another one has the trade", async () => {
+  const C = await makeTrading(); C.line = (m, host) => (host.startsWith("rpc-gel") ? { lost: true } : undefined);
+  const h = await ready(C); let answered = 0;
+  wallet.says = async (q, send) => { const x = await send(); answered = Date.now(); return x; };
+  await tap(h); await until(() => popups.length, "the end"); const ms = Date.now() - answered;
+  assert.match(heard(h), /Bought/); assert.ok(ms < 2_500, `${ms} ms after the wallet had sent it`); // (a block takes a second)
+});
+
+// ── A curve buy asks three questions, and ends at one of them ───────────────────────────────────────────────────────
+const WRAPPED = "Your ETH is wrapped now. You can unwrap it in the trade box.";
+/** A token on its curve, 1 ETH typed. `C.setEth(ME, 2 ETH)`: nothing is wrapped yet. */
+async function onCurve(props) { const C = await makeTrading(); C.setEth(ME, 2n * E); C.row.mode = 1; return { C, h: await ready(C, "1", { ways: curveWay(), ...props }) }; }
+for (const [n, sent] of [[1, "Cancelled in your wallet. Nothing was sent."], [2, `Cancelled in your wallet. Nothing was bought. ${WRAPPED}`], [3, `Cancelled in your wallet. Nothing was bought. ${WRAPPED}`]]) test(`a curve buy, refused at window ${n} of 3: what is said is what the wallet holds`, async () => {
+  const { C, h } = await onCurve();
+  wallet.says = () => { if (wallet.asked.length === n) throw refused(); };
+  await tap(h); await ends(h); assert.equal(heard(h), sent); if (n === 1) return assert.equal(C.weth(ME), 0n);
+  await pause(3_000); assert.equal(C.weth(ME), E); assert.equal(say(h, "data-ink-unwrap-held"), "1", "and there is the way back to ETH");
+});
+
+test("a curve buy whose line breaks after the ETH was wrapped: not \"nothing was sent\"", async () => {
+  const { C, h } = await onCurve(); let off = 0;
+  C.line = (m) => { if (Date.now() < off && m === "eth_simulateV1") throw new TypeError("Failed to fetch"); }; wallet.says = () => { if (wallet.asked.length === 2) off = Date.now() + 8_000; };
+  await tap(h); await ends(h); assert.equal(heard(h), `Ink could not be reached just now. Nothing was bought. Try again. ${WRAPPED}`); assert.equal(C.weth(ME), E);
+});
+
+test("a curve buy whose first step nobody has seen for two minutes: when it turns up it is told as that step, not as a trade that was turned back", async () => {
+  const { C, h } = await onCurve(); let gone = false;
+  wallet.says = async (q, send) => { const x = await send(); setTimeout(() => { gone = true; }, 0); return x; }; C.line = () => (gone ? "away" : undefined);
+  await tap(h); await pause(1_000); await skip(125_000); await until(() => told(h), "a word", 60_000);
+  assert.match(told(h), /^The step before the trade was sent, but Ink has not confirmed it yet\. Nothing was bought\./); popups.length = 0; gone = false; wallet.says = null; C.line = null;
+  await until(() => popups.length, "it turns up", 60_000); assert.equal(heard(h), "Your ETH is wrapped now. Press Buy again."); assert.equal(C.weth(ME), E);
+});
+
+// ── Another token is opened while a trade is under way (the terminal takes the old box away) ────────────────────────
+const openOther = async (h) => { leave(h); return box({ token: OTHER, symbol: "OTHER" }); };
+test("a trade is turned back while another token is open: it is told, with the token's name", async () => {
+  const C = await makeTrading(), h = await ready(C);
+  wallet.says = (q, send) => { C.deep *= 1_000n; C.price /= 2n; return send(); }; // (the price halves while it lands)
+  await tap(h); const b = await openOther(h); await until(() => popups.length, "a word", 40_000);
+  assert.match(heard(b), /^\$PROOF: The price moved past your slippage limit while the trade was landing\. Nothing was bought, only the network fee was spent\.$/); assert.equal(told(b), "", "not in the other token's box");
+});
+
+test("another token is opened before the wallet was asked: its window does not open for the one that is gone", async () => {
+  const C = await makeTrading(), h = await ready(C); await pause(3_000); C.delay = 2_500;
+  await tap(h); await pause(200); C.delay = 0; await openOther(h); await pause(6_000); assert.equal(wallet.asked.length, 0); assert.deepEqual(popups, []);
+});
+
+test("another token is opened between two windows of a curve buy: no second window, and a word about the wrapped ETH", async () => {
+  const { C, h } = await onCurve(); wallet.takes = 600; let other = null;
+  wallet.says = (q, send) => { const x = send(); if (!other) other = openOther(h); return x; };
+  await tap(h); await until(() => popups.length, "a word", 40_000); await pause(2_000);
+  assert.equal(wallet.asked.length, 1); assert.equal(heard(await other), `$PROOF: ${WRAPPED}`); assert.equal(C.weth(ME), E);
+});
+
+// ── Waiting ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+test("a wallet that does not even say which account it is: after fifteen seconds there is a way to stop waiting", async () => {
+  const C = await makeTrading(), h = await ready(C), stop = () => all(h).find((e) => e.props?.["data-ink-stop"] !== undefined);
+  wallet.mute = (m) => m === "eth_accounts";
+  await tap(h); await pause(1_000); assert.ok(!stop()); await skip(14_500); await until(stop, () => `the way out (${words(go(h))})`, 10_000);
+  stop().props.onClick(); await until(() => !go(h).props.disabled, "the button again", 5_000); assert.equal(wallet.asked.length, 0);
+});
+
+test("finger down, press: the question asked as the finger came down is the one that is waited for, and the visit's first press asks the node nothing about itself", async () => {
+  const C = await makeTrading(); C.delay = 150; const h = await ready(C), count = () => C.asked.eth_simulateV1; await pause(1_000); const own = C.asked.eth_chainId ?? 0;
+  const n = count(); await until(() => count() > n, "a lap", 20_000); await pause(3_000);
+  let opened = 0; wallet.says = () => { opened = Date.now(); throw refused(); }; const before = count(); C.delay = 900;
+  go(h).props.onPointerDown(); await pause(540); go(h).props.onClick(); const at = Date.now(); await until(() => opened, "the wallet", 10_000);
+  assert.equal(count() - before, 1, "one question, not two"); assert.equal(C.asked.eth_chainId ?? 0, own); assert.ok(opened - at < 700, `the window opens ${opened - at} ms after the press (a question takes 900, and 540 of them were over)`);
+});
+
+// ── Pressed before the amount has its figure ────────────────────────────────────────────────────────────────────────
+const line = (h, hook) => words(all(h).find((e) => e.props?.[hook] !== undefined));
+test("an amount pressed before its figure is there, and it moves the price by a third: nothing is sent, the figure and its warning stand there, and the next press sends it", async () => {
+  const C = await makeTrading(); C.deep = 2n * E; C.delay = 400; const h = await ready(C, "0.01");
+  wallet.says = () => { throw refused(); };
+  await typing(h, "1"); await pause(150); assert.notEqual(state(h), "yes"); await tap(h, 90); await until(() => told(h) || wallet.asked.length, "an end", 20_000);
+  assert.equal(wallet.asked.length, 0, "the wallet was asked for a trade that nobody had seen"); assert.equal(told(h), "This buy moves the price a lot, so nothing was sent yet. Check what you get, then press Buy again.");
+  assert.equal(state(h), "yes"); assert.match(words(h), /This buy moves the price by 3\d(\.\d+)?%/); assert.match(line(h, "data-min-received"), /Auto 3% slippage\) ?[\d,]+/);
+  await tap(h); await until(() => wallet.asked.length, "the wallet", 20_000);
+});
+
+test("an amount pressed before its figure is there: one press is enough for an ordinary trade, and the box shows it while the wallet is open", async () => {
+  const C = await makeTrading(); C.delay = 400; const h = await ready(C, "0.01"); let open = false;
+  wallet.says = async () => { open = true; await pause(2_000); throw refused(); };
+  await typing(h, "1"); await pause(150); assert.notEqual(state(h), "yes"); await tap(h, 90); await until(() => open, "the wallet", 20_000); await pause(100);
+  assert.equal(state(h), "yes"); assert.match(line(h, "data-you-get"), /^≈ 9[56]\d,\d{3}(\.\d+)? \$PROOF$/); assert.match(line(h, "data-min-received"), /slippage\) ?9[56]\d,\d{3}/);
+});
+
+test("more than a curve has left is pressed before its figure is there: nothing is wrapped and no fee is paid on the rest, the box says how much is left", async () => {
+  const C = await makeTrading(); C.setEth(ME, 20n * E); C.row.mode = 1; C.ends = E / 2n; C.delay = 400; const h = await ready(C, "0.01", { ways: curveWay() });
+  wallet.says = () => { throw refused(); };
+  await typing(h, "10"); await pause(150); assert.notEqual(state(h), "yes"); await tap(h, 90); await until(() => told(h) || wallet.asked.length, "an end", 20_000);
+  assert.equal(wallet.asked.length, 0, "the wallet was asked to wrap all of it"); await until(() => /Only 0\.50\d* ETH is left to buy on this curve\. That is what you pay\./.test(words(h)), () => words(h), 10_000);
+  await tap(h); await until(() => wallet.asked.length, "the wallet", 20_000); assert.ok(wallet.asked[0].value < (E * 51n) / 100n, `${wallet.asked[0].value}`);
+});
+
+// ── What stands in the box ──────────────────────────────────────────────────────────────────────────────────────────
+const sideButton = (h, s) => all(h).find((e) => e.type === "button" && e.props?.["aria-pressed"] !== undefined && words(e) === s);
+test("the side that is lit is pressed again, in the box or in a phone's bar: the amount stays; the other side empties the field", async () => {
+  const C = await makeTrading(), h = await ready(C, "1.5"), bar = async (s) => { globalThis.window.dispatchEvent(Object.assign(new Event("trade:side"), { detail: s })); await pause(20); };
+  sideButton(h, "buy").props.onClick(); await pause(20); assert.equal(field(h).props.value, "1.5"); await bar("buy"); assert.equal(field(h).props.value, "1.5");
+  await bar("sell"); assert.equal(field(h).props.value, ""); await typing(h, "1250000"); await bar("sell"); sideButton(h, "sell").props.onClick(); await pause(20); assert.equal(field(h).props.value, "1250000");
+  sideButton(h, "buy").props.onClick(); await pause(20); assert.equal(field(h).props.value, "");
+});
+
+test("a slippage of 50% picked by hand: the box says what it may cost, and the next token starts at Auto", async () => {
+  const C = await makeTrading(), h = await ready(C), gear = (h) => all(h).find((e) => e.props?.slippage?.onChange).props.slippage;
+  assert.doesNotMatch(words(h), /you may get/); gear(h).onChange(9_900); await pause(20); assert.match(words(h), /At 50% slippage you may get 50% less\./);
+  gear(h).onChange(300); await pause(20); assert.doesNotMatch(words(h), /you may get/); gear(h).onChange(5_000); leave(h);
+  const other = await box({ token: OTHER, symbol: "OTHER" }); assert.ok(gear(other).auto.active, "the next token"); leave(other);
+  const back = await box(); assert.equal(gear(back).bps, 5_000); assert.ok(!gear(back).auto.active, "this token again"); void C;
+});
+
+test("0.0044 of a dear token is not \"0 held\"", async () => {
+  const C = await makeTrading(); C.setTok(ME, 44n * 10n ** 14n);
+  const h = await box(); sideButton(h, "sell").props.onClick(); await until(() => /held/.test(line(h, "data-ink-has")), "the balance", 10_000); assert.equal(line(h, "data-ink-has"), "0.0044 held");
+});
+
+// ── Paid from another chain ─────────────────────────────────────────────────────────────────────────────────────────
+const DEPOT = V.getAddress("0x00000000000000000000000000000000000d3b07"), REQUEST = `0x${"77".repeat(32)}`;
+/** The same wallet on Base (the made-up chain stands for both). `S.status`, `S.inTx`: what Relay says of the payment. */
+async function onBase() {
+  const C = await makeTrading(), S = { C, status: "waiting", inTx: undefined }, { originKey, RELAY_ORIGINS } = await app("lib/relayBuy.ts");
+  S.from = RELAY_ORIGINS.find((o) => o.chainId === 8453 && o.symbol === "ETH");
+  if (!wagmiConfig.chains[1]) wagmiConfig.chains.push({ ...wagmiConfig.chains[0], id: 8453, name: "Base", blockExplorers: { default: { url: "https://basescan.org" } } });
+  wallet.chainId = 8453; wallet.hub = { conns: { evm: { address: ME, brand: "metamask" } } };
+  C.line = (m, host, p) => S.line?.(m, host, p) ?? (m === "eth_chainId" ? { result: hx(wallet.chainId) } : undefined);
+  const ink = globalThis.fetch;
+  globalThis.fetch = async (u, i) => {
+    if (!String(u).includes("/api/relay")) return ink(u, i);
+    const q = JSON.parse(i.body), n = String(q.amountIn ?? 3n * 10n ** 14n); await pause(150);
+    return new Response(JSON.stringify(q.op === "chains" ? C.api["/api/relay"] : q.op === "status" ? { status: S.status, inTx: S.inTx } : { quote: { requestId: REQUEST, origin: S.from, destChainId: 57073, in: { amount: n, usd: 1 }, out: {}, fees: { relayerUsd: 0.01, gasUsd: 0, appUsd: 0 }, seconds: 2, recipient: ME, steps: { kind: "evm", chainId: 8453, approval: null, txs: [{ to: DEPOT, data: "0x", value: n, chainId: 8453 }] } } }), { headers: { "content-type": "application/json" } });
+  };
+  S.payments = () => { C.land(); return C.log.filter((l) => l.ok && low(l.to) === low(DEPOT)).length; };
+  /** The box with an amount that is to be paid from Base. */
+  S.pick = (h) => all(h).find((e) => e.props?.onOpen && e.props?.onChange).props.onChange(originKey(S.from));
+  S.box = async () => { const h = await ready(C, "1"); S.pick(h); await until(() => /Pay with ETH on Base/.test(words(go(h))) && !go(h).props.disabled, () => `the price there (${words(h).slice(-300)})`, 30_000); return h; };
+  return S;
+}
+const closed = () => new Error("The connection to the wallet was closed."), paidWords = (h) => words(all(h).find((e) => e.props?.["data-ink-paid"] !== undefined));
+
+test("the wallet pays on Base and answers with an error: the payment is looked for and found, and until then no second one is offered", async () => {
+  const S = await onBase(), h = await S.box();
+  wallet.says = async (q, send) => { S.sent = send(); await pause(1_500); throw closed(); };
+  await tap(h); await until(() => paidWords(h) || heard(h), "a word", 40_000);
+  assert.equal(paidWords(h), "Looking for your payment on Base…"); assert.equal(heard(h), ""); assert.ok(go(h).props.disabled, "the button would pay a second time");
+  S.status = "pending"; S.inTx = S.sent; await until(() => /^Paid on Base\. Buying \$PROOF on Ink…/.test(paidWords(h)), () => paidWords(h), 20_000);
+  assert.ok(go(h).props.disabled); assert.ok(all(h).some((e) => e.props?.href === `https://basescan.org/tx/${S.sent}`), "a link to the payment");
+  S.status = "success"; await until(() => popups.length, "the end", 20_000); assert.match(heard(h), /^Bought \$PROOF · confirmed$/); assert.equal(S.payments(), 1); assert.equal(paidWords(h), "");
+});
+
+test("a phone leaves the page while the wallet is asked to pay on Base: back on the page the payment is looked for, not offered again", async () => {
+  const S = await onBase(), h = await S.box();
+  wallet.says = (q, send) => { send(); return new Promise(() => {}); }; // (the page that waited for the answer is gone)
+  await tap(h); await until(() => S.payments(), "the payment", 20_000); leave(h); wallet.says = null;
+  const again = await ready(S.C, "1"); assert.equal(paidWords(again), "Looking for your payment on Base…"); S.pick(again); await pause(3_000);
+  assert.match(words(go(again)), /Pay with ETH on Base/); assert.ok(go(again).props.disabled, "the button would pay a second time");
+  S.status = "success"; await until(() => popups.length, "the end", 20_000); assert.match(heard(again), /^Bought \$PROOF/); assert.equal(S.payments(), 1);
+});
+
+test("a payment on Base that was asked for and never seen: after a minute the button opens again, with a word to look first", async () => {
+  const S = await onBase(), h = await S.box();
+  wallet.says = async (q, send) => { S.line = (m) => (m === "eth_getTransactionCount" ? "busy" : undefined); throw closed(); };
+  await tap(h); await until(() => paidWords(h), "a word", 40_000); assert.equal(paidWords(h), "Looking for your payment on Base…"); S.line = null;
+  await skip(60_000); await until(() => !go(h).props.disabled, "the button again", 20_000);
+  assert.equal(paidWords(h), "Your wallet may have paid on Base. Look at your ETH there before you pay again."); assert.doesNotMatch(heard(h), /[Nn]othing was sent/);
+});
+
+for (const [name, no, says] of [
+  ["its owner said no", refused, /^Cancelled in your wallet\. Nothing was sent\.$/],
+  ["there is too little on Base", () => new Error("insufficient funds for gas * price + value"), /^Not enough on Base for this and its network fee\. Nothing was sent\./],
+  ["its line broke before it had sent anything", closed, /^Your wallet couldn't send the payment: The connection to the wallet was closed\./],
+]) test(`a payment on Base that was not made, because ${name}: the box says so, and it can be tried again`, async () => {
+  const S = await onBase(), h = await S.box();
+  wallet.says = () => { throw no(); };
+  await tap(h); await until(() => heard(h), "a word", 40_000); assert.match(heard(h), says); assert.equal(paidWords(h), ""); assert.equal(S.payments(), 0);
+  await until(() => !go(h).props.disabled, "the button again", 20_000); leave(h); assert.equal(paidWords(await ready(S.C, "1")), "", "nothing is remembered of it");
+});
+
+test("on a narrow phone \"Confirm the payment in your wallet…\" and \"Pay from Arbitrum\" are not cut off", async () => {
+  const S = await onBase(), h = await S.box(), cut = (h, t) => all(h).some((e) => /\btruncate\b/.test(e.props?.className ?? "") && words(e).includes(t)), says = "Confirm the payment in your wallet…";
+  wallet.says = () => new Promise(() => {}); await tap(h); await until(() => words(go(h)).includes(says), () => words(go(h)), 20_000); assert.ok(!cut(h, says));
+  const more = await draw("components/inkpad/InkGetEth.tsx", "InkGetEth", { from: { ...S.from, chain: "Arbitrum", chainId: 42161 }, onPay: () => {} }); assert.match(words(more), /^Pay from Arbitrum/); assert.ok(!cut(more, "Pay from Arbitrum"));
+});
+
+test("the ETH for a sale's network fee, sent from Base: followed over an error of the wallet and over a turn of the page, and never sent twice", async () => {
+  const S = await onBase(), gas = (h) => all(h).find((e) => e.props?.["data-ink-bring-gas"] !== undefined); let arrived = 0;
+  S.gas = () => draw("components/inkpad/InkGetEth.tsx", "InkNeedGas", { from: S.from, who: ME, onArrived: () => { arrived++; } });
+  const h = await S.gas(); assert.equal(words(gas(h)), "Bring 0.0003 ETH from Base");
+  wallet.says = async (q, send) => { send(); await pause(1_500); throw closed(); };
+  gas(h).props.onClick(); await until(() => words(gas(h)) === "Looking for your payment on Base…" || heard(h), () => words(gas(h)), 40_000);
+  assert.equal(heard(h), ""); assert.ok(gas(h).props.disabled); wallet.says = null;
+  leave(h); const again = await S.gas(); assert.equal(words(gas(again)), "Looking for your payment on Base…"); // (the other side of the box and back, or a reload)
+  S.status = "pending"; await until(() => words(gas(again)) === "On its way to Ink…", () => words(gas(again)), 20_000); assert.ok(gas(again).props.disabled);
+  await skip(300_000); assert.ok(gas(again).props.disabled, "five minutes are no reason to send it again");
+  S.status = "success"; await until(() => arrived, "its end", 40_000); assert.match(heard(again), /^0\.0003 ETH arrived on Ink\. You can sell now\.$/); assert.equal(S.payments(), 1);
+});

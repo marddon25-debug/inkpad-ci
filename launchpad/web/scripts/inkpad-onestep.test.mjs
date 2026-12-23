@@ -112,6 +112,9 @@ test("the button says what the trade waits for, step by step", () => {
   assert.deepEqual(said, ["Getting the price…", "Getting the price…", "1 of 3 · Allow it in your wallet", "1 of 3 · Landing on Ink…", "2 of 3 · Allow it in your wallet", "2 of 3 · Landing on Ink…", "3 of 3 · Confirm in your wallet", "3 of 3 · Landing on Ink…"]);
   said.length = 0; steps.newTrade(); steps.tellPlan(["trade"]); steps.askingWallet()(true);
   assert.deepEqual(said.slice(2), ["Confirm in your wallet", "Landing on Ink…"]);
+  said.length = 0; steps.newTrade(); steps.tellPlan(["allow", "trade", "unwrap"]); // a sale on the curve pays in WETH: it is ETH after the last one
+  for (let i = 0; i < 3; i++) steps.askingWallet()(true);
+  assert.deepEqual(said.filter((x) => / in your wallet$/.test(x)), ["1 of 3 · Allow it in your wallet", "2 of 3 · Confirm in your wallet", "3 of 3 · Unwrap it to ETH in your wallet"]);
   said.length = 0; steps.newTrade(); const answered = steps.askingWallet(); answered(true); steps.askingWallet(); // (a route nobody planned)
   assert.deepEqual(said.slice(1), ["Confirm in your wallet", "Landing on Ink…", "Confirm in your wallet"]);
   delete globalThis.window;

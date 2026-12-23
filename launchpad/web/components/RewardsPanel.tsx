@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { part } from "@/lib/inkpad/parts";
 import { useAccount } from "wagmi";
 import { readContract, writeContract, waitForTransactionReceipt } from "wagmi/actions";
 import { type Address } from "viem";
@@ -15,7 +17,14 @@ import { Coins } from "./icons";
 /// anyone realize the pending split. Writes are signed by the connected wallet.
 const erc20BalanceAbi = [{ type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "uint256" }] }] as const;
 
-export function RewardsPanel({ vault, quoteSymbol, quoteDecimals = 18, onDone }: { vault: string; quoteSymbol: string; quoteDecimals?: number; onDone?: () => void }) {
+type Props = { vault: string; quoteSymbol: string; quoteDecimals?: number; onDone?: () => void };
+// (INK Launcher's own card: there the tax of buys waits in the pool's hook, and holders have a second purse in the token)
+const InkRewards = dynamic(() => part(() => import("./inkpad/InkRewards")).then((m) => m.InkRewards), { ssr: false });
+export function RewardsPanel(p: Props) {
+  return useChain().cfg.key === "ink-mainnet" ? <InkRewards {...p} /> : <Rewards {...p} />;
+}
+
+function Rewards({ vault, quoteSymbol, quoteDecimals = 18, onDone }: Props) {
   const { cfg } = useChain();
   const { address, isConnected } = useAccount();
   const toast = useToast();
@@ -23,7 +32,7 @@ export function RewardsPanel({ vault, quoteSymbol, quoteDecimals = 18, onDone }:
   const [claimable, setClaimable] = useState(0);
   const [busy, setBusy] = useState("");
 
-  // The split is fixed at deploy, so it is read once per vault - only the claimable
+  // The split is read once per vault (its creator can change it, with setSplit) - only the claimable
   // balance is polled. That is 1 RPC call per tick instead of 3.
   const loadSplit = useCallback(async () => {
     try {

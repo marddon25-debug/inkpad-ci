@@ -4,15 +4,17 @@
 // always carries a price floor, and "Burned" appears only after the run's success receipt.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount } from "wagmi";
-import { readContract, readContracts, waitForTransactionReceipt, writeContract } from "wagmi/actions";
-import { erc20Abi, formatUnits, type Address } from "viem";
+import { readContract, readContracts, writeContract } from "wagmi/actions";
+import { erc20Abi, formatUnits, type Address, type Hex } from "viem";
 import { wagmiConfig } from "@/lib/wagmi";
-import { ensureChain } from "@/lib/client/exec";
+import { execNow } from "@/lib/client/tradeConsts";
 import { chainSaidNo } from "@/lib/server/chainAnswer";
 import { fmtBps, shortAddr } from "@/lib/format";
 import { INK_BURNER_ABI, INK_BURNER_FACTORY_ABI, INK_BURN_VAULT_ABI, inkBurnBps, inkBurnFloor, inkBurnProblem, inkBurnSalt, inkBurnSpend, inkBurnerFactory } from "@/lib/inkpad/burn";
+import { inkSend } from "@/lib/inkpad/sent";
 import { inkAgo } from "./inkBits";
 import { inkChain, inkTxUrl } from "./inkChain";
+import { InkLate } from "./InkLate";
 
 const ZERO = /^0x0{40}$/;
 const LABEL = "block text-[12.5px] font-medium text-fg/90";
@@ -42,6 +44,7 @@ export function InkBurnPanel({ token, vault, symbol, quoteSymbol, quoteDecimals,
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ hash: string; text: string } | null>(null);
+  const [late, setLate] = useState<Hex | null>(null); // sent, and Ink has not answered for a while
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const load = useCallback(async function read(tries = 0): Promise<void> {
@@ -99,22 +102,20 @@ export function InkBurnPanel({ token, vault, symbol, quoteSymbol, quoteDecimals,
   const spend = s.balance !== null && s.carry !== null && s.burnBps !== null ? inkBurnSpend(s.balance, s.carry, s.burnBps) : null;
   const floor = spend === null ? null : inkBurnFloor(spend, quoteDecimals, priceBase, TOLERANCE_PCT);
 
-  async function tx(label: string, send: () => Promise<`0x${string}`>, text: string) {
+  /** `to`: the contract it calls. The buttons stay shut until Ink has answered: a buyback pressed twice would spend twice. */
+  async function tx(label: string, to: Address, send: () => Promise<Hex>, text: string) {
     setBusy(label);
-    const hash = await send();
-    setBusy("Waiting for the transaction");
-    const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: cfg!.chainId });
-    if (receipt.status !== "success") throw new Error("The transaction failed. Nothing changed.");
+    const { hash } = await inkSend(me!, to, send, { onSent: () => setBusy("Waiting for the transaction"), onLate: setLate });
     setDone({ hash, text });
   }
   async function act(job: () => Promise<void>) {
     if (busy || !me) return;
     setError(""); setDone(null);
-    try { await ensureChain(cfg!.chainId); await job(); await load(); onDone?.(); }
+    try { await (await execNow()).ensureChain(cfg!.chainId); await job(); await load(); onDone?.(); }
     catch (e) {
       const m = e instanceof Error ? e.message : String(e);
       setError(/user rejected|denied/i.test(m) ? "You cancelled it in your wallet. Nothing changed." : m.split("\n")[0].slice(0, 240));
-    } finally { setBusy(""); }
+    } finally { setLate(null); setBusy(""); }
   }
   const chainId = cfg.chainId;
   const to = (/^0x[0-9a-fA-F]{40}$/.test(wallet.trim()) ? wallet.trim() : "0x0000000000000000000000000000000000000000") as Address;
@@ -123,17 +124,17 @@ export function InkBurnPanel({ token, vault, symbol, quoteSymbol, quoteDecimals,
     const salt = inkBurnSalt(token);
     if (!s.predicted || !salt || bps === null || problem) return;
     if (!s.vaultMarketing || s.vaultMarketing.toLowerCase() !== s.predicted.toLowerCase()) {
-      await tx("Step 1 of 2: point the marketing share at the burner", () => writeContract(wagmiConfig, { chainId, account: me!, address: vault as Address, abi: INK_BURN_VAULT_ABI, functionName: "setMarketing", args: [s.predicted!] }), "Marketing share pointed at the burner");
+      await tx("Step 1 of 2: point the marketing share at the burner", vault as Address, () => writeContract(wagmiConfig, { chainId, account: me!, address: vault as Address, abi: INK_BURN_VAULT_ABI, functionName: "setMarketing", args: [s.predicted!] }), "Marketing share pointed at the burner");
     }
-    await tx("Step 2 of 2: create the burner", () => writeContract(wagmiConfig, { chainId, account: me!, address: factory, abi: INK_BURNER_FACTORY_ABI, functionName: "create", args: [token as Address, salt, to, bps, auto] }), "Buyback and burn is set up");
+    await tx("Step 2 of 2: create the burner", factory, () => writeContract(wagmiConfig, { chainId, account: me!, address: factory, abi: INK_BURNER_FACTORY_ABI, functionName: "create", args: [token as Address, salt, to, bps, auto] }), "Buyback and burn is set up");
   });
   const save = () => act(async () => {
     if (!s.burner || bps === null || problem) return;
-    await tx("Sign the new settings in your wallet", () => writeContract(wagmiConfig, { chainId, account: me!, address: s.burner!, abi: INK_BURNER_ABI, functionName: "configure", args: [to, bps, auto] }), "Settings saved");
+    await tx("Sign the new settings in your wallet", s.burner, () => writeContract(wagmiConfig, { chainId, account: me!, address: s.burner!, abi: INK_BURNER_ABI, functionName: "configure", args: [to, bps, auto] }), "Settings saved");
   });
   const run = () => act(async () => {
     if (!s.burner || floor === null) return;
-    await tx("Sign the buyback in your wallet", () => writeContract(wagmiConfig, { chainId, account: me!, address: s.burner!, abi: INK_BURNER_ABI, functionName: "run", args: [floor] }), "Buyback ran");
+    await tx("Sign the buyback in your wallet", s.burner, () => writeContract(wagmiConfig, { chainId, account: me!, address: s.burner!, abi: INK_BURNER_ABI, functionName: "run", args: [floor] }), "Buyback ran");
   });
 
   return (
@@ -194,6 +195,7 @@ export function InkBurnPanel({ token, vault, symbol, quoteSymbol, quoteDecimals,
       ) : null}
 
       {busy ? <p className="text-[12.5px] text-mut" role="status">{busy}</p> : null}
+      <InkLate hash={late} />
       {error ? <p className="text-[12.5px] text-down" role="alert">{error}</p> : null}
       {done ? <p className="text-[12.5px] text-up" role="status">{done.text}. <a className="underline" href={inkTxUrl(cfg, done.hash)} target="_blank" rel="noreferrer">View transaction</a></p> : null}
     </section>

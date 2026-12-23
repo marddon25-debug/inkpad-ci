@@ -3,11 +3,12 @@ import { INKPAD, INKPAD_LINKS } from "@/lib/inkpad/site";
 import { InkBars, InkMark, InkName } from "./InkBrand";
 
 // the same pages as the header, by what they are for (a page whose feature is off in this build is in neither)
-const ON = [...INKPAD_LINKS, { href: "/ink/bundle", label: "Bundler" }];
+const AIRDROP_ON = /^0x[0-9a-fA-F]{40}$/.test(String(process.env.NEXT_PUBLIC_INK_AIRDROP ?? "").trim());
+const ON = [...INKPAD_LINKS, { href: "/ink/bundle", label: "Bundler" }, ...(AIRDROP_ON ? [{ href: "/ink/airdrop", label: "Multisender" }] : [])];
 const GROUPS = [
-  { name: "Trade", hrefs: ["/ink", "/ink/terminal", "/ink/bundle", "/ink/portfolio"] },
-  { name: "Create", hrefs: ["/ink/launch", "/ink/bridge", "/ink/tools"] },
-  { name: "More", hrefs: ["/ink/docs", "/ink/referrals"] },
+  { name: "Trade", hrefs: ["/ink", "/ink/terminal", "/ink/bridge", "/ink/portfolio"] },
+  { name: "Deployer tools", hrefs: ["/ink/bundle", "/ink/launch", "/ink/airdrop"] },
+  { name: "More", hrefs: ["/ink/tools", "/ink/docs", "/ink/referrals"] },
 ].map((g) => ({ name: g.name, links: g.hrefs.flatMap((h) => ON.filter((l) => l.href === h)) }));
 
 /** INK Launcher's own footer: the name, its pages, its X account, and the one honest line about risk. */

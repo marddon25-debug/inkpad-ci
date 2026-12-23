@@ -30,6 +30,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ address:
     return NextResponse.json({ error: "bad address" }, { status: 400 });
   }
   try {
+    // Ink: made anew from what is read anyway (lib/inkpad/server/figures.ts). One copy, for seconds: with this route's own
+    // store, the market read's and the CDN's 330 s on top of each other a trade stood in it 40 to 60 s late.
+    if (chain === "ink-mainnet") {
+      const market = await marketData(chain, address);
+      return NextResponse.json({ market }, { headers: marketUnread(market) ? cdnHeaders(2, 2) : cdnHeaders(6, 2) });
+    }
     // ArcV4Launcher tokens: v4 pool state + the token's own Transfer logs for holders.
     // Memoized per token (fresh 10 s, served stale up to 2 min while one refresh runs): this read walks pool
     // state and Transfer logs and took 0.5-1.5 s on EVERY request.

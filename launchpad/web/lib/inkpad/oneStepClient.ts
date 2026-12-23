@@ -2,6 +2,7 @@
 // The wallet's side of a one-confirmation trade (oneStep.ts): reads, one question to the wallet, the receipt.
 // Called by lib/client/exec.ts (patches/web-zzzzzz-ink-trade.patch) for a pool token paired with ETH. null = this trade
 // cannot go this way (another coin, a wallet that holds its ETH wrapped): the pad's own route carries it, as before.
+import { heldFloor } from "@/lib/inkpad/liveQuote";
 import { BaseError, encodeFunctionData, formatUnits, getAddress, maxUint256, type Address, type Hex, type TransactionReceipt } from "viem";
 import { estimateGas, getBalance, getGasPrice, readContract, sendTransaction } from "wagmi/actions";
 import { netMinOut } from "@/lib/feeRouter";
@@ -23,7 +24,7 @@ const VENUE = [
 ] as const;
 
 export interface OneStepTrade {
-  chainId: number; guard: WalletWriteGuard; side: "buy" | "sell"; amount: bigint; slippageBps: number; deadline: bigint;
+  chainId: number; guard: WalletWriteGuard; side: "buy" | "sell"; amount: bigint; slippageBps: number; /** the least the page showed at the press */ seen?: bigint; deadline: bigint;
   token: Address; quote: Address; weth: Address; /** the pad's v4 venue: it names the token's pool */ venue: Address; fee: SiteFee;
   /** Uniswap's quoter on the token's pool: what arrives for `amountIn` of `coin`, after the pool's own fees */
   price: (coin: Address, amountIn: bigint) => Promise<bigint>;
@@ -87,7 +88,7 @@ export async function inkOneStep(t: OneStepTrade): Promise<OneStepDone | null> {
     if (held.value < t.amount + gasRoom(gasPrice) / 2n) return null; // (part of it is wrapped already)
     tellPlan(["trade"]);
     const quotedAt = Date.now(), fee = siteFee(t.amount, t.fee.bps);
-    const expectedOut = await price(t.weth, t.amount - fee), minOut = netMinOut(expectedOut, t.slippageBps);
+    const expectedOut = await price(t.weth, t.amount - fee), minOut = heldFloor(expectedOut, netMinOut(expectedOut, t.slippageBps), t.seen);
     const data = buyCall({ key, token: t.token, weth: t.weth, amount: t.amount, minOut, fee: t.fee, deadline: t.deadline });
     const gas = await dryRun(chainId, owner, data, t.amount);
     return { txHash: await send(UNI_ROUTER, data, t.amount, gas, quotedAt), soldTokens: 0, expectedOut, minOut, appFee: fee };
@@ -111,7 +112,7 @@ export async function inkOneStep(t: OneStepTrade): Promise<OneStepDone | null> {
     await allowed(async () => (await toRouter())[0], amount);
   }
   const quotedAt = Date.now(), gross = await price(t.token, amount), fee = siteFee(gross, t.fee.bps);
-  const expectedOut = gross - fee, minOut = netMinOut(expectedOut, t.slippageBps);
+  const expectedOut = gross - fee, minOut = heldFloor(expectedOut, netMinOut(expectedOut, t.slippageBps), t.seen);
   const data = sellCall({ key, token: t.token, weth: t.weth, amount, minOut, fee: t.fee, deadline: t.deadline });
   const gas = await dryRun(chainId, owner, data, 0n);
   return { txHash: await send(UNI_ROUTER, data, 0n, gas, quotedAt), soldTokens: Number(formatUnits(amount, 18)), expectedOut, minOut, appFee: fee };

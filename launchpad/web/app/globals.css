@@ -850,30 +850,24 @@ html[data-snpad] .brand-mark { background: none; border: 0; box-shadow: none; }
 /* A Starknet token page on a phone: its fixed Buy / Sell bar must not cover the footer's last line
    (the page's own bottom padding sat above the footer, so the footer still went under the bar). */
 @media (max-width: 639px) {
-  html[data-snpad] body:has(#sp-buybar) { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 /* STARKPad's phone bottom bar (components/starknet/PhoneNav.tsx, /starknet under 768 px): the page's last line and the
    big-buy toast stay above it. */
 @media (max-width: 767.98px) {
-  html[data-snpad] body:has(#sp-phonenav) { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-  body:has(#sp-phonenav) [data-sp-bigbuy] { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 /* The big-buy toast (components/starknet/BigBuyToasts.tsx) sits above that bar (shown below lg), never over Buy. */
 @media (max-width: 1023px) {
-  body:has(#sp-buybar) [data-sp-bigbuy] { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 /* While an amount is being typed in the trade box (the on-screen keyboard is up), the fixed Buy / Sell bar steps aside:
    it only scrolls to this box, and over a keyboard it would cover the amount field or the box's own Buy button. The
    field keeps room under it when the browser scrolls it into view. */
 @media (max-width: 1023px) {
-  body:has(#trade :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea):focus) #sp-buybar { display: none; }
   #trade :is(input, textarea) { scroll-margin-block: 96px 132px; }
 }
 /* STARKPad's /starknet pages on wide screens (owner 2026-12-07): the site's containers (nav, trending line, referral
    strip, main, footer: every max-w-7xl) widen to about 1760 px at 1920 and 2200 px at 2560, 80 px each side. Keyed on a
    marker the /starknet layout renders in its HTML (no script: no width jump at hydration). Under 1440 px nothing changes. */
 @media (min-width: 1440px) {
-  body:has([data-sp-wide]) .max-w-7xl { max-width: min(2200px, calc(100vw - 160px)); }
 }
 /* A landed trade on a market card (components/starknet/MarketGrid.tsx): a glow (opacity only) and a short shake
    (transform only), so nothing reflows. Big buy: a stronger, longer pulse. Sell: a subtle red edge. Reduced motion:
@@ -966,7 +960,6 @@ html[data-snpad] .brand-mark { background: none; border: 0; box-shadow: none; }
 }
 /* The same for any token page's sticky Buy / Sell bar (shown below lg). */
 @media (max-width: 1023px) {
-  body:has(#token-buybar) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 
 /* ── UniPad (unipad.family / unipad.app only) ─────────────────────────────────────────────
@@ -2193,7 +2186,6 @@ html[data-look="modern"][data-snpad] [data-phone-chg].text-down { background: rg
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html[data-look="modern"][data-snpad] [data-phone-nav-bar] { background: rgb(14 14 44 / 0.97); }
 }
-html[data-look="modern"][data-snpad] body:has(#sp-phonenav) { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 /* ── AURORA, token page ── */
 /* the price is the headline; figures sit in soft tiles on a phone */
 html[data-look="modern"][data-snpad] [data-terminal-header] { border-radius: var(--r-card); }

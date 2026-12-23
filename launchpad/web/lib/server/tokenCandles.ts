@@ -75,11 +75,12 @@ const TAPE_WINDOW_S = 86_400;
 const TAPE_MIN_ROWS = 200;
 /** The token page's tape (/trades?limit=): every trade of the last 24 h (the Biggest 24h/6h panel), never fewer than the
  *  newest 200 whatever their age (the tape lists 200 rows; UNIPAD had 9,059 trades and none in 24 h on 2026-11-11, so a
- *  pure 24 h cut was an empty "No trades yet"), at most `limit`. Oldest first, like the full answer. */
-export function tapeWindow<T extends { time: number }>(trades: T[], limit: number, nowSec: number): T[] {
+ *  pure 24 h cut was an empty "No trades yet"), at most `limit`. Oldest first, like the full answer. `before`: with the one
+ *  trade before those 24 h, whose price is what the day's change is measured against. */
+export function tapeWindow<T extends { time: number }>(trades: T[], limit: number, nowSec: number, before = false): T[] {
   const asc = trades.every((t, i, a) => i === 0 || a[i - 1].time <= t.time) ? trades : [...trades].sort((a, b) => a.time - b.time);
   const first = asc.findIndex((t) => t.time >= nowSec - TAPE_WINDOW_S);
   const inWindow = first < 0 ? 0 : asc.length - first;
-  const n = Math.min(limit, Math.max(inWindow, TAPE_MIN_ROWS));
+  const n = Math.min(limit, Math.max(inWindow + (before ? 1 : 0), TAPE_MIN_ROWS));
   return asc.slice(Math.max(0, asc.length - n));
 }
