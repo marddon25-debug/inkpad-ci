@@ -1,0 +1,49 @@
+name: rest
+# What keeps a page of INK Launcher busy at rest. Reads the public chain only. Runs only on the side branch "rest".
+on:
+  push: { branches: [rest] }
+concurrency: { group: inkpad-rest, cancel-in-progress: true }
+permissions: { contents: read }
+defaults:
+  run:
+    shell: bash
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  NEXT_PUBLIC_CHAINS: ink-mainnet
+  NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+  NEXT_PUBLIC_BASE_PATH: /launchpad
+  NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+  NEXT_PUBLIC_INK_AIRDROP: "0x7d8089cb104325656f28d40aea8cf309866bf167"
+  VERCEL: "1"
+jobs:
+  rest:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: after }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: after/launchpad/web/.nvmrc }
+      - name: the build
+        env: { NODE_OPTIONS: --max-old-space-size=6144 }
+        run: |
+          for v in after; do
+            cd $GITHUB_WORKSPACE/$v/launchpad/web
+            npm ci --no-audit --no-fund --loglevel=error || npm ci --cache "$RUNNER_TEMP/npm-again" --no-audit --no-fund --loglevel=error
+            t=$SECONDS; npx next build > $RUNNER_TEMP/$v.log 2>&1 && echo "$v: built in $((SECONDS-t)) s" || { echo "$v: the build stopped"; grep -nE -A14 "Type error|Failed to|Build error|build failed" $RUNNER_TEMP/$v.log | head -40; tail -20 $RUNNER_TEMP/$v.log; }
+            npm i --no-save --no-audit --no-fund --loglevel=error playwright@1
+          done
+          npx playwright install --with-deps chromium >/dev/null
+      - name: the pages at rest
+        run: |
+          mkdir -p $RUNNER_TEMP/out
+          for v in after; do
+            cd $GITHUB_WORKSPACE/$v/launchpad/web
+            PORT=3112 npx next start -p 3112 > $RUNNER_TEMP/next-$v.log 2>&1 & P=$!
+            for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3112/launchpad/api/health && break; sleep 0.5; done
+            node $GITHUB_WORKSPACE/after/ci/rest-pages.mjs $RUNNER_TEMP/out/rest.json || echo "$v: the measurement stopped"
+            pkill -P $P || true; kill $P || true; sleep 3; pkill -f "next-server" || true; sleep 2
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: rest, path: "${{ runner.temp }}/out", retention-days: 1 }
