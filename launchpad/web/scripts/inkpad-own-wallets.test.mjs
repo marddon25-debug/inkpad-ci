@@ -35,7 +35,8 @@ test("keys are found however they are written, each once", () => {
 test("the file that Export keys saves comes back, with the archived ones, and every address beside its key", async () => {
   const ws = some(4), t = ["address,private_key", ...ws.map((w, i) => `${w.address},${w.secret}${i === 3 ? ",archived" : ""}`)].join("\n"), found = O.inkKeysIn(t);
   assert.deepEqual(found.keys, ws.map((w, i) => ({ secret: w.secret, said: low(w.address), line: i + 2 }))); assert.deepEqual(found.broken, []);
-  const r = await O.inkOwnRead(found, ME); assert.deepEqual(r, { wallets: ws, broken: [], other: [], self: false });
+  const r = await O.inkOwnRead(found, ME); assert.deepEqual({ ...r, wallets: r.wallets.map((w) => ({ secret: w.secret, address: w.address })) }, { wallets: ws, broken: [], other: [], self: false });
+  assert.ok(ws.every((w) => !JSON.stringify(r.wallets).includes(w.secret.slice(2))), "written down as text, a wallet has no key in it"); await O.inkOwnAdd(ME, SEED, r.wallets); reload(); const m = await O.inkOwnOpen(ME, SEED); assert.ok(ws.every((w) => m.get(low(w.address)).secret === w.secret && !JSON.stringify([...m.values()]).includes(w.secret.slice(2))), "nor when it comes back from the store");
 });
 
 test("what is no key is named by its line, and nothing of it is taken", async () => {

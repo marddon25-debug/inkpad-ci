@@ -13,6 +13,7 @@ import type { Seen } from "@/lib/inkpad/bridge/list";
 import type { Sent } from "@/lib/inkpad/bridge/sent";
 import type { Prices } from "@/lib/inkpad/bridge/show";
 import { heldKey, lookAt, lookList, type Person } from "@/lib/inkpad/bridge/wallet";
+import { inkIsSecret } from "@/lib/inkpad/secrets";
 
 const NONE: readonly Sent[] = [], NO_PRICES: Prices = {};
 export const useBook = (): readonly Sent[] => useSyncExternalStore(book.subscribe, book.all, () => NONE);
@@ -169,10 +170,11 @@ export function useLooks(chainId: number, list: readonly Addr[]): (who: Addr) =>
   return (a) => got.get(id(a)) ?? { state: "asking" };
 }
 
-/** Small pieces kept for this tab: a wallet app on a phone can make the page start over. */
+/** Small pieces kept for this tab: a wallet app on a phone can make the page start over. (never a wallet's key, which somebody may
+ *  have put into a field for an address) */
 export const keep = {
-  get(name: string): string { try { return sessionStorage.getItem(`inklauncher:bridge:${name}`) ?? ""; } catch { return ""; } },
-  set(name: string, v: string): void { try { sessionStorage.setItem(`inklauncher:bridge:${name}`, v); } catch { /* kept on the page only */ } },
+  get(name: string): string { try { const v = sessionStorage.getItem(`inklauncher:bridge:${name}`) ?? ""; if (!inkIsSecret(v)) return v; keep.set(name, ""); } catch { /* nothing is kept */ } return ""; },
+  set(name: string, v: string): void { try { sessionStorage.setItem(`inklauncher:bridge:${name}`, inkIsSecret(v) ? "" : v); } catch { /* kept on the page only */ } },
 };
 export function useKept(name: string): [string, (v: string) => void] {
   const [v, set] = useState("");

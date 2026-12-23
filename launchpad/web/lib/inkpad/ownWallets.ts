@@ -16,6 +16,9 @@ import { ensure, parseSet, restore, serializeSet, xid, type WalletId, type Walle
 
 export interface OwnWallet { address: Address; secret: Hex }
 const low = (a: string) => a.toLowerCase();
+/** A wallet whose key is there for whoever asks for it by name, and in no copy or text made of the whole: nothing that keeps,
+ *  sends or prints a wallet has its key in it by accident. */
+export const inkSealed = <A extends string, W extends { address: A; secret: string }>(w: W): W => Object.defineProperty({ ...w }, "secret", { value: w.secret, enumerable: false });
 
 // ── What was pasted ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface OwnText {
@@ -51,6 +54,12 @@ export function inkKeysIn(text: string): OwnText {
   return { keys, broken, instead: keys.length ? "" : addresses ? "addresses" : words >= 11 && !broken.length ? "phrase" : "" };
 }
 
+/** The keys of another text beside those there are, each once. */
+export function inkKeysJoined(a: OwnText, b: OwnText): OwnText {
+  const had = new Set(a.keys.map((k) => k.secret));
+  return { keys: [...a.keys, ...b.keys.filter((k) => !had.has(k.secret))], broken: b.broken, instead: "" };
+}
+
 export interface OwnRead {
   wallets: OwnWallet[]; broken: number[];
   /** lines whose key belongs to another address than the one beside it */
@@ -68,7 +77,7 @@ export async function inkOwnRead(t: OwnText, me: string): Promise<OwnRead> {
     try { address = privateKeyToAddress(k.secret); } catch { r.broken.push(k.line); continue; } // (nothing but zeros, or past the last key there is)
     if (k.said && k.said !== low(address)) r.other.push(k.line);
     else if (low(address) === low(me)) r.self = true;
-    else r.wallets.push({ address, secret: k.secret });
+    else r.wallets.push(inkSealed({ address, secret: k.secret }));
   }
   r.broken.sort((a, b) => a - b);
   return r;
@@ -102,7 +111,7 @@ async function shut(lock: CryptoKey, ws: readonly OwnWallet[]): Promise<Box> {
 async function opened(lock: CryptoKey, b: Box): Promise<OwnWallet[] | null> {
   try {
     const all = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(b.iv) }, lock, bytes(b.ct)))) as [Address, Hex][];
-    return all.map(([address, secret]) => ({ address, secret }));
+    return all.map(([address, secret]) => inkSealed({ address, secret }));
   } catch { return null; }
 }
 
@@ -189,9 +198,9 @@ export function inkOwnDrop(s: WalletSet, gone: ReadonlySet<string>): WalletSet {
 // ── In words ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 const lines = (n: readonly number[]) => (n.length === 1 ? `Line ${n[0]}` : `Lines ${n.slice(0, 5).join(", ")}${n.length > 5 ? " and more" : ""}`);
-/** Why a text without a key cannot be used; "": nothing to say (yet). */
+/** What of a text cannot be used, and why; "": nothing to say (yet). */
 export const inkNoKeys = (t: OwnText, text: string): string =>
-  t.keys.length ? "" : t.instead === "locked" ? "This file is under a password. Export the private key in your wallet app instead."
+  t.keys.length ? (t.broken.length ? `${lines(t.broken)}: not a private key.` : "") : t.instead === "locked" ? "This file is under a password. Export the private key in your wallet app instead."
     : t.instead === "phrase" ? "Recovery phrases are not taken here. Use each wallet's private key."
       : t.instead === "addresses" ? "These are addresses. Use the wallets' private keys."
         : t.broken.length ? `${lines(t.broken)}: not a private key. A key has 64 characters, 0 to 9 and a to f.`

@@ -13,9 +13,10 @@ import { parseUnits, formatUnits } from "viem";
 import { getBundleSeed, cachedBundleSeed, clearBundleSeed, BUNDLE_DERIVE_MESSAGE } from "@/lib/client/bundleDerive";
 import { INK_BUNDLE_TEXT, INK_BUY_ROOM, INK_LEG_WORD, inkAsking, inkSetKey } from "@/lib/inkpad/bundleText";
 import { inkAddsUp, inkRow } from "@/lib/inkpad/bundleBook";
-import { forgetInkSeeds, inkBundleSeed, inkSeedAtHand } from "@/lib/inkpad/bundleSeed";
-import { forgetOwnWallets, inkOwnAdd, inkOwnCount, inkOwnDrop, inkOwnForget, inkOwnJoin, inkOwnOn, inkOwnOpen, inkOwnRead, inkOwnSays, type OwnText, type OwnWallet } from "@/lib/inkpad/ownWallets";
-import { InkOwnWallets } from "@/components/inkpad/InkOwnWallets";
+import { forgetInkSeeds, inkBundleSeed, inkSeedAtHand, inkSignAgain } from "@/lib/inkpad/bundleSeed";
+import { forgetOwnWallets, inkOwnAdd, inkOwnCount, inkOwnDrop, inkOwnForget, inkOwnJoin, inkOwnOn, inkOwnOpen, inkOwnRead, inkOwnSays, inkSealed, type OwnText, type OwnWallet } from "@/lib/inkpad/ownWallets";
+import { inkHasKey } from "@/lib/inkpad/secrets";
+import { InkOwnWallets, type OwnSaid } from "@/components/inkpad/InkOwnWallets";
 import { inkReferralsOn } from "@/lib/inkpad/site";
 import { bundleFeeBps } from "@/lib/arcWalletBundle";
 import { ELYSIUM_BUNDLE_FEE_BPS } from "@/lib/bundle/specs/elysium";
@@ -55,6 +56,8 @@ const EVM_GAS_ROOM = 10n ** 15n;
 /** how many of its numbered wallets are looked at in one go for money the list does not know of, and up to which number */
 const LOOK_AHEAD = 50, LOOK_LEAST = 300, LOOK_MOST = 2_000;
 const UNREAD = "The balances could not be read. Try again.";
+/** (`only`) an open desk that nobody touches is shut after this long */
+const IDLE_MS = 30 * 60_000;
 const short = (a: string) => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 // lib/format: one locale, floored (a balance never reads more than the wallet holds)
 const fmt = (v: bigint, d: number) => fmtAmount(Number(formatUnits(v, d)));
@@ -152,7 +155,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   // connected address, all of them once its signature has opened them, and what became of the last import
   const [kept, setKept] = useState(0);
   const [mine, setMine] = useState<Map<string, OwnWallet> | null>(null);
-  const [brought, setBrought] = useState<{ ok: boolean; text: string } | null>(null);
+  const [brought, setBrought] = useState<OwnSaid | null>(null);
   useEffect(() => { if (evmOwner && (!only || inkReferralsOn())) void fetchReferrerOf(evmOwner).then(setRef); }, [evmOwner, only]);
 
   // the owner's address on THIS chain (for funding and the sweep's default destination)
@@ -168,7 +171,9 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
 
   const load = useCallback(async (raw: string) => {
     if (!ad) return;
-    const t = raw.trim();
+    // (`only`) an address goes on from here and nothing else does, not even into a message: a key may have been pasted into the wrong field
+    const t = only ? /0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/.exec(raw)?.[0] ?? "" : raw.trim();
+    if (only && !t && raw.trim()) { if (inkHasKey(raw)) setInput(""); setRefused("A token's address starts with 0x and has 42 characters."); return; }
     if (!t) return;
     const fits = detectChains(t).map((s) => s.chain);
     if (!only && fits.length && !fits.includes(chain)) {
@@ -258,6 +263,35 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   useEffect(() => { setBrought(null); }, [skey]);
   const swapSet = () => { setWallets([]); setBal([]); setSel(new Set()); setLegs([]); setOld((o) => !o); };
   useEffect(() => { listNow.current = skey; setMore(null); try { setWset(skey ? parseSet(localStorage.getItem(skey)) : emptySet()); } catch { setWset(emptySet()); } setKeys(new Map()); setArchBal([]); }, [skey]);
+  /** Everything an opened desk knows leaves the page's memory: the keys, and the signature that makes and opens them. */
+  const forgetAll = () => { clearBundleSeed(); forgetInkSeeds(); forgetOwnWallets(); setWallets([]); setBal([]); setSel(new Set()); setLegs([]); setManual({}); setShut(""); setRested(""); setSaving(""); };
+  // (`only`) "Lock", which an open desk also does by itself once nobody has touched the page for half an hour. Nothing is lost by
+  // it: one signature opens the desk again.
+  const [rested, setRested] = useState("");
+  const sending = only && busy && legs.some((l) => l.phase === "queued" || l.phase === "sent");
+  // (closing the page, or "Back", cuts it off as well: the browser asks first, where it can. A link asks by itself: InkKeyGuard)
+  useEffect(() => {
+    if (!sending) return;
+    const ask = (e: BeforeUnloadEvent) => { if (document.querySelector("[data-desk-sending]")) e.preventDefault(); };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [sending]);
+  const lock = (why = "") => { runs.current++; forgetAll(); setKeys(new Map()); setMine(null); setArchBal([]); setMore(null); setBrought(null); setRested(why); };
+  const touched = useRef(0), openNow = useRef({ on: false, busy: false, lock });
+  openNow.current = { on: only && (wallets.length > 0 || !!mine), busy, lock };
+  useEffect(() => { touched.current = Date.now(); }, [busy, wallets]);
+  useEffect(() => {
+    if (!only) return;
+    const used = () => { touched.current = Date.now(); };
+    const look = () => { const d = openNow.current; if (d.busy) used(); else if (d.on && Date.now() - touched.current > IDLE_MS) d.lock("Locked: nobody touched this page for 30 minutes."); };
+    // (left for another page: a browser may put this one aside whole, with all it knows, and bring it back with "Back")
+    const left = () => { const d = openNow.current; if (d.on && !d.busy) d.lock(); };
+    const ways = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"], how = { passive: true, capture: true };
+    for (const w of ways) window.addEventListener(w, used, how);
+    document.addEventListener("visibilitychange", look); window.addEventListener("pagehide", left); window.addEventListener("pageshow", left);
+    const t = setInterval(look, 30_000);
+    return () => { for (const w of ways) window.removeEventListener(w, used, how); document.removeEventListener("visibilitychange", look); window.removeEventListener("pagehide", left); window.removeEventListener("pageshow", left); clearInterval(t); };
+  }, [only]);
   // The wallets, their keys and figures, and the address to sweep to belong to the account that was connected when they were
   // opened: another one, or none, starts empty.
   const shownFor = useRef("");
@@ -266,9 +300,8 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     const was = shownFor.current, now = (seedOwner ?? "").toLowerCase();
     shownFor.current = now;
     if (!was || was === now) return;
-    clearBundleSeed(); forgetInkSeeds(); forgetOwnWallets();
-    setWallets([]); setBal([]); setSel(new Set()); setLegs([]); setManual({}); setSweepTo(""); setShut("");
-  }, [ad, seedOwner]);
+    forgetAll(); setSweepTo("");
+  }, [ad, seedOwner]); // eslint-disable-line react-hooks/exhaustive-deps
   // (filled in once per account: a field that filled itself again at once could not be emptied)
   useEffect(() => { setSweepTo(owner); }, [owner]);
   const saveSet = (s: WalletSet) => { setWset(s); if (skey) { try { localStorage.setItem(skey, serializeSet(s)); } catch { /* private window */ } } };
@@ -312,7 +345,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
       if (w0) map.set(id, w0);
       if (map.has(id) || p.kind !== "t") continue;
       const [w] = await ad.deriveWallets(seed, token.token, p.index, p.index + 1);
-      if (w) map.set(id, w);
+      if (w) map.set(id, only ? inkSealed(w) : w);
     }
     if (listNow.current !== skey) throw new Error("The wallet or the token was changed. Unlock again.");
     setKeys(map);
@@ -360,7 +393,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
   };
   const unlock = async () => {
     if (!ad || !token) return;
-    setBusy(true); setShut("");
+    setBusy(true); setShut(""); setRested("");
     try {
       // the saved set when there is one, else the platform defaults #1..#N
       const n = Math.max(1, Math.min(ad.limits.maxWallets, count));
@@ -386,20 +419,20 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     if (!wallets.length) { void fundLeft(list); void lookOn(j.set); } // (the desk opens with it, as with "Unlock")
     return j;
   };
-  const ownWork = async (work: () => Promise<{ ok: boolean; text: string }>): Promise<boolean> => {
+  const ownWork = async (work: () => Promise<OwnSaid>): Promise<boolean> => {
     if (!ad || !token || !evmOwner) return false;
-    setBusy(true); setShut(""); setBrought(null);
+    setBusy(true); setShut(""); setRested(""); setBrought(null);
     try { const r = await work(); setBrought(r); return r.ok; }
     catch (e) { setBrought({ ok: false, text: explainTradeError(e) || "Failed." }); return false; }
     finally { setBusy(false); }
   };
   /** Wallets by their keys: kept for the connected address, and put on this token's list. */
-  const bringIn = (t: OwnText) => ownWork(async () => {
+  const bringIn = (t: OwnText, from: OwnSaid["from"]) => ownWork(async () => {
     const read = await inkOwnRead(t, evmOwner!);
     if (!read.wallets.length) return { ok: false, text: inkOwnSays(read, null, true) };
     const stays = await inkOwnAdd(evmOwner!, await ownSeed(), read.wallets);
     await openOwn();
-    return { ok: true, text: inkOwnSays(read, await joinList(read.wallets), stays) };
+    return { ok: true, text: inkOwnSays(read, await joinList(read.wallets), stays), from };
   });
   /** Those brought in on another token's desk, here too. */
   const useOwn = () => ownWork(async () => {
@@ -638,13 +671,21 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     return rows.reduce<{ buyQ: number; sellQ: number; heldQ: number | null; pnl: number | null }>((a, r) => ({ buyQ: a.buyQ + r.buyQ, sellQ: a.sellQ + r.sellQ, heldQ: add(a.heldQ, r.heldQ), pnl: add(a.pnl, r.pnl) }), { buyQ: 0, sellQ: 0, heldQ: 0, pnl: 0 });
   })();
   /** The loaded wallets' keys as a CSV the owner saves (the Arc desk's export): nothing leaves the browser. */
-  const [saving, setSaving] = useState(false);
-  useEffect(() => { if (!saving) return; const t = setTimeout(() => setSaving(false), 10_000); return () => clearTimeout(t); }, [saving]);
+  // (`only`) First the wallet signs once more, so that a page somebody left open hands no keys to whoever sits down at it; then, for
+  // a minute, a press saves the file. (that press is its own: a browser lets a page save nothing while no finger is on it)
+  const [saving, setSaving] = useState<"" | "sign" | "ready">("");
+  useEffect(() => { if (saving !== "ready") return; const t = setTimeout(() => setSaving(""), 60_000); return () => clearTimeout(t); }, [saving]);
   const exportKeys = async () => {
     if (!token || !wallets.length) return;
-    // (`only`) the first press says what the file is, the second saves it: a slip of the thumb must not leave the keys in the downloads
-    if (only && !saving) { setSaving(true); return; }
-    setSaving(false);
+    if (only && saving !== "ready") {
+      if (saving || !evmOwner) return;
+      const at = listNow.current;
+      setSaving("sign");
+      try { await inkSignAgain(evmOwner, old ? BUNDLE_DERIVE_MESSAGE : INK_BUNDLE_TEXT); setSaving(listNow.current === at ? "ready" : ""); }
+      catch (e) { setSaving(""); toast({ kind: "err", text: explainTradeError(e) || "Failed." }); }
+      return;
+    }
+    setSaving("");
     // (`only`) the wallets that were put away are in the file as well, marked: it is the way back when the signature is gone
     let away: BundleWallet[] = [];
     if (only && wset.archived.length) {
@@ -713,7 +754,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     </div>
   );
   return (
-    <div className="mx-auto w-full max-w-[1100px] space-y-4">
+    <div className="mx-auto w-full max-w-[1100px] space-y-4" data-desk-sending={sending ? "" : undefined}>
       <div className="glass space-y-3 p-4">
         {only ? null : <ChainPicker chain={chain} token={token?.token} />}
         <div className="flex gap-2">
@@ -732,6 +773,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
             <span className="font-mono text-mut">{short(token.token)}</span>
             {(hasOld || old) && <button type="button" onClick={swapSet} aria-pressed={old} disabled={busy} data-bundle-old className="btn-ghost btn-sm">Earlier wallets</button>}
             {wallets.length > 0 && <span className="ml-auto font-mono text-mut">{wallets.length} wallets · {fmt(tot.q, qd)} {ad.limits.quoteSymbol} · {fmt(tot.t, token.decimals)} ${token.symbol}</span>}
+            {only && wallets.length > 0 && <button type="button" data-desk-lock onClick={() => lock()} disabled={busy} className="ink-pick px-4">Lock</button>}
           </div>
           {!wallets.length ? (
             <>
@@ -742,6 +784,7 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
             </div>
             {asked?.n === 2 && <p role="status" data-bundle-asked className="text-mut">Once more, to see that your wallet always signs the same.</p>}
             {shut && !busy && <p role="alert" data-bundle-shut className="text-down">{shut}</p>}
+            {rested && !busy && <p role="status" data-desk-rested className="text-mut">{rested}</p>}
             {ownPart}
             </>
           ) : (
@@ -879,8 +922,8 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
               <p className="text-[10px] text-mut">Each wallet trades in its own transaction{atomicOk ? " (or all in one, paid from your wallet)" : ""}. {only ? "Bundle fee 1% on buys and sells, no fee to fund wallets" : <>Bundle fee {feeOf(wallets.length) / 100}% on buys and sells</>}{referrer && !only ? " (20% of it to your referrer)" : ""}. A buy keeps {formatUnits(gasRoom, 18)} {ad.limits.gasSymbol} in each wallet for gas. Your keys never leave this browser.</p>
               {only && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-desk-export>
-                  <button type="button" onClick={() => void exportKeys()} aria-pressed={saving} className="ink-pick px-4">{saving ? "Save the keys" : "Export keys"}</button>
-                  {saving && <span role="status" className="text-warn">Whoever has this file has the wallets.</span>}
+                  <button type="button" onClick={() => void exportKeys()} disabled={busy || saving === "sign"} aria-pressed={saving === "ready"} className="ink-pick px-4">{saving === "sign" ? "Sign in your wallet" : saving ? "Save the keys" : "Export keys"}</button>
+                  {saving === "ready" && <span role="status" className="text-warn">Whoever has this file has the wallets.</span>}
                 </div>
               )}
             </>

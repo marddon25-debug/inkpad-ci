@@ -392,6 +392,13 @@ test("Several: the wallet gives no answer: \"Stop waiting\" frees the card at on
   assert.deepEqual(p.windows.map((x) => Number(x.value) / 1e18), [0.01, 0.02, 0.03]); assert.equal(E.book.all().find((s) => s.recipient === W2).at, "unknown");
 }));
 
+test("A list is kept for the next visit, but never one with a private key in it, and one kept before that is dropped", () => onPage(async (p, show) => {
+  const key = "7c3a".repeat(16), AT = "inklauncher:bridge:list:v1", kept = () => JSON.stringify([localStorage, sessionStorage].flatMap((s) => [...Array(s.length).keys()].map((i) => [s.key(i), s.getItem(s.key(i))]))), field = (u) => u.find((n) => n.type === "textarea");
+  let u = several(show, `${W1} 0.01`); await u.until(() => field(u).props.value === `${W1} 0.01`, "the list of the last visit"); await u.put(field(u), `${W1} 0.01\n${W2} 0.02`); assert.match(kept(), new RegExp(W2)); await u.put(field(u), `${W1},0x${key}`); assert.ok(!kept().includes(key)); assert.equal(JSON.parse(localStorage.getItem(AT)).text, ""); u.close();
+  u = several(show, `address,private_key\n${W1},0x${key}`); await u.until(() => !kept().includes(key), "it is taken out of the browser's store"); assert.equal(field(u).props.value, "");
+  const { keep } = await lib("components/inkpad/bridge/hooks.tsx"); keep.set("to", W1); assert.equal(keep.get("to"), W1); keep.set("to", `0x${key}`); assert.equal(keep.get("to"), ""); sessionStorage.setItem("inklauncher:bridge:to", key); assert.equal(keep.get("to"), ""); assert.ok(!kept().includes(key));
+}));
+
 test("A slow phone wallet: \"Not sent\" is only said so far, and the same transfer is free again when the person says it is declined there", () => onPage(async (p, show) => {
   E.book.add(made({ id: "slow", at: "unknown", askedAt: Date.now() - 20_000, block: "1000" })); let more = 0;
   await E.follower.look("slow"); const it = () => E.book.all().find((s) => s.id === "slow"), u = show(Track, { s: it(), onMore: () => { more++; } });

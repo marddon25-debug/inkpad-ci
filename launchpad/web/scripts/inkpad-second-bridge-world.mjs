@@ -14,7 +14,7 @@ register(new URL("./inkpad-launchfix-hook.mjs", import.meta.url), { data: { web:
 }, stubs: ["react", "react/jsx-runtime", "wagmi", "@/lib/client/wallets/hub", "@/lib/client/wallets/useWallets", "@/components/ChainLogo", "@/components/TokenAvatar", "@/components/Toast", "@/lib/client/cctpBridge"] } });
 
 // ---- the browser ------------------------------------------------------------------------------------------------------------------
-const none = () => {}, box = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear() }; };
+const none = () => {}, box = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
 export const tab = { hidden: false, ears: new Map() };
 const ears = { addEventListener: (k, f) => { tab.ears.set(k, [...(tab.ears.get(k) ?? []), f]); }, removeEventListener: (k, f) => { tab.ears.set(k, (tab.ears.get(k) ?? []).filter((x) => x !== f)); }, dispatchEvent: (e) => { happens(e.type, e); return true; } };
 export const happens = (k, e = {}) => { for (const f of [...(tab.ears.get(k) ?? [])]) f(e); };

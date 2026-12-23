@@ -395,11 +395,11 @@ test("Bundler: \"100%\" pressed for a sale leaves the share of the next buy as i
   assert.ok(ws.every((w) => C.eth(w) > (E * 85n) / 1_000n), ws.map((w) => C.eth(w)).join(" "));
 });
 
-test("Bundler: the file with the keys is saved at the second press, once the page has said what it is, and away from \"Refresh\"", async () => {
+test("Bundler: the file with the keys is saved at the second press, once the wallet has signed and the page has said what it is, and away from \"Refresh\"", async () => {
   const C = await makeInk(), { h, ws } = await bundle(C, { n: 2 }), n = files.length, sure = "Save the keys";
   assert.doesNotMatch(text(all(h).filter((e) => e.type === "div" && /Refresh/.test(text(e))).at(-1)), /Export keys/);
-  await press(h, "Export keys", 50); assert.equal(files.length, n, "nothing is saved yet"); assert.ok(button(h, sure)); assert.match(text(h), /Whoever has this file has the wallets\./);
-  await until(() => button(h, "Export keys"), "it is forgotten again", 15_000); await press(h, "Export keys", 50); await press(h, sure, 50);
+  await press(h, "Export keys", 50); await until(() => button(h, sure), "the wallet has signed", 20_000); assert.equal(files.length, n, "nothing is saved yet"); assert.match(text(h), /Whoever has this file has the wallets\./);
+  await until(() => button(h, "Export keys"), "it is forgotten again", 90_000); await press(h, "Export keys", 50); await until(() => button(h, sure), "signed again", 20_000); await press(h, sure, 50);
   assert.equal(files.length, n + 1); for (const w of ws) assert.match(files.at(-1).text, new RegExp(w, "i")); assert.ok(button(h, "Export keys"));
 });
 
@@ -426,7 +426,7 @@ async function launchForm(C, { buy = "", legs = [], pair = "", tax = "", holders
   if (buy) await type(h, "data-ink-pool-buy", buy);
   for (const [i, [w, amount]] of legs.entries()) {
     await press(h, "Add a wallet", 30);
-    all(h).filter((e) => e.props?.placeholder === "0x wallet" && e.props?.maxLength === 42)[i].props.onChange({ target: { value: w } });
+    all(h).filter((e) => e.props?.["data-ink-leg-wallet"] !== undefined)[i].props.onChange({ target: { value: w } });
     all(h).filter((e) => e.props?.["data-ink-wallet-amount"] !== undefined)[i].props.onChange({ target: { value: amount } });
     await pause(20);
   }

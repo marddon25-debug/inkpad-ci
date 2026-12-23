@@ -3,12 +3,13 @@
 // INK's own crash page could not be drawn either (app/error.tsx). Nothing is said about the wallet that is not known here.
 import { useEffect } from "react";
 import { withBase } from "@/lib/basePath";
+import { inkHideSecrets } from "@/lib/inkpad/secrets";
 import { GLASS, InkPlain, MILK } from "./InkPlain";
 
 export function InkLast({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => { // (for the server's log, as InkCrash.tsx)
     try {
-      const text = ["site broke:", error?.name, error?.message, error?.digest].filter(Boolean).join(" ").slice(0, 600);
+      const text = inkHideSecrets(["site broke:", error?.name, error?.message, error?.digest].filter(Boolean).join(" ")).slice(0, 600);
       navigator.sendBeacon?.(withBase("/api/client-error"), new Blob([JSON.stringify({ path: window.location.pathname, text })], { type: "application/json" }));
     } catch { /* the page matters more */ }
   }, [error]);

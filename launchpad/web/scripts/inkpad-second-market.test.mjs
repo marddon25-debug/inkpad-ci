@@ -503,6 +503,8 @@ test("a search that the server could not answer is asked again until it is, and 
   let at = await hook("useInkMarket", (M) => M.useInkSearch("inky")); await pause(500); assert.equal(at.now().busy, true, "it says that nothing was found");
   await until(() => at.now().more?.[0]?.price === 0.0021 && !at.now().busy, "the search is not asked again", 15_000); at.end();
   await skip(3_600_000); price = 0.0099; at = await hook("useInkMarket", (M) => M.useInkSearch("inky")); await until(() => at.now().more?.[0]?.price === 0.0099, "the price of an hour ago", 15_000); at.end();
+  // a private key, or a recovery phrase, is asked of nobody
+  for (const secret of ["7c".repeat(32), `0x${"7C".repeat(32)}`, "abandon ability able about above absent absorb abstract absurd abuse access accident"]) { const n = I.asked.length; at = await hook("useInkMarket", (M) => M.useInkSearch(secret)); await pause(2_000); assert.deepEqual([at.now().busy, at.now().more, I.asked.length - n], [false, null, 0]); at.end(); }
   no = 1e9; at = await hook("useInkMarket", (M) => M.useInkSearch("nothing answers")); await until(() => at.now().failed, "it does not say so", 15_000); assert.equal(at.now().busy, true); at.end();
 });
 

@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { withBase } from "@/lib/basePath";
 import { justLoaded, noteLoading, partMissing, untilBack } from "@/lib/inkpad/parts";
+import { inkHideSecrets } from "@/lib/inkpad/secrets";
 import { InkPageHead } from "./InkPageHead";
 import { GLASS, InkPlain, MILK } from "./InkPlain";
 
@@ -19,7 +20,7 @@ const touched = () => navigator.userActivation?.hasBeenActive ?? true;
 /** For the server's log, as every error a visitor is shown (components/Toast.tsx). */
 function report(e: Broken) {
   try {
-    const text = ["page broke:", e?.name, e?.message, e?.digest].filter(Boolean).join(" ").slice(0, 600);
+    const text = inkHideSecrets(["page broke:", e?.name, e?.message, e?.digest].filter(Boolean).join(" ")).slice(0, 600);
     navigator.sendBeacon?.(withBase("/api/client-error"), new Blob([JSON.stringify({ path: window.location.pathname, text })], { type: "application/json" }));
   } catch { /* the page matters more */ }
 }

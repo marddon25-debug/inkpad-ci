@@ -26,7 +26,7 @@ async function launchForm(C, { buy = "", legs = [], pair = "", tax = "", holders
   if (buy) await type(h, "data-ink-pool-buy", buy);
   for (const [i, [w, amount]] of legs.entries()) {
     await press(h, "Add a wallet", 30);
-    const [wallets, amounts] = ["0x wallet", undefined].map((p) => all(h).filter((e) => (p ? e.props?.placeholder === p && e.props?.maxLength === 42 : e.props?.["data-ink-wallet-amount"] !== undefined)));
+    const [wallets, amounts] = ["data-ink-leg-wallet", "data-ink-wallet-amount"].map((p) => all(h).filter((e) => e.props?.[p] !== undefined));
     wallets[i].props.onChange({ target: { value: w } }); amounts[i].props.onChange({ target: { value: amount } });
     await pause(20);
   }
@@ -375,8 +375,8 @@ test("Bundler: a wallet that signs the same text differently each time is refuse
   leave(h); store.clear(); wallet.asked = [];
   // steady: asked twice in a browser that has not seen it, once afterwards
   wallet.sign = () => signs("7");
-  h = await unlocked(await bundler()); const mine = await listOf(h); assert.equal(asked("sign").length, 2); leave(h);
-  h = await unlocked(await bundler()); assert.deepEqual(await listOf(h), mine); assert.equal(asked("sign").length, 3); leave(h);
+  h = await unlocked(await bundler()); assert.equal(asked("sign").length, 2); const mine = await listOf(h); leave(h); const n = asked("sign").length;
+  h = await unlocked(await bundler()); assert.equal(asked("sign").length, n + 1); assert.deepEqual(await listOf(h), mine); leave(h);
   // the last byte written the other way is the same signature
   wallet.sign = () => signs("7", "00");
   h = await unlocked(await bundler()); assert.deepEqual(await listOf(h), mine, "the same wallets"); leave(h);
@@ -980,7 +980,7 @@ test("Buyback: without an answer it says so and stays shut: a second press would
 // ── The low ones, and the words ─────────────────────────────────────────────────────────────────────────────────────
 test("Launch: a wallet that cannot be paid is refused by name while the form is filled in, before the wallet is asked (CONTRACTS-10)", async () => {
   const C = await makeInk(); C.setEth(ME, 10n * E);
-  const h = await launchForm(C, { tax: "2", buy: "0.05", legs: [[who(1), "0.02"], [TOKEN, "0.03"]] }), second = all(h).filter((e) => e.props?.maxLength === 42 && e.props?.placeholder === "0x wallet")[1];
+  const h = await launchForm(C, { tax: "2", buy: "0.05", legs: [[who(1), "0.02"], [TOKEN, "0.03"]] }), second = all(h).filter((e) => e.props?.["data-ink-leg-wallet"] !== undefined)[1];
   await until(() => /Wallet 2 cannot be paid: it is a contract that turns ETH back\. Use another wallet\./.test(text(h)), () => text(h).slice(-700), 5_000);
   assert.equal(button(h, LAUNCH).props.disabled, true);
   second.props.onChange({ target: { value: who(2) } });

@@ -2,13 +2,14 @@
 
 // INK Launcher's bundler: the shared multi-chain bundle desk (components/bundle/MultiChainBundle.tsx), fixed to Ink.
 // The desk makes its wallets in the browser from one signature of the connected wallet; no server holds a key.
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useAccount } from "wagmi";
 import type { TokenSummary } from "@/components/TokenCard";
 import { InkPageHead } from "@/components/inkpad/InkPageHead";
 import { bundleable, launchedBy } from "@/lib/inkpad/deployer";
+import { inkDeskLoaded } from "@/lib/inkpad/ownPage";
 import { INKPAD } from "@/lib/inkpad/site";
 import { part } from "@/lib/inkpad/parts";
 import { Skeleton } from "@/components/ui";
@@ -21,6 +22,8 @@ const inDesk = (address: string) => `/ink/bundle?token=${address}`;
 export function InkBundle() {
   const asked = useSearchParams().get("token") ?? "";
   const initialToken = /^0x[0-9a-fA-F]{40}$/.test(asked) ? asked : undefined;
+  // (never inside the document of another page, whichever way led here: lib/inkpad/ownPage.ts)
+  useLayoutEffect(() => { if (!inkDeskLoaded()) window.location.reload(); }, []);
   const { address: me } = useAccount();
   // (a creator comes here for his own token: it stands first)
   const mine = useCallback((t: TokenSummary) => !!me && bundleable(t) && launchedBy([t], me).length > 0, [me]);

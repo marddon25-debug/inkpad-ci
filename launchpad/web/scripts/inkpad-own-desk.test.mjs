@@ -42,7 +42,7 @@ test("wallets brought in before anything was unlocked: the desk opens with just 
   await press(h, "data-ink-own-open", 20); await type(h, "data-ink-own-keys", keys.join("\n")); assert.equal(text(at(h, "data-ink-own-go")), "Import 3 wallets");
   await press(h, "data-ink-own-go", 50); await until(() => listOf(h).length, () => text(h).slice(-600), 60_000); await free(h);
   assert.equal(signed() - n, 2, "the first time in a browser it signs twice, as for the other wallets"); assert.deepEqual(listOf(h), names(keys)); assert.equal(marked(h), 3); assert.equal(say(h, "data-ink-own-said"), "3 wallets imported.");
-  assert.equal(at(h, "data-ink-own-keys"), undefined, "the field with the keys is closed, and empty when it opens again"); await press(h, "data-ink-own-open", 20); assert.equal(at(h, "data-ink-own-keys").props.value, ""); await press(h, "data-ink-own-open", 20);
+  assert.equal(at(h, "data-ink-own-keys"), undefined, "the field is closed, and nothing waits in it when it opens again"); await press(h, "data-ink-own-open", 20); assert.equal(at(h, "data-ink-own-keys").props.value, ""); assert.equal(at(h, "data-ink-own-held"), undefined); await press(h, "data-ink-own-open", 20);
   const ws = listOf(h), fees = C.eth(FEES); await fill(C, h, ws, E / 2n);
   await buy(h, "0.1"); assert.deepEqual(ws.map((w) => C.tok(w) / E), ws.map(() => 99_000n), results(h).join(" / ")); assert.equal(C.eth(FEES) - fees, 3n * (E / 1_000n), "1%, as for every wallet of a bundle");
   await sell(h, 50); assert.deepEqual(ws.map((w) => C.tok(w) / E), ws.map(() => 49_500n), results(h).join(" / ")); await calm(); assert.deepEqual([...new Set(C.sent.map((t) => low(t.from)))].sort(), ws.map(low).sort(), "each pays and signs for itself");
@@ -68,7 +68,7 @@ test("on another token's desk they are offered, and come with one press", async 
 });
 
 test("the numbered wallets' own file, brought back: nothing is listed twice", async () => {
-  await makeInk(); const h = await unlocked(await bundler(), 3), ws = listOf(h), n = files.length; await press(h, "Export keys", 20); await press(h, "Save the keys"); await until(() => files.length > n, "the file", 20_000);
+  await makeInk(); const h = await unlocked(await bundler(), 3), ws = listOf(h), n = files.length; await press(h, "Export keys", 20); await until(() => button(h, "Save the keys"), "the signature", 20_000); await press(h, "Save the keys"); await until(() => files.length > n, "the file", 20_000);
   await bring(h, files.at(-1).text); await free(h); assert.deepEqual(listOf(h), ws); assert.equal(say(h, "data-ink-own-said"), "3 were here already."); assert.equal(at(h, "data-ink-own-use"), undefined);
   await bring(h, [keyOf(0x28), files.at(-1).text].join("\n")); await free(h); assert.deepEqual(listOf(h), [...ws, privateKeyToAddress(keyOf(0x28))]); assert.equal(say(h, "data-ink-own-said"), "1 wallet imported. 3 were here already.");
   // put away, a wallet with two names is away under both
@@ -101,14 +101,39 @@ test("what cannot be taken is said at the field: a phrase does not stay in it, a
   await makeInk(); const h = await unlocked(await bundler(), 1), n = signed(), field = () => at(h, "data-ink-own-keys").props.value; await press(h, "data-ink-own-open", 20);
   await type(h, "data-ink-own-keys", "abandon ability able about above absent absorb abstract absurd abuse access accident"); assert.equal(field(), ""); assert.match(say(h, "data-ink-own-no"), /^Recovery phrases are not taken here/); assert.ok(at(h, "data-ink-own-go").props.disabled);
   await type(h, "data-ink-own-keys", who(3)); assert.match(say(h, "data-ink-own-no"), /^These are addresses/); await type(h, "data-ink-own-keys", keyOf(7).slice(0, 60)); assert.match(say(h, "data-ink-own-no"), /^Line 1: not a private key/);
-  setAccount(privateKeyToAddress(keyOf(0x7d))); await pause(300); await unlocked(h, 1); await press(h, "data-ink-own-open", 20).catch(() => {}); if (!at(h, "data-ink-own-keys")) await press(h, "data-ink-own-open", 20); assert.equal(field(), "", "what was typed for one address is not another one's");
-  await type(h, "data-ink-own-keys", keyOf(0x7d)); await press(h, "data-ink-own-go", 50); await until(() => at(h, "data-ink-own-said"), "an answer", 20_000); assert.equal(say(h, "data-ink-own-said"), "The wallet you are connected with was left out."); assert.equal(listOf(h).length, 1); assert.ok(field(), "the text stays, to be put right"); assert.ok(signed() >= n);
+  setAccount(privateKeyToAddress(keyOf(0x7d))); await pause(300); await unlocked(h, 1); await press(h, "data-ink-own-open", 20).catch(() => {}); if (!at(h, "data-ink-own-keys")) await press(h, "data-ink-own-open", 20); assert.equal(field(), "", "what was typed for one address is not another one's"); assert.equal(at(h, "data-ink-own-held"), undefined);
+  await type(h, "data-ink-own-keys", keyOf(0x7d)); await press(h, "data-ink-own-go", 50); await until(() => at(h, "data-ink-own-said"), "an answer", 20_000); assert.equal(say(h, "data-ink-own-said"), "The wallet you are connected with was left out."); assert.equal(listOf(h).length, 1); assert.equal(at(h, "data-ink-own-held").props["data-ink-own-held"], 1, "the key waits, to be put right"); await press(h, "data-ink-own-drop", 20); assert.equal(at(h, "data-ink-own-held"), undefined); assert.ok(signed() >= n);
 });
 
-test("refused in the wallet: nothing is imported, the text stays, and the next press asks again", async () => {
+test("refused in the wallet: nothing is imported, the keys wait, and the next press asks again", async () => {
   await makeInk(); const h = await bundler(), keys = mine(0x8e); wallet.sign = () => { throw WORLD.refused(); };
-  try { await bring(h, keys[0]); assert.equal(at(h, "data-ink-own-said").props.role, "alert"); assert.deepEqual(listOf(h), []); assert.equal(at(h, "data-ink-own-keys").props.value, keys[0]); assert.ok(![...store.keys()].some((k) => k.startsWith("ink:bundle:own"))); } finally { wallet.sign = null; }
+  try { await bring(h, keys[0]); assert.equal(at(h, "data-ink-own-said").props.role, "alert"); assert.deepEqual(listOf(h), []); assert.equal(at(h, "data-ink-own-keys").props.value, ""); assert.equal(say(h, "data-ink-own-held"), "1 key read, not saved yet.Clear"); assert.ok(![...store.keys()].some((k) => k.startsWith("ink:bundle:own"))); } finally { wallet.sign = null; }
   await press(h, "data-ink-own-go", 50); await until(() => listOf(h).length === 1, () => text(h).slice(-600), 60_000); assert.deepEqual(listOf(h), names(keys)); assert.deepEqual(toasts.filter((t) => t.includes(keys[0].slice(2, 20))), [], "no message has a key in it");
+});
+
+test("no key ever stands in the field: what is pasted, dropped, typed or read from a file waits in the page's memory, for a while", async () => {
+  await makeInk(); const h = await bundler(), keys = mine(0x91, 0x92, 0x93, 0x94, 0x95), box = () => at(h, "data-ink-own-keys"), held = () => at(h, "data-ink-own-held")?.props["data-ink-own-held"] ?? 0, take = (t) => ({ prevented: 0, preventDefault() { this.prevented++; }, clipboardData: { getData: () => t }, dataTransfer: { getData: () => t, files: [] } });
+  await press(h, "data-ink-own-open", 20); let e = take(`${keys[0]}\n${keys[1]}`); box().props.onPaste(e); await pause(20); assert.equal(e.prevented, 1, "the browser does not put it into the field"); assert.equal(held(), 2); assert.equal(box().props.value, "");
+  // more of them, some again, and a line that is none
+  e = take([keys[1], keys[4].slice(0, 60), keys[2]].join("\n")); box().props.onPaste(e); await pause(20); assert.equal(held(), 3); assert.equal(say(h, "data-ink-own-no"), "Line 2: not a private key."); assert.equal(text(at(h, "data-ink-own-go")), "Import 3 wallets");
+  e = take(keys[3]); box().props.onDrop(e); await pause(20); assert.equal(e.prevented, 1); assert.equal(held(), 4); assert.equal(at(h, "data-ink-own-no"), undefined);
+  // typed by hand: it stands there until it is whole, and no longer
+  for (const i of [1, 2, 20, 40, 60, 63, 64, 65, 66]) { await type(h, "data-ink-own-keys", keys[4].slice(0, i)); assert.equal(box().props.value, i < 66 ? keys[4].slice(0, i) : ""); } assert.equal(held(), 5);
+  await press(h, "data-ink-own-drop", 20); assert.equal(held(), 0); assert.ok(at(h, "data-ink-own-go").props.disabled);
+  // closed: gone
+  box().props.onPaste(take(keys[0])); await pause(20); assert.equal(held(), 1); await press(h, "data-ink-own-open", 20); await press(h, "data-ink-own-open", 20); assert.equal(held(), 0);
+  // a file, and ten minutes without an import
+  at(h, "data-ink-own-file").props.onChange({ target: { files: [new Blob([keys.slice(0, 2).join("\n")])], value: "x" } }); await until(() => held() === 2, "the file is read", 5_000); await until(() => !held(), "they are let go of", 700_000);
+  assert.ok(![...store.values()].join(" ").includes("0091".repeat(3))); assert.deepEqual(toasts.filter((t) => /0091|0092/.test(t)), []);
+});
+
+test("after an import the page offers to empty the clipboard, or says that the file still has the keys", async () => {
+  const C = await makeInk(), h = await bundler(), put = []; assert.ok(C); let refuse = false; Object.defineProperty(globalThis.navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { if (refuse) throw new Error("NotAllowedError"); put.push(t); } } });
+  const left = () => at(h, "data-ink-own-left")?.props["data-ink-own-left"], file = (k) => ({ target: { files: [new Blob([k])], value: "x" } });
+  await bring(h, keyOf(0xa1)); await free(h); assert.equal(left(), "clip"); assert.equal(say(h, "data-ink-own-left"), "Clear the clipboardThe keys you copied are still in it."); assert.deepEqual(put, [], "never by itself"); await press(h, "data-ink-own-clip", 50); assert.deepEqual(put, [""]); assert.equal(left(), "gone");
+  await bring(h, keyOf(0xa2)); await free(h); refuse = true; await press(h, "data-ink-own-clip", 50); assert.equal(left(), "stays"); assert.match(say(h, "data-ink-own-left"), /Copy any other text instead\./);
+  await press(h, "data-ink-own-open", 20); at(h, "data-ink-own-file").props.onChange(file(keyOf(0xa3))); await until(() => at(h, "data-ink-own-held"), "the file is read", 5_000); assert.equal(left(), undefined); await press(h, "data-ink-own-go", 50); await until(() => left(), "said", 30_000); await free(h);
+  assert.equal(say(h, "data-ink-own-left"), "The file still has the keys in it. Keep it somewhere safe."); assert.deepEqual(listOf(h), names(mine(0xa1, 0xa2, 0xa3)));
 });
 
 test("without a wallet, and with the earlier wallets, nothing can be imported", async () => {

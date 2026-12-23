@@ -18,6 +18,7 @@ import { whyOf } from "@/lib/inkpad/bridge/send";
 import { LIST_KEY as KEY } from "@/lib/inkpad/bridge/store";
 import { isRoute, type Refusal, type Route, type Why } from "@/lib/inkpad/bridge/types";
 import { switchTo } from "@/lib/inkpad/bridge/wallet";
+import { inkIsSecret } from "@/lib/inkpad/secrets";
 import { commaOf } from "@/lib/inkpad/typing";
 import { useBook, useClock, useDock, useLooks, useRunner } from "./hooks";
 import { Fact } from "./parts";
@@ -38,8 +39,12 @@ export function Many({ pair, each, owner, walletChain, held, gasHeld, gasNow, pr
   const coin = coinOf(pair.from, pair.coin)!, get = coinOf(pair.to, pair.get)!, chain = chainOf(pair.from)!;
   const [saved, setSaved] = useState({ text: "", group: "" }), all = useBook(), run = useRunner();
   const [note, setNote] = useState(""), [turning, setTurning] = useState(false), [slow, setSlow] = useState(false), [ticked, setTicked] = useState(""), now = useClock(60_000);
-  useEffect(() => { let was: { text?: unknown; group?: unknown } = {}; try { was = JSON.parse(localStorage.getItem(KEY) ?? "{}"); } catch { /* begins empty */ } setSaved({ text: typeof was.text === "string" ? was.text : "", group: typeof was.group === "string" && was.group ? was.group : group() }); }, []);
-  const save = (s: { text: string; group: string }) => { setSaved(s); setNote(""); runner.clear(); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* kept on the page only */ } };
+  useEffect(() => { let was: { text?: unknown; group?: unknown } = {}; try { was = JSON.parse(localStorage.getItem(KEY) ?? "{}"); } catch { /* begins empty */ }
+    const kept = typeof was.text === "string" ? was.text : "", key = inkIsSecret(kept); // (a wallet's key, put here by mistake: not kept a day longer)
+    if (key) try { localStorage.removeItem(KEY); } catch { /* nothing is kept */ }
+    setSaved({ text: key ? "" : kept, group: typeof was.group === "string" && was.group ? was.group : group() });
+  }, []);
+  const save = (s: { text: string; group: string }) => { setSaved(s); setNote(""); runner.clear(); try { localStorage.setItem(KEY, JSON.stringify(inkIsSecret(s.text) ? { ...s, text: "" } : s)); } catch { /* kept on the page only */ } };
   const list = useMemo(() => readList(saved.text, coin, each, commaOf(typeof navigator === "undefined" ? undefined : navigator.language), never), [saved.text, coin, each]);
   const plan: Plan = { group: saved.group, from: pair.from, coin: pair.coin, to: pair.to, get: pair.get, owner: owner ?? NOBODY, rows: list.rows };
   const todo = left(plan, all), total = sum(todo);

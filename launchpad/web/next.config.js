@@ -39,10 +39,45 @@ const STARKPAD_CSP_REPORT_ONLY = [
 const inkOnlyBuild = (served) => served.length === 1 && served[0] === "ink-mainnet";
 /** On INK Launcher's own build every page runs scripts of this site alone: the Bundler and the bulk bridge hold private keys
  *  in the tab. Inline ones stay allowed (Next starts its pages with them), and so does what a wallet's extension or a
- *  worker of the page itself brings. Where a page may send to is not limited: a list too short would cut a wallet off.
+ *  worker of the page itself brings. Where a page may send to is not limited (a list too short would cut a wallet off), but
+ *  for the Bundler: inkKeyPage().
  *  Not in `next dev`, which runs its pages through eval. */
 const inkScripts = () => (process.env.NODE_ENV === "production" && inkOnlyBuild(String(process.env.NEXT_PUBLIC_CHAINS ?? "").split(",").map((k) => k.trim()).filter(Boolean))
   ? "; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: chrome-extension: moz-extension: safari-web-extension:" : "");
+/** INK Launcher's Bundler has the keys of many wallets in its page while it is open, imported ones among them. So on INK's own build
+ *  this one page may also send only where it has to: to this site, to Ink's public nodes (lib/inkpad/nodes.ts, lib/chains.ts), to
+ *  the node a build is given, and to WalletConnect where that is switched on. A script that got in all the same would have nowhere
+ *  to send a key to. The page is opened and left as a document of its own (lib/inkpad/ownPage.ts), so this rule is always in force
+ *  there and never on the others. What a wallet's extension puts into a page stays allowed. Tested in scripts/inkpad-secrets.test.mjs. */
+const EXTENSIONS = "chrome-extension: moz-extension: safari-web-extension:";
+const inkKeyPage = () => {
+  const scripts = inkScripts();
+  if (!scripts) return [];
+  let own = "";
+  try { own = ` ${new URL(process.env.NEXT_PUBLIC_RPC_INK_MAINNET ?? "").origin}`; } catch { /* none given */ }
+  const phone = (process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? "").trim() ? ["walletconnect.com", "walletconnect.org", "reown.com"].map((h) => ` https://*.${h} wss://*.${h}`).join("") : "";
+  return [{
+    source: "/ink/bundle",
+    headers: [{
+      key: "Content-Security-Policy",
+      value: [
+        "default-src 'self'",
+        scripts.slice(2),
+        `style-src 'self' 'unsafe-inline' ${EXTENSIONS}`,
+        `img-src 'self' data: blob: https://cdn.dexscreener.com ${EXTENSIONS}`,
+        `font-src 'self' data: ${EXTENSIONS}`,
+        "worker-src 'self' blob:",
+        `connect-src 'self' https://rpc-gel.inkonchain.com https://rpc-qnd.inkonchain.com https://ink.gateway.tenderly.co https://ink.drpc.org${own}${phone} ${EXTENSIONS}`,
+        `frame-src${phone ? " https://verify.walletconnect.com https://verify.walletconnect.org" : ""} ${EXTENSIONS}`,
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
+        "object-src 'none'",
+        "form-action 'self'",
+        "upgrade-insecure-requests",
+      ].join("; "),
+    }],
+  }];
+};
 /** The API that INK Launcher's pages use, beside its own routes (/api/ink-…) and /api/token/<address>/…. This code also
  *  serves other sites, and their routes (some open to anybody and heavy, some with another site's name in the answer) are
  *  not INK's to answer: on INK's own build everything that is not named here is a plain 404. Whole names: "health" does not
@@ -148,6 +183,7 @@ const nextConfig = {
           ].join("; "),
         }],
       }] : []),
+      ...inkKeyPage(),
       // INK Launcher's own pictures carry a mark of their content in the address (?v=, lib/inkpad/art.ts): a changed picture
       // is a new address, so a browser keeps each one for good instead of asking about it on every visit.
       ...["/ink-icons/:path*", "/ink-stills/:path*"].map((source) => ({ source, has: [{ type: "query", key: "v" }], headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] })),

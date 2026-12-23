@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useState } from "react";
 import { Check, Close, Info } from "./icons";
 import { CoinLogo } from "./CoinLogo";
+import { inkHideSecrets } from "@/lib/inkpad/secrets";
 
 type Kind = "ok" | "err" | "info";
 /** optional coin shown in place of the kind icon (a trade or bridge result): logo, address, chain badge */
@@ -30,7 +31,7 @@ const ICON: Record<Kind, React.ReactNode> = { ok: <Check size={13} />, err: <Clo
 
 function reportClientError(text: string) {
   try {
-    const body = JSON.stringify({ path: location.pathname, text: text.slice(0, 600) });
+    const body = JSON.stringify({ path: location.pathname, text: inkHideSecrets(text).slice(0, 600) }); // (an error can repeat what was typed: a key pasted into the wrong field stays here)
     const url = `${location.pathname.startsWith("/launchpad") ? "/launchpad" : ""}/api/client-error`;
     if (!navigator.sendBeacon?.(url, new Blob([body], { type: "application/json" }))) void fetch(url, { method: "POST", body, keepalive: true, headers: { "content-type": "application/json" } });
   } catch { /* reporting is best effort */ }

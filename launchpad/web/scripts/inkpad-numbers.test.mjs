@@ -503,6 +503,16 @@ test("every page of INK runs this site's scripts alone; the other sites' headers
   const ink = await policy("ink-mainnet", "production", "/:path*"), scripts = ink.split("; ").find((x) => x.startsWith("script-src")) ?? "";
   assert.match(scripts, /^script-src 'self' 'unsafe-inline' /); assert.doesNotMatch(scripts, /https?:|\*|'unsafe-eval'/);
   assert.doesNotMatch(ink, /connect-src|frame-src|child-src|default-src/, "what a wallet talks to is not limited");
+  // The Bundler has the keys of many wallets in its page: it may send to this site and to Ink's nodes, and nowhere else
+  const strict = await policy("ink-mainnet", "production", "/ink/bundle"), rule = (k) => (strict.split("; ").find((x) => x.startsWith(`${k} `)) ?? "").split(" ").slice(1), { INK_EARLY, INK_SPARE } = await import("../lib/inkpad/nodes.ts"), { CHAINS } = await import("../lib/chains.ts");
+  const hosts = (l) => l.filter((x) => /^(https?|wss?):/.test(x)).sort(), nodes = [INK_EARLY, ...INK_SPARE];
+  assert.deepEqual(hosts(rule("connect-src")), [...nodes].sort()); for (const u of JSON.stringify(CHAINS.find((c) => c.key === "ink-mainnet")).match(/https:\/\/[\w.-]*(?:rpc|gateway|drpc)[\w.-]*/g) ?? []) assert.ok(nodes.includes(u), `${u} is one of its nodes`);
+  assert.deepEqual([hosts(rule("img-src")), hosts(rule("style-src")), hosts(rule("font-src")), hosts(rule("frame-src")), hosts(rule("worker-src"))], [["https://cdn.dexscreener.com"], [], [], [], []]);
+  for (const k of ["default-src", "base-uri", "form-action"]) assert.deepEqual(rule(k), ["'self'"], k); for (const k of ["object-src", "frame-ancestors"]) assert.deepEqual(rule(k), ["'none'"], k);
+  assert.ok(strict.includes(scripts), "its scripts are those of every other page"); assert.doesNotMatch(strict, /\*| https?:[ ;]|'unsafe-eval'/, "no host in general");
+  process.env.NEXT_PUBLIC_RPC_INK_MAINNET = "https://own-node.example/v2/some-name?x=1"; env.NEXT_PUBLIC_RPC_INK_MAINNET = process.env.NEXT_PUBLIC_RPC_INK_MAINNET;
+  try { const t = await policy("ink-mainnet", "production", "/ink/bundle"); assert.ok(t.includes(" https://own-node.example ")); assert.ok(!t.includes("some-name"), "the rest of a node's address may be a password"); } finally { delete process.env.NEXT_PUBLIC_RPC_INK_MAINNET; delete env.NEXT_PUBLIC_RPC_INK_MAINNET; }
+  for (const [chains, mode] of [["ink-mainnet", "development"], ["ink-mainnet,base-mainnet", "production"]]) await assert.rejects(policy(chains, mode, "/ink/bundle"), TypeError, "no rule of its own there");
   for (const [chains, mode] of [["ink-mainnet", "development"], ["ink-mainnet,arc-mainnet", "production"], ["", "production"]]) assert.doesNotMatch(await policy(chains, mode, "/:path*"), /script-src/, `${chains} ${mode}`);
 });
 

@@ -642,7 +642,7 @@ export function InkLaunchForm() {
           </div>
           {logoErr && <p className="text-[12px] text-warn" role="alert">{logoErr}</p>}
           <label className="block"><span className={LABEL}>Description <span className="font-normal text-mut">(optional)</span></span>
-            <textarea className="input mt-1 h-20 w-full text-sm" maxLength={INK_DESCRIPTION_MAX} value={d.description} onChange={(e) => set("description", e.target.value)} />
+            <textarea className="input mt-1 h-20 w-full text-sm" data-ink-prose maxLength={INK_DESCRIPTION_MAX} value={d.description} onChange={(e) => set("description", e.target.value)} />
           </label>
           <div role="group" aria-label="Links, at least one">
             <p className={LABEL}>Links <span className="font-normal text-mut">(at least one)</span></p>
@@ -702,7 +702,7 @@ export function InkLaunchForm() {
                 {d.bundle.map((l, i) => (
                   <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_110px_auto]">
                     <label className="col-span-2 block min-w-0 sm:col-span-1"><span className="sr-only">Wallet {i + 1}</span>
-                      <input className="input w-full font-mono text-[12.5px]" autoComplete="off" spellCheck={false} maxLength={42} placeholder="0x wallet" value={l.wallet} onChange={(e) => setLeg(i, { wallet: e.target.value.trim() })} />
+                      <input className="input w-full font-mono text-[12.5px]" autoComplete="off" spellCheck={false} placeholder="0x wallet" data-ink-leg-wallet={i} value={l.wallet} onChange={(e) => setLeg(i, { wallet: e.target.value.trim() })} />
                     </label>
                     <label className="block"><span className="sr-only">{pair ? inkCoinName(pair.symbol) : "Amount"} for wallet {i + 1}</span>
                       <input className="input w-full" inputMode="decimal" autoComplete="off" disabled={!pair} placeholder={pair ? inkCoinName(pair.symbol) : "Amount"} value={l.amountText} onChange={(e) => setLeg(i, { amountText: e.target.value.replace(/[^\d.]/g, "") })} data-ink-wallet-amount />
@@ -765,7 +765,7 @@ export function InkLaunchForm() {
               {d.bundle.map((l, i) => (
                 <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_110px_auto]">
                   <label className="col-span-2 block min-w-0 sm:col-span-1"><span className="sr-only">Wallet {i + 1}</span>
-                    <input className="input w-full font-mono text-[12.5px]" autoComplete="off" spellCheck={false} maxLength={42} placeholder="0x wallet" value={l.wallet} onChange={(e) => setLeg(i, { wallet: e.target.value.trim() })} />
+                    <input className="input w-full font-mono text-[12.5px]" autoComplete="off" spellCheck={false} placeholder="0x wallet" data-ink-leg-wallet={i} value={l.wallet} onChange={(e) => setLeg(i, { wallet: e.target.value.trim() })} />
                   </label>
                   <label className="block"><span className="sr-only">ETH for wallet {i + 1}</span>
                     <input className="input w-full" inputMode="decimal" autoComplete="off" placeholder="ETH" value={l.amountText} onChange={(e) => setLeg(i, { amountText: e.target.value.replace(/[^\d.]/g, "") })} />

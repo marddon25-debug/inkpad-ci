@@ -15,6 +15,7 @@ import { MedalDefs } from "@/components/Medal";
 import { UpdateWatcher } from "@/components/UpdateWatcher";
 import { InkpadTheme } from "@/components/inkpad/InkpadTheme";
 import { InkEarly } from "@/components/inkpad/InkEarly";
+import { InkKeyGuard } from "@/components/inkpad/InkKeyGuard";
 import { inkApi } from "@/components/inkpad/inkChain";
 import { InkNav } from "@/components/inkpad/InkNav";
 import { InkShell } from "@/components/inkpad/InkShell";
@@ -75,6 +76,8 @@ export default function InkpadLayout({ children }: { children: React.ReactNode }
       <BrandProvider value={INKPAD.name}>
         <InkScope>
           <InkShell className={`ink-shell lq ${FACE}`}>
+          {/* (first: what it takes out of a field nothing else on the page gets to see) */}
+          <InkKeyGuard />
           <InkTouch />
           <InkNav />
           {/* the live price line: every token with its logo and market cap */}

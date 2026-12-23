@@ -11,6 +11,7 @@ import { withBase } from "@/lib/basePath";
 import { openRow, queryOf, sortMarket, type MarketRow, type PackedRow, type TokenMarket } from "@/lib/inkpad/market";
 import { INK_EARLY, INK_SPARE, ownNode } from "@/lib/inkpad/nodes";
 import { askAt, askMany, firstNode } from "@/lib/inkpad/swap/ask";
+import { inkIsSecret } from "@/lib/inkpad/secrets";
 import { readBack } from "@/lib/inkpad/swap/history";
 import { routeId, type Route } from "@/lib/inkpad/swap/route";
 import { together, type Market, type Row } from "@/lib/inkpad/swap/rows";
@@ -77,7 +78,8 @@ const found = new Map<string, { at: number; rows: MarketRow[] }>(), WAIT_MS = 18
  *  then: whatever of it does not match is sorted out by the page. One that did not come is asked for again; `failed`: that
  *  has happened twice. */
 export function useInkSearch(q: string): { more: MarketRow[] | null; busy: boolean; failed: boolean } {
-  const text = queryOf(q), [got, setGot] = useState<{ q: string; rows: MarketRow[] | null }>({ q: "", rows: null }), [failed, setFailed] = useState("");
+  // (a private key or a recovery phrase is nothing to ask a server about)
+  const text = inkIsSecret(q) ? "" : queryOf(q), [got, setGot] = useState<{ q: string; rows: MarketRow[] | null }>({ q: "", rows: null }), [failed, setFailed] = useState("");
   useEffect(() => {
     if (!text) return;
     const known = found.get(text);

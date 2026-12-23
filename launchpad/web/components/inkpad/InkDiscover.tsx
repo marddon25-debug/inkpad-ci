@@ -13,6 +13,7 @@ import { fmtBps, shortAddr } from "@/lib/format";
 import { ageShort } from "@/lib/tokenStats";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import { INK_SORTS, inkCreated, inkFilter, inkProgressPct, inkSort, type InkSort } from "@/lib/inkpad/board";
+import { inkIsSecret } from "@/lib/inkpad/secrets";
 import { InkChange, InkChip, InkProgress } from "./inkBits";
 import { InkLine, InkSpin, capOf, changeOf, holdersOf, useInkTokens, volOf } from "./InkToken";
 
@@ -158,7 +159,7 @@ export function InkDiscover({ title }: { title?: React.ReactNode }) {
             // (this list holds what was launched here; the terminal has every token on Ink and opens any address)
             <div className="grid justify-items-center gap-4 px-4 py-10 text-center" data-ink-elsewhere>
               <p className="lq-soft text-[15px]">No token launched here matches.</p>
-              <Link href={`${INKPAD.home}/terminal?${/^0x[0-9a-f]{40}$/i.test(q.trim()) ? "t" : "q"}=${encodeURIComponent(q.trim().toLowerCase())}`} prefetch={false} className="lq-btn lq-btn-glass">Look on all of {INKPAD.chainLabel} <ArrowRight size={17} aria-hidden /></Link>
+              {inkIsSecret(q) ? null : <Link href={`${INKPAD.home}/terminal?${/^0x[0-9a-f]{40}$/i.test(q.trim()) ? "t" : "q"}=${encodeURIComponent(q.trim().toLowerCase())}`} prefetch={false} className="lq-btn lq-btn-glass">Look on all of {INKPAD.chainLabel} <ArrowRight size={17} aria-hidden /></Link>}
             </div>
           ) : view === "grid" ? (
             <div className="lq-tokens" data-ink-cards>{list.slice(0, shown).map((t, i) => <Card key={t.address} t={t} i={i} now={now} />)}</div>

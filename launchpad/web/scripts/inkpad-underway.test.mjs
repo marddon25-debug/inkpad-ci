@@ -24,7 +24,7 @@ async function form(C, { buy = "0.1", legs = [] } = {}) {
   if (buy) await type(h, "data-ink-pool-buy", buy);
   for (const [i, [w, amount]] of legs.entries()) {
     await press(h, "Add a wallet", 30);
-    const [wallets, amounts] = ["0x wallet", undefined].map((p) => all(h).filter((e) => (p ? e.props?.placeholder === p && e.props?.maxLength === 42 : e.props?.["data-ink-wallet-amount"] !== undefined)));
+    const [wallets, amounts] = ["data-ink-leg-wallet", "data-ink-wallet-amount"].map((p) => all(h).filter((e) => e.props?.[p] !== undefined));
     wallets[i].props.onChange({ target: { value: w } }); amounts[i].props.onChange({ target: { value: amount } }); await pause(20);
   }
   return h;

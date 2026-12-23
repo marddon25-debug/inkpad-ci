@@ -42,6 +42,12 @@ const placeOf = (owner: string, text: string) => `${owner.toLowerCase()}:${kecca
  *  visitor's own wallets are locked with (./ownWallets.ts). null: it has not been asked for yet. */
 export const inkSeedAtHand = (owner: string, text: string): Hex | null => opened.get(placeOf(owner, text))?.seed ?? null;
 
+/** The wallet signs the text once more, before keys leave the page in a file: a page somebody left open does not hand them out. */
+export async function inkSignAgain(owner: string, text: string): Promise<void> {
+  const had = opened.get(placeOf(owner, text)), now = inkSeedOf(await signMessage(wagmiConfig, { account: owner as Hex, message: text }));
+  if (!had || had.seed !== now.seed) throw new Error(NOT_THE_SAME);
+}
+
 /** The seed of one token's bundle wallets, unlocked once per page. `list`: the key this browser keeps that token's list of
  *  wallets under. `held`: whether the wallets of a seed hold anything on the chain; it throws when that could not be read, and
  *  then nothing is opened. `asking`: which signature of how many the wallet is asked for. */
