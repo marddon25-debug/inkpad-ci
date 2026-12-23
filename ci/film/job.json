@@ -1,0 +1,1 @@
+[{"name": "hq", "on": "ubuntu-latest", "angle": "gl-egl", "run": "stills h 30.5,33.7333,38.4,38.5 1 18 2 960"}, {"name": "vq", "on": "ubuntu-latest", "angle": "gl-egl", "run": "stills v 30.4,36.7,37.3,37.6,38.2333,38.3,38.5 1 18 4 480"}]
