@@ -25,7 +25,8 @@ export interface InkPadFacts {
   launchTaxCapBps: number | null;
   launchTaxMaxSec: number | null;
   minLockSec: number | null;
-  /** the platform's share of every creator tax as the locker holds it now (its owner can change it, at most 5000) */
+  /** the platform's share of every creator tax as the locker holds it now (its owner can change it, at most 5000, and can name
+   *  another receiver for a token's whole tax) */
   creatorTaxPlatformBps: number | null;
   /** the share of every new token's supply the pad hands the platform at launch (PlatformSupply.platformSupplyBps) */
   platformSupplyBps: number | null;

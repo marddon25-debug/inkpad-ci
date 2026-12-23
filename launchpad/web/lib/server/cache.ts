@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { KV_ENABLED, kvLoad, kvSave } from "./kv";
 import { isLeader } from "./leader";
 import { behind } from "./behind";
+import { shared } from "../within";
 
 /**
  * Shared server-side primitives. These three were each hand-rolled in 3-7 modules with
@@ -116,7 +117,7 @@ export function swrCache<A extends unknown[], R>(
     const run = () => {
       let p = inflight.get(key);
       if (!p) {
-        p = compute(key, ...args)
+        p = shared(compute(key, ...args)
           .then((data) => {
             const thin = !!weak && weak(data);
             const had = cache.get(key);
@@ -128,7 +129,7 @@ export function swrCache<A extends unknown[], R>(
             }
             writeKv(key, data);
             return data;
-          })
+          }))
           .finally(() => inflight.delete(key));
         inflight.set(key, p);
       }

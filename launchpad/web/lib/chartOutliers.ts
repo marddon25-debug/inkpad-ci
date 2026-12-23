@@ -35,6 +35,18 @@ function offAt(vals: readonly number[], i: number, p: number, x: number, w: numb
   return false;
 }
 
+/** INK Launcher's build (lib/inkpad/site.ts INKPAD_SITE; asked here again because this file stays import-free: its test loads
+ *  it directly). There the candles are made of the token's own landed trades, so a far-off one is the crash or the take-off
+ *  itself and is drawn. Only a single candle between two that agree is taken for a stray print, and only a wick a thousand
+ *  times off for a swap that ran out of a thin range. */
+const INK = (process.env.NEXT_PUBLIC_CHAINS ?? "").trim() === "ink-mainnet";
+const INK_WICK_X = 1_000;
+function strayAt(vals: readonly number[], i: number, p: number, x: number): boolean {
+  const b = side(vals, i, 1, -1)[0] ?? 0, a = side(vals, i, 1, 1)[0] ?? 0;
+  if (!(a > 0 && b > 0 && p > 0) || a > b * 1.5 || b > a * 1.5) return false;
+  return p > Math.max(a, b) * x || p < Math.min(a, b) / x;
+}
+
 /** Which prices sit more than `x` times off the prices around them (time order). */
 export function outlierFlags(prices: readonly number[], x = OUTLIER_X, w = 10): boolean[] {
   return prices.map((p, i) => offAt(prices, i, p, x, w));
@@ -52,8 +64,8 @@ export function clampOutlierCandles<C extends OCandle>(cs: readonly C[], x = OUT
   let prev = 0;
   for (let i = 0; i < out.length; i++) {
     const c = out[i];
-    const off = (p: number) => offAt(closes, i, p, x, w);
-    if (off(c.close)) {
+    const off = (p: number) => (INK ? strayAt(closes, i, p, INK_WICK_X) : offAt(closes, i, p, x, w));
+    if (INK ? strayAt(closes, i, c.close, x) : off(c.close)) {
       const b = side(closes, i, w, -1);
       const p = prev > 0 ? prev : b.length ? median(b) : median(side(closes, i, w, 1));
       Object.assign(c, { open: p, high: p, low: p, close: p });

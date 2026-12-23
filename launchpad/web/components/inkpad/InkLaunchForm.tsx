@@ -8,26 +8,26 @@
 // lib/inkpad/launch.ts (tested offline in scripts/inkpad-launch.test.mjs and driven on an Ink mainnet fork by ci/inkpad-e2e.mjs).
 // The token is shown as launched only after its transaction's receipt came back with the Launched event.
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useAccount } from "wagmi";
-import { getAddress, type Address } from "viem";
+import { getAddress, type Address, type Hex, type TransactionReceipt } from "viem";
 import clsx from "clsx";
 import { InkCoin } from "./InkCoin";
 import { InkSpin } from "./InkToken";
 import { inkCoinName, inkCoinToUsdText, inkCoinUsdRef, inkUsdToCoinText } from "@/lib/inkpad/coins";
-import { launchAndBuyClient, launchAndBuyV3Client, launchClient, launchCurveAndBuyClient, launchCurveClient } from "@/lib/client/exec";
-import { explainWriteError } from "@/lib/client/arcSwap";
+import { loadArcSwap, loadExec } from "@/lib/client/tradeConsts";
 import { simulateBundle } from "@/lib/client/curveSim";
 import { inkCopy } from "@/lib/inkpad/copy";
 import { inkLogoFromFile } from "@/lib/inkpad/logoFile";
 import { formatWei, DEFAULT_CURVE_VIRTUAL_BASE } from "@/lib/curveCustom";
-import { fmtBps, fmtPct, fmtUsdCompact, shortAddr } from "@/lib/format";
+import { fmtBps, fmtPct, fmtUsdCompact, fmtWei, shortAddr } from "@/lib/format";
 import { quotesFor, v2DexName } from "@/lib/chains";
 import { capUnitFor, formatCap } from "@/lib/capUnits";
 import { inkCreatorTaxNote, inkPoolVenue } from "@/lib/inkpad/venue";
 import { liveUsd, useNativeUsd } from "@/components/dev/devUi";
 import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
-import { CaretDown, Check, Copy, ImagePlus } from "@/components/icons";
+import { CaretDown, Check, Close, Copy, ImagePlus } from "@/components/icons";
 import { INKPAD, inkTokenHref } from "@/lib/inkpad/site";
 import {
   INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkNeeds, inkWei,
@@ -35,19 +35,41 @@ import {
 } from "@/lib/inkpad/launch";
 import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, inkBuyForShare, inkShareOfBuy, inkTidyAmount, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
 import { INK_DEV_SHARE_BPS, inkDevShareBps } from "@/lib/inkpad/devShare";
-import { inkKeptAtLaunch, inkSendShares, inkSharePlan } from "./inkDistribute";
+import { InkLate } from "./InkLate";
+import { InkPairWith } from "./InkPairWith";
+import { useInkPurse } from "./useInkPurse";
 import { useTradeStep } from "./useTradeStep";
-import { inkTellRoute } from "@/lib/inkpad/oneStepClient";
-import { newTrade } from "@/lib/inkpad/tradeStep";
+import { inkBlock, inkLookFor, inkOutcome, inkRefused, inkUnnamed } from "@/lib/inkpad/sent";
+import { inkUnpayable } from "@/lib/inkpad/payable";
+import { isNotSeenYet, TurnedBack } from "@/lib/inkpad/swap/receipt";
+import { newTrade, tellPlan, type Step } from "@/lib/inkpad/tradeStep";
+import { inkUnwrapAmount } from "@/lib/inkpad/unwrap";
+import { inkKeepLaunch, inkKeptLaunches, inkLaunchFound, type InkUnderway } from "@/lib/inkpad/underway";
 import type { InkSharePlan } from "@/lib/inkpad/pool";
 import { inkChain, inkTxUrl } from "./inkChain";
 import { useInkPadFacts, inkLimitsFrom } from "./useInkPad";
+
+const InkLaunchedShare = dynamic(() => import("./InkShareBuys").then((m) => m.InkLaunchedShare), { ssr: false });
+const InkUnwrap = dynamic(() => import("./InkUnwrap").then((m) => m.InkUnwrap), { ssr: false });
+/** What only sending needs. It is no part of the page's start: it is fetched once the form stands, and one that did not come is
+ *  asked for again at the next need. */
+const loadSending = async () => {
+  const [exec, { explainWriteError }, hand, { inkTellRoute }] = await Promise.all([loadExec(), loadArcSwap(), import("./inkDistribute"), import("@/lib/inkpad/oneStepClient")]);
+  return { exec, explainWriteError, hand, inkTellRoute };
+};
+const NOT_LOADED = "The page could not load what a launch needs. Check your connection, then press again.";
+/** Stays in the wallet when all of it is meant for the first buys: a launch and what comes before it cost a small part of this. */
+const LAUNCH_GAS = 100_000_000_000_000n;
+const nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Ink has said what became of it: turned back, or another transaction went in its place. */
+const over = (e: unknown) => isNotSeenYet(e) || (e as Error | null)?.name === "TurnedBack";
 
 const SECTION = "card space-y-4 p-5 sm:p-6";
 const STEP = "ink-step grid h-8 w-8 shrink-0 place-items-center rounded-full text-[13.5px] font-extrabold";
 const LABEL = "block text-[12.5px] font-medium text-fg/90";
 const HINT = "mt-1 text-[11.5px] leading-relaxed text-mut";
 
+const sameAddress = (a: string | undefined, b: string | undefined) => !!a && a.toLowerCase() === b?.toLowerCase();
 const eth = (w: bigint) => Number(formatWei(w));
 const ethText = (w: bigint) => `${eth(w).toLocaleString("en-US", { maximumFractionDigits: 6 })} ETH`;
 
@@ -83,13 +105,25 @@ function Head({ n, title, note }: { n: number; title: string; note?: string }) {
 function Row({ k, v, title }: { k: string; v: React.ReactNode; title?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 text-[13px]" title={title}>
-      <dt className="text-mut">{k}</dt>
-      <dd className="num min-w-0 truncate text-right font-semibold text-fg">{v}</dd>
+      <dt className="min-w-0 text-mut">{k}</dt>
+      <dd className="num max-w-[75%] shrink-0 truncate text-right font-semibold text-fg">{v}</dd>
     </div>
   );
 }
 
-type Done = { token: Address; txHash: `0x${string}`; logoStripped: boolean; symbol: string; sentTo?: number; sendTx?: `0x${string}`; sendProblem?: string; plan?: InkSharePlan; owner?: Address; sending?: boolean; kept?: bigint };
+type Done = {
+  token: Address; txHash: Hex; logoStripped: boolean; symbol: string; kept?: bigint;
+  /** paired with another coin than ETH: the Bundler does not trade it */
+  otherPair?: boolean;
+  sentTo?: number; sendTx?: Hex | null; sendProblem?: string; plan?: InkSharePlan; owner?: Address; sending?: boolean;
+  /** the hand-over is on its way, and Ink has not answered for a while */
+  late?: Hex | null;
+  /** the shares are not in the creator's wallet any more: nothing is offered to be sent again */
+  gone?: boolean;
+  /** holders share the creator tax: that the tax of buys is theirs too is the launch's last question, or a button */
+  share?: "ask" | "offer";
+};
+const HERE = "The tokens for the other wallets are still in your wallet.", GONE = "The tokens for the other wallets are not in your wallet any more.";
 
 export function InkLaunchForm() {
   const cfg = inkChain();
@@ -104,6 +138,9 @@ export function InkLaunchForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Done | null>(null);
+  const [late, setLate] = useState<Hex | null>(null); // sent, and Ink has not answered for a while
+  const [held, setHeld] = useState(false); // (a launch that was sent before this page was loaded, and is not known yet)
+  const running = useRef(false);
   const says = useTradeStep(busy || !!done?.sending, "Getting ready…"); // what the launch waits for, on its button
   const [addrCopied, setAddrCopied] = useState(false);
   // the launch button is at the end of a long form: once it has landed, bring the result to the top of the screen
@@ -162,16 +199,30 @@ export function InkLaunchForm() {
 
   const me = address ?? "";
   const isPool = market === "pool";
-  const problem = isPool ? inkPoolProblem(d, pool, pair, limits, me) : inkLaunchProblem(d, limits, me);
+  const poolTerms = isPool ? inkPoolPreview(d, pool, pair, limits, me) : null;
+  // the other wallets that the launch pays: whether they can be paid is asked as soon as they are typed
+  const paid = poolTerms ? [...(poolTerms.marketing && poolTerms.taxBps > 0 && poolTerms.marketingBps > 0 ? [{ who: "The marketing wallet", wallet: poolTerms.marketing }] : []), ...poolTerms.legs.map((l, i) => ({ who: `Wallet ${i + 1}`, wallet: l.wallet }))] : [];
+  const paidKey = [pairAddr, ...paid.map((p) => p.wallet)].join(" ");
+  const [unpayable, setUnpayable] = useState({ key: "", why: "" });
+  useEffect(() => {
+    if (!paid.length || !pair) return;
+    let live = true;
+    void inkUnpayable(paid, pair).then((why) => { if (live) setUnpayable({ key: paidKey, why }); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- (`paidKey` is these)
+  }, [paidKey, !pair]);
+  const problem = (isPool ? inkPoolProblem(d, pool, pair, limits, me) : inkLaunchProblem(d, limits, me)) || (unpayable.key === paidKey ? unpayable.why : "");
   const built = problem || isPool ? null : inkLaunchCommon(d, limits, me);
   const poolBuilt = problem || !isPool ? null : inkPoolLaunchArgs(d, pool, pair, limits, me);
-  const poolTerms = isPool ? inkPoolPreview(d, pool, pair, limits, me) : null;
   // The summary's numbers come from the numbers alone, so they show while the token is still unnamed. What is sent is
   // `built`, which exists only once the whole form is valid, and its terms are these same ones (lib/inkpad/launch.ts).
   const terms = inkLaunchPreview(d, limits, me);
   // How much of the supply the opening buy gets, and the buy a chosen share needs: estimates from the pool's own
   // formula (lib/inkpad/pool.ts), shown only once the pad's fee and the platform's share of supply were read.
-  const feeForShare = facts.tokenFeeBps;
+  // (the pool takes the pad's fee and the creator's own tax off every buy, the opening one too)
+  // (a first buy as large as the whole opening is no opening at all: the shares are worked out without it, and one of them takes its place)
+  const opening = poolTerms ?? (isPool && pool.buyText ? inkPoolPreview(d, { ...pool, buyText: "" }, pair, limits, me) : null);
+  const feeForShare = facts.tokenFeeBps === null || !opening ? null : facts.tokenFeeBps + opening.taxBps;
   // what the dev's own launches keep in his wallet (0 for everybody else, and on a pad without that rule): those tokens
   // are not in the pool, so the estimates count them out like the platform's share
   const keptBps = isPool ? inkDevShareBps(cfg?.contracts.launchpad, address) : 0;
@@ -192,18 +243,28 @@ export function InkLaunchForm() {
       setPool((s) => ({ ...s, buyText: "" }));
       return;
     }
-    if (!poolTerms || !pair || !shareKnown) return;
+    if (!opening || !pair || !shareKnown) return;
     // the share is of the whole opening buy, so what the other wallets already spend comes off your own part
-    const raw = inkBuyForShare(poolTerms.capRaw, Number(t) * 100, feeForShare as number, cutForShare as number) - (poolTerms.buyRaw - poolTerms.ownRaw);
+    const raw = inkBuyForShare(opening.capRaw, Number(t) * 100, feeForShare as number, cutForShare as number) - (opening.buyRaw - opening.ownRaw);
     const buy = raw > 0n ? inkTidyAmount(raw, pair.decimals) : pool.buyText;
     setShare({ text: t, buy, filled: raw > 0n, typed });
     if (raw > 0n) setPool((s) => ({ ...s, buyText: buy }));
   };
-  const canShare = !!poolTerms && shareKnown;
+  const canShare = !!opening && shareKnown;
+  // what the wallet can pay the first buys with. (ETH that is wrapped already is used first)
+  const { purse, again: readPurse } = useInkPurse((pair?.address ?? "0x") as Address, pair ? address : undefined);
+  const ethPair = !!pair && sameAddress(pair.address, cfg?.contracts.weth);
+  const money = !purse ? null : ethPair ? purse.eth + purse.weth : purse.held;
+  const lacks = money !== null && !!poolTerms && poolTerms.buyRaw > 0n && poolTerms.buyRaw + (ethPair ? LAUNCH_GAS : 0n) > money;
+  // wrapped ETH that is still there: a launch that was refused half way, or that bought less than was wrapped, leaves it behind
+  const wrapped = purse ? inkUnwrapAmount(purse.weth) : 0n, [unwraps, setUnwraps] = useState(false);
+  useEffect(() => { if (wrapped > 0n) setUnwraps(true); }, [wrapped]);
+  const unwrap = unwraps && cfg && purse && !busy && !done?.sending ? <InkUnwrap chainId={cfg.chainId} weth={cfg.contracts.weth as Address} held={purse.weth} again={readPurse} /> : null;
   // the typed buy in dollars, beside it: only at a price that was read
   const buyUsd = pairUsd > 0 && Number(pool.buyText) > 0 ? fmtUsdCompact(Number(pool.buyText) * pairUsd) : "";
   // the tax and its split, from whichever market is picked
   const split = isPool ? poolTerms : terms;
+  const sharesTax = !!split && split.holdersBps > 0 && split.taxBps > 0;
   const vbTyped = inkWei(d.startText);
   const lowest = limits.minVirtualBase;
   const feeBps = facts.tradeFeeBps;
@@ -247,53 +308,149 @@ export function InkLaunchForm() {
     }
   }
 
+  /** What the page says about shares that were not sent. Where the tokens are is read, not taken for granted: a send may have
+   *  landed although it ended in an error. */
+  async function unsent(d: Done, owner: Address, plan: InkSharePlan | undefined, e?: unknown): Promise<Done> {
+    const { hand, explainWriteError } = await loadSending();
+    const here = !cfg || !plan ? null : inkRefused(e) ? true : await hand.inkStillHeld(cfg.chainId, owner, d.token, plan);
+    const said = e ? explainWriteError(e, cfg?.key ?? "").trim().replace(/([^.!?…])$/, "$1.") : "";
+    const why = [said, here ? HERE : here === false && !/holds fewer of these/.test(said) ? GONE : ""].filter(Boolean).join(" "); // (inkSendGuard's own words say it already)
+    return { ...d, plan, owner, sending: false, late: null, gone: here === false, sendProblem: why || "The tokens for the other wallets were not sent yet." };
+  }
+  /** Hands each other wallet its share of a launch that has landed (shown only after its receipt). `since`: the block of a launch
+   *  that this page has only found again: the hand-over may have been sent already, and the wallet is not asked by itself. */
+  async function finish(done0: Done, owner: Address, got: bigint, own: bigint, legs: readonly { wallet: string; raw: bigint }[], since?: number): Promise<Done> {
+    if (!cfg) return done0;
+    const pad = getAddress(cfg.contracts.launchpad), { hand } = await loadSending();
+    const readKept = async () => (inkDevShareBps(pad, owner) > 0 ? hand.inkKeptAtLaunch(pad, done0.token, owner, done0.txHash) : 0n);
+    if (!legs.length) {
+      const kept = await readKept().catch(() => 0n);
+      return kept > 0n ? { ...done0, kept } : done0;
+    }
+    let plan: InkSharePlan | undefined;
+    const slow = (hash: Hex | null) => { setLate(null); setDone({ ...done0, plan, owner, sending: true, late: hash }); };
+    try {
+      const kept = await readKept(); // never shared out: only the bought tokens are
+      if (kept > 0n) done0 = { ...done0, kept };
+      plan = await hand.inkSharePlan(cfg.chainId, owner, done0.token, own, legs, kept, got);
+      const s = since === undefined ? await hand.inkSendShares(cfg.chainId, owner, done0.token, done0.symbol, plan, { planned: true, late: slow }) : await hand.inkSharesSent(cfg.chainId, owner, done0.token, plan, since, slow);
+      return s ? { ...done0, sentTo: s.wallets, sendTx: s.txHash } : await unsent(done0, owner, plan);
+    } catch (e) {
+      return unsent(done0, owner, plan, e);
+    }
+  }
+
+  /** The result of a launch that was on its way when the page was left, that the wallet gave no answer about, or that it sped up. null:
+   *  there is no such launch. `fresh`: it is this page's own, so nobody was handed anything yet, and it goes on like any other. */
+  async function takeUp(k: InkUnderway, owner: Address, fresh = false): Promise<Done | null> {
+    if (!cfg) return null;
+    const { exec } = await loadSending(), pad = getAddress(cfg.contracts.launchpad), { hash } = k;
+    const look = () => inkLaunchFound(pad, owner, k, (r) => exec.launchedIn(r, owner).symbol);
+    let receipt: TransactionReceipt | null = null, gone: unknown = null;
+    if (hash) receipt = await inkOutcome(hash, { from: owner, count: k.count, onLate: (l) => setLate(l ? hash : null) }).catch((e) => { if (!isNotSeenYet(e)) throw e; gone = e; return null; });
+    receipt ??= fresh || gone ? await inkLookFor(look) : await look();
+    if (!receipt) { if (gone) throw gone; return null; }
+    if (receipt.status !== "success") throw new TurnedBack(receipt.transactionHash, "The launch was turned back on Ink. Only the network fee was spent.");
+    const { token, symbol, tokensOut } = exec.launchedIn(receipt, owner);
+    return finish({ token, txHash: receipt.transactionHash, logoStripped: false, symbol, otherPair: k.otherPair, share: k.share ? (fresh ? "ask" : "offer") : undefined }, owner, tokensOut, BigInt(k.own), k.legs.map((l) => ({ wallet: l.wallet, raw: BigInt(l.raw) })), fresh ? undefined : Number(receipt.blockNumber));
+  }
+
+  // The page was reloaded (or left) while a launch was on its way: what became of it is found out before another one is sent.
+  useEffect(() => {
+    const all = cfg && address && !running.current ? inkKeptLaunches(address) : [];
+    if (!cfg || !address || !all.length) return;
+    let live = true;
+    const owner = getAddress(address), sent = all.find((k) => k.hash);
+    if (sent) { setHeld(true); setLate(sent.hash); }
+    // (a wallet may have named a hash that Ink will never see: after ten minutes the button does not wait for it any more)
+    const open = setTimeout(() => setHeld(false), Math.max(0, (sent?.at ?? 0) + 600_000 - Date.now()));
+    void (async () => {
+      let code: Awaited<ReturnType<typeof loadSending>> | null = null, d: Done | null = null, why = "", known = sent;
+      while (live && !code) code = await loadSending().catch(() => nap(4_000).then(() => null));
+      if (!code) return;
+      const { explainWriteError } = code;
+      if (sent) d = await takeUp(sent, owner).catch((e) => { why = explainWriteError(e, cfg.key); if (!over(e)) known = undefined; return null; });
+      // (the page was gone before the wallet answered, and nobody knows whether it was sent: looked for during two minutes, and before the next launch)
+      else for (const end = Date.now() + 120_000; live && !d && Date.now() < end; await nap(4_000)) for (const k of inkKeptLaunches(owner)) if (live && !d && !running.current && (d = await takeUp(k, owner).catch(() => null))) known = k;
+      if (!live || running.current || (!d && !sent)) return;
+      if (known) inkKeepLaunch(owner, null, known);
+      setLate(null); setHeld(false); setError(why);
+      if (d) setDone(d);
+    })();
+    return () => { live = false; clearTimeout(open); setLate(null); setHeld(false); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- (once for each wallet)
+  }, [cfg, address]);
+
+  // the form is complete: what the launch asks the chain first is asked now
+  const quote = poolBuilt?.args.quote, lpMode = poolBuilt?.args.lpMode;
+  const ready = () => { if (cfg && address && quote && lpMode !== undefined && !running.current) void loadSending().then(({ exec }) => { if (!running.current) exec.readyLaunch(cfg.key, { quote, lpMode }); }, () => { /* the press asks for it again */ }); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- (`ready` is these)
+  useEffect(ready, [cfg, address, quote, lpMode]);
+  useEffect(() => { const t = setTimeout(() => void loadSending().catch(() => { /* the press asks for it again */ }), 300); return () => clearTimeout(t); }, []);
+
   async function launch() {
-    if (!cfg || !(built || poolBuilt) || !address || busy) return;
+    if (!cfg || !(built || poolBuilt) || !address || busy || held) return;
     setBusy(true);
     setError("");
     newTrade();
+    running.current = true;
+    const owner = getAddress(address), mine = { launch: null as InkUnderway | null };
+    const keep = (now: InkUnderway) => { mine.launch = now; inkKeepLaunch(owner, now); };
+    let code: Awaited<ReturnType<typeof loadSending>> | null = null, unknown = false; // (nobody can say yet what became of it)
     try {
+      code = await loadSending();
+      const { exec } = code;
       if (poolBuilt) {
-        const a = poolBuilt.args; // (how many questions the wallet will be asked, for the button's "1 of 3")
-        if (a.baseIn > 0n) await inkTellRoute({ chainId: cfg.chainId, owner: getAddress(address), side: "buy", amount: a.baseIn, coin: getAddress(a.quote || cfg.contracts.weth), spender: getAddress(cfg.contracts.launchpad), then: poolBuilt.terms.legs.length ? ["allow", "trade"] : [] });
-        const r = await launchAndBuyV3Client(cfg.key, poolBuilt.args);
+        const a = poolBuilt.args, { ownRaw, legs } = poolBuilt.terms;
+        // (this token, from before the page was opened or from another tab, and its end was not seen: it is not launched a second time)
+        for (const k of inkKeptLaunches(owner).filter((x) => x.symbol === a.symbol && (!x.hash || Date.now() - x.at < 600_000))) {
+          const was = await takeUp(k, owner).catch((e) => { if (over(e)) inkKeepLaunch(owner, null, k); throw e; });
+          inkKeepLaunch(owner, null, k);
+          if (was) { setDone(was); return; }
+        }
+        const otherPair = !sameAddress(a.quote, cfg.contracts.weth);
+        const shared = a.holdersBps > 0 && a.taxBps > 0;
+        const u = { symbol: a.symbol, otherPair, share: shared, own: String(ownRaw), legs: legs.map((l) => ({ wallet: l.wallet, raw: String(l.raw) })) };
+        const then: Step[] = [...(legs.length ? ["allow", "trade"] as const : []), ...(shared ? ["trade"] as const : [])];
+        const before = Promise.all([
+          paid.length && pair ? inkUnpayable(paid, pair).then((why) => { if (why) throw new Error(why); }) : null,
+          inkBlock().then((since) => keep({ ...u, at: Date.now(), hash: null, count: null, since })),
+          // (how many questions the wallet will be asked, for the button's "1 of 3")
+          a.baseIn > 0n ? code.inkTellRoute({ chainId: cfg.chainId, owner, side: "buy", amount: a.baseIn, coin: getAddress(a.quote || cfg.contracts.weth), spender: getAddress(cfg.contracts.launchpad), then }) : tellPlan(["trade", ...then]),
+        ]).then(() => {});
+        before.catch(() => {}); // (it is said below, when the launch waits for it)
+        const r = await exec.launchAndBuyV3Client(cfg.key, { ...a, before, onLate: setLate, onSent: (hash, count) => { if (mine.launch) keep({ ...mine.launch, hash, count }); } });
         // reached only after the receipt: the launch landed and the pad's Launched event named the token
-        const done0: Done = { token: r.token, txHash: r.txHash, logoStripped: r.logoStripped, symbol: poolBuilt.args.symbol };
-        const legs = poolBuilt.terms.legs;
-        const owner = getAddress(address);
-        const readKept = async () => (inkDevShareBps(cfg.contracts.launchpad, owner) > 0 ? inkKeptAtLaunch(cfg.chainId, getAddress(cfg.contracts.launchpad), r.token, owner, r.txHash) : 0n);
-        if (!legs.length) {
-          const kept = await readKept().catch(() => 0n);
-          setDone(kept > 0n ? { ...done0, kept } : done0);
-          return;
-        }
-        // the launch has landed and bought for everyone; now hand each wallet its share (shown only after its receipt)
-        let plan: InkSharePlan | undefined;
-        try {
-          const kept = await readKept(); // never shared out: only the bought tokens are
-          if (kept > 0n) done0.kept = kept;
-          plan = await inkSharePlan(cfg.chainId, owner, r.token, poolBuilt.terms.ownRaw, legs, kept);
-          const s = await inkSendShares(cfg.chainId, owner, r.token, plan);
-          setDone({ ...done0, sentTo: s.wallets, sendTx: s.txHash });
-        } catch (e) {
-          setDone({ ...done0, plan, owner, sendProblem: `${explainWriteError(e, cfg.key)} The tokens for the other wallets are still in your wallet.` });
-        }
+        setDone(await finish({ token: r.token, txHash: r.txHash, logoStripped: r.logoStripped, symbol: a.symbol, otherPair, share: shared ? "ask" : undefined }, owner, r.tokensOut, ownRaw, legs));
         return;
       }
       if (!built) return;
       const { terms: t, kind, common } = built;
-      const legs = inkBuyLegs(t, getAddress(address));
+      const legs = inkBuyLegs(t, owner);
       const recipients = legs.recipients.map((w) => getAddress(w));
-      const r = kind === "launch" ? await launchClient(cfg.key, { ...common, mode: 1, quote: "" })
-        : kind === "launchCurve" ? await launchCurveClient(cfg.key, { ...common, virtualBase: t.virtualBase })
-          : kind === "launchAndBuy" ? await launchAndBuyClient(cfg.key, { ...common, recipients, amounts: legs.amounts })
-            : await launchCurveAndBuyClient(cfg.key, { ...common, virtualBase: t.virtualBase, recipients, amounts: legs.amounts });
+      const r = kind === "launch" ? await exec.launchClient(cfg.key, { ...common, mode: 1, quote: "" })
+        : kind === "launchCurve" ? await exec.launchCurveClient(cfg.key, { ...common, virtualBase: t.virtualBase })
+          : kind === "launchAndBuy" ? await exec.launchAndBuyClient(cfg.key, { ...common, recipients, amounts: legs.amounts })
+            : await exec.launchCurveAndBuyClient(cfg.key, { ...common, virtualBase: t.virtualBase, recipients, amounts: legs.amounts });
       // reached only after the receipt: the launch landed and the pad's Launched event named the token
       setDone({ ...r, symbol: common.symbol });
     } catch (e) {
-      setError(explainWriteError(e, cfg.key));
+      // An error that is no refusal, and no name of what was sent: a phone's wallet app may have sent it all the same, or do so
+      // yet. One that was sped up in the wallet has landed under another name. Both are looked for at once by the pad's own event,
+      // and what is not there now is looked for again before the next launch.
+      const k = mine.launch, replaced = isNotSeenYet(e);
+      const d = k && (replaced || inkUnnamed(e)) ? await takeUp({ ...k, hash: null }, owner, true).catch(() => null) : null;
+      unknown = !d && !!k && !inkRefused(e) && (!k.hash || replaced);
+      if (unknown && k) keep({ ...k, hash: null });
+      if (d) setDone(d);
+      else setError(code ? code.explainWriteError(e, cfg.key) : NOT_LOADED);
     } finally {
+      // (its result is on the page)
+      if (!unknown) inkKeepLaunch(owner, null, mine.launch);
+      running.current = false;
+      setLate(null);
       setBusy(false);
+      readPurse();
     }
   }
 
@@ -302,14 +459,17 @@ export function InkLaunchForm() {
   // the hand-over again after a rejected or failed step: the same fixed plan, guarded against a second send
   const resend = async () => {
     if (!cfg || !done?.plan || !done.owner || done.sending) return;
-    const d = done;
+    const d = done, plan = done.plan, owner = done.owner;
+    if (!sameAddress(address, owner)) return setDone({ ...d, sendProblem: `Switch your wallet back to ${shortAddr(owner)} first. ${HERE}` });
     setDone({ ...d, sending: true });
     newTrade();
+    const code = await loadSending().catch(() => null);
+    if (!code) return setDone({ ...d, sending: false, sendProblem: `The page could not load what this needs. Check your connection, then press again. ${HERE}` });
     try {
-      const s = await inkSendShares(cfg.chainId, d.owner as Address, d.token, d.plan as InkSharePlan);
+      const s = await code.hand.inkSendShares(cfg.chainId, owner, d.token, d.symbol, plan, { late: (hash) => setDone({ ...d, sending: true, late: hash }) });
       setDone({ ...d, sending: false, sendProblem: undefined, plan: undefined, sentTo: s.wallets, sendTx: s.txHash });
     } catch (e) {
-      setDone({ ...d, sending: false, sendProblem: `${explainWriteError(e, cfg.key)} The tokens for the other wallets are still in your wallet.` });
+      setDone(await unsent(d, owner, plan, e));
     }
   };
 
@@ -328,19 +488,22 @@ export function InkLaunchForm() {
         </p>
         {done.kept ? <p className="num text-[13px] text-fg/90" data-ink-kept>{Number(done.kept / 10n ** 18n).toLocaleString("en-US")} ${done.symbol} ({fmtBps(INK_DEV_SHARE_BPS)} of the supply) stayed in your wallet.</p> : null}
         {done.sentTo ? <p className="text-[13px] text-fg/90" data-ink-sent>Sent to {done.sentTo} other {done.sentTo === 1 ? "wallet" : "wallets"}.</p> : null}
-        {done.sendProblem ? <p className="text-[12.5px] text-warn" role="alert" data-ink-send-problem>{done.sendProblem}</p> : null}
-        {done.sendProblem && done.plan && done.owner ? (
+        {done.sendProblem && !done.sending ? <p className="text-[12.5px] text-warn" role="alert" data-ink-send-problem>{done.sendProblem}</p> : null}
+        <InkLate hash={done.late} />
+        {(done.sendProblem || done.sending) && done.plan && done.owner && !done.gone ? (
           <div className="space-y-2">
             <button type="button" disabled={done.sending} onClick={() => void resend()} className="btn-primary min-h-[44px] px-5 text-[14px]" data-ink-send-retry>
               {done.sending ? says ?? "Getting ready…" : `Send to the ${done.plan.rows.length} ${done.plan.rows.length === 1 ? "wallet" : "wallets"} now`}
             </button>
             <p className="text-[11.5px] leading-relaxed text-mut">Sends each wallet the share fixed at launch. It will not send twice: if tokens have already left your wallet it stops and says so. You can also send them from the Multisender page.</p>
           </div>
-        ) : done.sendProblem ? <p className="text-[11.5px] leading-relaxed text-mut">Send them from the Multisender page.</p> : null}
+        ) : done.sendProblem && !done.gone ? <p className="text-[11.5px] leading-relaxed text-mut">Send them from the Multisender page.</p> : null}
+        {done.share ? <InkLaunchedShare token={done.token} ask={done.share === "ask" && !done.sendProblem && !done.sending} /> : null}
+        {unwrap}
         {done.logoStripped && <p className="text-[12.5px] text-warn">The logo was too large for the launch transaction and was left out. A token&apos;s details cannot be changed after launch.</p>}
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           {href && <Link href={href} prefetch={false} className="btn-primary min-h-[44px] px-5 text-[14px]">Open its page</Link>}
-          <Link href={`${INKPAD.home}/bundle?token=${done.token}`} prefetch={false} className="btn-ghost min-h-[44px] px-5 text-[14px]" data-ink-launched-bundle>Bundle it</Link>
+          {done.otherPair ? null : <Link href={`${INKPAD.home}/bundle?token=${done.token}`} prefetch={false} className="btn-ghost min-h-[44px] px-5 text-[14px]" data-ink-launched-bundle>Bundle it</Link>}
           {tx && <a href={tx} target="_blank" rel="noopener noreferrer" className="btn-ghost min-h-[44px] px-5 text-[14px]">View the transaction</a>}
         </div>
       </div>
@@ -371,7 +534,7 @@ export function InkLaunchForm() {
                 {d.logo ? <img src={d.logo} alt="" width={84} height={84} className="h-full w-full object-cover" /> : <ImagePlus size={24} />}
               </button>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ""; }} />
-              {d.logo && <button type="button" onClick={() => set("logo", "")} className="tap mt-1.5 block w-full text-center text-[11.5px] text-mut hover:text-fg">Remove</button>}
+              {d.logo && <button type="button" onClick={() => set("logo", "")} className="ink-pick mt-2 block w-full" aria-label="Remove the logo">Remove</button>}
               {!d.logo && <span className="mt-1.5 block text-center text-[12.5px] font-medium text-fg/90" aria-hidden>Logo</span>}
             </div>
             <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -400,7 +563,8 @@ export function InkLaunchForm() {
         {isPool && (
           <section className={SECTION} aria-label="Pool" data-ink-pool>
             <Head n={2} title="First buy" />
-            <label className="block"><span className={LABEL}>Your first buy{pair ? ` (${inkCoinName(pair.symbol)})` : ""}</span>
+            <label className="block"><span className="flex items-baseline justify-between gap-3"><span className={LABEL}>Your first buy{pair ? ` (${inkCoinName(pair.symbol)})` : ""}</span>
+              {address && pair ? <span className="num shrink-0 text-[12px] text-mut" title="In your wallet" data-ink-has>{money === null ? "-" : fmtWei(money, pair.decimals, inkCoinName(pair.symbol))}</span> : null}</span>
               <span className="relative mt-1 block">
                 {pair ? <InkCoin address={pair.address} symbol={pair.symbol} size={20} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" /> : null}
                 <input className={clsx("input w-full", pair && "!pl-10", buyUsd && "!pr-24")} inputMode="decimal" autoComplete="off" disabled={!pair} value={pool.buyText} onChange={(e) => setPool((s) => ({ ...s, buyText: e.target.value.replace(/[^\d.]/g, "") }))} placeholder="0" data-ink-pool-buy />
@@ -422,15 +586,9 @@ export function InkLaunchForm() {
             <button type="button" className="ink-fold" aria-expanded={adv} onClick={() => setAdv((v) => !v)} data-ink-adv-toggle><Fold title="Advanced" note="Pair, opening market cap, other wallets, taxes" /></button>
             {adv && (<>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <label className="block"><span className={LABEL}>Pair with</span>
-                <span className="relative mt-1 block">
-                  {pair ? <InkCoin address={pair.address} symbol={pair.symbol} size={20} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" /> : null}
-                  <select className={clsx("input w-full", pair && "!pl-10")} value={pairAddr} onChange={(e) => { setPairAddr(e.target.value); setPool(INK_POOL_DRAFT); }} data-ink-pair>
-                    <option value="">Pick a coin</option>
-                    {pairs.map((q) => <option key={q.address} value={q.address}>{inkCoinName(q.symbol)}</option>)}
-                  </select>
-                </span>
-              </label>
+              <div><span className={LABEL}>Pair with</span>
+                <InkPairWith coins={pairs} value={pairAddr} onPick={(a) => { setPairAddr(a); setPool(INK_POOL_DRAFT); }} />
+              </div>
               <label className="block"><span className={LABEL}>Opening market cap{capInUsd ? " (USD)" : pair ? ` (${inkCoinName(pair.symbol)})` : ""}</span>
                 {capInUsd ? (
                   <span className="relative mt-1 block">
@@ -455,13 +613,13 @@ export function InkLaunchForm() {
                     <label className="block"><span className="sr-only">{pair ? inkCoinName(pair.symbol) : "Amount"} for wallet {i + 1}</span>
                       <input className="input w-full" inputMode="decimal" autoComplete="off" disabled={!pair} placeholder={pair ? inkCoinName(pair.symbol) : "Amount"} value={l.amountText} onChange={(e) => setLeg(i, { amountText: e.target.value.replace(/[^\d.]/g, "") })} data-ink-wallet-amount />
                     </label>
-                    <button type="button" onClick={() => set("bundle", d.bundle.filter((_, j) => j !== i))} className="tap min-h-[44px] px-2 text-[12px] text-mut hover:text-fg" aria-label={`Remove wallet ${i + 1}`}>Remove</button>
+                    <button type="button" onClick={() => set("bundle", d.bundle.filter((_, j) => j !== i))} className="ink-x" aria-label={`Remove wallet ${i + 1}`}><Close size={14} /></button>
                   </div>
                 ))}
                 {d.bundle.length < INK_POOL_WALLETS_MAX && (
                   <button type="button" disabled={d.bundle.length >= INK_POOL_WALLETS_MAX} onClick={() => set("bundle", [...d.bundle, { wallet: "", amountText: "" }])} className="btn-ghost min-h-[40px] !px-4 !text-[13px] [@media(pointer:coarse)]:min-h-[44px]">Add a wallet</button>
                 )}
-                <p className={HINT} data-ink-bundle-steps>3 confirmations: launch, approval, send. Each wallet receives from your wallet.</p>
+                <p className={HINT} data-ink-bundle-steps>Up to {(ethPair ? 5 : 4) + (sharesTax ? 1 : 0)} confirmations, {sharesTax ? "three" : "two"} of them after the launch. Each wallet receives its tokens from yours.</p>
               </div>
             </details>
             </>)}
@@ -518,7 +676,7 @@ export function InkLaunchForm() {
                   <label className="block"><span className="sr-only">ETH for wallet {i + 1}</span>
                     <input className="input w-full" inputMode="decimal" autoComplete="off" placeholder="ETH" value={l.amountText} onChange={(e) => setLeg(i, { amountText: e.target.value.replace(/[^\d.]/g, "") })} />
                   </label>
-                  <button type="button" onClick={() => set("bundle", d.bundle.filter((_, j) => j !== i))} className="tap min-h-[44px] px-2 text-[12px] text-mut hover:text-fg" aria-label={`Remove wallet ${i + 1}`}>Remove</button>
+                  <button type="button" onClick={() => set("bundle", d.bundle.filter((_, j) => j !== i))} className="ink-x" aria-label={`Remove wallet ${i + 1}`}><Close size={14} /></button>
                 </div>
               ))}
               {d.bundle.length < INK_BUNDLE_MAX && (
@@ -621,7 +779,7 @@ export function InkLaunchForm() {
             {!isPool && <Row k="Anti-snipe" v={terms ? (terms.launchTaxBps > 0 ? `${fmtBps(terms.launchTaxBps)} for ${terms.launchTaxDuration / 60} min` : "Off") : "-"} />}
           </dl>
           <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 text-[12px] leading-relaxed text-mut" data-ink-lp-line>
-            You also pay the network fee for the transaction.
+            You also pay the network fee for the transaction. Name, ticker, logo, links and tax cannot be changed after the launch.
           </p>
           <ul className="ink-todo" aria-label="Needed for a launch" data-ink-todo>
             {needs.map((n) => (
@@ -631,18 +789,20 @@ export function InkLaunchForm() {
           {logoErr ? <p className="text-[12.5px] text-warn lg:hidden">{logoErr}</p> : null}
           {problem && !needs.some((n) => n.why === problem) && (d.name || d.symbol) ? <p className="rounded-xl border border-warn/40 px-3 py-2.5 text-[12.5px] text-warn" role="alert">{problem}</p> : null}
           {error && <p className="rounded-xl border border-down/40 px-3 py-2.5 text-[12.5px] text-down" role="alert">{error}</p>}
+          <InkLate hash={late} />
+          {unwrap}
           {isConnected && address && next ? (
             <button type="button" className="btn-primary btn-lg w-full" onClick={() => go(next.k)} data-ink-next={next.k}>{next.ask}</button>
           ) : isConnected && address ? (
-            <button type="button" className="btn-primary btn-lg w-full" disabled={!!problem || busy} onClick={launch}>
-              {busy ? says ?? "Getting ready…" : `Launch on ${INKPAD.chainLabel}`}
+            <button type="button" className="btn-primary btn-lg w-full" disabled={!!problem || busy || held || lacks} onPointerEnter={ready} onFocus={ready} onClick={launch}>
+              {busy ? says ?? "Getting ready…" : held ? "Landing on Ink…" : lacks && !problem && pair ? `Not enough ${inkCoinName(pair.symbol)}` : `Launch on ${INKPAD.chainLabel}`}
             </button>
           ) : (
             <ConnectNetworkButton network="evm" label="Connect a wallet to launch" fullWidth />
           )}
           <p className="text-[11.5px] leading-relaxed text-mut">
             {isConnected && address ? <>Launching from <span className="num text-fg/90">{shortAddr(address)}</span>. </> : null}
-            {isPool ? (poolTerms && poolTerms.buyRaw > 0n ? `Your wallet approves the ${inkCoinName(poolTerms.pair.symbol)} for the opening buy if needed, then signs one launch transaction.${poolTerms.legs.length ? " Two more confirmations send the other wallets their tokens." : ""}` : "Your wallet signs one launch transaction.")
+            {isPool ? (poolTerms && poolTerms.buyRaw > 0n ? `Your wallet ${ethPair ? "wraps and approves" : "approves"} the ${inkCoinName(poolTerms.pair.symbol)} for the opening buy if needed, then signs one launch transaction.${poolTerms.legs.length ? " Two more confirmations send the other wallets their tokens." : ""}` : "Your wallet signs one launch transaction.") + (poolTerms && poolTerms.holdersBps > 0 && poolTerms.taxBps > 0 ? " One more confirmation lets holders share the tax of buys too." : "")
               : terms && terms.totalWei > 0n ? "Your wallet wraps and approves the ETH for the opening buys if needed, then signs one launch transaction." : "Your wallet signs one launch transaction."}
           </p>
         </div>

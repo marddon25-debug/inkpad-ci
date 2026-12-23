@@ -13,6 +13,7 @@ import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { walletsFor, onWalletsChange, type FoundWallet } from "@/lib/client/communityWallets";
 import { connectStarknet, disconnectStarknet } from "@/lib/client/starknetWallet";
 import { NEAR_CHAINS, NEAR_LIVE, type NearConfig } from "@/lib/chains";
+import { INKPAD_SITE } from "@/lib/inkpad/site";
 import { isWalletNetwork } from "@/lib/walletChains";
 import {
   brandFromEthFlags, catalogEntry, connectChoices, groupWallets, isAddressFor, normalizeAddress, walletBrand, INJECTED_HINTS, NETWORKS,
@@ -80,7 +81,8 @@ export const detectedFor = (net: Network) => detected[net] ?? [];
 
 // ── EVM: wagmi lives in React; the host registers these ──────────────────────────────────────
 export interface EvmBridge {
-  connect: (key: string) => Promise<Omit<Conn, "brand">>;
+  /** `instead`: the wallet connected so far is let go as soon as this one has said yes. */
+  connect: (key: string, instead?: boolean) => Promise<Omit<Conn, "brand">>;
   disconnect: () => Promise<void>;
 }
 let evm: EvmBridge | null = null;
@@ -351,11 +353,11 @@ export function discoverAll(): () => void {
 }
 
 // ── Connect / disconnect ───────────────────────────────────────────────────────────────────
-async function connectNet(net: Network, d: DetectedWallet, silent = false): Promise<Conn> {
+async function connectNet(net: Network, d: DetectedWallet, silent = false, instead = false): Promise<Conn> {
   switch (net) {
     case "evm": {
       if (!evm) throw new Error("EVM wallets are still loading.");
-      const c = await evm.connect(d.key);
+      const c = await evm.connect(d.key, instead);
       return { ...c, brand: walletBrand(c.name, d.rdns) };
     }
     case "solana": case "sui": case "aptos": return connectStd(net, d.key, silent);
@@ -426,11 +428,13 @@ export async function connectOne(g: WalletGroup, net: Network): Promise<void> {
   push("connecting");
   try {
     const d = g.entries[net]!;
-    // Switching this network to another wallet: let the old one go first.
+    // Switching this network to another wallet: let the old one go first. On INK Launcher only once the new one has said
+    // yes: a no there (or a locked wallet) used to leave the visitor with none.
     const cur = getHub().conns[net];
-    if (cur && cur.brand !== g.id) await disconnectNet(net);
+    const other = !!cur && cur.brand !== g.id, askFirst = INKPAD_SITE && net === "evm";
+    if (other && !askFirst) await disconnectNet(net);
     if (flow !== my) return;
-    const c = await connectNet(net, d);
+    const c = await connectNet(net, d, false, other && askFirst);
     if (flow !== my) return;
     report(net, c);
     markJustConnected(net);

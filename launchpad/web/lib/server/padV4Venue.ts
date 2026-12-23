@@ -7,6 +7,7 @@ import "server-only";
 import { encodeAbiParameters, getAddress, keccak256, parseAbi, type Address, type Hex } from "viem";
 import type { ChainClients } from "./client";
 import { chainSaidNo } from "./chainAnswer";
+import { shared } from "../within";
 
 const PAD = parseAbi(["function router() view returns (address)"]);
 const VENUE = parseAbi([
@@ -52,7 +53,7 @@ export async function v4VenueOf(c: ChainClients): Promise<V4Venue | null> {
   if (hit && Date.now() - hit.at < hit.keep) return hit.v;
   let asked = asking.get(id);
   if (!asked) {
-    asked = readVenue(c, id, hit?.v ?? null).finally(() => asking.delete(id));
+    asked = shared(readVenue(c, id, hit?.v ?? null)).finally(() => asking.delete(id));
     asking.set(id, asked);
   }
   // (a pad's venue never changes: a known one answers at once while the question is put again)

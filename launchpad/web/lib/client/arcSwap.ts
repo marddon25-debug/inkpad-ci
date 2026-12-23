@@ -11,7 +11,7 @@
 // and wagmi already registers it for 5042, so `multicall` collapses the whole scan into one
 // request. Tiers with no pool revert; `allowFailure` is what makes that a normal answer
 // rather than a thrown error.
-import { multicall, readContract, simulateContract, writeContract, waitForTransactionReceipt, getPublicClient, getBytecode, getAccount } from "wagmi/actions";
+import { multicall, readContract, simulateContract, writeContract, waitForTransactionReceipt, getTransactionCount, getBytecode, getAccount } from "wagmi/actions";
 import { erc20Abi, getAddress, parseEventLogs, zeroAddress, type Address } from "viem";
 import { wagmiConfig } from "@/lib/wagmi";
 import { getChain, requireChain, quoterFor, swapRouterFor, cappedSwapRouterFor, feeTiersFor, v3DexLabel, SWAP_FEE_BPS, MAX_IMPACT_BPS } from "@/lib/chains";
@@ -209,12 +209,12 @@ export function explainWriteError(e: unknown, chainKey?: string): string {
   if (raw.includes("transaction underpriced") || raw.includes("fee cap") || raw.includes("max fee per gas")) {
     return `The gas price your wallet offered is below what ${cfg?.label ?? "the network"} is accepting right now. Raise the gas setting, or wait for the base fee to fall, and retry.`;
   }
-  if (raw.includes("insufficient funds")) {
+  if (raw.includes("insufficient funds") || raw.includes("outoffunds")) { // (the second is how Ink's nodes say it)
     // Arc is the one chain where the gas coin is the trading asset; everywhere else the two
     // are different coins and the user needs to know which one ran out.
     return onArc
       ? "Not enough USDC to cover the trade plus gas. On Arc, USDC is the gas token."
-      : `Not enough ${cfg!.nativeSymbol} to pay the gas on ${cfg!.label}. Top up ${cfg!.nativeSymbol} and retry.`;
+      : `Not enough ${cfg!.nativeSymbol} on ${cfg!.label} for this and the network fee. Top up ${cfg!.nativeSymbol} and retry.`;
   }
   if (raw.includes("user rejected") || raw.includes("user denied") || (e as any)?.code === 4001) {
     return "Cancelled in your wallet.";
@@ -705,11 +705,9 @@ export async function executeSwap(
 export async function pendingOnChain(chainKey: string, owner: Address): Promise<{ stuck: number } | null> {
   try {
     const cfg = getChain(chainKey);
-    const client = getPublicClient(wagmiConfig, { chainId: cfg.chainId });
-    if (!client) return null;
     const [latest, pending] = await Promise.all([
-      client.getTransactionCount({ address: owner, blockTag: "latest" }),
-      client.getTransactionCount({ address: owner, blockTag: "pending" }),
+      getTransactionCount(wagmiConfig, { address: owner, blockTag: "latest", chainId: cfg.chainId }),
+      getTransactionCount(wagmiConfig, { address: owner, blockTag: "pending", chainId: cfg.chainId }),
     ]);
     return { stuck: Math.max(0, pending - latest) };
   } catch {

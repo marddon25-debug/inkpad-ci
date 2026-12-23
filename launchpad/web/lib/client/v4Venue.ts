@@ -5,8 +5,10 @@
 // the hook's address) and PRICED (Uniswap's own V4Quoter, which runs the hook, so the quote is net of
 // the on-chain platform fee and creator tax).
 import type { Address } from "viem";
-import { getPublicClient, readContract } from "wagmi/actions";
+import { getClient, readContract } from "wagmi/actions";
+import { small } from "@/lib/inkpad/small";
 import { wagmiConfig } from "@/lib/wagmi";
+import { chainSaidNo } from "@/lib/server/chainAnswer";
 
 /** Uniswap's V4Quoter per chain (developers.uniswap.org v4 deployments, read 2026-10-16). */
 export const V4_QUOTER: Record<number, Address> = {
@@ -75,7 +77,8 @@ export async function venueHookOf(chainId: number, router: Address): Promise<Add
   let h: Address | null = null;
   try {
     h = (await readContract(wagmiConfig, { chainId, address: router, abi: venueAbi, functionName: "hook" })) as Address;
-  } catch {
+  } catch (e) {
+    if (!chainSaidNo(e)) throw e; // (a node that did not answer is no "no": kept, it left every pool token without a price for the visit)
     h = null;
   }
   hookCache.set(key, h);
@@ -96,10 +99,10 @@ export async function v4ExactInQuote(chainId: number, venue: Address, token: Add
   const key = (await readContract(wagmiConfig, { chainId, address: venue, abi: venueAbi, functionName: "keyOf", args: [token] })) as {
     currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address;
   };
-  const client = getPublicClient(wagmiConfig, { chainId });
+  const client = getClient(wagmiConfig, { chainId });
   if (!client) throw new Error("No RPC client for this chain.");
   const zeroForOne = key.currency0.toLowerCase() === tokenIn.toLowerCase();
-  const { result } = await client.simulateContract({
+  const { result } = await small(client).simulateContract({
     address: quoter,
     abi: quoterAbi,
     functionName: "quoteExactInputSingle",

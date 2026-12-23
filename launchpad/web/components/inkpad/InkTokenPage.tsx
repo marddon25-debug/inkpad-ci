@@ -1,125 +1,71 @@
 "use client";
-// An INK Launcher token page: header, the figures, the chart, the trade box, the landed trades and the launch's own terms.
+// A token's page: header, the figures, the chart, the trade box, the landed trades and the launch's own terms. (A token that
+// was not launched here has a page of its own, InkAnyToken: the switch between the two is InkTokenPage below.)
 //
 // Every number is one the app's own readers took from Ink: the token summary (/api/token/<a>), its landed
 // trades (/api/token/<a>/trades: the pad's curve events and the pool's swaps) and its market figures
-// (/api/token/<a>/market). A figure that did not read prints as "-". A trade appears in the chart and the tape only
-// once it is in that on-chain history; the trade box shows the viewer's own trade as a status until then.
-// Trading itself is the shared TradePanel (the same one every EVM token page of this app uses), fixed to Ink
-// by the ChainScope the INK Launcher layout provides.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+// (/api/token/<a>/market). A figure that did not read prints as "-". Between two of those readings the page asks the
+// chain itself for the trades of the last seconds (useInkLive), and the visitor's own is listed out of its receipt.
+// Nothing is shown before it landed.
+// Trading is INK's own box (InkTradeBox); a token paired with a coin that ETH does not reach gets the shared TradePanel.
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import clsx from "clsx";
 import { usePoll } from "@/lib/client/poll";
 import { useChartRate } from "@/lib/client/useChartRate";
-import { fromPadTrades } from "@/lib/chartAdapters";
-import { useToast } from "@/components/Toast";
+import { fromPadTrades } from "@/lib/inkpad/chartRows";
 import { Skeleton } from "@/components/ui";
-import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, Globe, Telegram, XLogo } from "@/components/icons";
+import { ArrowRight, ExternalLink, Globe, Telegram, XLogo } from "@/components/icons";
 import type { TokenSummary } from "@/components/TokenCard";
 import type { Trade } from "@/lib/server/read";
 import type { MarketData } from "@/lib/server/marketdata";
 import { isUnread, UNREAD_HOLDERS, UNREAD_LIQUIDITY, UNREAD_QUOTE_USD, UNREAD_TRADES, type WithUnread } from "@/lib/unread";
 import { readUsd } from "@/lib/usd";
-import { fmtAmount, fmtBps, fmtCompact, fmtDate, shortAddr } from "@/lib/format";
+import { fmtAmount, fmtBps, fmtCompact, fmtDate } from "@/lib/format";
+import { inkAddr } from "@/lib/inkpad/address";
 import { quotesFor, v2DexName } from "@/lib/chains";
 import { inkPoolVenue } from "@/lib/inkpad/venue";
 import { useInkPadFacts } from "./useInkPad";
 import { LIVE_ORDERS_ENABLED } from "@/lib/live/flag";
-import { useAccount, useWalletClient } from "wagmi";
+import { useAccount } from "wagmi";
+import type { Address } from "viem";
 import { withBase } from "@/lib/basePath";
-import { InkUnwrap } from "@/components/inkpad/InkUnwrap";
 import { inkCoinName } from "@/lib/inkpad/coins";
-import { inkCopy } from "@/lib/inkpad/copy";
+import type { MarketRow } from "@/lib/inkpad/market";
+import { hasVault } from "@/lib/inkpad/deployer";
+import { inkLinkOk } from "@/lib/inkpad/links";
 import { INKPAD } from "@/lib/inkpad/site";
-import { inkProgressPct, inkSpot, inkTapeVolume24h, inkWindows } from "@/lib/inkpad/board";
+import { INK_TAPE_ROWS, inkNow, inkProgressPct, inkSpot, inkTapeVolume24h, inkWindows } from "@/lib/inkpad/board";
 import { inkLend } from "@/lib/inkpad/lent";
+import { inkPrices } from "@/lib/inkpad/portfolio";
+import { marketOf, rowsIn, together, widestJump } from "@/lib/inkpad/swap/rows";
+import type { Traded } from "@/lib/inkpad/swap/client";
 import { inkAddressUrl, inkApi, inkChain, inkTxUrl } from "./inkChain";
 import { setInkpadTitle } from "./InkpadTheme";
-import { inkAgo, InkChange, InkChip, InkProgress } from "./inkBits";
-import { InkCoin } from "./InkCoin";
+import { InkChange, InkChip, InkProgress } from "./inkBits";
 import { InkScene } from "./InkStage";
-import { InkSpin } from "./InkToken";
+import { InkMaker, useInkStop } from "./InkDeployer";
+import { InkTape, InkWindows } from "./InkTape";
 import { InkSheetTop, InkTradeDock } from "./InkTradeDock";
+import { useInkLive, useInkWays } from "./useInkLive";
+import { AddToWallet, Back, CopyAddress, Fact, Figure, ICON_BTN, Notice, Price, useStays, Who, type InkKnown } from "./tokenParts";
+import type { InkSeen } from "./InkAnyToken";
 import { useInkBead } from "./useInkBead";
 
-const TokenChart = dynamic(() => import("@/components/TokenChart").then((m) => m.TokenChart), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full rounded-2xl" /> });
+const TokenChart = dynamic(() => import("@/components/TokenChart").then((m) => m.TokenChart), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full !rounded-[30px]" /> });
 const TokenOrdersPanel = dynamic(() => import("@/components/account/MyOrders").then((m) => m.TokenOrdersPanel), { ssr: false });
 const InkBurnPanel = dynamic(() => import("./InkBurnPanel").then((m) => m.InkBurnPanel), { ssr: false });
+const InkCreatorTax = dynamic(() => import("./InkCreatorTax").then((m) => m.InkCreatorTax), { ssr: false });
 const RewardsPanel = dynamic(() => import("@/components/RewardsPanel").then((m) => m.RewardsPanel), { ssr: false });
-const TradePanel = dynamic(() => import("@/components/TradePanel").then((m) => m.TradePanel), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full rounded-2xl" /> });
+const InkAnyToken = dynamic(() => import("./InkAnyToken").then((m) => m.InkAnyToken), { ssr: false, loading: () => <div className="space-y-4" aria-busy="true"><Skeleton className="h-[72px] w-full !rounded-[34px]" /><Skeleton className="h-[460px] w-full !rounded-[34px]" /></div> });
+const InkTradeBox = dynamic(() => import("./InkTradeBox").then((m) => m.InkTradeBox), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full !rounded-[30px]" /> });
+const TradePanel = dynamic(() => import("@/components/TradePanel").then((m) => m.TradePanel), { ssr: false, loading: () => <Skeleton className="h-[420px] w-full !rounded-[30px]" /> });
+
+export type { InkKnown } from "./tokenParts";
 
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
 const TAPE = 60;
-
-function Figure({ k, v, title }: { k: string; v: React.ReactNode; title?: string }) {
-  return (
-    <span className="lq-fig" title={title}>
-      <span className="text-[12.5px] text-mut">{k}</span>{" "}
-      <span key={String(v)} className="lq-num lq-roll">{v}</span>
-    </span>
-  );
-}
-
-// (36 px to look at and 44 px to touch, so a token with links still keeps its buttons in one row on a phone)
-const ICON_BTN = "relative inline-flex h-10 min-w-9 items-center justify-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 max-[389px]:gap-1 max-[389px]:px-2 text-[12px] font-semibold text-mut ring-1 ring-inset ring-white/[0.08] transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-acc2/40 hover:text-fg sm:h-9 sm:px-3 sm:text-[12.5px]";
-
-/** The price in big figures. A change drops into place, green when it rose and red when it fell, then turns white. */
-function Price({ text, title, value }: { text: string; title?: string; value: number }) {
-  const [last, setLast] = useState<{ v: number; dir?: "up" | "down" }>({ v: 0 });
-  if (value > 0 && value !== last.v) setLast({ v: value, dir: last.v > 0 ? (value > last.v ? "up" : "down") : undefined });
-  return <div key={text} data-dir={last.dir} className="lq-num lq-roll text-[22px] leading-none sm:text-[40px]" title={title || "Price"} data-ink-price>{text}</div>;
-}
-
-/** What never changes about a token. The server writes it into the page (and the terminal's list has it), so its name and
- *  logo are there from the first paint, long before a phone has loaded the scripts and read the figures. */
-export type InkKnown = Pick<TokenSummary, "address" | "name" | "symbol" | "logo" | "quote" | "quoteSymbol">;
-
-/** The coin, the name, the ticker and the pair: the first half of the token's header, with whatever chips follow. */
-function Who({ t, children }: { t: InkKnown; children?: React.ReactNode }) {
-  return (<>
-    <div className="[grid-area:coin]"><InkSpin address={t.address} symbol={t.symbol} logo={t.logo} size={84} className="lq-tk-coin" /></div>
-    <div className="min-w-0 [grid-area:name]">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-        <h1 className="lq-h3 line-clamp-2 max-w-full pb-0.5 !text-[19px] [overflow-wrap:anywhere] max-[374px]:!text-[17px] sm:!text-[28px]">{t.name || "-"}</h1>
-        {/* (what has no room beside a long ticker goes under it: the pair, then the chips) */}
-        <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-mut max-[374px]:text-[12px]" data-ink-pairline>
-          <bdi dir="ltr" className="num min-w-0 truncate">${t.symbol || "-"}</bdi>
-          {t.quoteSymbol ? <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">/ <InkCoin address={t.quote} symbol={t.quoteSymbol} size={14} /> {inkCoinName(t.quoteSymbol)}</span> : null}
-          {children}
-        </span>
-      </div>
-    </div>
-  </>);
-}
-
-function Fact({ k, children }: { k: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 text-[13px]">
-      <dt className="shrink-0 text-mut">{k}</dt>
-      {/* wraps, never cuts: the liquidity line is a disclosure and must be readable in full */}
-      <dd className="num min-w-0 break-words text-right font-medium text-fg">{children}</dd>
-    </div>
-  );
-}
-
-function Back() {
-  return <Link href={INKPAD.home} prefetch={false} className="tap inline-flex items-center gap-1.5 text-[13px] font-semibold text-mut hover:text-fg max-sm:-mb-2 max-sm:-mt-3"><ArrowLeft size={14} /> All tokens</Link>;
-}
-
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-4">
-      <Back />
-      <div className="card mx-auto max-w-xl p-6 text-center" role="status">
-        <p className="text-[15px] font-semibold text-fg">{title}</p>
-        <p className="mt-2 text-[13px] leading-relaxed text-mut">{children}</p>
-      </div>
-    </div>
-  );
-}
-
 
 const tradeKey = (t: { txHash: string; side: string; tokenAmount: number }) => `${t.txHash.toLowerCase()}|${t.side}|${t.tokenAmount}`;
 
@@ -133,8 +79,8 @@ function About({ text }: { text: string }) {
     const el = words.current;
     if (!el || all || typeof ResizeObserver === "undefined") return;
     const see = () => setMore(el.scrollHeight > el.clientHeight + 2);
-    const ro = new ResizeObserver(see);
-    ro.observe(el); see();
+    const ro = new ResizeObserver(see); // (its first call comes by itself, after the layout)
+    ro.observe(el);
     return () => ro.disconnect();
   }, [text, all]);
   return (
@@ -147,50 +93,67 @@ function About({ text }: { text: string }) {
   );
 }
 
-/** `embedded`: shown inside the terminal, beside its token list, so the page leaves out its own way back. */
-export function InkTokenPage({ address, embedded = false, known }: { address: string; embedded?: boolean; known?: InkKnown | null }) {
+/** An amount is typed, or a trade is on its way: not the moment to put another page in its place. */
+const inHand = () => !!(document.getElementById("trade-amount") as HTMLInputElement | null)?.value || !!document.querySelector("#trade-panel .ink-told, #trade-panel [data-ink-stop]");
+
+/** Any token on Ink. One that was launched here gets its own page, with what its launch says about it; every other one the
+ *  page of its pools (InkAnyToken). `embedded`: shown inside the terminal, beside its token list, so the page leaves out its
+ *  own way back. `known`: what the server or the list has about it already. `elsewhere`: the lists say it was not launched
+ *  here. `onOpen`, `onSeen`: the terminal's. */
+export function InkTokenPage({ address, embedded = false, known, elsewhere = false, row, onOpen, onSeen }: { address: string; embedded?: boolean; known?: InkKnown | null; elsewhere?: boolean; row?: MarketRow | null; onOpen?: (address: string) => void; onSeen?: (s: InkSeen) => void }) {
+  const on = !!inkChain() && ADDR.test(address), [left, setLeft] = useState(elsewhere);
+  const { data, error } = usePoll<{ token: TokenSummary }>(on && !elsewhere ? inkApi.token(address) : null, { every: 30_000, persist: true });
+  const ours = !!data?.token, gone = on && (elsewhere || (!ours && error === "not found"));
+  // (nobody has said yet whose it is: both answers are asked for at once)
+  usePoll(on && !ours && !elsewhere && !known ? withBase(`/api/ink-market/${address.toLowerCase()}`) : null, { every: 30_000, persist: true });
+  useEffect(() => {
+    if (gone) return setLeft(true);
+    if (!left || !ours) return;
+    // launched here a moment ago, and the site knows it now
+    if (!inHand()) return setLeft(false);
+    const id = setInterval(() => { if (!inHand()) setLeft(false); }, 1_000);
+    return () => clearInterval(id);
+  }, [gone, left, ours]);
+  return on && (left || gone) ? <InkAnyToken address={address} embedded={embedded} row={row} onOpen={onOpen} onSeen={onSeen} /> : <InkOwnToken address={address} embedded={embedded} known={known} />;
+}
+
+function InkOwnToken({ address, embedded, known }: { address: string; embedded: boolean; known?: InkKnown | null }) {
   const { address: me } = useAccount();
-  const { data: wallet } = useWalletClient();
-  const [watch, setWatch] = useState<"" | "asked" | "added" | "failed">("");
   const cfg = inkChain();
   const { facts } = useInkPadFacts();
   const ok = ADDR.test(address);
   const on = !!cfg && ok;
-  // the pad keeps no launch time: the time of the first block the token exists in (never changes)
-  const launchedQ = usePoll<{ launchedAt: number | null }>(on ? withBase(`/api/ink-token/${address}/launched`) : null, { every: 600_000, persist: true });
-  const tq = usePoll<{ token: TokenSummary }>(on ? inkApi.token(address) : null, { every: 10_000, persist: true });
+  const tq = usePoll<{ token: TokenSummary }>(on ? inkApi.token(address) : null, { every: 30_000, persist: true });
   const token = tq.data?.token ?? null;
+  useInkStop(!!token && !embedded);
   const [syncing, setSyncing] = useState(false);
-  const trq = usePoll<{ trades: Trade[]; syncing?: boolean; total?: number }>(on ? inkApi.trades(address) : null, { every: syncing ? 4_000 : 6_000, persist: true });
-  const mq = usePoll<{ market: MarketData | null }>(on ? inkApi.market(address) : null, { every: 10_000, persist: true });
+  const trq = usePoll<{ trades: Trade[]; syncing?: boolean; total?: number; /** the nodes have been away: true as of `asOf`, unix seconds */ stale?: boolean; asOf?: number }>(on ? inkApi.trades(address) : null, { every: syncing ? 4_000 : 30_000, persist: true });
+  const mq = usePoll<{ market: MarketData | null }>(on ? inkApi.market(address) : null, { every: 30_000, persist: true });
   const market = mq.data?.market ?? null;
   useEffect(() => { setSyncing(trq.data?.syncing === true); }, [trq.data?.syncing]);
 
-  // landed trades only, oldest first for the chart, newest first for the tape (a fixed order inside one block)
-  // `landedNow`: trades read straight from the chain right after the viewer's own trade (see onTraded), merged with the
-  // polled list until that list has them too. Still landed trades only: nothing is listed before its receipt.
-  const [landedNow, setLandedNow] = useState<Trade[]>([]);
-  const tradesAsc = useMemo(() => {
-    const seen = new Set<string>();
-    const out: Trade[] = [];
-    for (const t of [...(trq.data?.trades ?? []), ...landedNow]) {
-      if (t.pending) continue;
-      const k = tradeKey(t);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      out.push(t);
-    }
-    return out.sort((a, b) => a.time - b.time);
-  }, [trq.data?.trades, landedNow]);
-  const tradesRef = useRef<Trade[]>([]);
-  tradesRef.current = tradesAsc;
-  const newest = useMemo(() => [...tradesAsc].sort((a, b) => b.time - a.time || a.txHash.localeCompare(b.txHash)).slice(0, TAPE), [tradesAsc]);
-  const total = Math.max(trq.data?.total ?? 0, tradesAsc.length);
+  // how it is traded, and from that where its trades are written down
+  const { ways, again: rewire } = useInkWays(on ? address : null, token?.graduated);
+  const markets = useMemo(() => {
+    const coins = new Map((cfg ? quotesFor(cfg) : []).map((q) => [q.address.toLowerCase(), q.decimals]));
+    return ways && ways.map((w) => marketOf(w, 18, (c) => coins.get(c) ?? 18));
+  }, [ways, cfg]);
+  // landed trades only, in the chain's own order: the site's list, and what the chain wrote down since that was made
+  const { rows: live, add: addLive } = useInkLive(on ? address : null, markets);
+  const { tradesAsc, total } = useMemo(() => {
+    const keys = new Set<string>(), list = (trq.data?.trades ?? []).filter((t) => { const k = tradeKey(t); return !t.pending && !keys.has(k) && !!keys.add(k); }), all = together<Trade>(list, live as Trade[]);
+    return { tradesAsc: all, total: Math.max(all.length, (trq.data?.total ?? 0) + all.length - list.length) };
+  }, [trq.data?.trades, trq.data?.total, live]);
+  const newest = useMemo(() => [...tradesAsc].reverse().slice(0, TAPE), [tradesAsc]);
 
   // USD: the quote asset's USD price as the payload that carries it read it; unread = figures stay in the quote asset
   const qUsd = market?.quoteUsd ?? (token && token.priceBase > 0 ? token.priceUsd / token.priceBase : 0);
   const usdRef: WithUnread | null = market ?? token;
   const qUsdRead = qUsd > 0 && !isUnread(usdRef, UNREAD_QUOTE_USD);
+  // dollars for one ETH, which every trade here is paid in: the pair coin's own price where that is ETH
+  const inEth = !token || /^W?ETH$/.test(token.quoteSymbol ?? "");
+  const board = usePoll<{ tokens: TokenSummary[] }>(on && !inEth ? inkApi.tokens() : null, { every: 60_000, persist: true });
+  const ethUsd = inEth ? (qUsdRead ? qUsd : 0) : inkPrices(board.data?.tokens ?? [], UNREAD_QUOTE_USD).ethUsd ?? 0;
   const chartQUsd = useChartRate(qUsdRead ? qUsd : 0, `${INKPAD.chainKey}:${address}`);
   const chartUsd = chartQUsd > 0;
   const chartTrades = useMemo(() => fromPadTrades(tradesAsc, chartUsd ? chartQUsd : 1, chartQUsd), [tradesAsc, chartUsd, chartQUsd]);
@@ -199,41 +162,24 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
   const { refresh: refreshTrades } = trq;
   const { refresh: refreshMarket } = mq;
   const refreshAll = useCallback(() => { refreshToken(); refreshTrades(); refreshMarket(); }, [refreshToken, refreshTrades, refreshMarket]);
-  // the viewer's own trade landed (the trade box calls this after its receipt): read again now and shortly after
-  // The polled list comes through the CDN, which may hand back its copy from before the trade for a while. So the
-  // tape is also read straight from the chain until it shows a trade the page does not have yet (at most 20 s), and that
-  // row is listed at once. The first tries follow each other quickly: the node that serves the trades is often only a
-  // fraction of a second behind the one that gave the receipt.
-  const burst = useRef(0);
+  // somebody's trade landed: what it moved (the curve, the holders, the liquidity) is read soon after, not with the next poll
+  const due = useRef<ReturnType<typeof setTimeout> | null>(null), asked = useRef(0), landed = live.length;
+  useEffect(() => {
+    if (!landed || due.current) return;
+    due.current = setTimeout(() => { due.current = null; asked.current = Date.now(); refreshToken(); refreshMarket(); }, Math.max(1_500, asked.current + 10_000 - Date.now()));
+  }, [landed, refreshToken, refreshMarket]);
+  useEffect(() => () => { if (due.current) clearTimeout(due.current); }, []);
+  // the viewer's own trade landed (the trade box calls this after its receipt): it is listed out of that receipt at once, and
+  // the figures around it are read again now and shortly after. One that was paid from another chain comes with the feed above.
   const [tradeTick, setTradeTick] = useState(0);
-  const onTraded = useCallback(() => {
+  const onTraded = useCallback((t?: Traded | null) => {
     setTradeTick((n) => n + 1);
+    if (t && markets) addLive(rowsIn({ hash: t.hash, from: t.who, time: t.time, logs: t.receipt.logs as never }, address, markets, new Set([t.receipt.to ?? ""].map((a) => a.toLowerCase()))));
     refreshAll();
     setTimeout(refreshAll, 1_500);
     setTimeout(refreshAll, 4_000);
-    const run = ++burst.current;
-    const known = new Set(tradesRef.current.map(tradeKey));
-    const since = (tradesRef.current[tradesRef.current.length - 1]?.time ?? Math.floor(Date.now() / 1000)) - 5;
-    const t0 = Date.now();
-    const step = async (n: number) => {
-      if (burst.current !== run || n >= 22) return;
-      try {
-        const r = await fetch(inkApi.tradesSince(address, since), { cache: "no-store" });
-        const j = (await r.json()) as { trades?: Trade[]; pending?: boolean };
-        const fresh = (j.trades ?? []).filter((t) => !t.pending && !known.has(tradeKey(t)));
-        // a short trace of the reads, for the browser test to print when a row is slow to show
-        if (typeof window !== "undefined") ((window as unknown as { __inkTapeReads?: unknown[] }).__inkTapeReads ??= []).push({ try: n, ms: Date.now() - t0, status: r.status, got: j.trades?.length ?? -1, fresh: fresh.length, pending: !!j.pending, newest: Math.max(0, ...(j.trades ?? []).map((t) => t.time)), since });
-        if (fresh.length) {
-          setLandedNow((prev) => [...prev, ...fresh].slice(-200));
-          if (typeof document !== "undefined") document.documentElement.setAttribute("data-ink-tape-lag-ms", String(Date.now() - t0));
-          refreshAll();
-          return;
-        }
-      } catch { /* the next try, and the regular poll, still run */ }
-      setTimeout(() => void step(n + 1), [250, 350, 500, 750][n] ?? 1_000);
-    };
-    void step(0);
-  }, [refreshAll, address]);
+    setTimeout(refreshAll, 10_000);
+  }, [refreshAll, address, markets, addLive]);
 
   const symbol = token?.symbol ?? "";
   useEffect(() => {
@@ -242,21 +188,27 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
   }, [symbol]);
 
   // "now" for the look-back windows: set after mount, then every 30 s
-  const [now, setNow] = useState(0);
+  const [clock, setClock] = useState(0);
   useEffect(() => {
-    setNow(Math.floor(Date.now() / 1000));
-    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 30_000);
+    setClock(Math.floor(Date.now() / 1000));
+    const id = setInterval(() => setClock(Math.floor(Date.now() / 1000)), 30_000);
     return () => clearInterval(id);
   }, []);
-  const windows = useMemo(() => (now > 0 && trq.data ? inkWindows(tradesAsc, now) : null), [tradesAsc, now, trq.data]);
+  const now = inkNow(clock, tradesAsc);
+  const day = market && !isUnread(market, UNREAD_TRADES) ? market : null;
+  // (a list of 2,000 trades does not always hold the whole day: the day itself is then as the server counted it)
+  const windows = useMemo(() => (now > 0 && trq.data ? inkWindows(tradesAsc, now, day && { buys: day.buys24h, sells: day.sells24h, changePct: day.priceChange24hPct }) : null), [tradesAsc, now, trq.data, day]);
   // the price shown: the token's own read, or the newest landed trade's when that is the later news (lib/inkpad/board.ts)
   const spot = useMemo(() => inkSpot(token?.priceBase, tradesAsc, now), [token?.priceBase, tradesAsc, now]);
+
+  // how restless the price has been in the last minute, for the trade box's Auto slippage
+  const stir = useMemo(() => widestJump(tradesAsc, now - 60, me), [tradesAsc, now, me]);
 
   // what this page has read goes to the lists around it too, so they never show an older figure beside it
   const change24 = windows?.find((w) => w.k === "24H")?.changePct ?? null;
   const tapeVol = inkTapeVolume24h(tradesAsc, now);
   // the trades read lists every trade of the last 24 h (up to 2,000): once it is in, a day without one is a read $0
-  const tapeRead = !!trq.data && !syncing && now > 0 && tradesAsc.length < 2_000;
+  const tapeRead = !!trq.data && !syncing && now > 0 && tradesAsc.length < INK_TAPE_ROWS;
   const vol24 = market && qUsdRead && (tapeVol > 0 || tapeRead || !isUnread(market, UNREAD_TRADES)) ? Math.max(market.volume24hUsd, tapeVol * market.quoteUsd) : null;
   const read = !tq.stale && !trq.stale && !!trq.data && !!token;
   const capBase = token && token.priceBase > 0 ? token.mcapBase * (spot / token.priceBase) : (token?.mcapBase ?? 0);
@@ -274,35 +226,13 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
   const firstRead = useRef(0);
   if (!firstRead.current && trq.data) firstRead.current = tradesAsc[tradesAsc.length - 1]?.time ?? 1;
   const mine = useMemo(() => (me ? [...tradesAsc].reverse().filter((t) => (t.trader ?? "").toLowerCase() === me.toLowerCase()).slice(0, TAPE) : []), [tradesAsc, me]);
-  // beside the chart, the trade column stays in view while the trades scroll by, on every screen that all of it fits
-  const [side, setSide] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!side || typeof ResizeObserver === "undefined") return;
-    const fits = () => side.offsetHeight > 0 && side.offsetHeight + 96 <= window.innerHeight;
-    const set = () => { side.dataset.stays = fits() ? "on" : "off"; };
-    // (held at the top of the screen while a quote makes the box taller: it must not jump out of view mid-trade)
-    const ro = new ResizeObserver(() => { if (side.dataset.stays !== "on" || fits() || Math.abs(side.getBoundingClientRect().top - 84) > 2) set(); });
-    ro.observe(side); window.addEventListener("resize", set); set();
-    return () => { ro.disconnect(); window.removeEventListener("resize", set); };
-  }, [side]);
-  const [copied, setCopied] = useState(false);
-  const toast = useToast();
+  const setSide = useStays();
   const shown = token?.address ?? known?.address ?? address;
-  const copy = async () => {
-    if (!(await inkCopy(shown))) return toast({ kind: "info", text: shown });
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1_500);
-  };
-  const copyBtn = (
-    <button key="copy" type="button" onClick={() => void copy()} className={ICON_BTN} aria-label="Copy the token address">
-      {copied ? <Check size={14} /> : <Copy size={14} />}<span className="num">{copied ? "Copied" : <><span className="min-[390px]:hidden">{`${shown.slice(0, 4)}…${shown.slice(-4)}`}</span><span className="max-[389px]:hidden">{shortAddr(shown)}</span></>}</span>
-    </button>
-  );
+  const copyBtn = <CopyAddress key="copy" address={shown} />;
 
   if (!cfg) return null;
   if (!ok) return <Notice title="That is not a token address.">A {INKPAD.chainLabel} token address is 0x followed by 40 characters.</Notice>;
   if (!token) {
-    if (tq.error === "not found") return <Notice title={`This token was not launched on ${INKPAD.name}.`}>{INKPAD.name} lists the tokens launched through its own pad on {INKPAD.chainLabel}. Check the address, or look for the token on the Discover page.</Notice>;
     return (
       <div className="space-y-4" aria-busy="true">
         {embedded ? null : <Back />}
@@ -310,14 +240,14 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
         {known ? (
           <header key="head" className="lq-card lq-tk" data-wet="0" data-ink-known>
             <div className="lq-tk-in">
-              <Who t={known} />
+              <Who t={known} inside={embedded} />
               <div className="lq-num shrink-0 text-right text-[22px] leading-none [grid-area:price] sm:text-[40px]" aria-hidden>-</div>
               <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-x-1.5 [grid-area:acts]">{copyBtn}</div>
               <div className="lq-figs [grid-area:figs]">{["Market cap", "Liquidity", "Volume 24h", "Holders", "Trades"].map((k) => <Figure key={k} k={k} v="-" />)}</div>
             </div>
           </header>
-        ) : <Skeleton className="h-[72px] w-full rounded-2xl" />}
-        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_312px]"><Skeleton className="h-[460px] rounded-2xl" /><Skeleton className="h-[460px] rounded-2xl" /></div>
+        ) : <Skeleton className="h-[72px] w-full !rounded-[34px]" />}
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_312px]"><Skeleton className="h-[460px] !rounded-[34px]" /><Skeleton className="h-[460px] !rounded-[34px]" /></div>
       </div>
     );
   }
@@ -339,7 +269,9 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
   const tradeValue = (base: number) => readUsd({ ...usdArgs, usd: base * qUsd, base }).text;
   const explorer = inkAddressUrl(cfg, token.address);
   const creatorUrl = inkAddressUrl(cfg, token.creator);
-  const links = (["website", "twitter", "telegram"] as const).map((k) => ({ k, url: token.socials?.[k] })).filter((l): l is { k: "website" | "twitter" | "telegram"; url: string } => typeof l.url === "string" && /^https?:\/\//i.test(l.url));
+  const launched = !!me && me.toLowerCase() === (token.creator ?? "").toLowerCase();
+  const coinDecimals = quotesFor(cfg).find((q) => q.address.toLowerCase() === (token.quote ?? "").toLowerCase())?.decimals ?? 18;
+  const links = (["website", "twitter", "telegram"] as const).map((k) => ({ k, url: token.socials?.[k] })).filter((l): l is { k: "website" | "twitter" | "telegram"; url: string } => typeof l.url === "string" && inkLinkOk(l.k, l.url));
   const linkName = { website: "Website", twitter: "X", telegram: "Telegram" } as const;
   // 24 h price move: from the landed trades, the same source as the windows below; nothing when none landed in 24 h
   const tabs: [typeof tab, string, string][] = [["trades", "Trades", trq.data ? fmtCompact(total) : "-"], ...(me ? [["yours", "Yours", trq.data ? fmtCompact(mine.length) : "-"] as [typeof tab, string, string]] : []), ["holders", "Holders", holders]];
@@ -350,7 +282,7 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
 
       <header key="head" className="lq-card lq-tk" data-wet="0">
         <div className="lq-tk-in">
-          <Who t={token}>
+          <Who t={token} inside={embedded}>
             {onCurve && <InkChip tone="acc">Curve</InkChip>}
             {token.currentTaxBps > 0 && <InkChip tone={token.currentTaxBps > token.taxBps ? "warn" : "mut"} title="The token's own tax on a trade right now, read from the token">Tax {fmtBps(token.currentTaxBps)}</InkChip>}
           </Who>
@@ -361,16 +293,7 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
           <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-x-1.5 [grid-area:acts]" data-ink-actions>
             {copyBtn}
             {explorer && <a href={explorer} target="_blank" rel="noopener noreferrer" className={ICON_BTN} aria-label="View on the explorer" title="Explorer"><ExternalLink size={14} /></a>}
-            {me && wallet ? (
-              <button type="button" className={ICON_BTN} data-ink-add-wallet title="A wallet does not list a new token by itself. This asks your wallet to show it" onClick={() => {
-                setWatch("asked");
-                const image = typeof window !== "undefined" ? `${window.location.origin}${withBase(`/api/ink-token/${token.address}/logo`)}` : undefined;
-                wallet.watchAsset({ type: "ERC20", options: { address: token.address, symbol: token.symbol.slice(0, 11), decimals: 18, image } })
-                  .then((ok) => setWatch(ok ? "added" : "failed"), () => setWatch("failed"));
-              }}>
-                <span>{watch === "added" ? "Added to your wallet" : watch === "asked" ? "Confirm in your wallet" : watch === "failed" ? "Not added. Try again" : <><span className="lq-w-short sm:hidden" aria-hidden>+ Wallet</span><span className="lq-w-long max-sm:sr-only">Add to wallet</span></>}</span>
-              </button>
-            ) : null}
+            <AddToWallet address={token.address} symbol={token.symbol} image={typeof window !== "undefined" ? `${window.location.origin}${withBase(`/api/ink-token/${token.address}/logo`)}` : undefined} />
             {links.map((l) => (
               <a key={l.k} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" className={ICON_BTN} aria-label={linkName[l.k]} title={`${linkName[l.k]} (set by the token's creator)`}>
                 {l.k === "website" ? <Globe size={14} /> : l.k === "twitter" ? <XLogo size={13} /> : <Telegram size={14} />}
@@ -399,24 +322,7 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
           </section>
 
           {/* buys against sells among the landed trades, per look-back window */}
-          <div className="order-4 grid grid-cols-4 gap-1.5 sm:gap-2.5" data-ink-windows>
-            {(windows ?? ["5M", "1H", "6H", "24H"].map((k) => ({ k, buys: 0, sells: 0, changePct: null as number | null }))).map((w) => {
-              const { buys, sells } = w;
-              const n = buys + sells;
-              return (
-                <div key={w.k} className="ink-card min-w-0 rounded-xl px-2 py-2 sm:px-3 sm:py-2.5">
-                  <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-mut">
-                    <span>{w.k}</span>
-                    {w.changePct !== null ? <InkChange pct={w.changePct} className="!bg-transparent !px-0 !py-0" /> : <span className="num">-</span>}
-                  </div>
-                  <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-white/[0.07]" aria-hidden>
-                    {n > 0 && <><span className="h-full bg-up transition-[width] duration-700" style={{ width: `${(buys / n) * 100}%` }} /><span className="h-full bg-down transition-[width] duration-700" style={{ width: `${(sells / n) * 100}%` }} /></>}
-                  </div>
-                  <div className="num mt-1.5 flex flex-wrap items-center justify-between gap-x-2 text-[11px] leading-4"><span className="text-up">{windows ? buys : "-"} {buys === 1 ? "buy" : "buys"}</span><span className="text-down">{windows ? sells : "-"} {sells === 1 ? "sell" : "sells"}</span></div>
-                </div>
-              );
-            })}
-          </div>
+          <InkWindows windows={windows} />
 
           {token.description ? <About text={token.description} /> : null}
 
@@ -430,7 +336,7 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
                   </button>
                 ))}
               </div>
-              {syncing ? <span className="text-[12px] text-mut">Reading history</span> : null}
+              {syncing ? <span className="text-[12px] text-mut">Reading history</span> : trq.data?.stale && trq.data.asOf ? <span role="status" className="text-[12.5px] text-warn" data-ink-late>As of {fmtDate(trq.data.asOf, { time: true })}. Reading again</span> : null}
             </div>
             {tab === "holders" ? (
               !market || isUnread(market, UNREAD_HOLDERS) ? <p className="mt-4 text-[13px] text-mut">The holders could not be read just now. Retrying.</p>
@@ -438,49 +344,28 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
                 <InkScene className="lq-bubbles" eager make={(e) => e.holdScene(() => shares.current)}>
                   {market.topHolders.slice(0, 12).map((h, i) => <b key={i} data-pin={`h${i}`} className="lq-num text-[17px]">{i + 1}</b>)}
                 </InkScene>
-                <ol className="mt-3" data-ink-holders>
+                <ol className="mt-3 grid gap-[5px]" data-ink-holders>
                   {market.topHolders.map((h, i) => {
                     const url = inkAddressUrl(cfg, h.address);
                     const tag = me && h.address.toLowerCase() === me.toLowerCase() ? "You" : h.address.toLowerCase() === (token.creator ?? "").toLowerCase() ? "Creator" : "";
                     return (
-                      <li key={h.address} className="flex min-h-[46px] items-center gap-3 border-t border-white/[0.06] text-[13.5px] first:border-t-0">
-                        <span className="num w-4 shrink-0 text-center text-[11.5px] text-mut">{i + 1}</span>
-                        {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="num text-fg/90 hover:text-acc">{shortAddr(h.address)}</a> : <span className="num text-fg/90">{shortAddr(h.address)}</span>}
+                      <li key={h.address} className="ink-holder" style={{ "--pour": `${Math.min(100, Math.max(0, h.pct))}%` } as CSSProperties}>
+                        <span className="num ink-holder-n">{i + 1}</span>
+                        {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="num text-fg/90 hover:text-acc">{inkAddr(h.address)}</a> : <span className="num text-fg/90">{inkAddr(h.address)}</span>}
                         {tag ? <InkChip tone="acc">{tag}</InkChip> : null}
-                        <span className="ml-auto hidden h-2 w-32 overflow-hidden rounded-full bg-white/[0.07] sm:block" aria-hidden><span className="lq-pour block h-full rounded-full" style={{ width: `${Math.min(100, Math.max(1, h.pct))}%` }} /></span>
-                        <span className="num ml-auto w-16 shrink-0 text-right font-semibold text-fg sm:ml-0">{h.pct >= 0.01 ? `${h.pct.toFixed(2)}%` : h.pct > 0 ? "<0.01%" : "0%"}</span>
+                        <span className="num ml-auto shrink-0 text-right font-semibold text-fg">{h.pct >= 0.01 ? `${h.pct.toFixed(2)}%` : h.pct > 0 ? "<0.01%" : "0%"}</span>
                       </li>
                     );
                   })}
                 </ol>
               </>)
             ) : !trq.data ? (
-              trq.error ? <p role="alert" className="mt-4 text-[13px] text-mut">The trade history could not be read just now. Retrying.</p> : <div className="mt-4 space-y-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-9 rounded-lg" />)}</div>
+              trq.error ? <p role="alert" className="mt-4 text-[13px] text-mut">The trade history could not be read just now. Retrying.</p> : <div className="mt-4 space-y-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[46px] !rounded-full" />)}</div>
             ) : (tab === "yours" ? mine : newest).length === 0 ? (
               <p className="mt-4 text-[13px] text-mut">{tab === "yours" ? "This wallet has no recent trade in this token." : "No trade has landed yet."}</p>
             ) : (
-              <div className="ink-tape mt-3 overflow-x-auto">
-                {/* with little room (phones, a tablet's narrow column) the time sits under the side: no sideways scroll */}
-                <table className="w-full text-[12.5px]">
-                  <thead className="text-left text-[11px] text-mut"><tr><th className="ink-tape-wide py-1.5 font-medium">Time</th><th className="font-medium">Side</th><th className="font-medium">{token.symbol}</th><th className="font-medium">Value</th><th className="font-medium">Wallet</th><th className="text-right font-medium">Tx</th></tr></thead>
-                  <tbody>
-                    {(tab === "yours" ? mine : newest).map((t, i) => {
-                      const tx = inkTxUrl(cfg, t.txHash);
-                      const who = inkAddressUrl(cfg, t.trader);
-                      return (
-                        <tr key={tradeKey(t)} className={clsx("border-t border-white/[0.06]", t.time > firstRead.current && (t.side === "buy" ? "lq-new-up" : "lq-new-down"))}>
-                          <td className="ink-tape-wide num py-2 text-mut">{inkAgo(t.time)}</td>
-                          <td className={clsx("py-1.5 font-semibold", t.side === "buy" ? "text-up" : "text-down")}>{t.side === "buy" ? "Buy" : "Sell"}<span className="ink-tape-slim num text-[11px] font-normal leading-4 text-mut">{inkAgo(t.time)}</span></td>
-                          <td className="num text-fg/90">{fmtAmount(t.tokenAmount)}</td>
-                          <td className="num text-fg/90">{tradeValue(t.baseAmount)}</td>
-                          <td className="num">{who ? <a href={who} target="_blank" rel="noopener noreferrer" className="tap text-mut hover:text-acc">{shortAddr(t.trader)}</a> : <span className="text-mut">{shortAddr(t.trader) || "-"}</span>}</td>
-                          <td className="text-right">{tx ? <a href={tx} target="_blank" rel="noopener noreferrer" aria-label="View the transaction" className="tap inline-flex text-mut hover:text-acc"><ExternalLink size={13} /></a> : "-"}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <InkTape symbol={token.symbol} worth={tradeValue} me={me} creator={token.creator} since={firstRead.current} txUrl={(h) => inkTxUrl(cfg, h)} whoUrl={(w) => inkAddressUrl(cfg, w)}
+                rows={(tab === "yours" ? mine : newest).map((x) => ({ key: tradeKey(x), time: x.time, side: x.side, tokens: x.tokenAmount, base: x.baseAmount, trader: x.trader, txHash: x.txHash }))} />
             )}
           </section>
         </div>
@@ -488,27 +373,28 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
         <aside ref={setSide} className="ink-side contents [&>*]:order-3 md:block md:min-w-0 md:space-y-4">
           <div className="!order-2"><div id="ink-trade" className="trade-panel">
             <InkSheetTop address={token.address} symbol={token.symbol} logo={token.logo} price={price.text} change={change24} />
-            <TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={spot} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote}
-              quoteUsd={qUsdRead ? qUsd : 0} sellPays={token.mode !== "CURVE" && facts.v4Venue === true && (token.quote ?? "").toLowerCase() === String(cfg.contracts.weth ?? "").toLowerCase() ? cfg.nativeSymbol : undefined} />
+            {ways && !ways.length ? <TradePanel token={token.address} symbol={token.symbol} quoteSymbol={token.quoteSymbol} priceBase={spot} taxBps={token.taxBps} onDone={onTraded} quick={false} antiSnipe={token.antiSnipeQuote} quoteUsd={qUsdRead ? qUsd : 0} />
+              : <InkTradeBox key={token.address} token={token.address as Address} symbol={token.symbol} supply={1_000_000_000} price={ethUsd > 0 ? (spot * (qUsdRead ? qUsd : 0)) / ethUsd : 0} ethUsd={ethUsd} ways={ways} own taxBps={token.taxBps} antiSnipe={token.antiSnipeQuote} stirBps={stir} onDone={onTraded} onGone={rewire} />}
           </div></div>
-          <Link href={`${INKPAD.home}/bundle?token=${token.address}`} prefetch={false} className="ink-card !order-2 flex min-h-[48px] items-center justify-between gap-3 !rounded-full px-5 py-2.5 text-[13px]" data-ink-bundle-link>
+          {launched ? <InkMaker t={token} /> : <Link href={`${INKPAD.home}/bundle?token=${token.address}`} prefetch={false} className="ink-card !order-2 flex min-h-[48px] items-center justify-between gap-3 !rounded-full px-5 py-2.5 text-[13px]" data-ink-bundle-link>
             <span><span className="font-semibold text-fg">Bundle ${token.symbol}</span><span className="block text-[11.5px] text-mut">Buy and sell from many of your wallets at once</span></span>
             <ArrowRight aria-hidden size={18} className="shrink-0 text-mut" />
-          </Link>
-          {/^0x[0-9a-fA-F]{40}$/.test(String(cfg.contracts.weth ?? "")) && cfg.baseIsWrappedNative !== false ? (
-            <InkUnwrap chainId={cfg.chainId} weth={cfg.contracts.weth as `0x${string}`} owner={me} tradeTick={tradeTick} />
-          ) : null}
+          </Link>}
 
           {/* this wallet's resting orders on the token (stop-loss, take-profit, limit): armed in the trade box, signed
               by the wallet when they trigger; the alert itself comes from the layout's OrderAlerts */}
           {LIVE_ORDERS_ENABLED && me ? <div data-ink-orders><TokenOrdersPanel maker={me} token={token.address} symbol={token.symbol} /></div> : null}
 
           {/* a launch that shares its creator tax has a rewards contract: holders claim here, anyone can share out what is pending */}
-          {/^0x[0-9a-fA-F]{40}$/.test(token.vault ?? "") && !/^0x0{40}$/.test(token.vault) && (
-            <div data-ink-rewards><RewardsPanel vault={token.vault} quoteSymbol={token.quoteSymbol} quoteDecimals={quotesFor(cfg).find((q) => q.address.toLowerCase() === (token.quote ?? "").toLowerCase())?.decimals ?? 18} onDone={refreshAll} /></div>
+          {hasVault(token) && (
+            <div id="creator-tax" className="scroll-mt-24" data-ink-rewards><RewardsPanel vault={token.vault} quoteSymbol={inkCoinName(token.quoteSymbol)} quoteDecimals={coinDecimals} onDone={refreshAll} /></div>
           )}
-          {/^0x[0-9a-fA-F]{40}$/.test(token.vault ?? "") && !/^0x0{40}$/.test(token.vault) && (
-            <InkBurnPanel token={token.address} vault={token.vault} symbol={token.symbol} quoteSymbol={token.quoteSymbol} quoteDecimals={quotesFor(cfg).find((q) => q.address.toLowerCase() === (token.quote ?? "").toLowerCase())?.decimals ?? 18} priceBase={spot} onDone={refreshAll} />
+          {/* the tax of buys that the pool still keeps for a creator (or for this wallet, where it is another's) */}
+          {token.taxBps > 0 && (
+            <div {...(hasVault(token) ? {} : { id: "creator-tax" })} className="scroll-mt-24 empty:hidden"><InkCreatorTax token={token.address} symbol={token.symbol} quoteSymbol={inkCoinName(token.quoteSymbol)} quoteDecimals={coinDecimals} tick={tradeTick} own={launched && !hasVault(token)} onDone={refreshAll} /></div>
+          )}
+          {hasVault(token) && (
+            <div id="buyback" className="scroll-mt-24 empty:hidden"><InkBurnPanel token={token.address} vault={token.vault} symbol={token.symbol} quoteSymbol={inkCoinName(token.quoteSymbol)} quoteDecimals={coinDecimals} priceBase={spot} onDone={refreshAll} /></div>
           )}
 
           <section className="card !order-5 space-y-3.5 p-5" aria-label="Market">
@@ -517,8 +403,8 @@ export function InkTokenPage({ address, embedded = false, known }: { address: st
               : <p className="text-[13px] text-fg/90">Trading on {venue}.</p>}
             <dl className="space-y-2.5">
               <Fact k="Creator tax">{fmtBps(token.taxBps)}</Fact>
-              <Fact k="Creator">{creatorUrl ? <a href={creatorUrl} target="_blank" rel="noopener noreferrer" className="hover:text-acc">{shortAddr(token.creator)}</a> : shortAddr(token.creator) || "-"}</Fact>
-              <Fact k="Launched"><span data-ink-launched>{token.createdAt > 0 ? fmtDate(token.createdAt, { time: true }) : launchedQ.data?.launchedAt ? fmtDate(launchedQ.data.launchedAt, { time: true }) : "-"}</span></Fact>
+              <Fact k="Creator">{creatorUrl ? <a href={creatorUrl} target="_blank" rel="noopener noreferrer" className="tap hover:text-acc">{inkAddr(token.creator)}</a> : inkAddr(token.creator) || "-"}</Fact>
+              <Fact k="Launched"><span data-ink-launched>{token.createdAt > 0 ? fmtDate(token.createdAt, { time: true }) : "-"}</span></Fact>
             </dl>
           </section>
         </aside>

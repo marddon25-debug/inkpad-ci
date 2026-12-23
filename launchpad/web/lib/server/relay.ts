@@ -30,6 +30,8 @@ import {
 import { appFeeRecipientEvmOverride, evmFeeRecipient } from "../appFee";
 import { relayAppFees, bridgeFeeBps, RELAY_FEE_FREE_ORIGINS } from "../bridge/fee";
 import { bridgeFeeWaived, sessionProves } from "../bridge/feeWaiver";
+import { misfit, orderId, RELAY_COIN, RELAY_NATIVE, type Asked, type Order } from "../inkpad/bridge/relay";
+import { INKPAD_SITE } from "../inkpad/site";
 import { BUNDLE_XFUND_FEE_BPS } from "../bundleFund";
 import { checkRelaySteps, relayChains, relayContracts, SOL_RPCS, type EvmTx } from "./starknet/srcswap";
 import { clientsFor } from "./client";
@@ -177,7 +179,7 @@ export async function planRelayBuy(chainKey: string, token: string, amountIn: bi
 
 /** The contracts a planned buy may call on its chain: the venue, and the quote token (wrap/approve/fee transfer). */
 function destinationAllowed(p: BuyPlan): Set<string> {
-  return new Set([p.target, p.quote].map((a) => a.toLowerCase()));
+  return new Set([p.target, p.quote, ...(p.gas ? [p.recipient] : [])].map((a) => a.toLowerCase()));
 }
 
 // ── Relay HTTP ───────────────────────────────────────────────────────────────────────────
@@ -187,7 +189,7 @@ interface RelayQuote {
   steps?: { id: string; kind: string; requestId?: string; items: { data?: { from?: string; to?: string; data?: string; value?: string; chainId?: number; instructions?: RelaySolIx[]; addressLookupTableAddresses?: string[] } }[] }[];
   fees?: { gas?: UsdAmt; relayer?: UsdAmt; app?: UsdAmt };
   details?: { recipient?: string; currencyIn?: UsdAmt; currencyOut?: UsdAmt & { minimumAmount?: string }; currencyGasTopup?: UsdAmt; timeEstimate?: number; totalImpact?: { usd?: string; percent?: string } };
-  protocol?: { v2?: { orderData?: { output?: { calls?: unknown; chainId?: unknown; payments?: unknown } } } };
+  protocol?: { v2?: { orderData?: Order } };
   message?: string; errorCode?: string; errorData?: string;
 }
 
@@ -229,8 +231,29 @@ async function solLatestBlockhash(): Promise<{ blockhash: string; lastValidBlock
   throw bad("Couldn't reach Solana for a fresh blockhash - try again.", 503);
 }
 
-async function originSteps(j: RelayQuote, origin: RelayOrigin, user: string, inAmount: bigint): Promise<OriginSteps> {
+/**
+ * A deposit carries nothing but a number, and that number is the hash of Relay's order: only the order says who is paid, in
+ * what, and who gets the money back. So it is hashed again here, has to give the number that is paid for in every
+ * transaction, and has to say what was asked. `paysFor`: does this transaction pay for the order with that number?
+ */
+function checkOrder(j: RelayQuote, paysFor: (id: string) => boolean, w: Asked): void {
+  const order = j.protocol?.v2?.orderData;
+  let why: string | null = "no order";
+  try {
+    if (order) why = paysFor(orderId(order).slice(2).toLowerCase()) ? misfit(order, w) : "the deposit pays for another order";
+  } catch { why = "the order does not read"; }
+  if (why) throw bad(`the Relay route didn't check out (${why}) - nothing was sent`, 502);
+}
+/** Relay's two plain deposits name the order in their last word. A coin that is changed on the way in goes through Relay's
+ *  router, which hands the number on to the deposit. */
+function numbered(data: string, id: string): boolean {
+  const d = data.toLowerCase();
+  return d.startsWith(RELAY_NATIVE) || d.startsWith(RELAY_COIN) ? d.length === (d.startsWith(RELAY_NATIVE) ? 138 : 266) && d.endsWith(id) : d.includes(id);
+}
+
+async function originSteps(j: RelayQuote, origin: RelayOrigin, user: string, inAmount: bigint, due: Pick<Asked, "to" | "get" | "recipient" | "paid" | "calls" | "fee">): Promise<OriginSteps> {
   const chains = await relayChains();
+  const asked: Asked = { from: origin.chainId, coin: origin.currency, amount: inAmount, owner: user, ...due };
   if (origin.vm === "evm") {
     const allowed = relayContracts(chains.find((c) => c.id === origin.chainId));
     if (!allowed.size) throw bad("Relay's contracts on that chain couldn't be read - try again.", 503);
@@ -241,6 +264,8 @@ async function originSteps(j: RelayQuote, origin: RelayOrigin, user: string, inA
       const word = inAmount.toString(16).padStart(64, "0");
       if (!txs.some((t) => t.data.toLowerCase().includes(word))) throw bad("the Relay route didn't check out (deposit amount) - nothing was sent", 502);
     }
+    const plain = txs.every((t) => t.data.toLowerCase().startsWith(RELAY_NATIVE) || t.data.toLowerCase().startsWith(RELAY_COIN));
+    checkOrder(j, (id) => txs.every((t) => numbered(t.data, id)), plain ? asked : { ...asked, coin: null });
     return { kind: "evm", chainId: origin.chainId, approval, txs };
   }
   // Solana
@@ -250,7 +275,8 @@ async function originSteps(j: RelayQuote, origin: RelayOrigin, user: string, inA
   const steps = (j.steps ?? []).filter((s) => s.items?.length);
   if (steps.length !== 1 || steps[0].kind !== "transaction" || steps[0].items.length !== 1) throw bad("the Relay route didn't check out (solana steps) - nothing was sent", 502);
   const ixs = steps[0].items[0].data?.instructions ?? [];
-  checkSolanaDeposit(ixs, { user, depository, vault: sol?.protocol?.v2?.depositoryVault, amount: inAmount });
+  const paid = checkSolanaDeposit(ixs, { user, depository, vault: sol?.protocol?.v2?.depositoryVault, amount: inAmount });
+  checkOrder(j, (id) => paid === id, asked);
   const lt = await solLatestBlockhash();
   const instructions: Instruction[] = ixs.map((ix) => ({
     programAddress: solAddress(ix.programId),
@@ -290,6 +316,8 @@ export interface RelayQuoteOut {
   /** True on a route where UniPad takes no fee for anyone (RELAY_FEE_FREE_ORIGINS: leaving Elysium). */
   routeFree?: boolean;
   recipient: string;
+  /** Native coin that comes along to the buyer (`gas` asked for), in wei. */
+  gas?: string;
   steps: OriginSteps;
   quotedAt: number;
 }
@@ -358,6 +386,7 @@ export async function quoteRelayBuy(b: Record<string, unknown>): Promise<RelayQu
   await relayServes(origin.chainId, cfg.chainId);
 
   const plan = await planBuy(cfg, token, amountIn, minOut, recipient);
+  if (b.gas === true && plan.quoteIsWrappedNative) plan.gas = GAS_TOPUP[cfg.chainId] ?? 0n;
   const { txs, destCurrency, amount } = encodeBuyTxs(plan);
   const allowed = destinationAllowed(plan);
   for (const t of txs) if (!allowed.has(t.to.toLowerCase())) throw bad("the buy route didn't check out (destination contract) - nothing was sent", 502);
@@ -380,8 +409,8 @@ export async function quoteRelayBuy(b: Record<string, unknown>): Promise<RelayQu
   }
   checkDestinationCalls(j.protocol?.v2?.orderData?.output, txs);
   const inAmount = checkIn(j, origin, b.maxIn);
-  const steps = await originSteps(j, origin, user, inAmount);
-  return finish(j, origin, cfg.chainId, recipient, steps, { venue: plan.venue, minOut: minOut.toString(), appFee: relayAppFee(plan).toString() });
+  const steps = await originSteps(j, origin, user, inAmount, { to: cfg.chainId, get: destCurrency, recipient, paid: [...relayContracts(destRelay)], calls: true });
+  return finish(j, origin, cfg.chainId, recipient, steps, { venue: plan.venue, minOut: minOut.toString(), appFee: relayAppFee(plan).toString(), gas: (plan.gas ?? 0n).toString() });
 }
 
 /**
@@ -427,7 +456,7 @@ export async function quoteRelayBridge(b: Record<string, unknown>): Promise<Rela
   }
   if (String(j.details.recipient ?? recipient).toLowerCase() !== recipient.toLowerCase()) throw bad("the Relay route didn't check out (recipient) - nothing was sent", 502);
   const inAmount = checkIn(j, origin, b.maxIn);
-  const steps = await originSteps(j, origin, user, inAmount);
+  const steps = await originSteps(j, origin, user, inAmount, { to: cfg.chainId, get: destCurrency, recipient, paid: [recipient] });
   return finish(j, origin, cfg.chainId, recipient, steps);
 }
 
@@ -488,6 +517,8 @@ async function quoteRelayTransferRead(b: Record<string, unknown>, sessionWallet?
     user, recipient, originChainId: origin.chainId, destinationChainId: dest.chainId,
     originCurrency: origin.currency, destinationCurrency: dest.currency,
     amount: amount.toString(), tradeType: "EXACT_INPUT",
+    // (without a figure Relay takes two percent; the page's other bridges stay within these)
+    ...(INKPAD_SITE ? { slippageTolerance: origin.symbol === "USDC" && dest.symbol === "USDC" ? "20" : "100" } : {}),
     ...(appFees ? { appFees } : {}),
   });
   if (status !== 200 || !j?.details?.currencyOut) throw explainRelayError(status, j, dest.chain);
@@ -505,9 +536,12 @@ async function quoteRelayTransferRead(b: Record<string, unknown>, sessionWallet?
     const floor = uint(b.minDeliver, "minimum delivery");
     if (deliver < floor) throw Object.assign(bad("The rate moved since your quote: you'd receive less. Review the new quote.", 409), { requote: true });
   }
-  const steps = await originSteps(j, origin, user, inAmount);
+  const steps = await originSteps(j, origin, user, inAmount, { to: dest.chainId, get: dest.currency, recipient, paid: [recipient], fee: !!appFees });
+  // What Relay promises is the least of its order, not the figure it expects. Far apart, one of the two is wrong.
+  const least = uint(j.protocol?.v2?.orderData?.output?.payments?.[0]?.minimumAmount, "Relay minimum");
+  if (deliver > least + least / 20n) throw bad("the Relay route didn't check out (least delivery) - nothing was sent", 502);
   return finish(j, origin, dest.chainId, recipient, steps, {
-    minOut: deliver.toString(),
+    minOut: least.toString(),
     platformFee: String(j.fees?.app?.amount ?? "0"),
     platformFeeBps,
     feeWaived,
@@ -529,12 +563,54 @@ export function relayStatus(requestId: unknown): Promise<{ status: string; inTx?
   p.catch(() => statusMemo.delete(id));
   return p;
 }
+/** Is this id's answer still held, so that asking for it sends nothing out? */
+export const relayStatusHeld = (id: string): boolean => Date.now() - (statusMemo.get(id.toLowerCase())?.at ?? 0) < 5_000;
 async function relayStatusRead(id: string): Promise<{ status: string; inTx?: string; outTx?: string; details?: string }> {
   if (!/^0x[0-9a-f]{64}$/.test(id)) throw bad("bad request id");
   const r = await fetch(`${RELAY_API}/intents/status/v3?requestId=${id}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) }).catch(() => null);
   if (!r) return { status: "unknown" };
   const j = (await r.json().catch(() => null)) as { status?: string; inTxHashes?: string[]; txHashes?: string[]; details?: string } | null;
   return { status: String(j?.status ?? "unknown"), inTx: j?.inTxHashes?.[0], outTx: j?.txHashes?.[0], details: j?.details };
+}
+
+/**
+ * Did a signed Solana payment get into a block? Relay only knows the ones it has seen, and a signature alone is no payment.
+ * "gone" = it can no longer get in (its blockhash ran out in finished blocks) and two nodes that were asked after that do not
+ * have it. Anything less is "open": the page goes on waiting.
+ */
+export type SolPaid = "landed" | "failed" | "gone" | "open";
+const solMemo = new Map<string, { at: number; p: Promise<SolPaid> }>();
+export function solanaPaid(sig: string, until: number): Promise<SolPaid> {
+  const hit = solMemo.get(sig);
+  if (hit && Date.now() - hit.at < 10_000) return hit.p;
+  const p = solanaPaidRead(sig, until);
+  solMemo.set(sig, { at: Date.now(), p });
+  if (solMemo.size > 1_000) solMemo.delete(solMemo.keys().next().value!);
+  return p;
+}
+async function solanaPaidRead(sig: string, until: number): Promise<SolPaid> {
+  const ask = async (url: string, method: string, params: unknown[]): Promise<unknown> => {
+    const r = await fetch(url, { method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(6_000) });
+    const j = (await r.json()) as { result?: unknown };
+    if (!r.ok || j.result === undefined || j.result === null) throw new Error("no answer");
+    return j.result;
+  };
+  const says = await Promise.all(SOL_RPCS().map(async (url): Promise<SolPaid> => {
+    try {
+      const height = Number(await ask(url, "getBlockHeight", [{ commitment: "finalized" }])); // first the height, then the payment: never the other way round
+      const v = ((await ask(url, "getSignatureStatuses", [[sig], { searchTransactionHistory: true }])) as { value?: ({ err?: unknown; confirmationStatus?: string } | null)[] }).value;
+      if (!Array.isArray(v) || v.length !== 1) return "open";
+      if (v[0]) return v[0].confirmationStatus === "processed" ? "open" : v[0].err ? "failed" : "landed";
+      return until > 0 && height > until ? "gone" : "open";
+    } catch { return "open"; }
+  }));
+  return says.find((x) => x === "landed" || x === "failed") ?? (says.filter((x) => x === "gone").length > 1 ? "gone" : "open");
+}
+/** Relay's word on a transfer; for one paid on Solana that Relay has not seen, what Solana says of the payment beside it. */
+export async function relayStatusOf(requestId: unknown, sol?: unknown): Promise<{ status: string; inTx?: string; outTx?: string; details?: string; sol?: SolPaid }> {
+  const r = await relayStatus(requestId), s = sol as { sig?: unknown; until?: unknown } | null | undefined;
+  if ((r.status !== "waiting" && r.status !== "unknown") || typeof s?.sig !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(s.sig)) return r;
+  return { ...r, sol: await solanaPaid(s.sig, Number(s.until) || 0) };
 }
 
 // ── app-fee balances + claim ─────────────────────────────────────────────────────────────────

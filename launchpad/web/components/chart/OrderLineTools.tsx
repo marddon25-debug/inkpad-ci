@@ -120,10 +120,11 @@ export const OrderLineTools = forwardRef<OrderLineToolsApi, {
       const s = priceRef.current;
       const next: Row[] = [];
       const p = pendRef.current;
-      if (s) {
+      const lines = metaRef.current.filter((m) => m.drag);
+      // (the chart's height is asked for only when there is a line to place: each question lays the whole page out anew)
+      if (s && lines.length) {
         const h = plotH();
-        for (const m of metaRef.current) {
-          if (!m.drag) continue;
+        for (const m of lines) {
           // an offered price outlives a redraw of the lines (a poll re-creates them at the stored price)
           if (p && p.id === m.id && p.mode === "move" && Number(m.line.options().price) !== p.price && !dragRef.current) { try { m.line.applyOptions({ price: p.price }); } catch { /* line gone */ } }
           const y = s.priceToCoordinate(m.line.options().price);

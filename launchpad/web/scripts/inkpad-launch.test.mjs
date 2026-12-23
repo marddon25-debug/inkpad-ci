@@ -343,10 +343,11 @@ test("the dev's own launches: 30% on a pad that has the rule, only for the dev's
   assert.equal(D.inkDevTaken([log(NEW, OTHER, DEV, kept)], NEW, TOKEN, DEV), 0n, "another token's neither");
   assert.equal(D.inkDevTaken([], NEW, TOKEN, DEV), 0n);
   // the estimates with 30% + 0.3% outside the pool: 0.2 into a 2.0 opening gets 8.67% (9.01% for anybody else), as the
-  // rehearsal on the Ink fork buys it (contracts/script/InkPadDevShare.s.sol)
+  // rehearsal on the Ink fork buys it (contracts/script/InkPadDevShare.s.sol). (A pool opens at the nearest step of its price
+  // scale, so an estimate from the price that was typed can be a fifth of a percent off.)
   const P = await import("../lib/inkpad/pool.ts"), E = 10n ** 18n;
-  assert.ok(Math.abs(P.inkShareOfBuy(2n * E, E / 5n, 100, 3030) - 8.669) < 0.002);
-  assert.ok(Math.abs(P.inkShareOfBuy(2n * E, E / 5n, 100, 30) - 9.006) < 0.002);
+  assert.ok(Math.abs(P.inkShareOfBuy(2n * E, E / 5n, 100, 3030) / 8.669 - 1) < 0.002);
+  assert.ok(Math.abs(P.inkShareOfBuy(2n * E, E / 5n, 100, 30) / 9.006 - 1) < 0.002);
 });
 
 test("a page that names the creator tax names both caps", () => {

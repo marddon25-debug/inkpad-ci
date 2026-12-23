@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-<defs><linearGradient id="v" gradientUnits="userSpaceOnUse" x1="6" y1="6" x2="58" y2="58"><stop offset="0" stop-color="#3B82F6"/><stop offset=".55" stop-color="#22D3EE"/><stop offset="1" stop-color="#5EEAD4"/></linearGradient></defs>
-<circle cx="32" cy="32" r="21" stroke="url(#v)" stroke-width="5" stroke-linecap="butt" stroke-dasharray="19.99 13" stroke-dashoffset="9.99"/>
-   <path d="M34.69 26.2L44.73 15.03L43.17 13.47L52.15 11.85L50.53 20.83L48.97 19.27L37.8 29.31Z" fill="url(#v)"/><path d="M26.2 29.31L15.03 19.27L13.47 20.83L11.85 11.85L20.83 13.47L19.27 15.03L29.31 26.2Z" fill="url(#v)"/><path d="M29.31 37.8L19.27 48.97L20.83 50.53L11.85 52.15L13.47 43.17L15.03 44.73L26.2 34.69Z" fill="url(#v)"/><path d="M37.8 34.69L48.97 44.73L50.53 43.17L52.15 52.15L43.17 50.53L44.73 48.97L34.69 37.8Z" fill="url(#v)"/>
-   <circle cx="32" cy="32" r="6.4" fill="url(#v)"/>
-</svg>

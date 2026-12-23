@@ -74,9 +74,9 @@ export function InkProgress({ pct, label, symbol }: { pct: number; label: string
   );
 }
 
-/** A percent move as a small chip: green up, red down. Null prints nothing. */
-export function InkChange({ pct, title, className }: { pct: number | null; title?: string; className?: string }) {
-  if (pct === null || !Number.isFinite(pct)) return null;
+/** A percent move as a small chip: green up, red down. Not known: nothing, or "-" where a column stands open for it (`dash`). */
+export function InkChange({ pct, title, className, dash }: { pct: number | null; title?: string; className?: string; dash?: boolean }) {
+  if (pct === null || !Number.isFinite(pct)) return dash ? <span title={title} className="num text-mut">-</span> : null;
   const flat = Math.abs(pct) < 0.05;
   const up = pct >= 0;
   const text = `${up ? "+" : "-"}${Math.abs(pct) >= 1000 ? Math.round(Math.abs(pct)).toLocaleString("en-US") : Math.abs(pct).toFixed(Math.abs(pct) >= 100 ? 0 : 1)}%`;

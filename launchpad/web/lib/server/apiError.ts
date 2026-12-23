@@ -75,7 +75,9 @@ export function callerIp(req: Request): string {
   // it saw. The self-host (127.0.0.1 behind the Cloudflare tunnel) is reachable ONLY through Cloudflare, so there the
   // header is always Cloudflare's. On Fly the machine is also reachable directly (*.fly.dev), so the header counts only
   // when the hop Fly saw (Fly-Client-IP) is a Cloudflare edge address.
-  const cf = req.headers.get("cf-connecting-ip")?.trim();
+  // (INK Launcher behind a proxy of its own, TRUSTED_PROXY_HEADERS=1: that one passes on what a caller typed here)
+  const typed = (process.env.NEXT_PUBLIC_CHAINS ?? "").trim() === "ink-mainnet" && process.env.TRUSTED_PROXY_HEADERS === "1" && !process.env.FLY_APP_NAME;
+  const cf = typed ? undefined : req.headers.get("cf-connecting-ip")?.trim();
   const fly = process.env.FLY_APP_NAME ? req.headers.get("fly-client-ip")?.trim() : undefined;
   if (cf && (!process.env.FLY_APP_NAME || (fly && isCloudflareIp(fly)))) return ipBucket(cf.slice(0, 64));
   // ON FLY, Fly-Client-IP next: Fly's proxy REPLACES a client-sent Fly-Client-IP but passes a

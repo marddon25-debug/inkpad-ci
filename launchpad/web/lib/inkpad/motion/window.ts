@@ -6,6 +6,7 @@ type Watcher = { onclose: (() => void) | null; oncancel: ((e: Event) => void) | 
 const open: HTMLElement[] = []; // the last one is on top: it alone answers the keyboard
 let was = ""; // how the page scrolled before the first of them
 const PANEL = ".popover-panel"; // a list or a few settings, open inside a window
+const STOPS = "a[href], button:not(:disabled), input:not(:disabled), summary", FOLDED = "details:not([open]) > :not(summary)"; // (what a closed fold holds has a place on the page, and Tab passes it by)
 
 export function holdWindow(el: HTMLElement, close: () => void): () => void {
   const before = document.activeElement as HTMLElement | null;
@@ -17,7 +18,7 @@ export function holdWindow(el: HTMLElement, close: () => void): () => void {
     if (open[open.length - 1] !== el) return;
     if (e.key === "Escape") { if (el.querySelector(PANEL)) e.preventDefault(); else close(); return; } // (a small panel open in it goes first, by its own hand; the browser's watcher below then stays out of it)
     if (e.key !== "Tab") return;
-    const all = [...el.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input:not(:disabled), summary")].filter((x) => x.offsetParent !== null);
+    const all = [...el.querySelectorAll<HTMLElement>(STOPS)].filter((x) => x.offsetParent !== null && !x.closest(FOLDED));
     if (!all.length) return;
     const first = all[0], last = all[all.length - 1], at = document.activeElement;
     if (!el.contains(at) || at === el || at === (e.shiftKey ? first : last)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
@@ -39,6 +40,13 @@ export function holdWindow(el: HTMLElement, close: () => void): () => void {
     if (!open.length) document.body.style.overflow = was;
     if (before?.isConnected) before.focus({ preventScroll: true });
   };
+}
+
+/** A list that opens under its row, in the page: how tall it may be, so that it ends above `foot` (a phone's bar, or the
+ *  window's own edge), and how far the page has to move up where there is too little room for it. */
+export function listRoom(under: number, foot: number): { tall: number; up: number } {
+  const room = Math.round(foot - under - 14);
+  return { tall: Math.max(264, Math.min(352, room)), up: Math.max(0, 264 - room) };
 }
 
 /** Pulled down by `grip`, `panel` follows the finger, the mouse or the pen; let go far enough or fast enough, it closes. */
