@@ -54,9 +54,11 @@ export function saidOf(e: unknown, side: "buy" | "sell", coin = "ETH"): Said | n
 }
 /** `part`: a step before the trade went out. */
 function endOf(e: unknown, side: "buy" | "sell", coin: string, part: boolean): Said | null {
-  const x = (e ?? {}) as { name?: string; message?: string; shortMessage?: string; hash?: string; step?: string };
+  const x = (e ?? {}) as { name?: string; message?: string; shortMessage?: string; hash?: string; step?: string; loss?: unknown };
   const done = side === "buy" ? "bought" : "sold", press = side === "buy" ? "Buy" : "Sell", nothing = `Nothing was ${part ? done : "sent"}.`;
   if (x.name === "Stopped") return null;
+  if (x.name === "TooDear") return { kind: "err", stays: true, text: `This buy would lose too much, so it was stopped. ${nothing}` };
+  if (x.name === "LookFirst" && x.loss) return { kind: "info", stays: true, text: `This ${side === "buy" ? "buy" : "sale"} would lose a lot, so nothing was ${part ? done : "sent"} yet. Look at what you get, then press ${press} anyway.` };
   if (x.name === "LookFirst") return { kind: "info", stays: true, text: `This ${side === "buy" ? "buy" : "sale"} moves the price a lot, so nothing was sent yet. Check what you get, then press ${press} again.` };
   if (isPriceMoved(e) || (isRefused(e) && e.why === "slipped")) return { kind: "info", stays: true, again: true, text: `The price moved, so nothing was ${done}. Check the new amount, then press ${press} again.` };
   if (isRefused(e)) {

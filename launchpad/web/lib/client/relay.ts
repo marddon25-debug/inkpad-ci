@@ -21,7 +21,7 @@ import { getHub } from "@/lib/client/wallets/hub";
 import { evmCovers } from "@/lib/client/wallets/core";
 import { encodeFunctionData } from "viem";
 import { sendBridgeTx, BridgeTxError, type BridgeTxFailure } from "@/lib/client/bridgeTx";
-import { RELAY_ORIGINS, RELAY_SOLANA, NATIVE_EVM, type RelayOrigin } from "@/lib/relayBuy";
+import { RELAY_API, RELAY_ORIGINS, RELAY_SOLANA, NATIVE_EVM, type RelayOrigin } from "@/lib/relayBuy";
 import { ELYSIUM_CHAIN, ensureElysiumNetwork } from "@/lib/client/elysiumNetwork";
 
 export type { RelayOrigin };
@@ -54,6 +54,8 @@ export interface RelayQuote {
   steps:
     | { kind: "evm"; chainId: number; approval: { token: string; spender: string; amount: string } | null; txs: { to: string; data: string; value: string; chainId: number }[] }
     | { kind: "svm"; tx: string; lastValidBlockHeight: number };
+  /** Only the figures (`look` was asked for): there is nothing to sign in it. */
+  look?: true;
   quotedAt: number;
 }
 
@@ -78,9 +80,35 @@ export class RelayError extends Error {
 async function post<T>(body: Record<string, unknown>, extraHeaders: Record<string, string> = {}): Promise<T> {
   const r = await fetch(withBase("/api/relay"), { method: "POST", headers: { "content-type": "application/json", ...extraHeaders }, body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(45_000) })
     .catch((e: { name?: string }) => { throw e?.name === "TimeoutError" ? new RelayError("Relay took too long to answer. Try again.", { busy: true }) : e; });
-  const j = (await r.json().catch(() => ({}))) as T & { error?: string; fallback?: boolean; requote?: boolean };
-  if (!r.ok || j.error) throw new RelayError(j.error ?? `Relay quote failed (${r.status})`, { fallback: j.fallback, requote: j.requote, busy: r.status === 429 || r.status >= 500 });
+  const j = (await r.json().catch(() => ({}))) as T & { error?: string; fallback?: boolean; requote?: boolean; ask?: { door?: string; question?: unknown; till?: string } };
+  // Relay counts its answers by address, and the site's is the same for all visitors. When it has had its share, the question
+  // comes back, is put to Relay from here, and the site reads and checks that answer like one of its own.
+  const answer = j.ask && !("answer" in body) ? await askFromHere(j.ask) : null;
+  if (answer) return post<T>({ ...body, answer, ...(j.ask!.till ? { till: j.ask!.till } : {}) }, extraHeaders);
+  // (502 with our own words: Relay did answer, and what it said did not pass the check)
+  if (!r.ok || j.error) throw new RelayError(j.error ?? `Relay quote failed (${r.status})`, { fallback: j.fallback, requote: j.requote, busy: r.status === 429 || (r.status >= 500 && !(r.status === 502 && j.error)) });
   return j;
+}
+
+/** A question of the site's own server, put to Relay from this browser's address. null: no answer here either. */
+async function askFromHere(ask: { door?: string; question?: unknown }): Promise<{ status: number; body: unknown } | null> {
+  if (ask.door !== "quote" && ask.door !== "price") return null;
+  const r = await fetch(`${RELAY_API}/${ask.door}`, { method: "POST", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", headers: { "content-type": "application/json" }, body: JSON.stringify(ask.question), signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  const said = r && r.status !== 429 ? await r.json().catch(() => null) : null;
+  return said ? { status: r!.status, body: said } : null;
+}
+
+/** At the press of a button: asked again while Relay is only busy, for about forty seconds. `wait`: it is being waited for. `still`:
+ *  does the press still stand? */
+export async function patient<T>(ask: () => Promise<T>, wait: () => void, still: () => boolean = () => true, rests: readonly number[] = [4_000, 8_000, 12_000, 16_000]): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await ask(); } catch (e) {
+      if (!(e instanceof RelayError && e.busy) || i >= rests.length || !still()) throw e;
+      wait();
+      await new Promise((r) => setTimeout(r, rests[i]));
+      if (!still()) throw e;
+    }
+  }
 }
 
 // ── Which chains Relay fills on (our pad chains) ─────────────────────────────────────────
@@ -116,10 +144,10 @@ export function evmRecipient(): Address | null {
 const timed = (j: { quote: RelayQuote }): RelayQuote => { warmSend(); return { ...j.quote, quotedAt: Date.now() }; };
 
 // ── Quotes ────────────────────────────────────────────────────────────────────────────────
-export function quoteBuy(p: { chain: string; token: string; amountIn: bigint; minOut: bigint; origin: RelayOrigin; user: string; recipient: string; maxIn?: string; /** the buyer has no native coin there: a little comes along */ gas?: boolean }): Promise<RelayQuote> {
+export function quoteBuy(p: { chain: string; token: string; amountIn: bigint; minOut: bigint; origin: RelayOrigin; user: string; recipient: string; maxIn?: string; /** the buyer has no native coin there: a little comes along */ gas?: boolean; /** only the figures, for the page */ look?: boolean }): Promise<RelayQuote> {
   return post<{ quote: RelayQuote }>({
     op: "buy", chain: p.chain, token: p.token, amountIn: p.amountIn.toString(), minOut: p.minOut.toString(),
-    origin: { chainId: p.origin.chainId, currency: p.origin.currency }, user: p.user, recipient: p.recipient, ...(p.maxIn ? { maxIn: p.maxIn } : {}), ...(p.gas ? { gas: true } : {}),
+    origin: { chainId: p.origin.chainId, currency: p.origin.currency }, user: p.user, recipient: p.recipient, ...(p.maxIn ? { maxIn: p.maxIn } : {}), ...(p.gas ? { gas: true } : {}), ...(p.look ? { look: true } : {}),
   }).then(timed);
 }
 
@@ -138,10 +166,10 @@ export function quoteBridge(p: { chain: string; purpose: "fund" | "gas"; origin:
  * Relay quote fills both ways with Arc (verified 2026-10-22); a token Relay can't route is never
  * added to RELAY_ORIGINS, so the picker can't offer one.
  */
-export function quoteTransfer(p: { origin: RelayOrigin; dest: RelayOrigin; user: string; recipient: string; amount: bigint; minDeliver?: bigint; purpose?: "bundle-fund" }): Promise<RelayQuote> {
+export function quoteTransfer(p: { origin: RelayOrigin; dest: RelayOrigin; user: string; recipient: string; amount: bigint; minDeliver?: bigint; purpose?: "bundle-fund"; /** only the figures, for the page */ look?: boolean }): Promise<RelayQuote> {
   return post<{ quote: RelayQuote }>({
     op: "transfer", origin: { chainId: p.origin.chainId, currency: p.origin.currency }, dest: { chainId: p.dest.chainId, currency: p.dest.currency },
-    user: p.user, recipient: p.recipient, amount: p.amount.toString(), ...(p.minDeliver ? { minDeliver: p.minDeliver.toString() } : {}), ...(p.purpose ? { purpose: p.purpose } : {}),
+    user: p.user, recipient: p.recipient, amount: p.amount.toString(), ...(p.minDeliver ? { minDeliver: p.minDeliver.toString() } : {}), ...(p.purpose ? { purpose: p.purpose } : {}), ...(p.look ? { look: true } : {}),
   }, feeWalletSession(p.user)).then(timed);
 }
 
@@ -168,6 +196,7 @@ const ERC20 = [
  *  answers: an error of kind "unknown" says that nobody can tell. */
 export async function signOrigin(q: RelayQuote, onStage?: (s: string) => void, expectedUser?: string, onHash?: (hash: string) => void, onAsk?: () => void): Promise<string> {
   if (Date.now() - q.quotedAt > 60_000) throw new RelayError("This quote is over a minute old. Refresh it before signing.", { requote: true });
+  if (q.look || !q.requestId) throw new RelayError("This is only a price. Ask for the route before signing.", { requote: true });
   const s = q.steps;
   if (s.kind === "svm") { const sig = await signSolana(s.tx, onAsk); onHash?.(sig); return sig; }
   // Belt and braces over the server's checks: the right chain, the user's own account, and

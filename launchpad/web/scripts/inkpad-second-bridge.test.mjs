@@ -620,10 +620,49 @@ test("The Solana card, left open: nothing is asked while nobody looks, and one b
   tab.hidden = true; let n = asks(); await u.settle(300); assert.equal(asks(), n, "asked in a hidden tab (two and a half minutes)");
   tab.hidden = false; p.later += 150_000; happens("visibilitychange"); await u.until(() => asks() === n + 1, "asked once on return"); assert.ok(there());
   p.busy = true; n = asks(); await u.until(() => { assert.ok(there(), `the figure is gone: ${u.text()}`); return asks() >= n + 2; }, "asked again by itself"); assert.doesNotMatch(u.text(), /Too many/);
-  p.later += 130_000; await u.until(() => /Too many requests/.test(u.text()), "after two minutes without an answer it is said"); assert.ok(u.button("No route right now"));
+  p.later += 130_000; await u.until(() => /Too many requests/.test(u.text()), "after two minutes without an answer it is said"); assert.ok(u.button("Relay is busy. Asking again"), "a bridge that is busy is not \"no route\"");
   p.busy = false; await u.until(there, "and it comes back by itself"); p.busy = true; await u.put(field(), "0.2", 20); await u.until(() => /Too many requests/.test(u.text()), "refused at once"); p.busy = false; await u.until(there, "that one too");
   assert.match(u.text(), /at least 0\.00/, "what Relay promises stands beside what it expects");
 }, 500));
+
+/** The site's own server as it is, with Relay behind it: `p.tired` "site" = it has no time for the site's address, "all" = for nobody. Its answers are recordings. */
+const behind = (p, S) => {
+  const inner = globalThis.fetch, say = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } }); p.told = []; p.tired = ""; p.price = (x) => x;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url), b = init?.body ? JSON.parse(init.body) : {};
+    if (/\/chains$/.test(u)) return say({ chains: REC.solana.chains });
+    if (/getLatestBlockhash/.test(String(init?.body))) return say({ result: { value: { blockhash: "EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N", lastValidBlockHeight: 100 } } });
+    if (u.includes("/api/relay") && b.op === "transfer") try { return say({ quote: await S.quoteRelayTransfer(b) }); } catch (e) { return say({ error: e.message, requote: !!e.requote, ...(e.ask ? { ask: e.ask } : {}) }, e.status ?? 400); }
+    const door = /api\.relay\.link\/(quote|price)/.exec(u)?.[1]; if (!door) return inner(url, init);
+    const mine = init.credentials === "omit"; p.told.push(`${mine ? "page" : "site"} ${door}`); if (p.tired === "all" || (p.tired === "site" && !mine)) return say({ message: "Too many requests" }, 429); if (door === "quote") return say(REC.solana.in);
+    const x = structuredClone(fix("price")["solana-in"].body), now = REC.solana.in.details; for (const side of ["currencyIn", "currencyOut"]) Object.assign(x.details[side], { amount: now[side].amount, minimumAmount: now[side].minimumAmount, amountUsd: now[side].amountUsd }); x.details.currencyIn.amount = b.amount; return say(p.price(x)); // (the same figure as the quote: the two recordings are of different days)
+  };
+  return () => { globalThis.fetch = inner; };
+};
+const solCard = async (p) => { const u = p.show(Sol, { out: false, onBack: none, onHistory: none }); await u.put(u.find((n) => n.type === "input"), "0.1", 20); return u; }, ready = (u) => { const b = u.button("Bridge to Ink"); return b && !b.props.disabled ? b : null; };
+
+test("The Solana card while Relay has no time for the site: the visitor's own browser asks, and the site checks that answer", () => older(async (p) => {
+  const S = await lib("lib/server/relay.ts"), off = behind(p, S); try {
+    p.later = 60_000; p.tired = "site"; const u = await solCard(p); await u.until(() => ready(u), "a figure"); assert.deepEqual(p.told, ["site price", "page price"]); assert.match(u.text(), /at least 0\.003748/); p.told.length = 0;
+    await u.click(ready(u), 60); await u.until(() => p.signed === 1, "the wallet signs"); assert.deepEqual(p.told, ["site quote", "page quote"]);
+  } finally { off(); }
+}));
+
+test("The Solana card while Relay has no time for anybody: the figure stays, the press waits and says so; a transfer that was changed meanwhile is not sent", () => older(async (p) => {
+  const S = await lib("lib/server/relay.ts"), off = behind(p, S); try {
+    p.later = 120_000; const u = await solCard(p); await u.until(() => ready(u), "a figure"); p.tired = "all"; await u.click(ready(u), 30); await u.until(() => u.button("Relay is busy. Asking again…"), "it waits"); assert.equal(p.signed, 0);
+    await u.put(u.find((n) => n.type === "input"), "0.05", 20); await u.until(() => /The transfer was changed, so nothing was sent\./.test(u.text()), "nothing is sent for the old amount", 8_000); assert.equal(p.signed, 0); assert.doesNotMatch(u.text(), /No route/);
+    p.tired = ""; await u.put(u.find((n) => n.type === "input"), "0.1", 20); await u.until(() => ready(u), "a figure again"); p.tired = "all"; await u.click(ready(u), 30); await u.until(() => u.button("Relay is busy. Asking again…"), "it waits"); p.tired = ""; p.later += 30_000; await u.until(() => p.signed === 1, "signed, without another press", 8_000);
+  } finally { off(); }
+}));
+
+test("The Solana card: a trade that loses a quarter is asked for twice, one that loses more than half is not made", () => older(async (p) => {
+  const S = await lib("lib/server/relay.ts"), off = behind(p, S), part = (n) => (x) => { const o = x.details.currencyOut; Object.assign(x.details.currencyIn, { amountUsd: "100" }); Object.assign(o, { amountUsd: String(n) }); return x; }; try {
+    p.later = 180_000; p.price = part(75); const u = await solCard(p), note = () => u.find((n) => n.props?.["data-ink-lost"]); await u.until(() => ready(u) && note(), "a figure with a note"); assert.match(u.text(note()), /You send \$100 and get about \$75 worth/);
+    await u.click(ready(u), 60); assert.equal(p.told.filter((x) => /quote/.test(x)).length, 0, "the first press only says it"); await u.until(() => u.button("Bridge anyway, lose about 25%"), "the second one");
+    p.price = part(40); await u.put(u.find((n) => n.type === "input"), "0.2", 20); const b = await u.until(() => u.button("This transfer is blocked"), "blocked"); assert.ok(b.props.disabled); assert.match(u.text(note()), /blocked: you would send \$100 and get about \$40/); assert.equal(p.signed, 0);
+  } finally { off(); }
+}));
 
 test("\"clear\" on the older transfers: what has ended goes, what is still under way stays and is followed on", () => older(async (p) => {
   const one = (id, amount, status, more = {}) => HIS.recordBridge({ id, engine: "relay", fromChain: "Solana", fromSymbol: "SOL", toChain: "Ink", toSymbol: "ETH", amount, status, state: status === "done" ? "done" : "delivering", stateAt: Date.now(), srcHash: id, requestId: number(), srcChainId: SOLANA, dstChainId: 57073, ...more });
@@ -703,8 +742,21 @@ const relaySays = (a, keeps) => {
   const id = Y.orderId(o), step = x.steps.find((s) => s.kind === "transaction"), d = step.items[0].data; step.requestId = id;
   Object.assign(d, { chainId: a.from, value: String(a.amount), data: `0x49290c1c${encodeAbiParameters(parseAbiParameters("address, bytes32"), [a.owner, id]).slice(2)}` }); x.details.currencyOut.amount = String(out); return x;
 };
-/** Relay answers too, `p.relay` hundredths of a percent for itself. */
-const withRelay = (p) => { const inner = globalThis.fetch; globalThis.fetch = async (u, i) => { if (!/api\.relay\.link\/quote/.test(String(u?.url ?? u))) return inner(u, i); const b = JSON.parse(i.body); return new Response(JSON.stringify(relaySays({ from: b.originChainId, to: b.destinationChainId, amount: BigInt(b.amount), owner: b.user, recipient: b.recipient }, p.relay)), { headers: { "content-type": "application/json" } }); }; };
+/** Its price for the same: a recorded one with this ask's figures. */
+const priceSays = (a, keeps) => {
+  const x = structuredClone(fix("price")["base-ink-eth"].body), d = x.details, out = (a.amount * (10_000n - keeps)) / 10_000n;
+  d.recipient = a.recipient; Object.assign(d.currencyIn.currency, { chainId: a.from, address: ZERO }); d.currencyIn.amount = String(a.amount); Object.assign(d.currencyOut.currency, { chainId: a.to, address: ZERO }); Object.assign(d.currencyOut, { amount: String(out), minimumAmount: String(out - out / 500n) }); return x;
+};
+/** Relay answers too, `p.relay` hundredths of a percent for itself: its price always, a quote only while it is not `p.tired` ("page": this
+ *  browser's address has had its share, "all": the site's as well). `p.told` is what it was asked. */
+const withRelay = (p) => {
+  const inner = globalThis.fetch, say = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } }); p.told = [];
+  globalThis.fetch = async (u, i) => {
+    const url = String(u?.url ?? u), door = /api\.relay\.link\/(quote|price)/.exec(url)?.[1] ?? (url.endsWith("/api/ink-bridge") ? "site" : null); if (!door) return inner(u, i);
+    const b = JSON.parse(i.body), a = door === "site" ? { ...b, amount: BigInt(b.amount) } : { from: b.originChainId, to: b.destinationChainId, amount: BigInt(b.amount), owner: b.user, recipient: b.recipient }; p.told.push(door);
+    if (door === "price") return say(priceSays(a, p.relay)); if (door === "quote") return p.tired ? say({}, 429) : say(relaySays(a, p.relay)); return say(p.tired === "all" ? { status: 429, body: null } : { status: 200, body: relaySays(a, p.relay) });
+  };
+};
 
 test("Relay paid a refund out on Ink, to the recipient: the list does not pay that wallet again, and says what it got", () => onPage(async (p, show) => {
   const t = Date.now() - 5 * MIN, back = { chain: 57073, coin: ZERO, units: String(ETH / 100n) }, was = { group: "g", row: 0, recipient: W1, by: "relay", via: "Relay", ref: h(7), mark: null, at: "refunded", hash: h(1), askedAt: t, sentAt: t, minedAt: t, endedAt: t + MIN, refund: h(3) };
@@ -724,7 +776,7 @@ test("A list paid half way goes on from another account, or from another network
     if (how === "account") { p.me = wallet.address = FRIEND; E.nowOwner(() => FRIEND); link({ accounts: [FRIEND] }); await u.show({ owner: FRIEND }); } else { wallet.chainId = 1; link({ chainId: 1 }); await u.show({ pair: { ...INTO, from: 1 }, walletChain: 1 }); }
     // (the two may still be on their way at this moment: then they keep that word, and are not paid again either)
     for (const s of E.book.all().filter((x) => x.hash)) E.book.tell(s.id, { t: "mined", hash: s.hash, ok: true, now: Date.now() });
-    await u.click(await u.until(() => can(u, "Only the 1 left"), "only the third one")); assert.match(rowsOf(u)[0], /ETH on \w+ \d+ ?Paid before$/); await u.until(() => p.windows.length === 4 && !E.runner.get().on, "the end of the run");
+    const third = await u.until(() => can(u, "Only the 1 left"), "only the third one"); assert.match(rowsOf(u)[0], /ETH on \w+ \d+ ?Paid before$/); await u.click(third); await u.until(() => p.windows.length === 4 && !E.runner.get().on, "the end of the run");
     const paid = E.book.all().filter((s) => s.at !== "dropped").map((s) => s.recipient); assert.deepEqual([...paid].sort(), [W1, W2, W3], how);
   });
 });
@@ -804,6 +856,45 @@ test("Both bridges are dearer for a moment at the press: the page goes back to t
   p.keeps = 150n; p.relay = 100n; await u.click(can(u, "Bridge 0.5 ETH")); await u.until(() => /^Now/.test(goOf(u)), "a new figure"); p.keeps = 5n;
   const real = performance.now.bind(performance); let shift = 0; performance.now = () => real() + shift; try { for (let n = 0; n < 4; n++) { shift += 12_000; await nap(12_500); } await u.settle(60); } finally { performance.now = real; }
   await u.click(await u.until(() => can(u, /^(Now|Bridge)/), "the button")); await u.until(() => p.windows.length === 1, "the wallet"); assert.equal(E.book.all()[0].by, "across");
+}));
+
+const noAcross = (p) => { p.across = () => new Response(JSON.stringify({ code: "ROUTE_NOT_FOUND", message: "No route" }), { status: 400, headers: { "content-type": "application/json" } }); };
+test("Only Relay carries it and this visitor has asked too often: the page has its figure all the same, and the press goes through the site", () => onPage(async (p, show) => {
+  p.relay = 10n; p.tired = "page"; withRelay(p); noAcross(p); const u = form(show, "0.5"); await u.until(() => can(u, "Bridge 0.5 ETH"), "a figure");
+  const real = performance.now.bind(performance); let shift = 0; performance.now = () => real() + shift; try { for (let n = 0; n < 4; n++) { shift += 12_000; await nap(12_500); } } finally { performance.now = real; }
+  assert.ok(can(u, "Bridge 0.5 ETH")); assert.ok(p.told.length >= 3 && p.told.every((x) => x === "price"), `the scarce question is kept for the press: ${p.told}`);
+  p.told.length = 0; await u.click(can(u, "Bridge 0.5 ETH")); await u.until(() => p.windows.length === 1, "the wallet"); assert.deepEqual(p.told, ["quote", "site"]); assert.equal(E.book.all()[0].by, "relay");
+}));
+
+test("Only Relay carries it and it has no time for anybody: the press waits, says so and has a way out; once Relay answers the wallet opens", () => onPage(async (p, show) => {
+  p.relay = 10n; p.tired = "all"; withRelay(p); noAcross(p); let u = form(show, "0.5"); await u.click(await u.until(() => can(u, "Bridge 0.5 ETH"), "a figure"));
+  await u.until(() => goOf(u) === "Waiting for the bridge", "the page says what it waits for"); assert.ok(can(u, "The bridge is busy. Asking again. Stop waiting")); assert.equal(p.windows.length, 0);
+  p.tired = ""; await u.until(() => p.windows.length === 1, "the wallet, without another press"); assert.equal(E.book.all().length, 1); assert.doesNotMatch(u.text(), /Asking again/); u.close();
+  // the way out: nothing is asked any more, and nothing was sent
+  E.book.list = []; localStorage.removeItem("inklauncher:bridge:v1"); p.tired = "all"; u = form(show, "0.4"); await u.click(await u.until(() => can(u, "Bridge 0.4 ETH"), "a figure")); await u.click(await u.until(() => can(u, /Stop waiting/), "the way out"));
+  await u.until(() => can(u, "Bridge 0.4 ETH"), "the button is back"); p.told.length = 0; await nap(60_000); assert.ok(p.told.every((x) => x === "price"), `asked on after it was stopped: ${p.told}`); assert.deepEqual([p.windows.length, E.book.all().length], [1, 0]);
+  // nobody stops it: it ends by itself, and says who was busy and that nothing left
+  await u.click(can(u, "Bridge 0.4 ETH")); await u.until(() => /Relay is busy just now, and no other bridge takes this pair\. Nothing was sent\. Try again in a minute\./.test(u.text()), "the end of it", 8_000); assert.ok(can(u, "Bridge 0.4 ETH")); assert.equal(p.windows.length, 1);
+}));
+
+test("A transfer that loses a good part of the money is asked for twice, one that loses half is not made", () => onPage(async (p, show) => {
+  p.keeps = 2_200n; const u = form(show, "0.3"), note = () => u.find((n) => n.props?.["data-ink-lost"]), press = await u.until(() => can(u, "Bridge 0.3 ETH"), "a figure");
+  assert.equal(note()?.props["data-ink-lost"], "ask"); assert.match(u.text(note()), /You lose about 22% on the way\. A smaller amount, or another coin, can cost less\.|You send \$[\d,.]+ and get about \$[\d,.]+ worth\./);
+  await u.click(press); await u.settle(60); assert.equal(p.windows.length, 0, "the first press only says it"); const twice = await u.until(() => can(u, "Bridge anyway, lose about 22%"), "the second one"); await u.click(twice, 60); assert.equal(p.windows.length, 0, "a double click is one press"); await u.settle(750); await u.click(can(u, "Bridge anyway, lose about 22%")); await u.until(() => p.windows.length === 1, "the wallet");
+  u.close(); E.book.list = []; localStorage.removeItem("inklauncher:bridge:v1");
+  p.keeps = 6_000n; const v = form(show, "0.35"); await v.until(() => goOf(v) === "This transfer is blocked", "it is blocked"); assert.ok(bigOf(v).props.disabled); assert.match(v.text(), /This transfer is blocked: you would/); assert.equal(p.windows.length, 1);
+}));
+
+test("A list: the wallet that loses the most is named, and one press more is asked for", () => onPage(async (p, show) => {
+  const says = p.across; p.across = (a) => { p.keeps = a.amount === ETH / 50n ? 3_000n : 5n; return says(a); }; const u = several(show, `${W1} 0.01\n${W2} 0.02`), first = await u.until(() => can(u, "Send to 2 wallets"), "the button");
+  assert.match(u.text(u.find((n) => n.props?.["data-ink-lost"])), /^ ?Wallet 2: You send \$80\.00 and get about \$56\.00 worth\./); await u.click(first); await u.settle(60); assert.equal(p.windows.length, 0); await u.until(() => can(u, "Send anyway, lose about 30%"), "the second press"); await u.settle(750);
+  await u.click(can(u, "Send anyway, lose about 30%")); await u.until(() => p.windows.length === 2 && !E.runner.get().on, "both are sent"); assert.deepEqual(p.windows.map((x) => Number(x.value) / 1e18), [0.01, 0.02]);
+}));
+
+test("A list that only Relay carries, and Relay is busy half way: it waits, and nobody is left out or paid twice", () => onPage(async (p, show) => {
+  p.relay = 10n; withRelay(p); noAcross(p); const u = several(show, `${W1} 0.01\n${W2} 0.02`); await u.until(() => can(u, "Send to 2 wallets"), "the button"); assert.ok(p.told.every((x) => x === "price"), "the figures of the lines use up nothing");
+  p.answer = () => { p.tired = p.windows.length === 1 ? "all" : ""; return h(p.windows.length); }; await u.click(can(u, "Send to 2 wallets")); await u.until(() => /Bridge is busy/.test(rowsOf(u)[1]), "the second line says so"); assert.ok(can(u, "The bridge is busy. Asking again. Stop waiting"));
+  p.tired = ""; await u.until(() => p.windows.length === 2 && !E.runner.get().on, "the end of the run"); assert.deepEqual([p.windows.map((x) => Number(x.value) / 1e18), E.runner.get().halt], [[0.01, 0.02], null]);
 }));
 
 test("A list: Across is back at the press and dear, Relay still gives what was shown: Relay takes it, in the same press", () => onPage(async (p, show) => {

@@ -6,17 +6,19 @@
 //   - An answer that cannot be checked is never used. It is no "no" either: the bridge is asked once more at once, and a good
 //     figure from before stays up.
 //   - While the page is in view the figure is asked for again every 12 seconds. The last one stays up meanwhile.
+//   - The page needs a figure, a press needs a transaction. Where a bridge has a lighter question for the figure (Relay), that
+//     one is asked while the page stands there, and the other only at the press.
 //   - LI.FI lets one address ask 75 times in two hours: it is asked a second after the typing stopped, once for an amount,
 //     and again only while it is the route that is shown. Where nobody else has a route it is asked so seldom that the two
 //     hours are filled.
 import { tooGood } from "./chains";
-import type { Ask, By, Refusal, Route } from "./types";
-import { isRoute, keyOf } from "./types";
+import type { Ask, By, Offer, Refusal, Route } from "./types";
+import { isOffer, keyOf } from "./types";
 
 export const LAP_MS = 12_000;
 /** After the last key press, for the bridges that may be asked freely, and for LI.FI. */
 export const QUIET_MS = 350, QUIET_LIFI_MS = 1_200;
-/** Relay takes a few questions a minute: every third lap, unless it is the one shown. */
+/** Relay: every third lap, unless it is the one shown. */
 const RELAY_MS = 30_000, LIFI_MS = 40_000, LIFI_ALONE_MS = 110_000;
 /** A bridge that said no is left alone this long for the same ask. */
 export const NO_MS = 60_000;
@@ -27,27 +29,39 @@ const KEEP_ALONE_MS = 180_000;
 const AGAIN_MS = [2_000, 4_000, 8_000, 15_000];
 /** After the press: a bridge that is silent this long is not waited for alone. */
 const SLOW_MS = 2_500;
+/** After the press, when nobody took it and one of them was only busy: it is asked again after these rests, for about a minute
+ *  in all. (Relay counts its questions by the minute, and for many pairs there is only Relay.) */
+export const PRESS_MS: readonly number[] = [3_000, 6_000, 10_000, 15_000, 20_000];
 
-export interface Bridge { by: By; serves(a: Ask): boolean; ask(a: Ask): Promise<Route | Refusal> }
+export interface Bridge {
+  by: By;
+  serves(a: Ask): boolean;
+  /** the answer that can be signed */
+  ask(a: Ask): Promise<Route | Refusal>;
+  /** the figure alone, where the bridge has a lighter question for it */
+  look?(a: Ask): Promise<Offer | Refusal>;
+}
+/** Whoever waits for a press: does it still stand; and a word that the bridges are busy and are asked again. */
+export interface Watch { still(): boolean; busy(): void }
 export interface Worth {
   /** dollars (or any one measure) an amount of the coin that arrives is worth; null = no price */
   out(a: Ask, out: bigint): number | null;
   /** the same measure for the gas of a route */
-  gas(a: Ask, r: Route): number | null;
+  gas(a: Ask, r: Offer): number | null;
 }
 
 /** Quick ones first: a slower bridge wins only when it brings clearly more. LI.FI's transactions can be proven in part only,
  *  so it has to be a hair better. */
-const speed = (r: Route) => (r.seconds <= 30 ? 1 : r.seconds <= 300 ? 0.99 : 0.97) * (r.by === "lifi" ? 0.999 : 1);
-export function scoreOf(a: Ask, r: Route, w: Worth): number {
+const speed = (r: Offer) => (r.seconds <= 30 ? 1 : r.seconds <= 300 ? 0.99 : 0.97) * (r.by === "lifi" ? 0.999 : 1);
+export function scoreOf(a: Ask, r: Offer, w: Worth): number {
   const usd = w.out(a, r.out), gas = w.gas(a, r);
   return (usd !== null && gas !== null ? Math.max(0, usd - gas) : Number(r.out)) * speed(r);
 }
 const ORDER: readonly By[] = ["across", "relay", "own", "lifi"];
 const BARE: Worth = { out: () => null, gas: () => null };
 /** One measure for all of them: dollars when every one has a price, else the coin itself. Two measures in one list would sort it at random. */
-const measure = (a: Ask, routes: readonly Route[], w: Worth): Worth => (routes.every((r) => w.out(a, r.out) !== null && w.gas(a, r) !== null) ? w : BARE);
-export const ranked = (a: Ask, routes: readonly Route[], w: Worth): Route[] => {
+const measure = (a: Ask, routes: readonly Offer[], w: Worth): Worth => (routes.every((r) => w.out(a, r.out) !== null && w.gas(a, r) !== null) ? w : BARE);
+export const ranked = <T extends Offer>(a: Ask, routes: readonly T[], w: Worth): T[] => {
   const use = measure(a, routes, w);
   return [...routes].sort((x, y) => scoreOf(a, y, use) - scoreOf(a, x, use) || x.seconds - y.seconds || ORDER.indexOf(x.by) - ORDER.indexOf(y.by));
 };
@@ -56,9 +70,9 @@ export type State = "idle" | "asking" | "route" | "none" | "small" | "large" | "
 export interface View {
   state: State; key: string;
   /** the one to use: the person's own pick (or the one a press came back with) while it answers, else the best */
-  best: Route | null;
+  best: Offer | null;
   /** all of them, best first */
-  routes: readonly Route[];
+  routes: readonly Offer[];
   /** bridges that have not answered yet */
   waiting: number;
   /** the most a bridge takes, when that is why there is no route */
@@ -76,7 +90,7 @@ export interface Tools {
   lifiLeft(): number; lifiAsked(): void;
 }
 
-interface Slot { route: Route | null; at: number; no: Refusal | null; noAt: number; asking: boolean; fails: number; askedAt: number }
+interface Slot { route: Offer | null; at: number; no: Refusal | null; noAt: number; asking: boolean; fails: number; askedAt: number }
 const SLOT: Slot = { route: null, at: 0, no: null, noAt: 0, asking: false, fails: 0, askedAt: -Infinity };
 
 export class Quotes {
@@ -119,7 +133,7 @@ export class Quotes {
   /** A press came back with less, from another bridge than the one on the page, because that one failed on the chain or gave no
    *  answer: for this ask the page stays with the one that came back, or every next press would go the same way again. (One
    *  that answered with less itself needs no such rule: it is taken again as soon as it is the best.) */
-  stay(now: Route, was: Route, failed: readonly By[]): void {
+  stay(now: Offer, was: Offer, failed: readonly By[]): void {
     if (now.by === was.by || !failed.includes(was.by) && this.slots.get(was.by)?.route !== was) return;
     this.kept = now.by; this.show();
   }
@@ -137,17 +151,29 @@ export class Quotes {
   /** Asked afresh for the press of the button: the one shown first, then the others, best first; never one of `skip`. One
    *  that says no is followed by the next at once, and one that says nothing for a while is joined by the next. One that
    *  brings less than was shown (not `good`) is put aside, and all others on the page that promise more are asked at once
-   *  (a list has no routes on the page: then all of them are). */
-  fresh(a: Ask, skip: readonly By[], good: (r: Route) => boolean = () => true): Promise<Route | readonly Refusal[]> {
+   *  (a list has no routes on the page: then all of them are). When nobody took it and one was only busy, that one is asked
+   *  again, as long as `watch` says that the press still stands. */
+  fresh(a: Ask, skip: readonly By[], good: (r: Route) => boolean = () => true, watch?: Watch): Promise<Route | readonly Refusal[]> {
+    return this.round<Route>(a, skip, good, (b) => this.sure(b, a, true) as Promise<Route | Refusal>, watch);
+  }
+  /** A figure alone, in the same order: for the lines of a list. */
+  glance(a: Ask, skip: readonly By[]): Promise<Offer | readonly Refusal[]> { return this.round<Offer>(a, skip, () => true, (b) => this.sure(b, a, false)); }
+  private round<T extends Offer>(a: Ask, skip: readonly By[], good: (r: T) => boolean, one: (b: Bridge) => Promise<T | Refusal>, watch?: Watch): Promise<T | readonly Refusal[]> {
     const key = keyOf(a), mine = this.key === key, first = mine ? this.view.best?.by : undefined, page = mine ? this.view.routes : [];
     const line = [...new Set([...(first ? [first] : []), ...page.map((r) => r.by), ...ORDER])]
       .filter((by) => !skip.includes(by) && !(by === "lifi" && this.t.lifiLeft() <= 0))
       .map((by) => this.t.bridges.find((b) => b.by === by)).filter((b): b is Bridge => !!b && b.serves(a));
     return new Promise((done) => {
-      const no: Refusal[] = [], less: Route[] = [];
-      let next = 0, open = 0, over = false, stop = () => {};
-      const end = (x: Route | readonly Refusal[]) => { if (over) return; over = true; stop(); done(x); };
-      const last = () => end(less.length ? ranked(a, less, this.t.worth)[0] : no);
+      const no = new Map<By, Refusal>(), less: T[] = [];
+      let next = 0, open = 0, over = false, turn = 0, stop = () => {};
+      const end = (x: T | readonly Refusal[]) => { if (over) return; over = true; stop(); done(x); };
+      const last = () => {
+        if (less.length) return end(ranked(a, less, this.t.worth)[0]);
+        const busy = line.filter((b) => b.by !== "lifi" && no.get(b.by)?.why === "busy"), rest = PRESS_MS[turn++];
+        if (!watch || !rest || !busy.length || !watch.still()) return end([...no.values()]);
+        watch.busy();
+        stop = this.t.later(rest, () => { if (watch.still()) busy.forEach(put); else end([...no.values()]); });
+      };
       const go = () => {
         stop();
         const b = line[next++];
@@ -157,9 +183,9 @@ export class Quotes {
       };
       const put = (b: Bridge) => {
         open++;
-        void this.sure(b, a).then((x) => {
+        void one(b).then((x) => {
           open--;
-          if (isRoute(x)) { if (!over) this.know(x); if (good(x)) return end(x); less.push(x); } else no.push(x);
+          if (isOffer(x)) { if (!over) this.know(x); if (good(x)) return end(x); less.push(x); } else no.set(b.by, x);
           if (over) return;
           if (!less.length) { if (next < line.length) go(); else if (!open) last(); return; }
           stop();
@@ -172,7 +198,7 @@ export class Quotes {
   }
 
   /** What a press was told, the page knows as well. */
-  private know(r: Route): void {
+  private know(r: Offer): void {
     const s = this.key === r.key ? this.slots.get(r.by) : undefined, now = this.t.now();
     if (s) { this.slots.set(r.by, { ...s, route: r, at: now, askedAt: now, no: null, fails: 0 }); this.show(); }
   }
@@ -210,10 +236,10 @@ export class Quotes {
     if (by === "lifi" && this.t.lifiLeft() <= (this.view.routes.some((r) => r.by !== "lifi") ? 25 : 0)) { this.slots.set(by, { ...s, no: { by, why: "busy", key }, noAt: this.t.now() }); this.show(); return; }
     this.slots.set(by, { ...s, asking: true, askedAt: this.t.now() });
     this.show();
-    const x = await (s.fails ? this.put(b, a) : this.sure(b, a));
+    const x = await (s.fails ? this.put(b, a, false) : this.sure(b, a, false));
     if (this.key !== key) return; // another ask by now
     const was = this.slots.get(by)!, now = this.t.now();
-    if (isRoute(x)) this.slots.set(by, { ...was, route: x, at: now, no: null, fails: 0, asking: false });
+    if (isOffer(x)) this.slots.set(by, { ...was, route: x, at: now, no: null, fails: 0, asking: false });
     else {
       const busy = x.why === "busy";
       this.slots.set(by, { ...was, route: busy || x.why === "bad" ? was.route : null, no: x, noAt: now, fails: was.fails + 1, asking: false });
@@ -223,18 +249,19 @@ export class Quotes {
   }
   /** Across answers now and then with a way over that nobody can check from here (a trade on the arriving chain: one in 36 on
    *  2026-12-23, the next answer was fine): asked a second time before that counts. LI.FI's questions are too few for it. */
-  private async sure(b: Bridge, a: Ask): Promise<Route | Refusal> {
-    const x = await this.put(b, a);
-    return !isRoute(x) && x.why === "bad" && b.by !== "lifi" ? this.put(b, a) : x;
+  private async sure(b: Bridge, a: Ask, sign: boolean): Promise<Offer | Refusal> {
+    const x = await this.put(b, a, sign);
+    return !isOffer(x) && x.why === "bad" && b.by !== "lifi" ? this.put(b, a, sign) : x;
   }
-  /** One question to one bridge. Whatever goes wrong with it is "busy"; an answer for another ask is no answer. */
-  private async put(b: Bridge, a: Ask): Promise<Route | Refusal> {
+  /** One question to one bridge, for an answer to sign or for its figure alone. Whatever goes wrong with it is "busy"; an answer
+   *  for another ask is no answer. */
+  private async put(b: Bridge, a: Ask, sign: boolean): Promise<Offer | Refusal> {
     const key = keyOf(a);
     if (b.by === "lifi") this.t.lifiAsked();
-    const said = await b.ask(a).catch((): Refusal => ({ by: b.by, why: "busy", key }));
+    const said = await (sign || !b.look ? b.ask(a) : b.look(a)).catch((): Refusal => ({ by: b.by, why: "busy", key }));
     if (said.key !== key || said.by !== b.by) return { by: b.by, why: "bad", key };
-    const x: Route | Refusal = isRoute(said) && tooGood(a.from, a.coin, a.amount, a.to, a.get, said.out) ? { by: b.by, why: "bad", key, note: "an odd figure" } : said;
-    if (isRoute(x)) this.said.delete(`${b.by}|${key}`);
+    const x: Offer | Refusal = isOffer(said) && tooGood(a.from, a.coin, a.amount, a.to, a.get, said.out) ? { by: b.by, why: "bad", key, note: "an odd figure" } : said;
+    if (isOffer(x)) this.said.delete(`${b.by}|${key}`);
     else if (x.why !== "busy") {
       this.said.set(`${b.by}|${key}`, { no: x, at: this.t.now() });
       if (this.said.size > 200) this.said.delete(this.said.keys().next().value!);

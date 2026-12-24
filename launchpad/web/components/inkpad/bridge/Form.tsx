@@ -2,14 +2,16 @@
 // The card itself: from, to, how much, what arrives, what it costs, and one button that always says the next thing to do.
 // Which route is taken, and every check before the wallet is asked, is decided in lib/inkpad/bridge.
 import dynamic from "next/dynamic";
+import clsx from "clsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { getAddress, isAddress } from "viem";
-import { ArrowUpDown, CaretDown, Check, Wallet } from "@/components/icons";
+import { ArrowUpDown, CaretDown, Check, Info, Wallet } from "@/components/icons";
 import { openWalletSheet } from "@/lib/client/wallets/hub";
 import { chainOf, coinOf, INK_ID, isNative, NATIVE, type Addr } from "@/lib/inkpad/bridge/chains";
 import { gasOf, gasUsd, leaveWallet, NOBODY, quotes, send } from "@/lib/inkpad/bridge/engine";
 import { isNo, line } from "@/lib/inkpad/bridge/errors";
 import { flip, withFar, withNear, type Pair } from "@/lib/inkpad/bridge/links";
+import { agreedTo, lostLine, lostOf, lostShort } from "@/lib/inkpad/bridge/lost";
 import type { View } from "@/lib/inkpad/bridge/race";
 import type { Stage } from "@/lib/inkpad/bridge/send";
 import { holding } from "@/lib/inkpad/bridge/sent";
@@ -30,6 +32,8 @@ type Who = "me" | "other" | "many";
 const WHO = [["me", "My wallet"], ["other", "Another"], ["many", "Several"]] as const;
 /** After this long the person may stop waiting for the wallet. */
 const PATIENCE_MS = 15_000;
+/** The first press only shows what the transfer loses; a double click is one press. */
+const TWICE_MS = 700;
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export function Form({ pair, setPair, onSent, onSolana, onTouch }: {
@@ -49,6 +53,8 @@ export function Form({ pair, setPair, onSent, onSolana, onTouch }: {
   const [ticked, setTicked] = useState(""), [stage, setStage] = useState<Stage | "switch" | null>(null), [slow, setSlow] = useState(false);
   const [note, setNote] = useState<{ key: string; text: string; bad?: boolean } | null>(null);
   const [worse, setWorse] = useState<Worse | null>(null);
+  // a transfer that loses a good part of the money: for which one, and for how much of it, the person pressed once
+  const [yes, setYes] = useState<{ key: string; bps: number | null; at: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null), figure = useRef<HTMLSpanElement>(null), dock = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null);
 
   const chains = useMemo(() => [...new Set([...FAR_FIRST, far])], [far]);
@@ -89,7 +95,8 @@ export function Form({ pair, setPair, onSent, onSolana, onTouch }: {
   useEffect(readMay, [readMay]);
 
   const has = held.of(pair.from, pair.coin), gas = ask ? gasOf(ask, route) : null;
-  const step = nextStep({ stage, owner, walletChain, ask, badRecipient, tick: !!warn && ticked !== tickKey, held: has, gasHeld: held.of(pair.from, NATIVE), gas, view: current, same: ask && owner ? holding(all, ask) : undefined, route, was, allowed: may.key === mayKey ? may.v : null });
+  const lost = ask && route ? lostOf(ask, route, prices) : null, sure = !!yes && !!lost && yes.key === key && lost.verdict === "ask" && agreedTo(yes.bps, lost);
+  const step = nextStep({ stage, owner, walletChain, ask, badRecipient, tick: !!warn && ticked !== tickKey, held: has, gasHeld: held.of(pair.from, NATIVE), gas, view: current, same: ask && owner ? holding(all, ask) : undefined, route, was, lost, sure, allowed: may.key === mayKey ? may.v : null });
 
   // ── the press ──
   useEffect(() => { setSlow(false); if (stage !== "wallet" && stage !== "approve" && stage !== "switch") return; const t = setTimeout(() => setSlow(true), PATIENCE_MS); return () => clearTimeout(t); }, [stage]);
@@ -111,14 +118,16 @@ export function Form({ pair, setPair, onSent, onSolana, onTouch }: {
       return;
     }
     if (step.act !== "go" || !ask || !route) return;
-    const shown = shownOf(ask, route);
+    if (lost?.verdict === "ask" && !sure) return setYes({ key, bps: lost.bps, at: Date.now() });
+    if (lost?.verdict === "ask" && Date.now() - yes!.at < TWICE_MS) return;
+    const shown = shownOf(ask, route), alone = current.routes.every((r) => r.by === "relay");
     setWorse((w) => (w && w.key === key ? { ...w, was: shown } : null)); // (agreed to by this press)
     setStage("quote"); pressed.current = true;
     const o = await send(ask, shown, { agreed: !!warn && ticked === tickKey, key: () => now.current, say: (s) => { if (still()) setStage(s); } }).catch((e): { k: "wallet"; note: string } => ({ k: "wallet", note: line(e) }));
     if (!still()) return;
     setStage(null); pressed.current = false;
     switch (o.k) {
-      case "sent": case "lost": setTyped(""); setWorse(null); return onSent(o.id);
+      case "sent": case "lost": setTyped(""); setWorse(null); setYes(null); return onSent(o.id);
       case "worse": quotes.stay(o.route, route, o.failed); return setWorse({ key, route: o.route, seen: quotes.get().best, was: shown });
       case "approved": setWorse(null); readMay(); return say(`${coin.symbol} approved, only this amount.`);
       case "refused": return say("Cancelled in your wallet. Nothing was sent.");
@@ -127,7 +136,7 @@ export function Form({ pair, setPair, onSent, onSolana, onTouch }: {
       case "held": return say("Already on its way. Nothing more was sent.", true);
       case "nobody": return say(`Your wallet is a contract on ${chain.name}. It has to be on ${dest.name} too, or nobody can open it there.`, true);
       case "quiet": return say(`${chain.name} did not answer. Nothing was sent.`, true);
-      case "none": return say(o.why === "busy" ? "The bridges did not answer. Nothing was sent." : "No bridge took it just now. Nothing was sent.", true);
+      case "none": return say(o.why !== "busy" ? "No bridge took it just now. Nothing was sent." : alone ? "Relay is busy just now, and no other bridge takes this pair. Nothing was sent. Try again in a minute." : "The bridges did not answer. Nothing was sent.", true);
       case "wallet": return say(o.note, true);
     }
   };
@@ -147,7 +156,8 @@ export function Form({ pair, setPair, onSent, onSolana, onTouch }: {
   const turnRound = () => { onTouch(); setNote(null); setPair(flip(pair)); };
   const idle = !!owner && !ask, up = useDock(dock, idle || many, figure);
   // what there is to say about the press: under the button, or right above it while the button floats
-  const stopping = slow && (stage === "wallet" || stage === "approve" || stage === "switch") ? <button type="button" className="ib-link" onClick={giveUp}>No answer from your wallet? Stop waiting</button> : null;
+  const stopping = stage === "busy" ? <button type="button" className="ib-link" onClick={giveUp}>The bridge is busy. Asking again. Stop waiting</button>
+    : slow && (stage === "wallet" || stage === "approve" || stage === "switch") ? <button type="button" className="ib-link" onClick={giveUp}>No answer from your wallet? Stop waiting</button> : null;
   const locked = !!stage || sending, waiting = !many && !!ask && !route && current.state === "asking";
   const gets = many ? arrives : route?.out ?? null, getsText = gets === null ? "" : show(gets, get.decimals);
   useFit(field, `${typed}${coin.symbol}`); useFit(figure, `${getsText}${get.symbol}`);
@@ -226,10 +236,12 @@ export function Form({ pair, setPair, onSent, onSolana, onTouch }: {
               ))}
             </div>
           ) : null}
+          {lost && lost.verdict !== "fine" && !stage ? <p id={`${id}l`} className={clsx("ink-told", lost.verdict === "stop" && "ink-told-no")} role="note" data-ink-lost={lost.verdict}><Info size={14} aria-hidden className="mt-0.5 shrink-0" /><span>{lostLine(lost, usd)}</span></p> : null}
           <div ref={dock} className="ib-do" data-idle={idle ? "" : undefined} data-up={up || undefined}>
             {!up ? null : stopping ? <div className="ib-peek">{stopping}</div> : told ? <div className="ib-peek" data-bad={told.bad ? "" : undefined} aria-hidden>{told.text}</div>
+              : lost && lost.verdict !== "fine" && !stage ? <div className="ib-peek" data-bad="" aria-hidden>{lostShort(lost)}</div>
               : up === "over" && route ? <div className="ib-peek" aria-hidden>You get <b className="lq-num">{show(route.out, get.decimals)} {get.symbol}</b></div> : null}
-            <button ref={button} type="button" className="btn-primary btn-lg ib-go" onClick={() => void go()} disabled={step.act === "none"} aria-busy={step.busy} data-ink-bridge-go={step.act}>{step.busy ? <i className="ib-spin" aria-hidden /> : null}{step.label}</button>
+            <button ref={button} type="button" className="btn-primary btn-lg ib-go" onClick={() => void go()} disabled={step.act === "none"} aria-busy={step.busy} aria-describedby={lost && lost.verdict !== "fine" ? `${id}l` : undefined} data-ink-bridge-go={step.act}>{step.busy ? <i className="ib-spin" aria-hidden /> : null}{step.label}</button>
           </div>
           <div id={`${id}s`} className="ib-say" role="status" data-bad={told?.bad ? "" : undefined}>
             {stopping ? (up ? null : stopping) : told ? <span>{told.text}</span> : owner && ask && (mode === "me" || other) ? <span>To {short(other ?? owner)} on {dest.name}</span> : null}

@@ -20,6 +20,8 @@ export const fetchCache = "force-no-store";
 //   { op: "transfer", origin:{chainId,currency}, dest:{chainId,currency}, user, recipient, amount, minDeliver? }
 //                                                      -> universal plain bridge (any ⇄ Arc, both ways)
 //   { op: "status", requestId, sol?:{sig,until} }      -> sol: a Solana payment Relay has not seen is looked up there too
+// "buy" and "transfer" take `look: true`: only the figures, asked at Relay's light address. A refusal may carry `ask`: Relay had
+// no time for this server's address, and the page puts that question to it itself and sends { ...the same, answer, till }.
 // Every route is checked server-side before any wallet sees it (lib/server/relay.ts).
 /** Charge `n - 1` more rate-limit tokens (the request itself took one). */
 function spend(req: Request, n: number): boolean {
@@ -99,8 +101,8 @@ export async function POST(req: Request) {
       default: return NextResponse.json({ error: "unknown op" }, { status: 400 });
     }
   } catch (e) {
-    const err = e as Error & { status?: number; expose?: boolean; fallback?: boolean; requote?: boolean };
-    if (err?.expose) return NextResponse.json({ error: err.message, fallback: !!err.fallback, requote: !!err.requote }, { status: err.status ?? 400 });
+    const err = e as Error & { status?: number; expose?: boolean; fallback?: boolean; requote?: boolean; ask?: unknown };
+    if (err?.expose) return NextResponse.json({ error: err.message, fallback: !!err.fallback, requote: !!err.requote, ...(err.ask ? { ask: err.ask } : {}) }, { status: err.status ?? 400, ...h });
     return apiFail("relay", e, { error: "Relay quote failed." });
   }
 }

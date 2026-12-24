@@ -17,12 +17,13 @@ import { ArrowUpDown, Check, Info } from "@/components/icons";
 import { useToast } from "@/components/Toast";
 import { withBase } from "@/lib/basePath";
 import { shortAddr } from "@/lib/format";
+import { agreedTo, lostLine, lostPress, type Lost } from "@/lib/inkpad/bridge/lost";
 import { INKPAD_SITE } from "@/lib/inkpad/site";
 import { openWalletSheet } from "@/lib/client/wallets/hub";
 import { useHub } from "@/lib/client/wallets/useWallets";
 import { NETWORK_META } from "@/lib/client/wallets/core";
 import {
-  evmRecipient, fmtUnits, payerFor, quoteTransfer, RelayError, signOrigin, solanaAddress, waitFill,
+  evmRecipient, fmtUnits, patient, payerFor, quoteTransfer, RelayError, signOrigin, solanaAddress, waitFill,
   type FillState, type RelayOrigin, type RelayQuote,
 } from "@/lib/client/relay";
 import { arcBridgeOrigin, nonArcBridgeOrigins, originKey, RELAY_SOLANA } from "@/lib/relayBuy";
@@ -60,7 +61,7 @@ function OLogo({ o, size = 18 }: { o: RelayOrigin; size?: number }) {
 /** Embedded (default off): the unified bridge owns the From/To selection and ⇅, so this hides
  *  its own chain/token picker + direction swap and takes them from props. Stand-alone behaviour
  *  (no props) is unchanged. */
-export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, fromOrigin, toOrigin }: { embedded?: boolean; other?: RelayOrigin; dir?: "in" | "out"; fromOrigin?: RelayOrigin; toOrigin?: RelayOrigin } = {}) {
+export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, fromOrigin, toOrigin, weigh }: { embedded?: boolean; other?: RelayOrigin; dir?: "in" | "out"; fromOrigin?: RelayOrigin; toOrigin?: RelayOrigin; /** what of the money is gone on the way: one that loses a good part of it is asked for twice, or not made */ weigh?: (q: RelayQuote) => Lost } = {}) {
   const hub = useHub();
   const toast = useToast();
   const arc = useMemo(arcBridgeOrigin, []);
@@ -140,6 +141,13 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
     return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", key); };
   }, [pick]);
 
+  // The transfer as it stands on the page: what is pressed is this one, also after a wait.
+  const deal = `${pairKey}|${originKey(origin)}|${originKey(dest)}|${amountRaw}|${payer}|${recipient}`, standing = useRef<string | null>(deal);
+  standing.current = deal;
+  useEffect(() => () => { standing.current = null; }, []);
+  // One that loses a good part of the money: for which one, and for how much of it, the person pressed once.
+  const [yes, setYes] = useState<{ deal: string; bps: number | null; at: number } | null>(null);
+  const lost = q && weigh ? weigh(q) : null, sure = !!yes && !!lost && yes.deal === deal && lost.verdict === "ask" && agreedTo(yes.bps, lost);
   const unread = useRef(false); // the last question got no answer (as against a "no")
   const take = (quote: RelayQuote) => {
     setQ(quote); setErr(null);
@@ -153,7 +161,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
     setLoading(true);
     const t = setTimeout(async () => {
       try {
-        const quote = await quoteTransfer({ origin, dest, user: payer, recipient, amount: amountRaw });
+        const quote = await quoteTransfer({ origin, dest, user: payer, recipient, amount: amountRaw, look: INKPAD_SITE });
         if (!dead) take(quote);
       } catch (e) {
         if (!dead) { unread.current = e instanceof RelayError && e.busy; setErr((e as Error).message); }
@@ -173,7 +181,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
       clearTimeout(t);
       if (dead || open || document.visibilityState !== "visible") return;
       open = true; last = Date.now();
-      quoteTransfer({ origin, dest, user: payer!, recipient: recipient!, amount: amountRaw }).then((quote) => { if (!dead) take(quote); }, (e) => {
+      quoteTransfer({ origin, dest, user: payer!, recipient: recipient!, amount: amountRaw, look: INKPAD_SITE }).then((quote) => { if (!dead) take(quote); }, (e) => {
         open = false;
         if (dead) return;
         if (q && Date.now() - q.quotedAt > 120_000) { unread.current = e instanceof RelayError && e.busy; setQ(null); setErr((e as Error).message); } else t = setTimeout(ask, 25_000);
@@ -185,12 +193,17 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
   }, [q, err, busy, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function bridge() {
-    if (!q || !payer || !recipient || amountRaw <= 0n) return;
-    setBusy("Re-checking the route…"); setFill(null); setSendErr("");
+    if (!q || !payer || !recipient || amountRaw <= 0n || lost?.verdict === "stop") return;
+    if (lost?.verdict === "ask" && !sure) { setYes({ deal, bps: lost.bps, at: Date.now() }); return; }
+    if (lost?.verdict === "ask" && Date.now() - yes!.at < 700) return; // (a double click is one press)
+    setBusy("Re-checking the route…"); setFill(null); setSendErr(""); setYes(null);
     let hid = "";
+    const still = () => standing.current === deal;
     try {
       const floor = (BigInt(q.out.amount) * 995n) / 1000n; // refuse if delivery now drops >0.5%
-      const fresh = await quoteTransfer({ origin, dest, user: payer, recipient, amount: amountRaw, minDeliver: floor });
+      const ask = () => quoteTransfer({ origin, dest, user: payer, recipient, amount: amountRaw, minDeliver: floor });
+      const fresh = await (INKPAD_SITE ? patient(ask, () => setBusy("Relay is busy. Asking again…"), still) : ask());
+      if (!still()) throw new RelayError("The transfer was changed, so nothing was sent.");
       hid = `relay:${fresh.requestId}`;
       const id = hid;
       // Recorded the moment the deposit has a hash (not after it confirms), then kept current by
@@ -236,8 +249,9 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
       }
       setNonce((n) => n + 1);
     } catch (e) {
-      const m = (e as Error)?.message ?? "failed";
-      const sent = e instanceof RelayError && !!e.hash;
+      // ("busy" is said only by a question for the route: the wallet was not asked yet)
+      const sent = e instanceof RelayError && !!e.hash, wait = INKPAD_SITE && e instanceof RelayError && e.busy;
+      const m = wait ? (still() ? "Relay is busy just now. Nothing was sent. Try again in a minute." : "The transfer was changed, so nothing was sent.") : (e as Error)?.message ?? "failed";
       // Sent: the entry carries the outcome (a timeout stays "confirming" and is still watched).
       if (sent && hid && (e.kind === "reverted" || e.kind === "cancelled")) setBridgeState(hid, "failed", { note: m });
       else if (sent && hid) updateBridge(hid, { note: m });
@@ -257,7 +271,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
       ? (origin.chainId === 5042 ? 5n * 10n ** 16n : GAS_TOPUP[origin.chainId] ? GAS_TOPUP[origin.chainId] / 2n : (bal ?? 0n) / 50n) // no top-up figure: keep 2%
       : 0n;
   const needSol = origin.vm === "svm" && solGas !== null && solGas < SOL_FEE_MIN + (origin.currency === SOL_NATIVE ? amountRaw : 0n);
-  const noFigure = amountRaw <= 0n ? "Enter an amount" : loading ? "Finding a route…" : "No route right now";
+  const noFigure = amountRaw <= 0n ? "Enter an amount" : loading ? "Finding a route…" : INKPAD_SITE && err && unread.current ? "Relay is busy. Asking again" : "No route right now";
   const relayUsd = q && (q.fees.relayerUsd !== null || q.fees.gasUsd !== null) ? usd((q.fees.relayerUsd ?? 0) + (q.fees.gasUsd ?? 0)) : null;
   // USDC between an EVM chain and Arc is cheaper on CCTP (the "Arc ⇄" tab).
   const cctpCheaper = other.vm === "evm" && other.symbol === "USDC";
@@ -328,15 +342,16 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
         {fill && <p className="text-[11px] text-acc" role="status">{STATE_TEXT[fill]}</p>}
         <BridgeTxStatus id={activeId} onRetry={() => { setActiveId(null); setNonce((n) => n + 1); }} onDismiss={() => setActiveId(null)} />
         {sendErr && !busy && <ErrorLine text={sendErr} onDismiss={() => setSendErr("")} />}
+        {lost && lost.verdict !== "fine" && !busy && <p id="relay-lost" className={clsx("ink-told", lost.verdict === "stop" && "ink-told-no")} role="note" data-ink-lost={lost.verdict}><Info size={14} aria-hidden className="mt-0.5 shrink-0" /><span>{lostLine(lost, (v) => usd(v))}</span></p>}
 
         {noWallet ? (
           <button type="button" className="btn-primary w-full" onClick={() => openWalletSheet({ network: origin.vm === "svm" ? "solana" : "evm", view: "connect" })}>
             Connect {origin.vm === "svm" ? NETWORK_META.solana.label : "EVM"} wallet
           </button>
         ) : (
-          <button type="button" onClick={() => void bridge()} disabled={!q || !!busy || loading || !recipient || needSol} className="btn-primary w-full">
+          <button type="button" onClick={() => void bridge()} disabled={!q || !!busy || loading || !recipient || needSol || lost?.verdict === "stop"} aria-describedby={lost && lost.verdict !== "fine" ? "relay-lost" : undefined} className="btn-primary w-full">
             {busy ? <span className="flex items-center justify-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> {busy}</span>
-              : !recipient ? `Add your ${dest.chain} address` : needSol ? "Add SOL for the network fee" : q ? `Bridge to ${dest.chain}` : noFigure}
+              : !recipient ? `Add your ${dest.chain} address` : needSol ? "Add SOL for the network fee" : lost?.verdict === "stop" ? "This transfer is blocked" : sure ? lostPress(lost!, "Bridge") : q ? `Bridge to ${dest.chain}` : noFigure}
           </button>
         )}
       </div>

@@ -31,6 +31,7 @@ import { appFeeRecipientEvmOverride, evmFeeRecipient } from "../appFee";
 import { relayAppFees, bridgeFeeBps, RELAY_FEE_FREE_ORIGINS } from "../bridge/fee";
 import { bridgeFeeWaived, sessionProves } from "../bridge/feeWaiver";
 import { misfit, orderId, RELAY_COIN, RELAY_NATIVE, type Asked, type Order } from "../inkpad/bridge/relay";
+import { askRelay, type Door } from "../inkpad/server/relayDoor";
 import { INKPAD_SITE } from "../inkpad/site";
 import { BUNDLE_XFUND_FEE_BPS } from "../bundleFund";
 import { checkRelaySteps, relayChains, relayContracts, SOL_RPCS, type EvmTx } from "./starknet/srcswap";
@@ -84,11 +85,11 @@ async function appFeeTo(cfg: LaunchpadChain, pad: string): Promise<Address | nul
 const launchCache = new Map<string, { at: number; v: Awaited<ReturnType<typeof ownerPadOf>> }>();
 const bundlerPadCache = new Map<string, string>();
 
-async function planBuy(cfg: LaunchpadChain, token: Address, amountIn: bigint, minOut: bigint, recipient: Address): Promise<BuyPlan> {
+async function planBuy(cfg: LaunchpadChain, token: Address, amountIn: bigint, minOut: bigint, recipient: Address, till?: bigint): Promise<BuyPlan> {
   const c = clientsFor(cfg.key);
   const read: PadRead = (a) => c.publicClient.readContract({ address: a.address, abi: a.abi, functionName: a.functionName as never, args: a.args as never });
   const weth = (cfg.contracts.weth ?? "") as Address;
-  const deadline = BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SEC);
+  const deadline = till ?? BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SEC);
   // A direct V2Launcher token trades through our dividend router (exec.ts directV2), whose buy
   // pays msg.sender: not reachable as a cross-chain call.
   const direct = v2LauncherFor(cfg);
@@ -193,11 +194,22 @@ interface RelayQuote {
   message?: string; errorCode?: string; errorData?: string;
 }
 
-async function relayPost(body: unknown): Promise<{ status: number; j: RelayQuote | null }> {
-  const go = () => fetch(`${RELAY_API}/quote`, { method: "POST", cache: "no-store", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
-  const r = await go().catch((e) => (e?.name === "TimeoutError" ? null : go().catch(() => null)));
-  if (!r) return { status: 0, j: null };
-  return { status: r.status, j: (await r.json().catch(() => null)) as RelayQuote | null };
+/**
+ * Relay's word on `question`. `b` is what the page sent. When this server's address has had its share of Relay's quotes, the
+ * question itself goes back with the refusal (`ask`): the visitor's own browser puts it to Relay and brings the raw answer
+ * along (`b.answer`). That answer is read and checked here exactly like one of our own, and it is used for nobody else: the
+ * most it can lead to is what this same visitor is shown and signs. `door` "price": only the figures, nothing to sign.
+ */
+async function relayPost(question: unknown, b: Record<string, unknown> = {}, door: Door = "quote", more: Record<string, string> = {}): Promise<{ status: number; j: RelayQuote | null }> {
+  const own = b.answer as { status?: unknown; body?: unknown } | null | undefined;
+  const said = own && typeof own === "object" && typeof own.status === "number" ? { status: own.status, body: own.body } : await askRelay(door, question);
+  if (said.status === 429 && !own) throw Object.assign(explainRelayError(429, null, ""), { ask: { door, question, ...more } });
+  return { status: said.status, j: said.body && typeof said.body === "object" ? (said.body as RelayQuote) : null };
+}
+/** The deadline that stands in the calls of a question which the page put to Relay itself: they have to be the same calls. */
+function tillOf(b: Record<string, unknown>): bigint | undefined {
+  const s = String(b.till ?? ""), now = Math.floor(Date.now() / 1000);
+  return b.answer && /^\d{10}$/.test(s) && Number(s) > now + DEADLINE_SEC / 2 && Number(s) <= now + DEADLINE_SEC + 60 ? BigInt(s) : undefined;
 }
 
 function explainRelayError(status: number, j: RelayQuote | null, destLabel: string): Error {
@@ -319,6 +331,8 @@ export interface RelayQuoteOut {
   /** Native coin that comes along to the buyer (`gas` asked for), in wei. */
   gas?: string;
   steps: OriginSteps;
+  /** Only the figures were asked for: there is nothing to sign in it. */
+  look?: true;
   quotedAt: number;
 }
 
@@ -359,6 +373,10 @@ function finish(j: RelayQuote, origin: RelayOrigin, destChainId: number, recipie
   };
 }
 
+/** The figures alone, for a page that shows them. No request number and no step: `signOrigin` refuses it. */
+const figures = (j: RelayQuote, origin: RelayOrigin, destChainId: number, recipient: string, extra: Partial<RelayQuoteOut>): RelayQuoteOut =>
+  ({ ...finish(j, origin, destChainId, recipient, { kind: "evm", chainId: origin.chainId, approval: null, txs: [] }, extra), requestId: "", look: true });
+
 function checkIn(j: RelayQuote, origin: RelayOrigin, maxIn: unknown): bigint {
   const ci = j.details?.currencyIn;
   if (Number(ci?.currency?.chainId) !== origin.chainId || String(ci?.currency?.address ?? "").toLowerCase() !== origin.currency.toLowerCase()) throw bad("the Relay route didn't check out (input currency) - nothing was sent", 502);
@@ -385,7 +403,7 @@ export async function quoteRelayBuy(b: Record<string, unknown>): Promise<RelayQu
   if (origin.chainId === cfg.chainId) throw bad("You're paying on this chain already - use the direct buy.");
   await relayServes(origin.chainId, cfg.chainId);
 
-  const plan = await planBuy(cfg, token, amountIn, minOut, recipient);
+  const plan = await planBuy(cfg, token, amountIn, minOut, recipient, tillOf(b));
   if (b.gas === true && plan.quoteIsWrappedNative) plan.gas = GAS_TOPUP[cfg.chainId] ?? 0n;
   const { txs, destCurrency, amount } = encodeBuyTxs(plan);
   const allowed = destinationAllowed(plan);
@@ -401,16 +419,18 @@ export async function quoteRelayBuy(b: Record<string, unknown>): Promise<RelayQu
     user, recipient, originChainId: origin.chainId, destinationChainId: cfg.chainId,
     originCurrency: origin.currency, destinationCurrency: destCurrency,
     amount: amount.toString(), tradeType: "EXACT_OUTPUT", txs,
-  });
+  }, b, b.look === true ? "price" : "quote", { till: plan.deadline.toString() });
   if (status !== 200 || !j?.details?.currencyOut) throw explainRelayError(status, j, cfg.label);
   const out = j.details.currencyOut;
   if (Number(out.currency?.chainId) !== cfg.chainId || String(out.currency?.address ?? "").toLowerCase() !== destCurrency.toLowerCase() || BigInt(String(out.amount ?? "0")) !== amount) {
     throw bad("the Relay route didn't check out (destination amount) - nothing was sent", 502);
   }
+  const extra = { venue: plan.venue, minOut: minOut.toString(), appFee: relayAppFee(plan).toString(), gas: (plan.gas ?? 0n).toString() };
+  if (b.look === true) { checkIn(j, origin, b.maxIn); return figures(j, origin, cfg.chainId, recipient, extra); }
   checkDestinationCalls(j.protocol?.v2?.orderData?.output, txs);
   const inAmount = checkIn(j, origin, b.maxIn);
   const steps = await originSteps(j, origin, user, inAmount, { to: cfg.chainId, get: destCurrency, recipient, paid: [...relayContracts(destRelay)], calls: true });
-  return finish(j, origin, cfg.chainId, recipient, steps, { venue: plan.venue, minOut: minOut.toString(), appFee: relayAppFee(plan).toString(), gas: (plan.gas ?? 0n).toString() });
+  return finish(j, origin, cfg.chainId, recipient, steps, extra);
 }
 
 /**
@@ -448,7 +468,7 @@ export async function quoteRelayBridge(b: Record<string, unknown>): Promise<Rela
     originCurrency: origin.currency, destinationCurrency: destCurrency,
     amount: amount.toString(), tradeType: "EXACT_OUTPUT",
     ...(purpose === "fund" && destCurrency !== NATIVE_EVM ? { topupGas: true } : {}),
-  });
+  }, b);
   if (status !== 200 || !j?.details?.currencyOut) throw explainRelayError(status, j, cfg.label);
   const out = j.details.currencyOut;
   if (Number(out.currency?.chainId) !== cfg.chainId || String(out.currency?.address ?? "").toLowerCase() !== destCurrency.toLowerCase() || BigInt(String(out.amount ?? "0")) < amount) {
@@ -474,7 +494,8 @@ export async function quoteRelayBridge(b: Record<string, unknown>): Promise<Rela
 // Identical transfer quotes share one Relay call for 2 s (keyless Relay, our server IP's budget).
 const transferMemo = new Map<string, { at: number; p: Promise<RelayQuoteOut> }>();
 export async function quoteRelayTransfer(b: Record<string, unknown>, sessionWallet?: string | null): Promise<RelayQuoteOut> {
-  const k = JSON.stringify([b.origin, b.dest, b.user, b.recipient, b.amount, b.minDeliver, sessionWallet ?? null]);
+  if (b.answer) return quoteRelayTransferRead(b, sessionWallet); // (what a page brought along is for that page alone)
+  const k = JSON.stringify([b.origin, b.dest, b.user, b.recipient, b.amount, b.minDeliver, sessionWallet ?? null, b.look === true]);
   const hit = transferMemo.get(k);
   if (hit && Date.now() - hit.at < 2_000) return hit.p;
   const p = quoteRelayTransferRead(b, sessionWallet);
@@ -520,7 +541,7 @@ async function quoteRelayTransferRead(b: Record<string, unknown>, sessionWallet?
     // (without a figure Relay takes two percent; the page's other bridges stay within these)
     ...(INKPAD_SITE ? { slippageTolerance: origin.symbol === "USDC" && dest.symbol === "USDC" ? "20" : "100" } : {}),
     ...(appFees ? { appFees } : {}),
-  });
+  }, b, b.look === true ? "price" : "quote");
   if (status !== 200 || !j?.details?.currencyOut) throw explainRelayError(status, j, dest.chain);
   const out = j.details.currencyOut;
   const deliver = BigInt(String(out.amount ?? "0"));
@@ -536,17 +557,18 @@ async function quoteRelayTransferRead(b: Record<string, unknown>, sessionWallet?
     const floor = uint(b.minDeliver, "minimum delivery");
     if (deliver < floor) throw Object.assign(bad("The rate moved since your quote: you'd receive less. Review the new quote.", 409), { requote: true });
   }
-  const steps = await originSteps(j, origin, user, inAmount, { to: dest.chainId, get: dest.currency, recipient, paid: [recipient], fee: !!appFees });
+  const look = b.look === true, steps = look ? null : await originSteps(j, origin, user, inAmount, { to: dest.chainId, get: dest.currency, recipient, paid: [recipient], fee: !!appFees });
   // What Relay promises is the least of its order, not the figure it expects. Far apart, one of the two is wrong.
-  const least = uint(j.protocol?.v2?.orderData?.output?.payments?.[0]?.minimumAmount, "Relay minimum");
+  const least = uint(look ? out.minimumAmount : j.protocol?.v2?.orderData?.output?.payments?.[0]?.minimumAmount, "Relay minimum");
   if (deliver > least + least / 20n) throw bad("the Relay route didn't check out (least delivery) - nothing was sent", 502);
-  return finish(j, origin, dest.chainId, recipient, steps, {
+  const extra = {
     minOut: least.toString(),
     platformFee: String(j.fees?.app?.amount ?? "0"),
     platformFeeBps,
     feeWaived,
     routeFree,
-  });
+  };
+  return steps ? finish(j, origin, dest.chainId, recipient, steps, extra) : figures(j, origin, dest.chainId, recipient, extra);
 }
 
 /** Relay's fill status for a request id (success / failure / refund / pending…). */

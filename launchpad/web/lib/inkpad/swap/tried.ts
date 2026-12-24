@@ -9,7 +9,7 @@ import type { SiteFee } from "../oneStep";
 import type { Ask } from "./receipt";
 import { callOf, feeOn, preludes, type Call, type Route } from "./route";
 import { NOBODY, refusal, type Refused } from "./sim";
-import { works } from "./works";
+import { fair } from "./works";
 
 const E = 10n ** 18n, SOMEDAY = 1n << 40n, MULTICALL: Address = "0xcA11bde05977b3631167028862bE2a173976CA11", LATER = 12;
 const ABI = [
@@ -71,10 +71,11 @@ export async function tryOut(node: Ask, route: Route, amount: bigint, fee: SiteF
   return (two.back ?? 0) > (one_.back ?? 0) * 1.002 ? two : one_;
 }
 
-/** The ways to offer: the ones that give back about as much as the best of them, and always the deepest that does (a large
- *  amount wants depth more than a low fee). At most three: each is played again for every figure on the page. */
+/** The ways to offer to a buyer: the ones that give back about as much as the best of them, and always the deepest that does (a
+ *  large amount wants depth more than a low fee). At most three: each is played again for every figure on the page. None at all
+ *  when the best of them loses more than half. */
 export function worthUsing(trials: readonly Trial[]): Route[] {
-  const good = trials.filter(works), best = Math.max(0, ...good.map((t) => t.back!));
+  const good = trials.filter(fair), best = Math.max(0, ...good.map((t) => t.back!));
   const near = good.filter((t) => t.back! >= best * 0.8), top = [...near].sort((a, b) => b.back! - a.back!).slice(0, near[0] ? 2 : 0);
   return near.filter((t, i) => i === 0 || top.includes(t)).slice(0, 3).map((t) => t.route);
 }

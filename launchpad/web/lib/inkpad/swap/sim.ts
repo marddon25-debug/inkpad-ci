@@ -24,6 +24,8 @@ const ABI = [
 ] as const satisfies Abi;
 const KEY = [{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }] as const;
 export const poolIdOf = (k: PoolKey): Hex => keccak256(encodeAbiParameters(KEY, [k.currency0, k.currency1, k.fee, k.tickSpacing, k.hooks]));
+/** The pool in which this way gets the token itself, as the token list names it. "" = its curve. */
+export const poolOf = (r: Route): string => { if (r.via === "curve") return ""; if (r.via === "v2") return r.pair.toLowerCase(); const h = r.hops.at(-1)!; return h.v === 3 ? h.pool.toLowerCase() : poolIdOf(h.key); };
 
 export interface Question { route: Route; side: "buy" | "sell"; amount: bigint; who: Address; fee: SiteFee; /** the wallet does not hold what it would sell: lent to it for the test */ lend?: boolean }
 export interface Answer {

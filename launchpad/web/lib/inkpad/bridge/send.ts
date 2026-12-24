@@ -4,6 +4,7 @@
 import type { Addr } from "./chains";
 import { line } from "./errors";
 import { IDLE, isWorse, shownOf, step, toSign, type Figures } from "./sign";
+import type { Watch } from "./race";
 import type { Event, Sent } from "./sent";
 import { isRoute, keyOf, type Ask, type By, type Hex, type Refusal, type Route, type Why } from "./types";
 
@@ -11,7 +12,8 @@ import { isRoute, keyOf, type Ask, type By, type Hex, type Refusal, type Route, 
 export type Trial =
   | { ok: true; gas: bigint | null; block: bigint | null; nonce: number | null; before: bigint | null }
   | { ok: false; why: "reverts" | "late" | "poor" | "unread" | "nobody" };
-export type Stage = "quote" | "approve" | "check" | "wallet";
+/** "busy": the bridges had no time for it just now, and are asked again in a moment */
+export type Stage = "quote" | "busy" | "approve" | "check" | "wallet";
 
 export interface Hands {
   /** the browser's running clock, and the time of day (for the record only) */
@@ -20,7 +22,7 @@ export interface Hands {
   /** the ask the page stands on at this moment, the connected wallet in it */
   key(): string | null;
   /** `good`: brings what was shown. One that does not is taken only when no other on the page does. */
-  fresh(a: Ask, skip: readonly By[], good: (r: Route) => boolean): Promise<Route | readonly Refusal[]>;
+  fresh(a: Ask, skip: readonly By[], good: (r: Route) => boolean, watch: Watch): Promise<Route | readonly Refusal[]>;
   /** the press has begun: what will be needed whatever the bridge answers can be asked for already */
   ahead?(a: Ask): void;
   /** what the spender may take today; null = it did not read */
@@ -74,7 +76,7 @@ export async function press(a: Ask, shown: Figures, h: Hands, list: { group: str
     if (s.at === "fresh") {
       h.say("quote");
       if (!s.tried.length) h.ahead?.(a);
-      const was = s, x = await h.fresh(a, s.tried, (r) => !isWorse(r, was.shown));
+      const was = s, x = await h.fresh(a, s.tried, (r) => !isWorse(r, was.shown), { still: () => !moved(), busy: () => h.say("busy") });
       // (one that failed on the chain is an answer: then it is not "nobody answered", whatever the others are)
       s = isOne(x) ? step(s, { t: "route", route: x, now: h.now() }) : step(s, { t: "nothing", why: s.tried.length ? "none" : whyOf(x) });
       if (s === was) s = step(s, { t: "nothing", why: "none" }); // (an answer that is not for this ask)

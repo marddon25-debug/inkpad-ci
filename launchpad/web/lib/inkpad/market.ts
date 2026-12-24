@@ -131,6 +131,10 @@ export function hopsTo(coin: string, worth: ReadonlyMap<string, Worth>, left = 2
 }
 const coinsIn = (h: Hop): string[] => (h.v === 4 ? [h.key.currency0, h.key.currency1] : [h.a, h.b]).map((c) => c.toLowerCase());
 
+/** A pool whose own fee is more than a tenth of every trade: opened by somebody who waits for a buyer to be sent there. It stands
+ *  behind every other pool, however much money it shows, so that a few of them cannot push a token's good way off the list. (It
+ *  is not left out: whoever holds the token may have no other way to sell it.) */
+export const greedy = (p: PoolRow): boolean => (p.kind === "v4" || p.kind === "v3") && p.fee > 100_000 && p.fee < 8_388_608;
 /** The ways worth trying for a token, the deepest first. Whether one of them really buys and sells is played through on the
  *  chain afterwards (lib/inkpad/swap/tried.ts). */
 export function waysTo(token: string, pools: readonly PoolRow[], state: (p: PoolRow) => State | undefined, worth: ReadonlyMap<string, Worth>, decimals: (c: string) => number, most = 6): { way: Route; pool: PoolRow; depth: number }[] {
@@ -148,7 +152,7 @@ export function waysTo(token: string, pools: readonly PoolRow[], state: (p: Pool
     if (way && !coin) out.push({ way, pool: p, depth });
   }
   if (coin) { const p = worth.get(t)?.pool; if (p) out.push({ way: coin, pool: p, depth: worth.get(t)!.depth }); }
-  return out.sort((x, y) => y.depth - x.depth).slice(0, most);
+  return out.sort((x, y) => Number(greedy(x.pool)) - Number(greedy(y.pool)) || y.depth - x.depth).slice(0, most);
 }
 
 // ------------------------------------------------------------------------------------------------------------- the list

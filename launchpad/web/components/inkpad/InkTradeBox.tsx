@@ -35,8 +35,10 @@ import { INKPAD, inkReferralsOn } from "@/lib/inkpad/site";
 import { gasRoom } from "@/lib/inkpad/spend";
 import { asTyped, feesOf, guessOf, noFigure, refusedByOwner, saidOf, unitsTyped, type Said, type Typed } from "@/lib/inkpad/swap/box";
 import { siteFeeNow, trade, unwrap, type Quote, type Side, type Traded } from "@/lib/inkpad/swap/client";
+import { carried, carriedUsd, covers, lossLine, lossPress, weigh, type Beside, type Weighed } from "@/lib/inkpad/swap/loss";
 import { carriedFor, isNotSeenYet, moved } from "@/lib/inkpad/swap/receipt";
 import type { Route } from "@/lib/inkpad/swap/route";
+import { poolOf } from "@/lib/inkpad/swap/sim";
 import { inkReceipt } from "@/lib/inkpad/swap/wait";
 import { newTrade, stepNow, tellPlan, TRADE_STEP, type Step } from "@/lib/inkpad/tradeStep";
 import { inkUnwrapAmount } from "@/lib/inkpad/unwrap";
@@ -55,8 +57,12 @@ import { useTradeStep } from "./useTradeStep";
 const COIN = "ETH", SLIP_KEY = "ink.slippage", PARTS = [25, 50, 75, 100] as const;
 /** A trade that moves the price more than this says so, and so does a slippage picked by hand that is wider. */
 const HIGH_IMPACT_BPS = 500;
+/** A slippage picked by hand that is wider than this is for one trade: it stood for the whole visit, and the next buy went out with it. */
+const WIDE_BPS = 1_000;
 /** A wallet that has not answered for this long: there is a way to stop waiting for it. */
 const LATE_MS = 15_000;
+/** A trade that loses a lot goes out on a second press, and not on the second half of a double tap. */
+const TWICE_MS = 700;
 /** Nothing seen of a trade that was sent: it is looked for this much longer, without holding the button. */
 const LOOK_ON_MS = 600_000;
 const dollars = (n: number) => (n >= 1 ? `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : fmtUsd(n));
@@ -68,6 +74,8 @@ export interface InkTradeBoxProps {
   /** launched here: the creator's tax and the one of its first minutes are known, and it can be paid for from another chain */ own?: boolean; taxBps?: number; antiSnipe?: AntiSnipeQuote;
   /** how far its price jumped between two trades just now, in hundredths of a percent, for Auto slippage */ stirBps?: number;
   /** why it cannot be bought; what somebody holds of it can still be sold */ closed?: string;
+  /** where it is really traded, when that is not the pad: its main pool, whose price `price` is, and the name of the place */ main?: { pool: string; place: string };
+  /** what a small buy and the sale right after it left of the money by this way, 0 to 1; null = not known */ back?: (way: Route) => number | null;
   /** a trade landed: this one, or (paid from another chain) one that is not known in detail */ onDone: (t: Traded | null) => void;
   /** its curve has closed: the ways are to be read again */ onGone?: () => void;
 }
@@ -88,7 +96,7 @@ function Told({ said, url, onClose }: { said: Said; url: string; onClose: () => 
   );
 }
 
-export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, ethUsd, ways, own = false, taxBps = 0, antiSnipe, stirBps = 0, closed = "", onDone, onGone }: InkTradeBoxProps) {
+export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, ethUsd, ways, own = false, taxBps = 0, antiSnipe, stirBps = 0, closed = "", main, back, onDone, onGone }: InkTradeBoxProps) {
   const cfg = inkChain(), chainId = INKPAD.chainId, toast = useToast();
   const { address, isConnected } = useAccount();
   const who = isConnected ? (address as Address | undefined) : undefined;
@@ -124,7 +132,9 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
   // one that a hard trade needed is not the next token's)
   const [slip, setSlip] = useState<{ auto: boolean; bps: number }>({ auto: true, bps: 100 }), slipKey = `${SLIP_KEY}:${token.toLowerCase()}`;
   useEffect(() => { let s = 0; try { s = Number(sessionStorage.getItem(slipKey)) || 0; } catch { /* a private window */ } setSlip(s > 0 ? { auto: false, bps: clampSlippageBps(s) } : { auto: true, bps: 100 }); }, [slipKey]);
-  const pickSlip = (bps: number | null) => { setSlip((s) => (bps === null ? { ...s, auto: true } : { auto: false, bps: clampSlippageBps(bps) })); try { sessionStorage.setItem(slipKey, bps === null ? "auto" : String(clampSlippageBps(bps))); } catch { /* a private window */ } };
+  const pickSlip = (bps: number | null) => { setSlip((s) => (bps === null ? { ...s, auto: true } : { auto: false, bps: clampSlippageBps(bps) })); try { sessionStorage.setItem(slipKey, bps === null || bps > WIDE_BPS ? "auto" : String(clampSlippageBps(bps))); } catch { /* a private window */ } };
+  /** A trade went through: the wide slippage it was given ends with it. */
+  const once = () => setSlip((s) => (!s.auto && s.bps > WIDE_BPS ? { auto: true, bps: 100 } : s));
   const autoOf = (q: Quote | null) => autoSlippage({ impactBps: q ? q.impactBps : 0, volatilityBps: Math.max(widestStep(steps, Date.now()), stirBps), taxInQuote: true }), auto = autoOf(quote);
   const slipOf = (autoBps: number) => (slip.auto ? Math.max(autoBps, from ? 100 : 0) : slip.bps), slippageBps = slipOf(auto.bps); // (a payment takes seconds longer from another chain)
 
@@ -175,6 +185,8 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
   const [told, setTold] = useState<Said | null>(null), alive = useRef(true), running = useRef(run);
   running.current = run;
   useEffect(() => { setTold(null); }, [token, who]);
+  // (words about something that was never sent are over once another amount stands there; those about one that went out stay)
+  useEffect(() => { setTold((x) => (x && !x.hash && !x.url && !x.sent ? null : x)); }, [typed.text, side, picked]);
   // (when this box is gone, another token's may stand in its place: then it is told in a pop-up, with the token's name)
   const tell = useCallback((said: Said) => { const here = alive.current; if (here && said.stays) setTold(said); if (!here || !said.stays || !inSight()) toast({ kind: said.kind, text: here ? said.text : `${mine}: ${said.text}` }); }, [mine, toast]);
   const waiting = useTradeStep(busy);
@@ -196,9 +208,28 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
   // paid from another chain: what it costs there, the payment, and what became of it
   const far = useInkPayFrom({
     token, symbol, from, who, amount: most === null ? amount : 0n, least: exact ? least : 0n, gas: !!purse && purse.eth < INK_GAS / 10n, tell,
-    onBought: () => { toast({ kind: "ok", text: `Bought ${mine} · confirmed` }); setTyped((t) => (t.text === paidText.current ? { text: "" } : t)); setPaid((n) => n + 1); readPurse(); bumpLiveTick(); done.current(null); },
+    onBought: () => { setYes(null); once(); toast({ kind: "ok", text: `Bought ${mine} · confirmed` }); setTyped((t) => (t.text === paidText.current ? { text: "" } : t)); setPaid((n) => n + 1); readPurse(); bumpLiveTick(); done.current(null); },
   });
   const paidText = useRef(""); // (an amount typed since then stays)
+
+  // What this trade loses beyond the price, and what the visitor said to that (lib/inkpad/swap/loss.ts): a buy that would lose half
+  // or more is not sent, and one that loses a lot goes out on a second press
+  const aside = (q: Quote): boolean => !!main && poolOf(q.route) !== main.pool.toLowerCase(); // (it goes through another pool than the token's main one)
+  const beside = (q: Quote): Beside => ({
+    // (the price on the page is a moment old: it counts where the trade goes through another pool, or where nothing else tells the loss)
+    price: price > 0 && (q.impactBps === null || aside(q)) ? price * 10 ** (18 - decimals) : undefined,
+    back: back?.(q.route),
+  });
+  const loss: Weighed | null = quote && exact && amount > 0n && !shut ? weigh(quote, { ...beside(quote), carryBps: from && far.quote ? carried(far.quote) : 0 }) : null;
+  const [yes, setYes] = useState<{ to: string; bps: number | null; at: number } | null>(null), deal0 = `${token}:${who}:${side}:${amount}:${from ? originKey(from) : ""}`;
+  const agreed = yes?.to === deal0 ? yes.bps : undefined, blocked = loss?.verdict === "stop", sure = loss?.verdict === "ask" && covers(agreed, loss);
+  /** Whether this press may go on. The first one on a trade that loses a lot only agrees to it: the button then says so. */
+  const minded = (): boolean => {
+    if (!loss || loss.verdict === "fine") return true; // (no figure yet: the trade looks for itself before the wallet opens)
+    if (sure) return Date.now() - yes!.at > TWICE_MS;
+    if (!blocked) setYes({ to: deal0, bps: loss.bps, at: Date.now() });
+    return false;
+  };
   const cost = from && far.quote ? BigInt(far.quote.in.amount) : null;
   const away = !!from && there !== null && (cost !== null ? cost > there : from.symbol === COIN && amount > there);
   const late = useLate(busy || !!far.busy, !!far.busy);
@@ -249,6 +280,7 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
     }
     if (!who) return toast({ kind: "err", text: `Connect a wallet to trade on ${INKPAD.chainLabel}.` });
     if (!ways?.length) return toast({ kind: "info", text: "Reading this token from Ink. One moment." });
+    if (!minded()) return;
     const was = side, text = typed.text, mineRun = { stopped: false };
     setTold(null); newTrade(); setRun(mineRun);
     const here = () => alive.current && !mineRun.stopped;
@@ -259,12 +291,14 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
         seen, stopped: () => mineRun.stopped,
         // pressed before this amount had its figure: it stands here before the wallet opens, and a costly one is looked at first
         played: (q) => { show(q); return shown || (q.impactBps ?? 0) <= HIGH_IMPACT_BPS; },
+        beside, agreed,
       });
       if (here() && latest.current.text === text) setTyped({ text: "" }); // (what was typed meanwhile stays)
-      landedNow(t);
+      landedNow(t); setYes(null); once(); // (what was agreed to was this one trade)
       if (t.wrapped && here()) await toEth(t.eth, mineRun); // (told as sold already: this is the last step of its plan)
     } catch (e) {
-      const said = saidOf(e, was);
+      const said = saidOf(e, was), miss = e as { name?: string; loss?: Weighed } | null, lost = miss?.name === "LookFirst" ? miss.loss : undefined;
+      if (lost && here()) setYes({ to: deal0, bps: lost.bps, at: Date.now() }); // (it stands beside the button now: the next press agrees to it)
       if (said && (here() || said.hash || said.sent)) tell(said);
       if (isNotSeenYet(e)) lookOn(e.hash, was, who, (e as { step?: Step }).step); // (after it was told, whatever becomes of the looking)
       if (said?.gone) onGone?.();
@@ -310,30 +344,34 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
 
       <TradeSummary
         receive={out && out > 0n ? `${fmtWei(out, outDecimals, outUnit)}${exact ? "" : " (estimate)"}` : null} loading={amount > 0n && !no && !shut}
-        fees={fees} extras={from && far.quote ? [{ label: "Relay fee", text: relayCost(far.quote.fees) }] : undefined}
+        fees={fees} extras={from && far.quote ? [{ label: "Relay fee", text: relayCost(far.quote) }] : undefined}
         minReceived={exact && least > 0n ? fmtWei(least, outDecimals, outUnit) : null} details={[...details, ...charged(from, far.quote)]}
         slippage={{ bps: slippageBps, onChange: pickSlip, auto: { active: slip.auto, label: slip.auto && slippageBps > auto.bps ? `Auto ${bpsLabel(slippageBps)}` : auto.label, reason: auto.reason, onAuto: () => pickSlip(null) } }}
         via={from ? "Relay" : undefined} error={amount > 0n ? (no ? noFigure(no, side) : from ? far.no : null) : null}
       >
           {snipe && <AntiSnipeBuyNotice premiumBps={snipe.premiumBps} totalBps={snipe.totalBps} exempt={snipe.exempt} left={snipe.left} coin={COIN} coinTax={null} included />}
           {most !== null ? <p className="ink-told !mt-2.5" role="note">{onCurve ? `Only ${fmtWei(most, 18, COIN)} is left to buy on this curve.` : `This pool takes only ${fmtWei(most, 18, COIN)}.`} {from ? `Buy less, or pay with ${COIN} on ${INKPAD.chainLabel}.` : "That is what you pay."}</p> : null}
-          {quote && amount > 0n && (quote.impactBps ?? 0) > HIGH_IMPACT_BPS ? (
+          {quote && amount > 0n && (quote.impactBps ?? 0) > HIGH_IMPACT_BPS && (!loss || loss.verdict === "fine") ? (
               <p className="mt-2.5 flex items-start gap-1.5 text-[12px] leading-relaxed text-warn" role="alert"><Info size={13} className="mt-0.5 shrink-0" /> <span>This {buy ? "buy" : "sale"} moves the price by {bpsLabel(quote.impactBps!)}.</span></p>
             ) : null}
           {!slip.auto && slip.bps > HIGH_IMPACT_BPS ? (
-              <p className="mt-2.5 flex items-start gap-1.5 text-[12px] leading-relaxed text-warn" role="alert" data-ink-wide-slip><Info size={13} className="mt-0.5 shrink-0" /> <span>At {bpsLabel(slip.bps)} slippage you may get {bpsLabel(slip.bps)} less.</span></p>
+              <p className="mt-2.5 flex items-start gap-1.5 text-[12px] leading-relaxed text-warn" role="alert" data-ink-wide-slip><Info size={13} className="mt-0.5 shrink-0" /> <span>At {bpsLabel(slip.bps)} slippage you may get {bpsLabel(slip.bps)} less.{slip.bps > WIDE_BPS ? " For this trade only." : ""}</span></p>
             ) : null}
       </TradeSummary>
       {shut ? <p className="ink-told" role="note" data-ink-closed><Info size={14} aria-hidden className="mt-0.5 shrink-0" /><span className="min-w-0 flex-1">{closed}</span></p> : null}
+      {loss && loss.verdict !== "fine" ? (
+        <p id="ink-loss" className={clsx("ink-told", blocked && "ink-told-no")} role="note" data-ink-loss={loss.verdict}><Info size={14} aria-hidden className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1">{lossLine(loss, side, { usd: (Number(buy ? most ?? amount : quote!.out) / 1e18) * ethUsd, worth: value, token: mine, place: aside(quote!) ? main!.place : undefined, feesBps: quote!.feesBps, money: dollars })}</span></p>
+      ) : null}
       {!isConnected ? <div className="ink-go"><div className="pt-3"><ConnectWallet fullWidth /></div></div> : (
           <div className="ink-go" data-relay-box={from ? "" : undefined}>
             {from ? (
-              <button type="button" onClick={() => { paidText.current = typed.text; far.pay(); }} disabled={!!far.busy || !far.quote || away || far.holds} data-ink-trade-go className="btn-lg btn-primary mt-3 w-full">
-                {far.busy ? <span className="flex min-w-0 items-center gap-2" aria-live="polite"><Wheel /> <span className="min-w-0">{far.busy}</span></span> : <span className="min-w-0 truncate">{away ? "Not enough" : "Pay with"} {from.symbol} on {from.chain}</span>}
+              <button type="button" onClick={() => { if (!minded()) return; paidText.current = typed.text; far.pay(); }} disabled={!!far.busy || !far.quote || !loss || blocked || away || far.holds} aria-describedby={loss && loss.verdict !== "fine" ? "ink-loss" : undefined} data-ink-trade-go className="btn-lg btn-primary mt-3 w-full">
+                {far.busy ? <span className="flex min-w-0 items-center gap-2" aria-live="polite"><Wheel /> <span className="min-w-0">{far.busy}</span></span> : <span className="min-w-0 truncate">{blocked ? BLOCKED : sure && !away ? lossPress(loss!, side) : `${away ? "Not enough" : "Pay with"} ${from.symbol} on ${from.chain}`}</span>}
               </button>
-            ) : <button type="button" onClick={() => void press()} onPointerEnter={soon} onPointerDown={down} disabled={busy || lacks || shut} data-ink-trade-go className={clsx("btn-lg mt-3 w-full", buy ? "btn-primary" : "btn-danger")}>
+            ) : <button type="button" onClick={() => void press()} onPointerEnter={soon} onPointerDown={down} disabled={busy || lacks || shut || blocked} aria-describedby={loss && loss.verdict !== "fine" ? "ink-loss" : undefined} data-ink-trade-go className={clsx("btn-lg mt-3 w-full", buy ? "btn-primary" : "btn-danger")}>
               {busy ? <span className="flex items-center gap-2" aria-live="polite"><Wheel /> {waiting ?? "Getting the price…"}</span>
-                : shut ? "Buying is off" : lacks ? `Not enough ${buy ? COIN : mine}` : <span className="min-w-0 truncate">{buy ? "Buy" : "Sell"} {mine}</span>}
+                : shut ? "Buying is off" : blocked ? BLOCKED : lacks ? `Not enough ${buy ? COIN : mine}` : <span className="min-w-0 truncate">{sure ? lossPress(loss!, side) : `${buy ? "Buy" : "Sell"} ${mine}`}</span>}
             </button>}
             {(busy || far.busy) && late ? <button type="button" className="btn-ghost mt-2 flex w-full items-center justify-center" data-ink-stop onClick={() => { if (run) run.stopped = true; setRun(null); far.stop(); readPurse(); }}>Stop waiting for the wallet</button> : null}
           </div>
@@ -357,11 +395,13 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
   );
 }
 
+const BLOCKED = "This buy is blocked";
 const cents = (n: number) => (n < 0.01 ? "<$0.01" : `$${n.toFixed(2)}`);
-const relayCost = (f: RelayQuote["fees"]): string => (f.relayerUsd === null && f.gasUsd === null ? "-" : cents((f.relayerUsd ?? 0) + (f.gasUsd ?? 0)));
+/** All that the way over takes. */
+const relayCost = (q: RelayQuote): string => { const usd = carriedUsd(q); return usd === null ? "-" : cents(usd); };
 /** What the paying chain charges for it. */
 const charged = (from: RelayOrigin | null, q: RelayQuote | null): SummaryDetail[] => (from && q ? [
-  { label: `Charged on ${from.chain}`, value: fmtWei(BigInt(q.in.amount), from.decimals, from.symbol) },
+  { label: `Charged on ${from.chain}`, value: `${fmtWei(BigInt(q.in.amount), from.decimals, from.symbol)}${q.in.usd ? ` (${cents(q.in.usd)})` : ""}` },
   ...(q.gas && q.gas !== "0" ? [{ label: "For your network fees on Ink", value: fmtWei(BigInt(q.gas), 18, COIN) }] : []),
   { label: "Time", value: `about ${Math.max(1, Math.round(q.seconds))} s` },
 ] : []);

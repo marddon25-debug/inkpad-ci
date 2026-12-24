@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { Address } from "viem";
 import { ArrowRight } from "@/components/icons";
 import { useToast } from "@/components/Toast";
-import { payerFor, quoteBridge } from "@/lib/client/relay";
+import { patient, payerFor, quoteBridge, RelayError } from "@/lib/client/relay";
 import { fmtWei } from "@/lib/format";
 import { FOR_GAS, gasLine, holding, paidLine } from "@/lib/inkpad/brought";
 import { INKPAD } from "@/lib/inkpad/site";
@@ -41,10 +41,10 @@ export function InkNeedGas({ from, who, onArrived }: { from: RelayOrigin | null;
     if (!user || step) return;
     setStep("Getting the price…");
     try {
-      const q = await quoteBridge({ chain: INKPAD.chainKey, purpose: "gas", origin: o, user, recipient: who });
+      const q = await patient(() => quoteBridge({ chain: INKPAD.chainKey, purpose: "gas", origin: o, user, recipient: who }), () => setStep("Relay is busy. Asking again…"));
       const said = await payThere(q, user, { chain: o.chain, chainId: o.chainId, coin: o.symbol, token: FOR_GAS, symbol: "ETH", who }, { follow, drop, step: setStep });
       if (said) toast({ kind: said.kind, text: said.text });
-    } catch (e) { toast({ kind: "err", text: (e as Error)?.message || "It did not go through. Nothing was sent." }); }
+    } catch (e) { toast({ kind: "err", text: e instanceof RelayError && e.busy ? "Relay is busy just now. Nothing was sent. Try again in a minute." : (e as Error)?.message || "It did not go through. Nothing was sent." }); }
     finally { setStep(""); }
   }
   const now = !paid || !holds ? step : paid.unsure ? paidLine(paid, Date.now()) : "On its way to Ink…", late = paid ? gasLine(paid, Date.now()) : null;
