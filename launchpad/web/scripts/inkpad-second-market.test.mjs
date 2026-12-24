@@ -607,6 +607,18 @@ test("on the page of a token launched here a trade counts as soon as it lands: t
   assert.equal(trades(), "502"); assert.match(X.text(h), /77 OWN/); X.leave(h);
 });
 
+test("while a token's history cannot be read, its page lists the trades it knows of: the visitor's own out of the receipt, and says that the rest is still being read", async () => {
+  ink(); await skip(3_600_000); const t = token(addr(0xf9), "OWN"), p = pool({ token: t, usd: 0.0015 }); X.setAccount(X.ME); let deaf = true;
+  globalThis.__padWays = async () => [{ via: "uni", token: t, hops: [{ v: 4, key: { currency0: p.a, currency1: p.b, fee: p.fee, tickSpacing: p.spacing, hooks: p.hooks } }] }];
+  const old = [{ time: Math.floor(Date.now() / 1000) - 5_000, side: "sell", priceBase: 1e-6, baseAmount: 0.001, tokenAmount: 1_234, trader: addr(0x33), txHash: `0x${word(9)}`, venue: "pool" }];
+  routes({ "/trades": () => (deaf ? json({ error: "Ink did not answer." }, 503) : json({ trades: old, total: 1 })), "/market": () => json({ market: { quoteUsd: ETH_USD, volume24hUsd: 100, volume24hBase: 0.1, liquidityUsd: 9_000, liquidityBase: 6, holders: 12, topHolders: [], buys24h: 3, sells24h: 0 } }), [`/api/token/${t}`]: () => json({ token: ownToken(t) }) });
+  const h = await X.draw("components/inkpad/InkTokenPage.tsx", "InkTokenPage", { address: t }), box = () => X.all(h).find((e) => e.props?.onDone && e.props.ways !== undefined);
+  await until(() => box() && /history could not be read just now/.test(X.text(h)), () => X.text(h).slice(-400), 30_000); assert.doesNotMatch(X.text(h), /Reading history/);
+  const hash = bought(p, headNow(), { who: X.ME, tokens: 77 }); box().props.onDone({ hash, who: X.ME, time: Math.floor(Date.now() / 1000), receipt: { to: addr(0x99), logs: I.trades.filter((l) => l.transactionHash === hash) } }); await pause(100);
+  assert.match(X.text(h), /77 OWN/); assert.match(X.text(h), /Reading history/); assert.doesNotMatch(X.text(h), /could not be read just now|No trade has landed/);
+  deaf = false; await until(() => /1\.23K OWN|1,234 OWN/.test(X.text(h)), () => X.text(h).slice(-500), 60_000); assert.match(X.text(h), /77 OWN/); assert.doesNotMatch(X.text(h), /Reading history/); X.leave(h);
+});
+
 test("the four tokens from before $INKLAUNCH stand on no list; who asks for one by its address, holds it or launched it still finds it", async () => {
   ink(); await skip(3_600_000); const OLD = ["0x99C7A1C652Ee73379b0292318603de5636187743", "0x27a9165A216545191aE86cAaA7eB2fD9E51A3CA4", "0x432736fBdE322595f8CbAfa9EC4947aD96611d1B", "0xd4F06E0bba99C5a8BE3FC1019Ac416507DD9759E"], NEW = "0x17057D3237Fb4848aF4b5822300b90eb253f7beF", x = addr(0xa01), told = listed(low(OLD[0]), { symbol: "launcher", depth: 900_000, volume: 9e6, born: BORN + 9_000 });
   const mine = [...OLD, NEW].map((a, i) => ownToken(a, { name: `Launcher ${i}`, symbol: `LAUNCH${i}`, creator: X.ME, mode: "V3LP", createdAt: BORN + 1_000 + i }));

@@ -33,7 +33,9 @@ async function bring(h, t) {
   await type(h, "data-ink-own-keys", t); await press(h, "data-ink-own-go", 50);
   await until(() => at(h, "data-ink-own-said"), () => `what became of it: ${text(h).slice(0, 900)}`, 60_000);
 }
-async function buy(h, eth) { if (!at(h, "Buy per wallet")) await press(h, "Same amount", 50); await type(h, "Buy per wallet", eth); await press(h, "Buy", 200); await free(h); }
+/** (the first buy of a token with several wallets is asked about and pressed once more: lib/inkpad/groupBuy.ts) */
+async function goBuy(h) { await press(h, "Buy", 200); await free(h); if (button(h, "Buy anyway")) { await press(h, "Buy anyway", 200); await free(h); } }
+async function buy(h, eth) { if (!at(h, "Buy per wallet")) await press(h, "Same amount", 50); await type(h, "Buy per wallet", eth); await goBuy(h); }
 async function sell(h, pct = 100) { await type(h, "Sell portion", String(pct)); await press(h, "Sell", 200); await free(h); }
 const fill = async (C, h, ws, eth, tokens = 0n) => { for (const w of ws) { C.setEth(w, eth); C.setTok(w, tokens); } await press(h, "Refresh"); await pause(300); await free(h); };
 

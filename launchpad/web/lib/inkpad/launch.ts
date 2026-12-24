@@ -147,8 +147,9 @@ export function inkMetadataURI(d: InkLaunchDraft): string {
     if (v) socials[k] = v;
   }
   const meta: Record<string, unknown> = { description: d.description.trim().slice(0, INK_DESCRIPTION_MAX), sector: d.utility ? "utility" : "meme", utilityUrl: "" };
-  if (Object.keys(socials).length) meta.socials = socials;
-  if (d.logo && d.logo.length <= INK_LOGO_CAP + 400 && LOGO_OK.test(d.logo)) meta.logo = d.logo;
+  // (this site's own pages read `socials` and `logo`; pump.fun reads the links at the top level and the picture as `image`)
+  if (Object.keys(socials).length) { meta.socials = socials; Object.assign(meta, socials); }
+  if (d.logo && d.logo.length <= INK_LOGO_CAP + 400 && LOGO_OK.test(d.logo)) { meta.logo = d.logo; meta.image = d.logo; }
   return `data:application/json;utf8,${JSON.stringify(meta)}`;
 }
 

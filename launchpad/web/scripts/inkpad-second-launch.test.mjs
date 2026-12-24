@@ -221,7 +221,9 @@ test("Sweep: the address can be emptied and another one typed", async () => {
 
 // ── A bundle's trades on a pool: one transaction per wallet, one price for all of them ─────────────────────────────────
 const FEES = "0xa6274c9b22c127143b201294eddc51c344444444", ROUTER = "0x112908daC86e20e7241B0927479Ea3Bf935d1fa0", BILLION = 10n ** 27n;
-async function buy(h, eth) { if (!at(h, "Buy per wallet")) await press(h, "Same amount", 50); await type(h, "Buy per wallet", eth); await press(h, "Buy", 200); await free(h); }
+/** (the first buy of a token with several wallets is asked about and pressed once more: lib/inkpad/groupBuy.ts) */
+async function goBuy(h) { await press(h, "Buy", 200); await free(h); if (button(h, "Buy anyway")) { await press(h, "Buy anyway", 200); await free(h); } }
+async function buy(h, eth) { if (!at(h, "Buy per wallet")) await press(h, "Same amount", 50); await type(h, "Buy per wallet", eth); await goBuy(h); }
 async function sell(h, pct = 100) { await type(h, "Sell portion", String(pct)); await press(h, "Sell", 200); await free(h); }
 const each = (C, ws, name) => ws.map((w) => C.log.filter((l) => l.from === low(w) && (!name || l.name === name)).length);
 
@@ -296,7 +298,7 @@ test("Bundler: how the answer to a wave is read: a sale that the pool takes only
 test("Bundler: more wallets than go at once, with amounts of their own: the next ones are priced after the first have landed, and all of them trade", async () => {
   const C = await makeInk(); C.setPool(2n * E, BILLION); const { h, ws } = await bundle(C, { n: 40 }); let most = 0, now = 0;
   const go = C.refuse; C.refuse = (tx) => { now++; most = Math.max(most, now); setTimeout(() => { now--; }, 400); return go?.(tx); };
-  await press(h, "Random range", 50); await type(h, "Random buy minimum", "0.01"); await type(h, "Random buy maximum", "0.05"); await press(h, "Buy", 200); await free(h);
+  await press(h, "Random range", 50); await type(h, "Random buy minimum", "0.01"); await type(h, "Random buy maximum", "0.05"); await goBuy(h);
   assert.match(toasts.at(-1), /^40 landed$/); assert.deepEqual(each(C, ws, "execute"), ws.map(() => 1)); assert.ok(most <= 36, `${most} at once`);
   await sell(h, 50); await sell(h, 100);
   assert.match(toasts.at(-1), /^40 landed$/); assert.ok(ws.every((w) => C.tok(w) === 0n));
@@ -391,7 +393,7 @@ test("Bundler: a token that still trades on its curve is bought and sold as befo
 test("Bundler: \"100%\" pressed for a sale leaves the share of the next buy as it was", async () => {
   const C = await makeInk(), { h, ws } = await bundle(C, { n: 2, eth: E / 10n, tokens: 1_000n * E }), share = (l) => String(at(h, l).props.value);
   await type(h, "Portion", "10"); await press(h, "100%", 30); assert.deepEqual([share("Portion"), share("Sell portion")], ["10", "100"]); assert.match(say(h, "data-fee-preview"), /^Spends 0\.02 ETH across 2 wallets/);
-  await press(h, "Sell", 200); await free(h); assert.ok(ws.every((w) => C.tok(w) === 0n)); await press(h, "Buy", 200); await free(h);
+  await press(h, "Sell", 200); await free(h); assert.ok(ws.every((w) => C.tok(w) === 0n)); await goBuy(h);
   assert.ok(ws.every((w) => C.eth(w) > (E * 85n) / 1_000n), ws.map((w) => C.eth(w)).join(" "));
 });
 

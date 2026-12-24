@@ -117,7 +117,7 @@ test("metadata: raw JSON the feed reads; only http(s) links; only small raster l
   const j = JSON.parse(uri.slice(uri.indexOf(",") + 1));
   assert.equal(j.description, "hi");
   assert.equal(j.socials.twitter, "https://x.com/x_y");
-  assert.equal(j.logo, undefined);
+  assert.equal(j.logo, undefined); assert.equal(j.image, undefined);
 });
 
 test("creator tax split: holders and marketing shares are bps of the tax, sent as typed", () => {
@@ -205,6 +205,9 @@ test("every launch carries a logo and at least one link (owner 2026-12-18)", () 
   assert.equal(L.inkBasicsProblem({ ...ok, twitter: "", telegram: "dropchat" }), "");
   const meta = JSON.parse(L.inkMetadataURI(ok).split("utf8,")[1]);
   assert.equal(meta.logo, LOGO); assert.equal(meta.socials.twitter, "https://x.com/drop");
+  // pump.fun reads the picture as `image` and the links at the top level (measured on its own records, 2026-12-23)
+  assert.equal(meta.image, LOGO); assert.equal(meta.twitter, "https://x.com/drop"); assert.equal(meta.website, undefined);
+  assert.deepEqual([meta.description, meta.sector], [L.INK_DRAFT.description, "meme"], "a link never takes the place of another key");
 });
 
 test("the launch button names the next thing that is missing, in the form's own order, until all four are there", () => {

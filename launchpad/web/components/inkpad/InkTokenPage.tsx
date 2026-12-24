@@ -337,7 +337,7 @@ function InkOwnToken({ address, embedded, known }: { address: string; embedded: 
                   </button>
                 ))}
               </div>
-              {syncing ? <span className="text-[12px] text-mut">Reading history</span> : trq.data?.stale && trq.data.asOf ? <span role="status" className="text-[12.5px] text-warn" data-ink-late>As of {fmtDate(trq.data.asOf, { time: true })}. Reading again</span> : null}
+              {syncing || (!trq.data && newest.length > 0) ? <span className="text-[12px] text-mut">Reading history</span> : trq.data?.stale && trq.data.asOf ? <span role="status" className="text-[12.5px] text-warn" data-ink-late>As of {fmtDate(trq.data.asOf, { time: true })}. Reading again</span> : null}
             </div>
             {tab === "holders" ? (
               !market || isUnread(market, UNREAD_HOLDERS) ? <p className="mt-4 text-[13px] text-mut">The holders could not be read just now. Retrying.</p>
@@ -360,7 +360,7 @@ function InkOwnToken({ address, embedded, known }: { address: string; embedded: 
                   })}
                 </ol>
               </>)
-            ) : !trq.data ? (
+            ) : !trq.data && !(tab === "yours" ? mine : newest).length ? (
               trq.error ? <p role="alert" className="mt-4 text-[13px] text-mut">The trade history could not be read just now. Retrying.</p> : <div className="mt-4 space-y-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[46px] !rounded-full" />)}</div>
             ) : (tab === "yours" ? mine : newest).length === 0 ? (
               <p className="mt-4 text-[13px] text-mut">{tab === "yours" ? "This wallet has no recent trade in this token." : "No trade has landed yet."}</p>

@@ -33,6 +33,7 @@ import {
   INK_BUNDLE_MAX, INK_DESCRIPTION_MAX, INK_DRAFT, INK_LOGO_CAP, INK_NAME_MAX, INK_TICKER_MAX, inkBuyLegs, inkLaunchCommon, inkLaunchPreview, inkLaunchProblem, inkNeeds, inkWei,
   type InkBundleLeg, type InkLaunchDraft, inkTaxCap,
 } from "@/lib/inkpad/launch";
+import { INK_GROUP_NOTICE } from "@/lib/inkpad/groupBuy";
 import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, INK_SHARES_GONE, inkBuyForShare, inkShareOfBuy, inkTidyAmount, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
 import { INK_DEV_SHARE_BPS, inkDevShareBps } from "@/lib/inkpad/devShare";
 import { InkLate } from "./InkLate";
@@ -714,6 +715,7 @@ export function InkLaunchForm() {
                   <button type="button" disabled={d.bundle.length >= INK_POOL_WALLETS_MAX} onClick={() => set("bundle", [...d.bundle, { wallet: "", amountText: "" }])} className="btn-ghost min-h-[40px] !px-4 !text-[13px] [@media(pointer:coarse)]:min-h-[44px]">Add a wallet</button>
                 )}
                 <p className={HINT} data-ink-bundle-steps>Up to {(ethPair ? 5 : 4) + (sharesTax ? 1 : 0)} confirmations, {sharesTax ? "three" : "two"} of them after the launch. Each wallet receives its tokens from yours.</p>
+                {d.bundle.length > 0 && <p className="mt-1 text-[11.5px] leading-relaxed text-warn" data-ink-group>{INK_GROUP_NOTICE}</p>}
               </div>
             </details>
             </>)}
@@ -780,6 +782,7 @@ export function InkLaunchForm() {
                 You pay for every wallet from your own wallet. Each one receives its tokens directly, less the creator tax if you set one.
                 {bundlePct !== null && d.bundle.length ? ` Together they get about ${fmtPct(bundlePct, { dp: 2 })} of the supply.` : ""}
               </p>
+              {d.bundle.length > 0 && <p className="mt-1 text-[11.5px] leading-relaxed text-warn" data-ink-group>{INK_GROUP_NOTICE}</p>}
             </div>
           </details>
         </section>

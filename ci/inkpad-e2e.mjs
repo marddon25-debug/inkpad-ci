@@ -2380,6 +2380,12 @@ async function main() {
         await desk.getByRole("button", { name: "Refresh", exact: true }).click();
         await page.waitForTimeout(2500);
         await desk.getByRole("button", { name: "Buy", exact: true }).first().click();
+        // (the first buy of a token with several wallets: what it means for the token is said, and nothing is sent before it is pressed once more)
+        const anyway = desk.getByRole("button", { name: "Buy anyway", exact: true });
+        await anyway.waitFor({ timeout: 60_000 }).catch(() => {});
+        const told = (await desk.locator("[data-desk-group]").innerText({ timeout: 5_000 }).catch(() => "nothing")).replace(/\s+/g, " ").trim();
+        check(/^Your wallets would hold up to [\d.<]+% of the supply\. Checkers such as Codex can flag a token that one person buys with many wallets\. pump\.fun then hides it and stops buys there\.$/.test(told), `Bundler: before the first buy with several wallets the desk says what it means for the token (${told})`);
+        await anyway.click({ timeout: 15_000 });
         const since = Date.now();
         await page.getByText(new RegExp(`Results · ${N - 1} landed`)).first().waitFor({ timeout: 180_000 }).catch(() => {});
         const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim(), good = new RegExp(`^Results · ${N - 1} landed · 1 (failed|sat out)$`).test(r);
@@ -2534,8 +2540,9 @@ async function main() {
       await field.fill("");
       await pasteInto(page, field, keys.join("\n"));
       const n = await waits(), how = await field.evaluate((e) => ({ off: [e.autocomplete, e.spellcheck].join(), stands: e.value.length }));
-      // (what is not a whole key stays in the field, to be corrected: that stands there as dots)
-      await field.fill(keys[0].slice(0, 40)); how.dots = await field.evaluate((e) => getComputedStyle(e).webkitTextSecurity); await field.fill("");
+      // (a few characters typed by hand stay in the field, to be corrected: they stand there as dots. A piece of twenty and more at once is
+      // a phone's keyboard putting in what was copied, and leaves the field like any paste)
+      await field.fill(keys[0].slice(0, 12)); how.dots = await field.evaluate((e) => getComputedStyle(e).webkitTextSecurity); await field.fill("");
       check(n === "2" && how.dots === "disc" && how.off === "off,false" && how.stands === 0 && /^Import 2 wallets$/.test((await go.innerText()).trim()), `Bundler import: two pasted keys are counted, and neither stands in the field (${n} read, ${JSON.stringify(how)}, "${(await go.innerText()).trim()}")`);
       // closed without an import, nothing of them waits there; typed in one go they are taken out of the field all the same
       await desk.locator("[data-ink-own-open]").click(); await desk.locator("[data-ink-own-open]").click();
@@ -2566,6 +2573,7 @@ async function main() {
       await press("Same amount");
       await desk.getByLabel("Buy per wallet").fill("0.005");
       await press("Buy");
+      await press("Buy anyway");
       const bags = await each((a) => bal(token, a), (h) => h > 0n, "the imported wallets' buys");
       check(bags.every((h) => h > 0n), `Bundler import: both buy the token (${bags.map((h) => String(h / 10n ** 18n)).join(", ")})`);
       const fee1 = await waitFor(async () => { const b = await eth(FEE_WALLET); return b > fee0 ? b : null; }, 20_000, "the 1% fee").catch(() => fee0);

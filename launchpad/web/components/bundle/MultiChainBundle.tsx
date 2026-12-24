@@ -13,6 +13,7 @@ import { parseUnits, formatUnits } from "viem";
 import { getBundleSeed, cachedBundleSeed, clearBundleSeed, BUNDLE_DERIVE_MESSAGE } from "@/lib/client/bundleDerive";
 import { INK_BUNDLE_TEXT, INK_BUY_ROOM, INK_LEG_WORD, inkAsking, inkSetKey } from "@/lib/inkpad/bundleText";
 import { inkAddsUp, inkRow } from "@/lib/inkpad/bundleBook";
+import { inkGroupAsk, inkGroupShare, inkSupplyOf } from "@/lib/inkpad/groupBuy";
 import { forgetInkSeeds, inkBundleSeed, inkSeedAtHand, inkSignAgain } from "@/lib/inkpad/bundleSeed";
 import { forgetOwnWallets, inkOwnAdd, inkOwnCount, inkOwnDrop, inkOwnForget, inkOwnJoin, inkOwnOn, inkOwnOpen, inkOwnRead, inkOwnSays, inkSealed, type OwnText, type OwnWallet } from "@/lib/inkpad/ownWallets";
 import { inkHasKey } from "@/lib/inkpad/secrets";
@@ -533,6 +534,11 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
     };
   }, [ad, token, picked, wallets.length, bal, buyMode, pct, eachBuy, manual, rMin, rMax, fundMode, each, fundTotal, fMin, fMax, referrer, qd]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // (`only`, INK Launcher's desk) What it means for a token when one person buys it with several wallets is said before their
+  // first buy of it, and Buy is pressed once more. Another amount or other wallets: it is worked out again.
+  const [ask, setAsk] = useState(""), agreed = useRef("");
+  useEffect(() => { setAsk(""); }, [token, sel, buyMode, pct, eachBuy, rMin, rMax, manual]);
+
   const run = async (what: "buy" | "sell" | "fund" | "sweep") => {
     if (!ad || !token) return;
     setBusy(true); setLegs([]); setUnder(what === "buy" || what === "sell" ? "trade" : "fund"); runs.current++;
@@ -608,6 +614,14 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
           return { wallet: w, amount: want > room ? room : want };
         }).filter((l) => l.amount > 0n);
         if (!legsIn.length && !(what === "buy" && oneTx && atomicOk)) { toast({ kind: "info", text: what === "sell" ? `No wallet holds $${token.symbol}.` : `No wallet holds ${ad.limits.quoteSymbol} - Fund first.` }); return; }
+        if (only && what === "buy" && legsIn.length > 1 && agreed.current !== token.token) {
+          if (!ask) {
+            const supply = await inkSupplyOf(token.token), sum = (all: bigint[]) => all.reduce((a, b) => a + b, 0n);
+            setAsk(inkGroupAsk(legsIn.length, inkGroupShare({ held: sum(now.map((b) => b.tokens)), spend: sum(legsIn.map((l) => l.amount)), price: mkt?.priceBase ?? 0, supply, decimals: token.decimals, coinDecimals: qd })));
+            return;
+          }
+          agreed.current = token.token; setAsk("");
+        }
         if (what === "buy" && oneTx && atomicOk && evmOwner) {
           // your wallet pays every leg (not the bundle wallets' own HYPE): sized by the amount modes
           if (buyMode === "pct") { toast({ kind: "err", text: "One transaction is paid from your wallet: pick Same amount, Random range or Per wallet." }); return; }
@@ -873,8 +887,9 @@ export function MultiChainBundle({ chain, initialToken, only = false }: { chain:
                   {buyMode === "equal" && <><input value={eachBuy} onChange={(e) => setEachBuy(e.target.value)} inputMode="decimal" placeholder="0.0" aria-label="Buy per wallet" className="w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
                   {buyMode === "random" && <><input value={rMin} onChange={(e) => setRMin(e.target.value)} inputMode="decimal" placeholder="min" aria-label="Random buy minimum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={rMax} onChange={(e) => setRMax(e.target.value)} inputMode="decimal" placeholder="max" aria-label="Random buy maximum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
                   {buyMode === "manual" && <span className="text-mut">Type each wallet&apos;s amount in the list above.</span>}
-                  <button onClick={() => void run("buy")} disabled={busy} className="ml-auto rounded-lg bg-up/15 px-4 py-1.5 font-semibold text-up disabled:opacity-40">Buy</button>
+                  <button onClick={() => void run("buy")} disabled={busy} className="ml-auto rounded-lg bg-up/15 px-4 py-1.5 font-semibold text-up disabled:opacity-40">{ask ? "Buy anyway" : "Buy"}</button>
                 </div>
+                {ask && <p role="alert" data-desk-group className="text-warn">{ask}</p>}
                 {preview?.buy && <p className="font-mono text-[10px] text-mut" data-fee-preview="buy">{preview.buy}</p>}
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2">
                   <span className="mr-1 font-semibold text-down">Sell</span>
