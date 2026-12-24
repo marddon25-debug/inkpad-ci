@@ -5,6 +5,8 @@
 // the send's success receipt, and until Ink has answered the list is locked: a second press can never pay it twice.
 // A list is remembered from its press on (lib/inkpad/sendBook.ts): after a reload, or in another tab, whoever was not paid is on it
 // again, and what the wallet was asked for and never answered is looked for on Ink as long as this page is open.
+// Receivers that are no wallets (the token itself, a pool, a burn address) are named at the press, before the wallet is asked for
+// anything: the next press sends to them too, or they are left out (lib/inkpad/receivers.ts).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "wagmi";
 import { readContract } from "wagmi/actions";
@@ -17,6 +19,10 @@ import { ConnectNetworkButton } from "@/components/wallet/WalletButton";
 import { ExternalLink } from "@/components/icons";
 import { INKPAD } from "@/lib/inkpad/site";
 import { INK_AIRDROP_MAX, inkAirdropAddress, inkAirdropArgs, inkAirdropBlocker, inkAirdropParse } from "@/lib/inkpad/airdrop";
+import { withBase } from "@/lib/basePath";
+import { dollars } from "@/lib/inkpad/dollars";
+import { openRow, type PackedRow } from "@/lib/inkpad/market";
+import { inkDoubts, inkWithout, type InkDoubt } from "@/lib/inkpad/receivers";
 import { INK_BUSY_TAB, INK_FAILED, INK_NOT_KNOWN, INK_OLDER, inkPartDone, inkSendList, inkSendLock } from "@/lib/inkpad/multisend";
 import { inkAfter, inkAskedOf, inkCompare, inkDropList, inkKeptSend, inkKeptSends, inkLanded, inkNamed, inkNotSent, inkOnKept, inkRowsOf, inkToldDone, inkUnpaid, type InkPaid, type InkSendKept } from "@/lib/inkpad/sendBook";
 import { inkAlone, INK_GIVE_UP_MS, inkLookFor, inkRefused, inkUnnamed, type InkRead } from "@/lib/inkpad/sent";
@@ -55,6 +61,9 @@ export function InkAirdrop() {
   const [twice, setTwice] = useState(false); // (the wallet may show an older request beside this one)
   const [rest, setRest] = useState(0); // (so many wallets of another list wait until this one is sent)
   const [round, setRound] = useState(0), again = () => setRound((n) => n + 1);
+  const [doubt, setDoubt] = useState<{ of: InkDoubt[]; at: number } | null>(null); // (receivers that are no wallets, as the last press found them)
+  useEffect(() => { setDoubt(null); }, [text, token, address]);
+  const [usd, setUsd] = useState(0); // (dollars for one of this token, 0 = not known)
   const sending = useRef(false), { left, gone } = useInkLeft();
   /** the kept list that stands in the fields, as this page last knew it (another tab may have sent some of it since) */
   const copy = useRef<{ owner: string; k: InkSendKept } | null>(null);
@@ -159,6 +168,18 @@ export function InkAirdrop() {
     void read();
     return () => { live = false; clearTimeout(later); };
   }, [cfg, token, address, done]);
+  // what one of them costs, so that the total can be told in dollars: "100 for every wallet" is something else once the token is changed
+  useEffect(() => {
+    setUsd(0);
+    if (!cfg || !ADDR.test(token)) return;
+    let live = true;
+    fetch(withBase(`/api/ink-market/${token.toLowerCase()}`)).then((r) => (r.ok ? r.json() : null)).then((j: { row?: PackedRow } | null) => {
+      const row = j?.row ? openRow(j.row) : null;
+      // (a trap has a price that nobody is paid)
+      if (live && row && row.back === undefined && row.price !== null && row.price > 0) setUsd(row.price);
+    }).catch(() => { /* the total stays without it */ });
+    return () => { live = false; };
+  }, [cfg, token]);
   // Tokens may come in while the page is open: what the wallet holds is read again now and then, and on coming back to the page.
   // (Not while a list is sent: what has gone out already is not missing.)
   const tokenKnown = !!tok;
@@ -180,12 +201,17 @@ export function InkAirdrop() {
 
   async function send() {
     if (!cfg || !air || !address || !tok || !args || sending.current || held) return;
+    if (doubt && Date.now() - doubt.at < 700) return; // (the second half of a double tap agrees to nothing)
     setError(""); setDone(null); setRest(0); setBusy(true); newTrade();
     sending.current = true;
     const { symbol, decimals } = tok, owner = address, was = copy.current, mine = !!was && same(was.owner, owner) && same(was.k.token, token);
     const k = { id: mine ? was.k.id : Date.now() * 1_000 + Math.floor(Math.random() * 1_000), token, symbol, decimals, text, each };
     const landed: Done = { hashes: [], wallets: 0, total: 0n, symbol, decimals };
     try {
+      if (!doubt) {
+        const of = await inkDoubts(list.rows, { address: token, symbol });
+        if (of.length) { setDoubt({ of, at: Date.now() }); return; }
+      }
       const { ensureChain } = await execNow();
       const free = await inkAlone(inkSendLock(owner, token), gone.current, async () => {
         const end = await inkSendList({ chainId: cfg.chainId, owner, air }, k, was, {
@@ -212,6 +238,16 @@ export function InkAirdrop() {
     }
   }
 
+  /** The list as it stands in the field from now on. (Emptied: nobody wants the rest of it sent any more. What another tab has sent of it
+   *  by now is still looked for.) */
+  const typeList = (next: string) => {
+    setText(next); setDone(null);
+    const was = copy.current;
+    if (!was || next.trim()) return;
+    if (inkKeptSends(was.owner).some((x) => x.id === was.k.id && x.text === was.k.text)) was.k = { ...was.k, text: "" };
+    inkDropList(was.owner, was.k.id);
+  };
+
   if (!air) {
     return (
       <div className="card p-6 text-center" role="status" data-ink-airdrop-off>
@@ -236,14 +272,7 @@ export function InkAirdrop() {
 
       <section className="card space-y-4 p-5" aria-label="Wallets">
         <label className="block"><span className={LABEL}>Wallets and amounts</span>
-          <textarea className="input mt-1 !min-h-[180px] w-full font-mono text-[12.5px] leading-relaxed" spellCheck={false} placeholder={"0xWallet 1000\n0xWallet 250.5"} value={text} readOnly={busy} onChange={(e) => {
-            setText(e.target.value); setDone(null);
-            // (emptied by hand: nobody wants the rest of it sent any more. What another tab has sent of it by now is still looked for)
-            const was = copy.current;
-            if (!was || e.target.value.trim()) return;
-            if (inkKeptSends(was.owner).some((x) => x.id === was.k.id && x.text === was.k.text)) was.k = { ...was.k, text: "" };
-            inkDropList(was.owner, was.k.id);
-          }} data-ink-airdrop-list />
+          <textarea className="input mt-1 !min-h-[180px] w-full font-mono text-[12.5px] leading-relaxed" spellCheck={false} placeholder={"0xWallet 1000\n0xWallet 250.5"} value={text} readOnly={busy} onChange={(e) => typeList(e.target.value)} data-ink-airdrop-list />
           <span className={HINT}>One wallet per line, then the amount. Up to {INK_AIRDROP_MAX} wallets in one airdrop.</span>
         </label>
         <label className="block sm:max-w-xs"><span className={LABEL}>Same amount for every wallet</span>
@@ -255,17 +284,25 @@ export function InkAirdrop() {
       <section className="card space-y-3 p-5" aria-label="Summary">
         <dl className="space-y-2 text-[13.5px]">
           <div className="flex items-baseline justify-between gap-3"><dt className="text-mut">Wallets</dt><dd className="font-semibold text-fg" data-ink-airdrop-count>{!list.problem ? list.rows.length.toLocaleString("en-US") : "-"}</dd></div>
-          <div className="flex items-baseline justify-between gap-3"><dt className="text-mut">Total to send</dt><dd className="font-semibold text-fg" data-ink-airdrop-total>{tok && !list.problem ? `${show(list.total, tok.decimals)} ${tok.symbol}` : "-"}</dd></div>
+          <div className="flex items-baseline justify-between gap-3"><dt className="text-mut">Total to send</dt><dd className="font-semibold text-fg" data-ink-airdrop-total>{tok && !list.problem ? `${show(list.total, tok.decimals)} ${tok.symbol}${usd > 0 ? ` (about ${dollars(Number(formatUnits(list.total, tok.decimals)) * usd)})` : ""}` : "-"}</dd></div>
           <div className="flex items-baseline justify-between gap-3"><dt className="text-mut">Fee</dt><dd className="font-semibold text-fg">None, only network gas</dd></div>
         </dl>
         {typed && blocker ? <p className="text-[12.5px] text-down" role="alert" data-ink-airdrop-problem>{blocker}</p> : null}
+        {doubt && !busy ? (
+          <div className="space-y-1 rounded-xl border border-warn/40 px-3 py-2.5 text-[12.5px] leading-relaxed text-warn" role="alert" data-ink-airdrop-doubt>
+            <p className="font-semibold">{doubt.of.length === 1 ? "One receiver is no wallet:" : `${doubt.of.length.toLocaleString("en-US")} receivers are no wallets:`}</p>
+            <ul className="space-y-1">{doubt.of.slice(0, 4).map((x) => <li key={x.line}>Line {x.line}: {x.why}</li>)}</ul>
+            {doubt.of.length > 4 ? <p>And {(doubt.of.length - 4).toLocaleString("en-US")} more.</p> : null}
+            {doubt.of.length < list.rows.length ? <button type="button" className="min-h-[32px] font-semibold underline underline-offset-2 [@media(pointer:coarse)]:min-h-[44px]" onClick={() => typeList(inkWithout(text, doubt.of.map((x) => x.line)))} data-ink-airdrop-without>Leave {doubt.of.length === 1 ? "it" : "them"} out</button> : null}
+          </div>
+        ) : null}
         {error ? <p className="text-[12.5px] text-down" role="alert">{error}</p> : null}
         {twice ? <p className="text-[12.5px] text-mut" role="status" data-ink-airdrop-twice>Your wallet may show this request twice. Confirm one of them.</p> : null}
         <InkLate hash={late} />
         {rest && typed && !busy ? <p className="text-[12.5px] text-mut" role="status" data-ink-airdrop-rest>{rest === 1 ? "1 wallet of your last list was not paid yet. It comes" : `${rest.toLocaleString("en-US")} wallets of your last list were not paid yet. They come`} back here once this list is sent.</p> : null}
         {!isConnected
           ? <ConnectNetworkButton network="evm" label="Connect a wallet" fullWidth />
-          : <button type="button" className="btn-primary min-h-[48px] w-full" disabled={(!args && !nameless) || busy || held} onClick={nameless ? () => tokenField.current?.focus() : send} data-ink-airdrop-send>{busy ? says ?? "Getting ready…" : held ? "Landing on Ink…" : nameless ? "Enter the token's address" : "Send airdrop"}</button>}
+          : <button type="button" className="btn-primary min-h-[48px] w-full" disabled={(!args && !nameless) || busy || held} onClick={nameless ? () => tokenField.current?.focus() : send} data-ink-airdrop-send>{busy ? says ?? "Getting ready…" : held ? "Landing on Ink…" : nameless ? "Enter the token's address" : doubt ? "Send to all of them anyway" : "Send airdrop"}</button>}
         {done ? (
           <p className="text-[13px] text-up" role="status" data-ink-airdrop-done>
             Sent {show(done.total, done.decimals)} {done.symbol} to {done.wallets.toLocaleString("en-US")} {done.wallets === 1 ? "wallet" : "wallets"}.{" "}

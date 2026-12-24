@@ -59,10 +59,11 @@ export function termRows(own: readonly Own[] | null, market: readonly MarketRow[
 export const isDollar = (r: Pick<MarketRow, "symbol" | "price">): boolean => r.price !== null && Math.abs(r.price - 1) < 0.05 && /usd|dai|gho|frax/i.test(r.symbol.replace(/\u20ae/g, "T"));
 
 /** The list in its order. By volume and by market cap the dollars stand after everything else: they are money, not a token
- *  somebody opens a chart for. */
+ *  somebody opens a chart for. Only what cannot be sold again stands behind them. */
 export function termSort(rows: readonly InkTermRow[], sort: MarketSort, own = false): InkTermRow[] {
   const list = sortMarket(own ? rows.filter((r) => r.own) : rows, sort);
-  return sort === "new" ? list : [...list.filter((r) => !isDollar(r)), ...list.filter(isDollar)];
+  const last = (r: InkTermRow) => (r.back !== undefined ? 2 : isDollar(r) ? 1 : 0);
+  return sort === "new" ? list : [0, 1, 2].flatMap((n) => list.filter((r) => last(r) === n));
 }
 
 /** What a search finds: the list's own matches at once, and `more` (every token there is, asked of the server) as it comes. */
@@ -70,7 +71,7 @@ export function termSearch(rows: readonly InkTermRow[], more: readonly MarketRow
   const has = new Set(rows.map((r) => r.address.toLowerCase()));
   const all = [...rows, ...(more ?? []).filter((m) => !has.has(m.address.toLowerCase())).map((m) => ({ ...m, own: false }))];
   // (one launched here is found by its ticker even while nobody has put any money into it)
-  return searchTokens(own ? all.filter((r) => r.own) : all, q, (r) => Math.max(r.depth ?? 0, r.own ? 1_000 : 0), 40);
+  return searchTokens(own ? all.filter((r) => r.own) : all, q, (r) => (r.back !== undefined ? 0 : Math.max(r.depth ?? 0, r.own ? 1_000 : 0)), 40);
 }
 
 /** The first rows of the list, and always the token that is open: when it stands further down, or is not in the list at all,

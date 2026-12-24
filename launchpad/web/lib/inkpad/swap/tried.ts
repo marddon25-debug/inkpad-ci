@@ -9,7 +9,7 @@ import type { SiteFee } from "../oneStep";
 import type { Ask } from "./receipt";
 import { callOf, feeOn, preludes, type Call, type Route } from "./route";
 import { NOBODY, refusal, type Refused } from "./sim";
-import { fair } from "./works";
+import { fair, LEAST_BACK } from "./works";
 
 const E = 10n ** 18n, SOMEDAY = 1n << 40n, MULTICALL: Address = "0xcA11bde05977b3631167028862bE2a173976CA11", LATER = 12;
 const ABI = [
@@ -77,6 +77,18 @@ export async function tryOut(node: Ask, route: Route, amount: bigint, fee: SiteF
     if (two.back !== null && !(again && route.after)) break;
   }
   return best;
+}
+
+/** The least that a test is played with: about a dollar. */
+export const CRUMB = 5n * 10n ** 14n;
+/** What to play a way with, in ETH: a hundredth of what stands in its own pool, from a dollar to about fifteen: a trade like the ones
+ *  people make. (`usd`: the dollars in that pool, `eth`: those for one ETH.) */
+export const fitsPool = (usd: number, eth: number): bigint => BigInt(Math.round(Math.min(0.01, Math.max(0.0005, eth > 0 && usd > 0 ? usd / eth / 100 : 0)) * 1e6)) * 10n ** 12n;
+/** Played with that amount, and once more with next to nothing where it is only too much (the pool does not hold as much, or most of it
+ *  went into moving the price): a small pool is no trap. */
+export async function playFitting(test: (amount: bigint) => Promise<Trial>, amount: bigint): Promise<Trial> {
+  const t = await test(amount);
+  return amount > CRUMB && (t.no === "empty" || (t.back !== null && t.back < LEAST_BACK)) ? test(CRUMB).catch(() => t) : t;
 }
 
 /** The ways to offer to a buyer: the ones that give back about as much as the best of them, and always the deepest that does (a

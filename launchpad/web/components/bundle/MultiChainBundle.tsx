@@ -16,7 +16,7 @@ import { inkBooks, inkHolder, inkWon, type InkBook, type TapeRow } from "@/lib/i
 import { inkNow, inkSpot } from "@/lib/inkpad/board";
 import { inkCopy } from "@/lib/inkpad/copy";
 import { inkGroupAsk, inkGroupShare, inkSupplyOf } from "@/lib/inkpad/groupBuy";
-import { covers, lossPress } from "@/lib/inkpad/swap/loss";
+import { covers, lossPress, plainly } from "@/lib/inkpad/swap/loss";
 import { forgetInkSeeds, inkBundleSeed, inkSeedAtHand, inkSignAgain } from "@/lib/inkpad/bundleSeed";
 import { forgetOwnWallets, inkOwnAdd, inkOwnCount, inkOwnDrop, inkOwnForget, inkOwnJoin, inkOwnOn, inkOwnOpen, inkOwnRead, inkOwnSays, inkSealed, type OwnText, type OwnWallet } from "@/lib/inkpad/ownWallets";
 import { inkHasKey } from "@/lib/inkpad/secrets";
@@ -48,6 +48,7 @@ import { STARKNET_TOOLS } from "@/lib/starknet/toolsFlag";
 import { getChain } from "@/lib/chains";
 import { deskFeed, type DeskSaid } from "@/lib/client/bundle/deskFeed";
 import { fmtAmount, fmtUsd } from "@/lib/format";
+import { dollars } from "@/lib/inkpad/dollars";
 import { isUnread, UNREAD_QUOTE_USD } from "@/lib/unread";
 
 // Arc's chart + tape (components/bundle/BundleMarket.tsx), for chains whose launches the site reads (Elysium's pad)
@@ -496,6 +497,7 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
     recipientBlockReason(sweepTo) ?? solRecipientBlockReason(sweepTo) ?? (only ? (await import("@/lib/inkpad/payable")).inkNoWallet(sweepTo) : "");
   const sweepArchived = async (ids: WalletId[]) => {
     if (!ad || !token || !sweepTo || !ad.detect(sweepTo)) { toast({ kind: "err", text: "Enter a sweep address first." }); return; }
+    if (!(await maySweep())) return;
     setBusy(true); setLegs([]); setUnder("fund"); runs.current++;
     try {
       const why = await noSweep();
@@ -546,29 +548,67 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
     const ref = referrer ? `, 20% of it to your referrer ${short(referrer)}` : "";
     const sym = ad.limits.quoteSymbol;
     // (`only`, INK Launcher's desk: 1% on buys and sells to its own fee wallet, no referrer share, no funding fee)
+    const usd = mkt?.quoteUsd ?? 0, coins = (v: bigint) => Number(formatUnits(v, qd)) * usd;
+    const worth = (a: number, b: number) => (a > 0 && b > 0 ? ` (about ${dollars(a) === dollars(b) ? dollars(a) : `${dollars(a)} to ${dollars(b)}`})` : "");
+    const holders = picked.filter((w) => (balOf(w.address)?.tokens ?? 0n) > 0n), stock = Number(formatUnits(holders.reduce((a, w) => a + balOf(w.address)!.tokens, 0n), token.decimals)) * (mkt?.priceBase ?? 0) * usd;
+    const few = sellMode === "pct" ? sellPct : Math.min(100, Number(sMin) || 0), most = sellMode === "pct" ? sellPct : Math.min(100, Number(sMax) || 0);
     if (only) return {
-      buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym} across ${buyers} wallet${buyers === 1 ? "" : "s"} · fee ${range((lo * bps) / 10_000n, (hi * bps) / 10_000n)} ${sym} (1%) to INK Launcher · accepts up to 5% less` : null,
-      sell: `Fee 1% of the ${sym} each sale returns, to INK Launcher · accepts up to 5% less`,
-      fund: fundHi > 0n ? `Sends ${range(fundLo, fundHi)} ${sym} from your wallet` : null,
+      buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym}${worth(coins(lo), coins(hi))} across ${buyers} wallet${buyers === 1 ? "" : "s"} · fee ${range((lo * bps) / 10_000n, (hi * bps) / 10_000n)} ${sym} (1%) to INK Launcher · accepts up to 5% less` : null,
+      sell: `${holders.length && most > 0 ? `Sells ${few === most ? "" : `${few} to `}${most}% of what ${holders.length} wallet${holders.length === 1 ? " holds" : "s hold"}${worth((stock * few) / 100, (stock * most) / 100)} · fee` : "Fee"} 1% of the ${sym} each sale returns, to INK Launcher · accepts up to 5% less`,
+      fund: fundHi > 0n ? `Sends ${range(fundLo, fundHi)} ${sym}${worth(coins(fundLo), coins(fundHi))} from your wallet` : null,
     };
     return {
       buy: hi > 0n ? `Spends ${range(lo, hi)} ${sym} across ${picked.length} wallet${picked.length === 1 ? "" : "s"} · fee ${range((lo * bps) / 10_000n, (hi * bps) / 10_000n)} ${sym} to ${to}${ref}${reserve > 0n && ad.family === "starknet" ? ` · each keeps ${fmt(reserve, 18)} STRK for gas` : ""}` : null,
       sell: `Fee ${Number(bps) / 100}% of the ${sym} each sale returns, taken from it in the same transaction, to ${to}${ref}`,
       fund: fundHi > 0n ? `Sends ${range(fundLo, fundHi)} ${sym} from your wallet · fee ${range((fundLo * fundBps) / 10_000n, (fundHi * fundBps) / 10_000n)} ${sym} (${Number(fundBps) / 100}%) to ${to}${ref}` : null,
     };
-  }, [ad, token, picked, wallets.length, bal, buyMode, pct, eachBuy, manual, rMin, rMax, fundMode, each, fundTotal, fMin, fMax, referrer, qd]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ad, token, picked, wallets.length, bal, buyMode, pct, eachBuy, manual, rMin, rMax, fundMode, each, fundTotal, fMin, fMax, referrer, qd, mkt, sellMode, sellPct, sMin, sMax]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // (`only`, INK Launcher's desk) What stands beside the button before a trade goes out on a second press. What it means for a token
   // when one person buys it with several wallets (`group`, before their first buy of it), and what the trade loses beyond the price
-  // (`lose`, in hundredths of a percent; `stop`: a buy that loses half or more, which is not sent). Another amount or other wallets:
-  // it is worked out again. `legs`: random amounts stay what they were when it was asked.
-  const [ask, setAsk] = useState<{ side: "buy" | "sell"; group: string; line: string; stop: boolean; lose?: number | null; at: number; legs: Map<string, bigint> } | null>(null), agreed = useRef("");
+  // (`lose`, in hundredths of a percent; `stop`: a buy that loses half or more, which is not sent; `part`: how much of it would go out
+  // on one press). `whole`: every wallet is in it and nobody has set how much, so one tap would move half of everything. Another
+  // amount or other wallets: it is worked out again. `legs`: random amounts stay what they were when it was asked.
+  const [ask, setAsk] = useState<{ side: "buy" | "sell"; group: string; whole: string; line: string; stop: boolean; lose?: number | null; part: number; at: number; legs: Map<string, bigint> } | null>(null), agreed = useRef("");
+  /** Whether somebody has set how much the wallets buy, and how much they sell. */
+  const byHand = useRef({ buy: false, sell: false });
+  useEffect(() => { byHand.current = { buy: false, sell: false }; }, [token]);
+  const setBuyPct = (n: number) => { byHand.current.buy = true; setPct(n); }, setSalePct = (n: number) => { byHand.current.sell = true; setSellPct(n); };
+  /** The smaller part that would go out on one press, as a tap. */
+  const lesser = (side: "buy" | "sell") => {
+    const a = askOf(side), mode = side === "buy" ? buyMode : sellMode;
+    if (!a?.part || !ad) return null;
+    const n = Math.floor((side === "buy" ? pct : sellPct) * a.part), small = mode === "equal" ? plainly((toUnits(eachBuy, qd) * BigInt(Math.floor(a.part * 1e6))) / 1_000_000n) : 0n;
+    if (mode === "pct" ? n < 1 : small <= 0n) return null;
+    return <> <button type="button" data-desk-less onClick={() => { if (mode === "equal") setEachBuy(formatUnits(small, qd)); else if (side === "buy") setBuyPct(n); else setSalePct(n); }} className="whitespace-nowrap font-semibold underline underline-offset-2">{side === "buy" ? "Buy" : "Sell"} {mode === "equal" ? `${fmt(small, qd)} ${ad.limits.quoteSymbol} each` : `${n}%`} instead</button></>;
+  };
+  // (`only`) A sweep to an address that is not the wallet at hand is asked once more, with that address in full: what is swept to a
+  // stranger does not come back
+  const [there, setThere] = useState<{ to: string; at: number } | null>(null);
+  useEffect(() => { setThere(null); }, [sweepTo, token]);
+  /** Whether a sweep may go: the first press to such an address only shows it. */
+  const known = (): boolean => {
+    if (!only || (evmOwner && sweepTo.toLowerCase() === evmOwner.toLowerCase())) return true;
+    if (there?.to === sweepTo) return Date.now() - there.at > 700;
+    setThere({ to: sweepTo, at: Date.now() });
+    return false;
+  };
+  /** (`only`) The same at the press. The desk is busy from the press on, or a second one would start a second sweep while the address is
+   *  still being looked at. Where something speaks against the address the sweep goes on: it says so, and sends nothing. */
+  const maySweep = async (): Promise<boolean> => {
+    if (!only || !ad?.detect(sweepTo)) return true;
+    setBusy(true);
+    const may = (await noSweep().catch(() => "not looked at")) !== "" || known();
+    if (!may) setBusy(false);
+    return may;
+  };
   useEffect(() => { setAsk(null); }, [token, sel, buyMode, pct, eachBuy, rMin, rMax, manual, sellMode, sellPct, sMin, sMax]);
-  const askOf = (side: "buy" | "sell") => (ask?.side === side ? ask : null), again = (side: "buy" | "sell") => { const a = askOf(side), name = side === "buy" ? "Buy" : "Sell"; return !a || a.stop ? name : a.lose === undefined ? `${name} anyway` : lossPress({ bps: a.lose }, side); };
+  const askOf = (side: "buy" | "sell") => (ask?.side === side ? ask : null), again = (side: "buy" | "sell") => { const a = askOf(side), name = side === "buy" ? "Buy" : "Sell"; return !a || a.stop ? name : a.lose === undefined ? (a.whole && !a.group ? `${name} from all ${a.legs.size}` : `${name} anyway`) : lossPress({ bps: a.lose }, side); };
 
   const run = async (what: "buy" | "sell" | "fund" | "sweep") => {
     if (!ad || !token) return;
     if (ask && ask.side === what && Date.now() - ask.at < 700) return; // (the second half of a double tap agrees to nothing)
+    if (what === "sweep" && !(await maySweep())) return;
     setBusy(true); setLegs([]); setUnder(what === "buy" || what === "sell" ? "trade" : "fund"); runs.current++;
     const at = listNow.current, began = Date.now();
     if (only) { setTook(0); counted.current = new Map([...(tape ?? [])].map(([a, b]) => [a, b.buys + b.sells])); }
@@ -652,10 +692,13 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
           const { inkGroupLoss } = await import("@/lib/inkpad/groupLoss");
           const [g, supply] = await Promise.all([inkGroupLoss({ token: token.token as `0x${string}`, symbol: token.symbol, decimals: token.decimals, side: what, amount: all, feeBps: feeOf(wallets.length), price: mkt?.priceBase ?? 0, usd: mkt?.quoteUsd ?? 0 }), news && !had?.group ? inkSupplyOf(token.token) : null]);
           if (listNow.current !== at) return; // (another account's desk stands there by now)
+          const free = !sel.size && legsIn.length > 1 && !byHand.current[what] && (what === "buy" ? buyMode : sellMode) === "pct";
+          const whole = !free ? "" : `All ${legsIn.length} wallets ${what === "buy" ? `spend ${pct}% of their ${ad.limits.quoteSymbol}` : `sell ${sellPct}% of what they hold`}${(() => { const v = Number(formatUnits(all, what === "buy" ? qd : token.decimals)) * (what === "buy" ? 1 : mkt?.priceBase ?? 0) * (mkt?.quoteUsd ?? 0); return v > 0 ? `, about ${dollars(v)}` : ""; })()}.`;
           const group = !news ? "" : had?.group || inkGroupAsk(legsIn.length, inkGroupShare({ held: sum(now.map((b) => b.tokens)), spend: all, price: mkt?.priceBase ?? 0, supply, decimals: token.decimals, coinDecimals: qd }));
           const stop = g.loss.verdict === "stop", lose = g.loss.verdict === "ask" ? g.loss.bps : undefined;
-          if (stop || (news && !had?.group) || (lose !== undefined && !covers(had?.lose, g.loss))) { setAsk({ side: what, group: stop ? "" : group, line: g.line, stop, lose, at: Date.now(), legs: new Map(legsIn.map((l) => [l.wallet.address, l.amount])) }); return; }
+          if (stop || (news && !had?.group) || (whole && !had?.whole) || (lose !== undefined && !covers(had?.lose, g.loss))) { setAsk({ side: what, group: stop ? "" : group, whole: stop ? "" : whole, line: g.line, stop, lose, part: g.part, at: Date.now(), legs: new Map(legsIn.map((l) => [l.wallet.address, l.amount])) }); return; }
           if (news) agreed.current = token.token;
+          byHand.current[what] = true; // (seen, and pressed again)
           setAsk(null); worst = g.last;
         }
         if (what === "buy" && oneTx && atomicOk && evmOwner) {
@@ -949,13 +992,14 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {buyMode === "pct" && <><input type="range" min={1} max={100} value={pct} onChange={(e) => setPct(+e.target.value)} aria-label="Portion" className={`w-40 ${only ? "accent-[#7132f5]" : "accent-[#ff4fa3]"}`} /><span className="w-10 text-right font-mono">{pct}%</span></>}
+                  {buyMode === "pct" && <><input type="range" min={1} max={100} value={pct} onChange={(e) => setBuyPct(+e.target.value)} aria-label="Portion" className={`w-40 ${only ? "accent-[#7132f5]" : "accent-[#ff4fa3]"}`} /><span className="w-10 text-right font-mono">{pct}%</span></>}
                   {buyMode === "equal" && <><input value={eachBuy} onChange={(e) => setEachBuy(e.target.value)} inputMode="decimal" placeholder="0.0" aria-label="Buy per wallet" className="w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
                   {buyMode === "random" && <><input value={rMin} onChange={(e) => setRMin(e.target.value)} inputMode="decimal" placeholder="min" aria-label="Random buy minimum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={rMax} onChange={(e) => setRMax(e.target.value)} inputMode="decimal" placeholder="max" aria-label="Random buy maximum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
                   {buyMode === "manual" && <span className="text-mut">Type each wallet&apos;s amount in the list above.</span>}
                   <button onClick={() => void run("buy")} disabled={busy} className="ml-auto rounded-lg bg-up/15 px-4 py-1.5 font-semibold text-up disabled:opacity-40">{again("buy")}</button>
                 </div>
-                {askOf("buy")?.line && <p role="alert" data-desk-loss={ask!.stop ? "stop" : "ask"} className={ask!.stop ? "text-down" : "text-warn"}>{ask!.line}</p>}
+                {askOf("buy")?.whole && <p role="alert" data-desk-whole className="text-warn">{ask!.whole}</p>}
+                {askOf("buy")?.line && <p role="alert" data-desk-loss={ask!.stop ? "stop" : "ask"} className={ask!.stop ? "text-down" : "text-warn"}>{ask!.line}{lesser("buy")}</p>}
                 {askOf("buy")?.group && <p role="alert" data-desk-group className="text-warn">{ask!.group}</p>}
                 {preview?.buy && <p className="font-mono text-[10px] text-mut" data-fee-preview="buy">{preview.buy}</p>}
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2">
@@ -964,11 +1008,12 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
                     <button key={m} onClick={() => setSellMode(m)} className={`rounded-md border px-2 py-0.5 ${sellMode === m ? "border-acc/40 bg-acc/15 text-acc" : "border-white/10 text-mut hover:text-fg"}`}>{{ pct: "% of holdings", random: "Random %" }[m]}</button>
                   ))}
                   {sellMode === "pct"
-                    ? <>{[25, 50, 100].map((v) => <button key={v} onClick={() => setSellPct(v)} className={`rounded-md px-1.5 py-0.5 font-mono ${sellPct === v ? "text-acc" : "text-mut hover:text-fg"}`}>{v}%</button>)}<input type="range" min={1} max={100} value={sellPct} onChange={(e) => setSellPct(+e.target.value)} aria-label="Sell portion" className={`w-32 ${only ? "accent-[#7132f5]" : "accent-[#ff4fa3]"}`} /><span className="w-10 text-right font-mono">{sellPct}%</span></>
+                    ? <>{[25, 50, 100].map((v) => <button key={v} onClick={() => setSalePct(v)} className={`rounded-md px-1.5 py-0.5 font-mono ${sellPct === v ? "text-acc" : "text-mut hover:text-fg"}`}>{v}%</button>)}<input type="range" min={1} max={100} value={sellPct} onChange={(e) => setSalePct(+e.target.value)} aria-label="Sell portion" className={`w-32 ${only ? "accent-[#7132f5]" : "accent-[#ff4fa3]"}`} /><span className="w-10 text-right font-mono">{sellPct}%</span></>
                     : <><input value={sMin} onChange={(e) => setSMin(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" aria-label="Random sell minimum %" className="w-14 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={sMax} onChange={(e) => setSMax(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" aria-label="Random sell maximum %" className="w-14 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">% each</span></>}
                   <button onClick={() => void run("sell")} disabled={busy} className="ml-auto rounded-lg bg-down/15 px-4 py-1.5 font-semibold text-down disabled:opacity-40">{again("sell")}</button>
                 </div>
-                {askOf("sell")?.line && <p role="alert" data-desk-loss="ask" className="text-warn">{ask!.line}</p>}
+                {askOf("sell")?.whole && <p role="alert" data-desk-whole className="text-warn">{ask!.whole}</p>}
+                {askOf("sell")?.line && <p role="alert" data-desk-loss="ask" className="text-warn">{ask!.line}{lesser("sell")}</p>}
                 {preview?.sell && <p className="font-mono text-[10px] text-mut" data-fee-preview="sell">{preview.sell}</p>}
               </div>
               {only && under === "trade" && results}
@@ -995,8 +1040,9 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
                 {preview?.fund && !(chain === ELYSIUM && fundFrom === "hyperevm") && <p className="font-mono text-[10px] text-mut" data-fee-preview="fund">{preview.fund}</p>}
                 <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-2">
                   <input value={sweepTo} onChange={(e) => setSweepTo(e.target.value)} placeholder="sweep to" aria-label="Sweep destination" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-2 py-1 font-mono text-[11px] text-fg outline-none" />
-                  <button onClick={() => void run("sweep")} disabled={busy} className="rounded-lg border border-white/10 px-3 py-1 text-acc hover:border-acc/40 disabled:opacity-40" title="Tokens and coins back to this address (no fee)">Sweep</button>
+                  <button onClick={() => void run("sweep")} disabled={busy} className="rounded-lg border border-white/10 px-3 py-1 text-acc hover:border-acc/40 disabled:opacity-40" title="Tokens and coins back to this address (no fee)">{there?.to === sweepTo ? "Sweep there" : "Sweep"}</button>
                 </div>
+                {there?.to === sweepTo && <p role="alert" data-desk-there className="break-words text-warn">Everything goes to <span className="break-all font-mono text-fg">{there.to}</span>. That is not the wallet you are connected with, and it cannot be undone.</p>}
                 {only && <p className="font-mono text-[10px] text-mut" data-fee-preview="sweep">Sends tokens and ETH there · leaves about {formatUnits(INK_GAS_KEEP, 18)} {ad.limits.gasSymbol} in each wallet</p>}
                 {waits(wallets) && <p data-desk-rewards className="text-mut">Rewards waiting for these wallets: <b className="font-mono text-fg">{waits(wallets)}</b>. Sweep collects them.</p>}
               </div>

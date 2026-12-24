@@ -120,11 +120,6 @@ export function useInkTokenMarket(address: string | null): { market: TokenMarket
 }
 
 const AGAIN_MS = 60_000;
-/** A hundredth of what stands in its deepest pool, between 0.0005 and 0.01 ETH: a trade like the ones people make. */
-const smallPart = (m: TokenMarket): bigint => {
-  const depth = m.eth ? Math.max(0, ...m.markets.map((x) => x.depth)) / m.eth : 0;
-  return BigInt(Math.round(Math.min(0.01, Math.max(0.0005, depth / 100)) * 1e6)) * 10n ** 12n;
-};
 /** Every way to it, bought and sold again by simulation, and once more every minute while the page is looked at. null = no
  *  node has played them yet. */
 export function useInkTrials(m: TokenMarket | null): readonly Trial[] | null {
@@ -146,7 +141,10 @@ export function useInkTrials(m: TokenMarket | null): readonly Trial[] | null {
       window.clearTimeout(timer);
       at = Date.now(); skipped = false;
       try {
-        const { testWays } = await import("@/lib/inkpad/swap/client"), trials = await testWays(due, smallPart(now.current!));
+        // (each way with what fits the pool it leads to. It was a hundredth of the token's deepest pool, also where no way leads there:
+        // too much for the small ones, which then looked like traps. The engine is loaded here and not with every page that shows a list)
+        const [{ testWays }, { inPool }, { fitsPool }] = await Promise.all([import("@/lib/inkpad/swap/client"), import("@/lib/inkpad/swap/sim"), import("@/lib/inkpad/swap/tried")]);
+        const depth = (r: Route) => now.current!.markets.find((x) => inPool(r, x))?.depth ?? 0, trials = await testWays(due, (r) => fitsPool(depth(r), now.current!.eth ?? 0));
         if (over()) return;
         const is = (r: Route) => (x: Trial) => routeId(x.route) === routeId(r);
         heard = routes.flatMap((r) => trials.find(is(r)) ?? heard.find(is(r)) ?? []);

@@ -36,6 +36,8 @@ import {
 import { INK_GROUP_NOTICE } from "@/lib/inkpad/groupBuy";
 import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, INK_SHARES_GONE, inkBuyForShare, inkShareOfBuy, inkTidyAmount, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
 import { INK_DEV_SHARE_BPS, inkDevShareBps } from "@/lib/inkpad/devShare";
+import { dollars } from "@/lib/inkpad/dollars";
+import { inkOpeningDoubt } from "@/lib/inkpad/opening";
 import { InkLate } from "./InkLate";
 import { InkPairWith } from "./InkPairWith";
 import type { InkShares } from "./inkDistribute";
@@ -269,6 +271,11 @@ export function InkLaunchForm() {
     if (raw > 0n) setPool((s) => ({ ...s, buyText: buy }));
   };
   const canShare = !!opening && shareKnown;
+  // what speaks against this opening is said at the first press; the second one launches all the same
+  const coins = (raw: bigint) => Number(raw) / 10 ** (poolTerms?.pair.decimals ?? 18);
+  const doubt = poolTerms ? inkOpeningDoubt({ cap: coins(poolTerms.capRaw), symbol: inkCoinName(poolTerms.pair.symbol), usd: pairUsd, buy: coins(poolTerms.buyRaw), share: sharePct }) : "";
+  const [agreed, setAgreed] = useState({ to: "", at: 0 }), asks = !!doubt && agreed.to === doubt;
+  const inDollars = (raw: bigint) => (pairUsd > 0 && usdRef !== 1 ? ` (about ${dollars(coins(raw) * pairUsd)})` : "");
   // what the wallet can pay the first buys with. (ETH that is wrapped already is used first)
   const { purse, again: readPurse } = useInkPurse((pair?.address ?? "0x") as Address, pair ? address : undefined);
   const ethPair = !!pair && sameAddress(pair.address, cfg?.contracts.weth);
@@ -480,6 +487,7 @@ export function InkLaunchForm() {
 
   async function launch() {
     if (!cfg || !(built || poolBuilt) || !address || busy || held || running.current) return;
+    if (doubt && (!asks || Date.now() - agreed.at < 700)) { if (!asks) setAgreed({ to: doubt, at: Date.now() }); return; }
     setBusy(true);
     setError("");
     newTrade();
@@ -682,7 +690,11 @@ export function InkLaunchForm() {
             {adv && (<>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div><span className={LABEL}>Pair with</span>
-                <InkPairWith coins={pairs} value={pairAddr} onPick={(a) => { setPairAddr(a); setPool(INK_POOL_DRAFT); }} />
+                <InkPairWith coins={pairs} value={pairAddr} onPick={(a) => {
+                  setPairAddr(a); setPool(INK_POOL_DRAFT);
+                  // (their amounts are plain numbers: "1" was a dollar coin and would be 1 ETH now)
+                  setD((s) => ({ ...s, bundle: s.bundle.map((l) => ({ ...l, amountText: "" })) }));
+                }} />
               </div>
               <label className="block"><span className={LABEL}>Opening market cap{capInUsd ? " (USD)" : pair ? ` (${inkCoinName(pair.symbol)})` : ""}</span>
                 {capInUsd ? (
@@ -853,9 +865,9 @@ export function InkLaunchForm() {
             {isPool ? (<>
               <Row k="Pair" v={pair ? inkCoinName(pair.symbol) : "-"} />
               <Row k="Opens at" v={poolTerms ? (pairUsd > 0 ? `${fmtUsdCompact((Number(poolTerms.capRaw) / 10 ** poolTerms.pair.decimals) * pairUsd)} (${formatCap(poolTerms.capRaw, poolTerms.pair)})` : formatCap(poolTerms.capRaw, poolTerms.pair)) : "-"} title="Market cap at the first trade: the amount of the pair coin the pool opens at, and its dollar value at the price read now" />
-              <Row k="Your first buy" v={poolTerms ? (poolTerms.ownRaw > 0n ? formatCap(poolTerms.ownRaw, poolTerms.pair) : "None") : "-"} />
+              <Row k="Your first buy" v={poolTerms ? (poolTerms.ownRaw > 0n ? `${formatCap(poolTerms.ownRaw, poolTerms.pair)}${inDollars(poolTerms.ownRaw)}` : "None") : "-"} />
               {sharePct !== null ? <Row k="Supply the opening buy gets" v={`About ${sharePct.toFixed(sharePct < 10 ? 2 : 1)}%`} title="An estimate from the pool's formula, for the whole opening buy (yours and the other wallets'). The real amount is read from the chain after the launch lands" /> : null}
-              {poolTerms && poolTerms.legs.length > 0 && <Row k={`For ${poolTerms.legs.length} other ${poolTerms.legs.length === 1 ? "wallet" : "wallets"}`} v={formatCap(poolTerms.buyRaw - poolTerms.ownRaw, poolTerms.pair)} />}
+              {poolTerms && poolTerms.legs.length > 0 && <Row k={`For ${poolTerms.legs.length} other ${poolTerms.legs.length === 1 ? "wallet" : "wallets"}`} v={`${formatCap(poolTerms.buyRaw - poolTerms.ownRaw, poolTerms.pair)}${inDollars(poolTerms.buyRaw - poolTerms.ownRaw)}`} />}
             </>) : (<>
             <Row k="Opens at" v={terms ? withUsd(terms.virtualBase) : "-"} title="Market cap at the first trade" />
             <Row k="Graduates after" v={terms ? withUsd(terms.gradTarget) : "-"} title="ETH raised on the curve before the market moves to a pool" />
@@ -885,6 +897,7 @@ export function InkLaunchForm() {
           </ul>
           {logoErr ? <p className="text-[12.5px] text-warn lg:hidden">{logoErr}</p> : null}
           {problem && !needs.some((n) => n.why === problem) && (d.name || d.symbol) ? <p className="rounded-xl border border-warn/40 px-3 py-2.5 text-[12.5px] text-warn" role="alert">{problem}</p> : null}
+          {asks && !busy ? <p className="rounded-xl border border-warn/40 px-3 py-2.5 text-[12.5px] text-warn" role="alert" data-ink-opening>{doubt}</p> : null}
           {error && <p className="rounded-xl border border-down/40 px-3 py-2.5 text-[12.5px] text-down" role="alert">{error}</p>}
           <InkLate hash={late} />
           {twiceNote}
@@ -894,7 +907,7 @@ export function InkLaunchForm() {
             <button type="button" className="btn-primary btn-lg w-full" onClick={() => go(next.k)} data-ink-next={next.k}>{next.ask}</button>
           ) : isConnected && address ? (
             <button type="button" className="btn-primary btn-lg w-full" disabled={!!problem || busy || held || lacks} onPointerEnter={ready} onFocus={ready} onClick={launch}>
-              {busy ? says ?? "Getting ready…" : held ? "Landing on Ink…" : lacks && !problem && pair ? `Not enough ${inkCoinName(pair.symbol)}` : `Launch on ${INKPAD.chainLabel}`}
+              {busy ? says ?? "Getting ready…" : held ? "Landing on Ink…" : lacks && !problem && pair ? `Not enough ${inkCoinName(pair.symbol)}` : asks ? "Launch it anyway" : `Launch on ${INKPAD.chainLabel}`}
             </button>
           ) : (
             <ConnectNetworkButton network="evm" label="Connect a wallet to launch" fullWidth />

@@ -40,7 +40,7 @@ export function withOthers(w: InkWallet, others: readonly Held[] | null, know: (
   const worth = rows.filter(({ h, r }) => !r?.price || r.price * h.balance >= 0.01);
   return {
     ...w, more: (w.more ?? 0) + rows.length - worth.length,
-    holdings: [...(w.holdings ?? []), ...worth.map(({ h, r }) => ({ address: h.address, symbol: r?.symbol ?? "", name: r?.name || r?.symbol || `${h.address.slice(0, 6)}…${h.address.slice(-4)}`, balance: h.balance, logo: r?.image ?? undefined, priceUsd: r?.price ?? null, external: true }))],
+    holdings: [...(w.holdings ?? []), ...worth.map(({ h, r }) => ({ address: h.address, symbol: r?.symbol ?? "", name: r?.name || r?.symbol || `${h.address.slice(0, 6)}…${h.address.slice(-4)}`, balance: h.balance, logo: r?.image ?? undefined, /* (a trap has a price that nobody is paid) */ priceUsd: r && r.back === undefined ? r.price : null, external: true }))],
   };
 }
 

@@ -27,7 +27,8 @@ import type { RelayQuote } from "@/lib/client/relay";
 import { clampSlippageBps } from "@/lib/client/tradeConsts";
 import { bumpLiveTick } from "@/lib/client/useLiveTick";
 import { netMinOut } from "@/lib/feeRouter";
-import { fmtAmount, fmtUsd, fmtWei } from "@/lib/format";
+import { fmtAmount, fmtWei } from "@/lib/format";
+import { dollars } from "@/lib/inkpad/dollars";
 import { paidLine } from "@/lib/inkpad/brought";
 import { payable, payFrom } from "@/lib/inkpad/funds";
 import { widestStep } from "@/lib/inkpad/liveQuote";
@@ -35,10 +36,10 @@ import { INKPAD, inkReferralsOn } from "@/lib/inkpad/site";
 import { gasRoom } from "@/lib/inkpad/spend";
 import { asTyped, feesOf, guessOf, noFigure, refusedByOwner, saidOf, unitsTyped, type Said, type Typed } from "@/lib/inkpad/swap/box";
 import { siteFeeNow, trade, unwrap, type Quote, type Side, type Traded } from "@/lib/inkpad/swap/client";
-import { carried, carriedUsd, covers, lossLine, lossPress, weigh, type Beside, type Weighed } from "@/lib/inkpad/swap/loss";
+import { carried, carriedUsd, covers, instead, lossLine, lossPress, weigh, type Beside, type Weighed } from "@/lib/inkpad/swap/loss";
 import { carriedFor, isNotSeenYet, moved } from "@/lib/inkpad/swap/receipt";
 import type { Route } from "@/lib/inkpad/swap/route";
-import { poolOf } from "@/lib/inkpad/swap/sim";
+import { inPool } from "@/lib/inkpad/swap/sim";
 import { inkReceipt } from "@/lib/inkpad/swap/wait";
 import { newTrade, stepNow, tellPlan, TRADE_STEP, type Step } from "@/lib/inkpad/tradeStep";
 import { inkUnwrapAmount } from "@/lib/inkpad/unwrap";
@@ -65,7 +66,6 @@ const LATE_MS = 15_000;
 const TWICE_MS = 700;
 /** Nothing seen of a trade that was sent: it is looked for this much longer, without holding the button. */
 const LOOK_ON_MS = 600_000;
-const dollars = (n: number) => (n >= 1 ? `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : fmtUsd(n));
 
 export interface InkTradeBoxProps {
   token: Address; symbol: string; decimals?: number; /** tokens that exist, for the share of them; 0 = not known */ supply?: number;
@@ -74,7 +74,7 @@ export interface InkTradeBoxProps {
   /** launched here: the creator's tax and the one of its first minutes are known, and it can be paid for from another chain */ own?: boolean; taxBps?: number; antiSnipe?: AntiSnipeQuote;
   /** how far its price jumped between two trades just now, in hundredths of a percent, for Auto slippage */ stirBps?: number;
   /** why it cannot be bought; what somebody holds of it can still be sold */ closed?: string;
-  /** where it is really traded, when that is not the pad: its main pool, whose price `price` is, and the name of the place */ main?: { pool: string; place: string };
+  /** where it is really traded, when that is not the pad: its main pool, whose price `price` is, and the name of the place */ main?: { pool: string; /** who holds it, when that is not the pool itself */ at?: string; place: string };
   /** what a small buy and the sale right after it left of the money by this way, 0 to 1; null = not known */ back?: (way: Route) => number | null;
   /** a trade landed: this one, or (paid from another chain) one that is not known in detail */ onDone: (t: Traded | null) => void;
   /** its curve has closed: the ways are to be read again */ onGone?: () => void;
@@ -214,13 +214,16 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
 
   // What this trade loses beyond the price, and what the visitor said to that (lib/inkpad/swap/loss.ts): a buy that would lose half
   // or more is not sent, and one that loses a lot goes out on a second press
-  const aside = (q: Quote): boolean => !!main && poolOf(q.route) !== main.pool.toLowerCase(); // (it goes through another pool than the token's main one)
+  const aside = (q: Quote): boolean => !!main && !inPool(q.route, main); // (it goes through another pool than the token's main one)
   const beside = (q: Quote): Beside => ({
     // (the price on the page is a moment old: it counts where the trade goes through another pool, or where nothing else tells the loss)
     price: price > 0 && (q.impactBps === null || aside(q)) ? price * 10 ** (18 - decimals) : undefined,
-    back: back?.(q.route),
+    back: back?.(q.route), usd: ethUsd,
   });
-  const loss: Weighed | null = quote && exact && amount > 0n && !shut ? weigh(quote, { ...beside(quote), carryBps: from && far.quote ? carried(far.quote) : 0 }) : null;
+  const known: Beside | null = quote && exact && amount > 0n && !shut ? { ...beside(quote), carryBps: from && far.quote ? carried(far.quote) : 0 } : null;
+  const loss: Weighed | null = known ? weigh(quote!, known) : null;
+  // what loses too much for its size alone: the largest amount that would go out on one press, a tap away
+  const fits = loss && known ? instead(loss, quote!, known) : 0n, tight = fits > 0n && fits < amount ? fits : 0n;
   const [yes, setYes] = useState<{ to: string; bps: number | null; at: number } | null>(null), deal0 = `${token}:${who}:${side}:${amount}:${from ? originKey(from) : ""}`;
   const agreed = yes?.to === deal0 ? yes.bps : undefined, blocked = loss?.verdict === "stop", sure = loss?.verdict === "ask" && covers(agreed, loss);
   /** Whether this press may go on. The first one on a trade that loses a lot only agrees to it: the button then says so. */
@@ -361,7 +364,8 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
       {shut ? <p className="ink-told" role="note" data-ink-closed><Info size={14} aria-hidden className="mt-0.5 shrink-0" /><span className="min-w-0 flex-1">{closed}</span></p> : null}
       {loss && loss.verdict !== "fine" ? (
         <p id="ink-loss" className={clsx("ink-told", blocked && "ink-told-no")} role="note" data-ink-loss={loss.verdict}><Info size={14} aria-hidden className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1">{lossLine(loss, side, { usd: (Number(buy ? most ?? amount : quote!.out) / 1e18) * ethUsd, worth: value, token: mine, place: aside(quote!) ? main!.place : undefined, feesBps: quote!.feesBps, money: dollars })}</span></p>
+          <span className="min-w-0 flex-1">{lossLine(loss, side, { usd: (Number(buy ? most ?? amount : quote!.out) / 1e18) * ethUsd, worth: value, token: mine, place: aside(quote!) ? main!.place : undefined, feesBps: quote!.feesBps, offer: tight > 0n, money: dollars })}
+            {tight > 0n ? <>{" "}<button type="button" className="tap whitespace-nowrap font-semibold underline underline-offset-2" data-ink-less onClick={() => setTyped({ text: asTyped(tight, buy ? 18 : decimals), exact: tight })}>{buy ? "Buy" : "Sell"} {fmtWei(tight, buy ? 18 : decimals, buy ? COIN : mine)} instead</button></> : null}</span></p>
       ) : null}
       {!isConnected ? <div className="ink-go"><div className="pt-3"><ConnectWallet fullWidth /></div></div> : (
           <div className="ink-go" data-relay-box={from ? "" : undefined}>

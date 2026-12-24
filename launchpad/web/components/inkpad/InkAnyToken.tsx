@@ -25,7 +25,7 @@ import { inkLinkOk } from "@/lib/inkpad/links";
 import { INKPAD } from "@/lib/inkpad/site";
 import { routeId, WETH, type Route } from "@/lib/inkpad/swap/route";
 import { ownRow, rowsIn, widestJump } from "@/lib/inkpad/swap/rows";
-import { poolOf } from "@/lib/inkpad/swap/sim";
+import { inPool } from "@/lib/inkpad/swap/sim";
 import { worthUsing, type Trial } from "@/lib/inkpad/swap/tried";
 import { DEAR, fair } from "@/lib/inkpad/swap/works";
 import type { Traded } from "@/lib/inkpad/swap/client";
@@ -49,14 +49,14 @@ const TAPE = 60, DAY = 86_400;
 export interface InkSeen { address: string; price: number; change: number | null; cap: number | null; volume: number | null }
 
 /** Why it cannot be bought. "" = it can, or it is not known yet. `main`: where it is really traded. */
-function whyNot(trials: readonly Trial[] | null, ways: number, main: { pool: string; place: string } | null): { off: string; none: string } {
+function whyNot(trials: readonly Trial[] | null, ways: number, main: { pool: string; at?: string; place: string } | null): { off: string; none: string } {
   if (!trials || trials.some(fair)) return { off: "", none: "" };
   if (!ways) return { off: "", none: "No exchange that this page trades on has a pool for it." };
   if (trials.length && trials.every((t) => t.no === "elsewhere")) return { off: "", none: "Its pool only takes trades from its own launch site." };
   // It buys and sells, and more than half of the money is gone after that: a pool that keeps most of every trade. Anybody can open one
   // for any token, and that is where a buy from here would end
   const left = Math.max(-1, ...trials.map((t) => (t.buys && t.back !== null ? t.back : -1)));
-  if (left >= 0) return { off: `A test buy and the sale right after it lost ${left < 0.005 ? "more than 99" : Math.round((1 - left) * 100)}% of the money, so buying is off here.${main && !trials.some((t) => poolOf(t.route) === main.pool.toLowerCase()) ? ` It is traded on ${main.place}, which this page cannot reach.` : ""}`, none: "" };
+  if (left >= 0) return { off: `A test buy and the sale right after it lost ${left < 0.005 ? "more than 99" : Math.round((1 - left) * 100)}% of the money, so buying is off here.${main && !trials.some((t) => inPool(t.route, main)) ? ` It is traded on ${main.place}, which this page cannot reach.` : ""}`, none: "" };
   if (trials.some((t) => t.buys)) return { off: "A test sale of this token was refused, so it cannot be bought here.", none: "" };
   return { off: "A test buy of this token was refused, so it cannot be bought here right now.", none: "" };
 }
@@ -133,6 +133,11 @@ export function InkAnyToken({ address, embedded = false, row, onOpen, onSeen }: 
   const offered = useMemo(() => { if (!trials) return null; const good = worthUsing(trials); return good.length ? good : trials.map((x) => x.route); }, [trials]);
   const backOf = useCallback((way: Route) => trials?.find((x) => routeId(x.route) === routeId(way))?.back ?? null, [trials]);
   const no = whyNot(trials, market?.ways.length ?? 0, main), back = trials ? Math.max(-1, ...trials.map((x) => x.back ?? -1)) : -1;
+
+  // What a trade is charged in its main pool, as the test paid it: half of what the buy and the sale right after it lost, without this
+  // site's own part. Many pools state 0% here, and their own program takes 2 or 3% all the same, or the token does.
+  const straight = main ? trials?.find((x) => x.back !== null && x.back > 0 && (x.route.via !== "uni" || x.route.hops.length === 1) && inPool(x.route, main)) : undefined;
+  const paid = straight ? 1 - Math.sqrt(straight.back!) - 0.003 : 0, stated = !main || main.fee === null || main.fee >= 8_388_608 ? 0 : main.kind === "v2" ? 0.003 : main.fee / 1e6;
 
   if (!cfg) return null;
   if (plain) return <Notice title="ETH">This is what you pay with here. Look for the token you want in the terminal.</Notice>;
@@ -234,7 +239,9 @@ export function InkAnyToken({ address, embedded = false, row, onOpen, onSeen }: 
           <section className="card !order-5 space-y-3.5 p-5" aria-label="Market">
             <dl className="space-y-2.5">
               <Fact k="Trades on">{main ? main.place.replace(/^a /, "A ") : "-"}</Fact>
-              {main && main.fee !== null ? <Fact k="Pool fee" title={main.kind === "v4" && main.fee >= 8_388_608 ? "This pool's own program sets the fee of each trade" : undefined}>{main.kind === "v2" ? "0.3%" : main.fee >= 8_388_608 ? "Varies" : `${Number((main.fee / 10_000).toFixed(4))}%`}</Fact> : null}
+              {paid > stated + 0.005 ? <Fact k="Fees per trade" title="What a small test trade was charged beside this site's 0.3%: by the pool, by its own program, or by the token">About {Number((paid * 100).toFixed(1))}%</Fact>
+              : main && main.fee !== null ? <Fact k="Pool fee" title={main.kind === "v4" && main.fee >= 8_388_608 ? "This pool's own program sets the fee of each trade" : undefined}>{main.kind === "v2" ? "0.3%" : main.fee >= 8_388_608 ? "Varies" : `${Number((main.fee / 10_000).toFixed(4))}%`}</Fact> : null}
+              {main?.loose ? <Fact k="Pool program" title="This pool runs on a program of its own, and whoever controls it can replace it at any time: its fees can rise, and sales can be stopped">Can be replaced</Fact> : null}
               <Fact k="Test trade" title="A small buy and the sale of what it brought, played through on the chain. Nothing was sent">{!trials ? "Testing" : back > 0 ? `${(back * 100).toFixed(back > 0.995 ? 0 : 1)}% came back` : no.off || no.none ? "Refused" : "-"}</Fact>
               <Fact k="Supply">{supply > 0 ? fmtCompact(supply) : "-"}</Fact>
               <Fact k="Trading since">{t.born ? fmtDate(t.born, { time: true }) : "-"}</Fact>

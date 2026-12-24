@@ -166,20 +166,22 @@ export function waysTo(token: string, pools: readonly PoolRow[], state: (p: Pool
 export interface MarketRow {
   address: string; symbol: string; name: string; price: number | null; change: number | null; volume: number | null; cap: number | null; depth: number | null;
   /** unix seconds of its first pool */ born: number | null; image: string | null; /** the last day in 24 steps: "A" the lowest, "z" the highest */ line: string;
+  /** a trap: this part of the money, 0 to 1, came back from a small buy and the sale right after it (server/proof.ts). Left out where nothing
+   *  is known against it */ back?: number;
 }
 export type MarketSort = "volume" | "new" | "top";
 /** A line without its labels, numbers cut to what is shown: a few hundred of them travel at a time. */
-export type PackedRow = [address: string, symbol: string, name: string, price: number | null, change: number | null, volume: number | null, cap: number | null, depth: number | null, born: number | null, image: string | null, line: string];
+export type PackedRow = [address: string, symbol: string, name: string, price: number | null, change: number | null, volume: number | null, cap: number | null, depth: number | null, born: number | null, image: string | null, line: string, back?: number];
 const cut = (v: number | null, digits: number) => (v === null || !Number.isFinite(v) ? null : Number(v.toPrecision(digits)));
-export const packRow = (r: MarketRow): PackedRow => [r.address, r.symbol, r.name === r.symbol ? "" : r.name, cut(r.price, 6), cut(r.change, 4), cut(r.volume, 4), cut(r.cap, 5), cut(r.depth, 4), r.born, r.image, r.line];
-export const openRow = ([address, symbol, name, price, change, volume, cap, depth, born, image, line]: PackedRow): MarketRow => ({ address, symbol, name: name || symbol, price, change, volume, cap, depth, born, image, line });
+export const packRow = (r: MarketRow): PackedRow => [r.address, r.symbol, r.name === r.symbol ? "" : r.name, cut(r.price, 6), cut(r.change, 4), cut(r.volume, 4), cut(r.cap, 5), cut(r.depth, 4), r.born, r.image, r.line, ...(r.back === undefined ? [] : [cut(r.back, 2) ?? 0]) as [number?]];
+export const openRow = ([address, symbol, name, price, change, volume, cap, depth, born, image, line, back]: PackedRow): MarketRow => ({ address, symbol, name: name || symbol, price, change, volume, cap, depth, born, image, line, ...(typeof back === "number" ? { back } : {}) });
 
 /** All a token's page needs to begin with (GET /api/ink-market/<address>). */
 export interface TokenMarket {
   /** the second its pools were read */ at: number; row: MarketRow; decimals: number; supply: number | null; /** one ETH in dollars */ eth: number | null;
   /** the ways worth trying, the deepest pool first */ ways: Route[];
   /** where it is traded, its main pool first: what is needed to read the trades and to name the place. `fee` in millionths, null = not known. */
-  markets: (Market & { depth: number; symbol: string; pool: string; fee: number | null; place: string })[];
+  markets: (Market & { depth: number; symbol: string; pool: string; fee: number | null; place: string; /** whoever controls the pool's own program can put another one in its place */ loose?: boolean })[];
   /** another token with the same ticker that far more money stands behind */ twin: { address: string; symbol: string; name: string; depth: number } | null;
 }
 
@@ -197,13 +199,16 @@ export const isBait = (text: string): boolean => /https?:|www\.|t\.me|claim.{0,2
  *  else goes by ETH's own names, which can only be a copy of it. */
 export const leftOut = (t: { address: string; symbol: string; name: string }): boolean => isEth(t.address) || [t.symbol, t.name].some((s) => isBait(s) || /^(?:w?eth|(?:wrapped ?)?eth(?:er(?:eum)?)?)$/.test(typable(s)));
 
-/** The order of the list. By market cap only what has some money behind it: a price times a supply costs nothing to make. */
-export function sortMarket<T extends Pick<MarketRow, "volume" | "born" | "cap" | "depth">>(rows: readonly T[], sort: MarketSort): T[] {
-  const n = (v: number | null) => (v === null || !Number.isFinite(v) ? -1 : v), real = (r: T) => n(r.depth) >= 5_000 && n(r.volume) >= 100;
-  if (sort === "new") return [...rows].sort((a, b) => n(b.born) - n(a.born));
-  if (sort === "top") return [...rows].sort((a, b) => Number(real(b)) - Number(real(a)) || n(b.cap) - n(a.cap));
-  return [...rows].sort((a, b) => n(b.volume) - n(a.volume) || n(b.depth) - n(a.depth));
+/** The order of the list. By market cap only what has some money behind it: a price times a supply costs nothing to make. A trap stands
+ *  behind everything else in all of them, whatever volume it shows. */
+export function sortMarket<T extends Pick<MarketRow, "volume" | "born" | "cap" | "depth" | "back">>(rows: readonly T[], sort: MarketSort): T[] {
+  const n = (v: number | null) => (v === null || !Number.isFinite(v) ? -1 : v), real = (r: T) => n(r.depth) >= 5_000 && n(r.volume) >= 100, trap = (a: T, b: T) => Number(a.back !== undefined) - Number(b.back !== undefined);
+  if (sort === "new") return [...rows].sort((a, b) => trap(a, b) || n(b.born) - n(a.born));
+  if (sort === "top") return [...rows].sort((a, b) => trap(a, b) || Number(real(b)) - Number(real(a)) || n(b.cap) - n(a.cap));
+  return [...rows].sort((a, b) => trap(a, b) || n(b.volume) - n(a.volume) || n(b.depth) - n(a.depth));
 }
+/** What stands beside a trap in the list, and what that means. */
+export const trapWords = (back: number): { short: string; long: string } => { const p = back < 0.001 ? "nothing" : `${back < 0.0995 ? Number((back * 100).toFixed(1)) : Math.round(back * 100)}%`; return { short: p === "nothing" ? "Sells for nothing" : `Sells for ${p}`, long: `A test buy and the sale right after it brought back ${p === "nothing" ? "next to nothing" : `${p} of the money`}.` }; };
 
 /** 24 prices as 24 letters. "" when there is nothing to draw. */
 export function lineOf(prices: readonly number[]): string {

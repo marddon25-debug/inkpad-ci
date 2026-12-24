@@ -577,6 +577,33 @@ test("Multisender: tokens that come in while the page is open count, without a r
   assert.ok(Date.now() - from >= 30_000, `the page heard of it after ${Date.now() - from} ms`); assert.equal(wrong, 0); assert.equal(paidTimes(C), 1n); assert.equal(C.tok(ME), 500n * E);
 });
 
+test("Multisender: receivers that are no wallets are named before the wallet is asked; one tap leaves them out", async () => {
+  const C = await makeInk(), h = await multisender(C, 2), go = () => at(h, "data-ink-airdrop-send"), note = () => say(h, "data-ink-airdrop-doubt");
+  await type(h, "data-ink-airdrop-list", [`${who(1)} 1000`, `${TOKEN} 1000`, "0x000000000000000000000000000000000000dEaD 5", `${VENUE} 7`, `${who(2)} 1000`].join("\n"));
+  await press(h, "data-ink-airdrop-send"); await until(note, () => `it says something: ${text(h).slice(-500)}`, 20_000); await pause(20);
+  assert.match(note(), /^3 receivers are no wallets:Line 2: the address of \$launcher itself\. What is sent there is lost\.Line 3: that is a zero \/ burn address: anything sent there is gone for good\.Line 4: a contract, not a wallet\. Tokens sent there are usually lost\.Leave them out$/);
+  assert.equal(text(go()), "Send to all of them anyway"); go().props.onClick({}); await pause(30); assert.equal(wallet.asked.length, 0, "the second half of a double tap agrees to nothing");
+  await press(h, "data-ink-airdrop-without"); assert.equal(at(h, "data-ink-airdrop-list").props.value, `${who(1)} 1000\n${who(2)} 1000`); assert.equal(note(), ""); assert.equal(text(go()), "Send airdrop");
+  await press(h, "data-ink-airdrop-send"); await until(() => at(h, "data-ink-airdrop-done"), () => `it is sent: ${text(h).slice(-400)}`, 90_000);
+  assert.match(say(h, "data-ink-airdrop-done"), /^Sent 2,000 launcher to 2 wallets\./); assert.equal(paidTimes(C, 2), 1n); assert.equal(C.tok(TOKEN), 0n);
+});
+
+test("Multisender: whoever wants to burn tokens presses again; another list is looked at anew; a node that does not answer holds nothing up", async () => {
+  const C = await makeInk(), h = await multisender(C, 1), go = () => at(h, "data-ink-airdrop-send"), note = () => say(h, "data-ink-airdrop-doubt"), DEAD = "0x000000000000000000000000000000000000dEaD";
+  await type(h, "data-ink-airdrop-list", `${DEAD} 5`); await press(h, "data-ink-airdrop-send"); await until(note, "the first one", 20_000); assert.equal(at(h, "data-ink-airdrop-without"), undefined, "(nothing would be left)");
+  await type(h, "data-ink-airdrop-list", `${who(1)} 1000\n${DEAD} 5`); assert.equal(note(), ""); await press(h, "data-ink-airdrop-send"); await until(note, "the other list", 20_000); assert.match(note(), /^One receiver is no wallet:Line 2: .*Leave it out$/);
+  await skip(1_000); await press(h, "data-ink-airdrop-send"); await until(() => at(h, "data-ink-airdrop-done"), () => `it is sent: ${text(h).slice(-400)}`, 90_000);
+  assert.equal(C.tok(DEAD), 5n * E); assert.equal(paidTimes(C), 1n); leave(h);
+  const D = await makeInk(), i = await multisender(D, 2); let deaf = true; D.fault = (method, _, P) => (deaf && method === "eth_call" && /^0x174dea71/.test(P[0]?.data ?? "") ? "away" : undefined);
+  await press(i, "data-ink-airdrop-send"); await until(() => at(i, "data-ink-airdrop-done"), () => `it is sent: ${text(i).slice(-400)}`, 90_000); deaf = false; assert.equal(paidTimes(D, 2), 1n);
+});
+
+test("Multisender: the total stands in dollars too where the token has a price that somebody pays", async () => {
+  const { packRow } = await app("lib/inkpad/market.ts"), row = (o) => ({ row: packRow({ address: low(TOKEN), symbol: "launcher", name: "launcher", image: null, price: 0.0125, change: 0, volume: 1, cap: 1, depth: 1, born: 1, line: "", ...o }) });
+  const C = await makeInk(); C.api["/api/ink-market/"] = row({}); let h = await multisender(C, 2); await until(() => /about/.test(say(h, "data-ink-airdrop-total")), () => say(h, "data-ink-airdrop-total"), 20_000); assert.equal(say(h, "data-ink-airdrop-total"), "2,000 launcher (about $25.00)"); leave(h);
+  C.api["/api/ink-market/"] = row({ back: 0.001 }); h = await multisender(C, 2); await pause(200); assert.equal(say(h, "data-ink-airdrop-total"), "2,000 launcher", "a trap");
+});
+
 test("Multisender: a line that drops while the send lands does not call it failed, and the list is paid once (LAUNCH-4)", async () => {
   const C = await makeInk(), h = await multisender(C);
   let sent = 0, off = 0;
@@ -1000,6 +1027,27 @@ test("Buyback: without an answer it says so and stays shut: a second press would
 });
 
 // ── The low ones, and the words ─────────────────────────────────────────────────────────────────────────────────────
+test("Launch: another pair coin empties the other wallets' amounts too: a number that was dollars does not become ETH", async () => {
+  const C = await makeInk(); C.setEth(ME, 10n * E); C.token(USDC, { symbol: "USDC", decimals: 6 });
+  const h = await launchForm(C, { pair: USDC, buy: "5", legs: [[who(1), "1"], [who(2), "2"]] }), of = (p) => all(h).filter((e) => e.props?.[p] !== undefined).map((e) => e.props.value);
+  assert.deepEqual(of("data-ink-wallet-amount"), ["1", "2"]); assert.match(text(h), /For 2 other wallets\$3(\.00)?(?! \()/);
+  await press(h, "data-ink-pair-open", 20); at(h, "data-ink-pair-is", low(WETH)).props.onClick(); await pause(50);
+  assert.deepEqual(of("data-ink-wallet-amount"), ["", ""]); assert.deepEqual(of("data-ink-leg-wallet"), [who(1), who(2)], "the wallets stay"); assert.equal(at(h, "data-ink-pool-buy").props.value, "");
+});
+
+test("Launch: no dollar price was read and 5000 stands in the field for ETH: the first press says so, the second one launches", async () => {
+  const C = await makeInk(); C.setEth(ME, 10n * E); C.api["/api/dev/price"] = { usd: 0, live: false };
+  const h = await draw("components/inkpad/InkLaunchForm.tsx", "InkLaunchForm"), note = () => say(h, "data-ink-opening"), open = () => button(h, LAUNCH) && !button(h, LAUNCH).props.disabled;
+  for (const [k, v] of [["name", "Proof"], ["symbol", "PROOF"], ["link", "example.com"]]) await type(h, "data-ink-f", v, k);
+  all(h).find((e) => e.props?.type === "file").props.onChange({ target: { files: [{ type: "image/png", size: 9 }], value: "" } });
+  await until(() => at(h, "data-ink-cap")?.props["data-ink-cap-unit"] === "coin", () => `the field for the coin is brought out: ${text(h).slice(-500)}`, 90_000);
+  await type(h, "data-ink-cap", "5000"); await type(h, "data-ink-pool-buy", "0.1"); await until(open, () => `it can be launched: ${text(h).slice(-500)}`, 20_000); assert.equal(note(), "");
+  await press(h, LAUNCH, 30); assert.match(note(), /^This opens at a market cap of 5,000 ETH\. No dollar price could be read: the field is in ETH, not in dollars\. The opening buy of 0\.1 ETH gets about 0\.00\d% of the supply/);
+  const anyway = () => button(h, /^Launch it anyway$/); anyway().props.onClick({}); await pause(30); assert.equal(wallet.asked.length, 0, "the second half of a double tap agrees to nothing");
+  await type(h, "data-ink-cap", "3"); assert.equal(note(), ""); assert.ok(open(), "a cap that somebody means is not asked about"); await type(h, "data-ink-cap", "5000");
+  assert.match(note(), /5,000 ETH/, "asked about before: it is said again at once"); await skip(1_000); await press(h, /^Launch it anyway$/, 30); await until(() => wallet.asked.length, () => `the wallet is asked: ${text(h).slice(-500)}`, 60_000);
+});
+
 test("Launch: a wallet that cannot be paid is refused by name while the form is filled in, before the wallet is asked (CONTRACTS-10)", async () => {
   const C = await makeInk(); C.setEth(ME, 10n * E);
   const h = await launchForm(C, { tax: "2", buy: "0.05", legs: [[who(1), "0.02"], [TOKEN, "0.03"]] }), second = all(h).filter((e) => e.props?.["data-ink-leg-wallet"] !== undefined)[1];

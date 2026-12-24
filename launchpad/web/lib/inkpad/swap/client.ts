@@ -30,7 +30,7 @@ import { firstGood } from "./race";
 import { landed, moved, TRANSFER, TurnedBack, word } from "./receipt";
 import { callOf, feeOn, legsOf, preludes, restOf, routerOf, WETH, type Call, type Route } from "./route";
 import { ask, isRefused, NOBODY, Refused, refusal, type Answer } from "./sim";
-import { tryOut, type Trial } from "./tried";
+import { playFitting, tryOut, type Trial } from "./tried";
 import { inkReceipt, sentSoFar, sentUnnamed, type Mark } from "./wait";
 import { TO_COIN, wayThrough } from "./ways";
 
@@ -101,9 +101,12 @@ export function padWays(token: Address, again = false): Promise<Route[]> {
 }
 
 /** Which of these ways really buy and sell, played through on the chain just now with a little ETH. A way that no node
- *  played is left out; when none was played there is no answer. */
-export async function testWays(routes: readonly Route[], amount: bigint): Promise<Trial[]> {
-  const now = await siteFeeNow(), all = await Promise.allSettled(routes.map((r) => firstGood(players().map((node) => () => tryOut(node, r, amount, now)), 2 * HEAD_START_MS, () => false)));
+ *  played is left out; when none was played there is no answer. One that is only too small for its amount (it does not hold that
+ *  much, or most of it went into moving the price) is played once more with next to nothing: a small pool is no trap. */
+export async function testWays(routes: readonly Route[], amount: bigint | ((r: Route) => bigint)): Promise<Trial[]> {
+  const now = await siteFeeNow(), with_ = (r: Route) => (typeof amount === "bigint" ? amount : amount(r));
+  const test = (r: Route, n: bigint) => firstGood(players().map((node) => () => tryOut(node, r, n, now)), 2 * HEAD_START_MS, () => false);
+  const all = await Promise.allSettled(routes.map((r) => playFitting((n) => test(r, n), with_(r))));
   const played = all.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   if (routes.length && !played.length) throw (all[0] as PromiseRejectedResult).reason;
   return played;

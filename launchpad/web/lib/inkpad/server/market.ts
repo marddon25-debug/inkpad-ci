@@ -19,6 +19,8 @@ import { rateLimit } from "../../server/comments";
 import { catalogue, namesOf, type Catalogue } from "./catalogue";
 import { keepFor } from "./keep";
 import { headNow, manyAt, olderAt, rootsAt, standAt } from "./poolState";
+import { canBeReplaced } from "./program";
+import { lostIn, prove, PROVE_FIRST, recallProofs, type ToProve } from "./proof";
 
 const DAY = 86_400, HALF_HOUR = 1_800_000;
 const onManager = (p: PoolRow) => p.kind === "v4";
@@ -283,22 +285,33 @@ const makeList = oneOf(40_000, async (): Promise<List> => {
   // (the very first list: a moment for its volumes, never the time it takes when DexScreener is away)
   if (!list && b.unheard * 2 > b.of.moved.length) { await Promise.race([listen(), pause(2_500)]); b = board ?? b; }
   // (and for how many of each token there are: the numbers that came with the site are as old as its build)
-  const [now, young] = await Promise.all([statesOf(b.hot, true), launchedSince(b), list ? null : Promise.race([counted, pause(1_500)])]), dec = decimalsBy(b.of.cat), at = (p: PoolRow) => now.get(p);
+  const [now, young] = await Promise.all([statesOf(b.hot, true), launchedSince(b), list ? null : Promise.race([counted, pause(1_500)]), list ? null : recallProofs()]), dec = decimalsBy(b.of.cat), at = (p: PoolRow) => now.get(p);
   const rows = b.lines.map((l) => { const t = l.token.address, price = priceBy(t, b.worth, at, dec); return lineOfList(l.token, price, l.before, b.worth.get(t)!); });
   const made: List = { at: Date.now(), of: b, eth: priceBy(WETH, b.worth, at, dec), rows: [...rows, ...young((c) => priceBy(c, b.worth, at, dec) ?? b.worth.get(c)?.usd ?? null)] };
   if (list && list.at > began) return list;
   list = made;
+  // (whether the first of them can be sold again is found out behind the answer: the next list knows)
+  const trying = prove(toProve(b, made.rows), made.eth ?? 0);
+  if (trying) behind(trying.catch((e) => console.warn("[ink] tokens not tried out:", (e as Error)?.message)));
   // the little price lines come after the list, never before it
   if (Date.now() - line.at > 600_000 || line.of.size === 0) { line.at = Date.now(); behind(drawLines(b).catch((e) => console.warn("[ink] price lines unread:", (e as Error)?.message))); }
   return made;
 });
+/** The first tokens of the list, by what is said to be traded in them, with the ways to each. (Not the coins that others are paid with.) */
+function toProve(b: Board, rows: readonly MarketRow[]): ToProve[] {
+  const dec = decimalsBy(b.of.cat), at = (p: PoolRow) => b.of.now.get(p);
+  return [...rows].filter((r) => !b.of.hub.has(r.address)).sort((x, y) => (y.volume ?? -1) - (x.volume ?? -1)).slice(0, PROVE_FIRST)
+    .map(({ address: t }) => ({ token: t, ways: () => waysTo(t, b.of.cat.poolsOf(t).filter((p) => !!usable(p)), at, b.worth, dec).map((x) => ({ way: x.way, usd: x.depth })) }));
+}
+/** What is known against a token, as its line carries it. */
+const against = (t: string): { back?: number } => { const back = lostIn(t); return back === undefined ? {} : { back }; };
 /** What all its tokens are worth together. No figure where not even a ten-thousandth of it stands in the pool that makes the
  *  price, or in what is shown as its liquidity: a price times a supply costs nothing to make, and it would be the largest token
  *  of the chain. */
 const capOf = (price: number | null, supply: number | null, w: Worth, stands: number | null): number | null => (price === null || supply === null || price * supply > 10_000 * Math.min(w.depth, stands ?? w.depth) ? null : price * supply);
 function lineOfList(t: TokenRow, price: number | null, before: number | null, w: Worth): MarketRow {
   const d = dexOf(t.address), supply = supplyOf(t), depth = liquidityOf(t.address, w) ?? w.depth * 2;
-  return { address: t.address, ...plain(t), price, change: price !== null && before ? (price / before - 1) * 100 : d?.change ?? null, volume: volumeOf(t.address), cap: capOf(price, supply, w, depth), depth, born: timeOfBlock(t.born), image: d?.image ?? null, line: line.of.get(t.address) ?? "" };
+  return { address: t.address, ...plain(t), price, change: price !== null && before ? (price / before - 1) * 100 : d?.change ?? null, volume: volumeOf(t.address), cap: capOf(price, supply, w, depth), depth, born: timeOfBlock(t.born), image: d?.image ?? null, line: line.of.get(t.address) ?? "", ...against(t.address) };
 }
 /** The tokens that were launched since the board was made, a minute ago for example: priced by the pools they came with. */
 async function launchedSince(b: Board): Promise<(coin: (c: string) => number | null) => MarketRow[]> {
@@ -359,7 +372,8 @@ async function priced(cat: Catalogue, tokens: readonly TokenRow[], perToken: num
 /** What is typed into the search, over every token there is. */
 export async function inkSearch(q: string): Promise<MarketRow[]> {
   const cat = await catalogue(), text = q.trim();
-  let found = searchTokens(cat.all(), text, (t) => (board ? board.worth.get(t.address)?.depth ?? 0 : cat.rank(t.address)), 24);
+  // (what a trap shows as its money counts for nothing: a copy of a known token does not come before that token)
+  let found = searchTokens(cat.all(), text, (t) => (lostIn(t.address) !== undefined ? 0 : board ? board.worth.get(t.address)?.depth ?? 0 : cat.rank(t.address)), 24);
   if (/^0x[0-9a-fA-F]{40}$/.test(text)) { const t = await tokenAt(text.toLowerCase()); found = t ? [t] : []; }
   else found = found.filter((t) => !leftOut(t));
   if (!found.length) return [];
@@ -371,7 +385,7 @@ export async function inkSearch(q: string): Promise<MarketRow[]> {
 function rowOf(t: TokenRow, w: Worth | undefined): MarketRow {
   const d = dexOf(t.address), supply = supplyOf(t), cap = w && supply !== null ? w.usd * supply : null, price = w && (cap === null || (d?.volume ?? 0) > 0 || cap <= 10_000 * w.depth) ? w.usd : null;
   const depth = liquidityOf(t.address, w) ?? (w && Number.isFinite(w.depth) ? w.depth * 2 : null);
-  return { address: t.address, ...plain(t), price, change: d?.change ?? null, volume: volumeOf(t.address), cap: w ? capOf(price, supply, w, depth) : null, depth, born: t.born > 0 ? timeOfBlock(t.born) : null, image: d?.image ?? null, line: "" };
+  return { address: t.address, ...plain(t), price, change: d?.change ?? null, volume: volumeOf(t.address), cap: w ? capOf(price, supply, w, depth) : null, depth, born: t.born > 0 ? timeOfBlock(t.born) : null, image: d?.image ?? null, line: "", ...against(t.address) };
 }
 /** A token by its address: also one whose first pool was opened a few seconds ago, and one that no pool was ever opened for. */
 async function tokenAt(a: string): Promise<TokenRow | null> {
@@ -406,6 +420,7 @@ export async function inkTokenMarket(address: string): Promise<TokenMarket | nul
   const main = w?.pool ? idOf(w.pool) : d?.pool ?? "";
   markets.sort((x, y) => Number(y.pool === main) - Number(x.pool === main) || y.depth - x.depth);
   const shown = [...markets.slice(0, 1), ...markets.slice(1).filter((m) => offered.has(m.pool)), ...markets.slice(1).filter((m) => !offered.has(m.pool))].slice(0, 12);
-  const twin = twinOf(t, cat.all(), (x) => (x.address === a ? w?.depth ?? 0 : by.worth.get(x.address)?.depth ?? 0));
-  return { at: asked - 1, row, decimals: t.decimals, supply: supplyOf(t), eth, ways: ways.map((x) => x.way), markets: shown, twin: twin && { address: twin.address, ...plain(twin), depth: by.worth.get(twin.address)!.depth * 2 } };
+  const loose = shown[0]?.hook ? await canBeReplaced(shown[0].hook) : false;
+  const twin = twinOf(t, cat.all(), (x) => (lostIn(x.address) !== undefined ? 0 : x.address === a ? w?.depth ?? 0 : by.worth.get(x.address)?.depth ?? 0));
+  return { at: asked - 1, row, decimals: t.decimals, supply: supplyOf(t), eth, ways: ways.map((x) => x.way), markets: loose ? [{ ...shown[0], loose }, ...shown.slice(1)] : shown, twin: twin && { address: twin.address, ...plain(twin), depth: by.worth.get(twin.address)!.depth * 2 } };
 }

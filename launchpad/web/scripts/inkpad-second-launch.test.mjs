@@ -176,6 +176,12 @@ for (const [name, to, says] of [
   assert.match(toasts.at(-1), /3 landed/); assert.equal(C.tok(ME), 3_000n * E);
 });
 
+test("Sweep: the desk is busy from the press on, so that a second press starts no second sweep", async () => {
+  const C = await makeInk(), { h, ws } = await bundle(C, { n: 3, tokens: 1_000n * E }), sweep = () => button(h, "Sweep");
+  await type(h, "Sweep destination", ME); sweep().props.onClick(); await pause(1); assert.ok(sweep().props.disabled, "the address is still being looked at"); await free(h);
+  assert.equal(toasts.filter((x) => /landed|failed/.test(x)).length, 1); assert.equal(C.tok(ME), 3_000n * E); assert.deepEqual(ws.map((w) => C.tok(w)), [0n, 0n, 0n]);
+});
+
 test("Sweep of wallets that were put away: a mistyped address is refused there too", async () => {
   const C = await makeInk(), { h, ws } = await bundle(C, { n: 3, tokens: 1_000n * E });
   all(h).filter((e) => e.type === "input" && e.props.type === "checkbox")[0].props.onChange(); await pause(20); await press(h, PUT_AWAY); await free(h);
@@ -216,7 +222,7 @@ test("Sweep: rewards that cannot be paid out, and a coin that the address does n
 test("Sweep: the address can be emptied and another one typed", async () => {
   const C = await makeInk(), { h } = await bundle(C, { n: 2, tokens: E }), to = () => at(h, "Sweep destination").props.value;
   assert.equal(low(to()), low(ME)); await type(h, "Sweep destination", ""); await pause(50); assert.equal(to(), ""); await type(h, "Sweep destination", who(9)); assert.equal(to(), who(9));
-  await press(h, "Sweep", 200); await free(h); assert.equal(C.tok(who(9)), 2n * E);
+  await press(h, "Sweep", 200); await pause(900); await press(h, "Sweep there", 200); await free(h); assert.equal(C.tok(who(9)), 2n * E);
 });
 
 // ── A bundle's trades on a pool: one transaction per wallet, one price for all of them ─────────────────────────────────

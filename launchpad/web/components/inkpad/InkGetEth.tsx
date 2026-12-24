@@ -11,11 +11,15 @@ import { patient, payerFor, quoteBridge, RelayError } from "@/lib/client/relay";
 import { fmtWei } from "@/lib/format";
 import { FOR_GAS, gasLine, holding, paidLine } from "@/lib/inkpad/brought";
 import { INKPAD } from "@/lib/inkpad/site";
+import { dollars } from "@/lib/inkpad/dollars";
+import { carriedUsd } from "@/lib/inkpad/swap/loss";
 import { GAS_TOPUP, type RelayOrigin } from "@/lib/relayBuy";
 import { payThere, useInkPaid } from "./useInkPayFrom";
 
 /** What is brought over for the network's fee: enough for many trades (one costs 0.0000004 to 0.000005 ETH). */
 export const INK_GAS: bigint = GAS_TOPUP[INKPAD.chainId] ?? 3n * 10n ** 14n;
+/** What bringing that little may cost, in dollars: it is worth less than one itself. */
+const DEAR_GAS = 1;
 const BTN = "btn-ghost flex flex-auto items-center justify-center gap-2 px-3 text-center leading-tight"; // (on a narrow phone the words stand on two lines, whole)
 
 export function InkGetEth({ from, onPay }: { from?: RelayOrigin | null; onPay?: () => void }) {
@@ -42,6 +46,8 @@ export function InkNeedGas({ from, who, onArrived }: { from: RelayOrigin | null;
     setStep("Getting the price…");
     try {
       const q = await patient(() => quoteBridge({ chain: INKPAD.chainKey, purpose: "gas", origin: o, user, recipient: who }), () => setStep("Relay is busy. Asking again…"));
+      const cost = carriedUsd(q);
+      if (cost !== null && cost > DEAR_GAS) throw new Error(`Bringing ${fmtWei(INK_GAS, 18, "ETH")} from ${o.chain} would cost about ${dollars(cost)} just now, so nothing was sent. The bridge has other networks.`);
       const said = await payThere(q, user, { chain: o.chain, chainId: o.chainId, coin: o.symbol, token: FOR_GAS, symbol: "ETH", who }, { follow, drop, step: setStep });
       if (said) toast({ kind: said.kind, text: said.text });
     } catch (e) { toast({ kind: "err", text: e instanceof RelayError && e.busy ? "Relay is busy just now. Nothing was sent. Try again in a minute." : (e as Error)?.message || "It did not go through. Nothing was sent." }); }

@@ -1,5 +1,5 @@
 // What a group's trade does to the price is played and said before the first of its wallets signs (lib/inkpad/groupLoss.ts in
-// components/bundle/MultiChainBundle.tsx): a buy that would lose half or more is not sent, from 15% on it takes a second press, and
+// components/bundle/MultiChainBundle.tsx): a buy that would lose half or more is not sent, what loses a lot takes a second press, and
 // no wallet of a long run pays much more than the last of the group would have paid at the press. Played on the made-up Ink of
 // inkpad-launchfix-world.mjs, whose pool is moved by every trade.
 import assert from "node:assert/strict";
@@ -35,17 +35,17 @@ const sent = (C) => C.log.filter((l) => l.name === "execute").length;
 test("a group's buy that would lose half or more of the money is not sent, however often the button is pressed; a smaller one goes", async () => {
   const { C, h } = await bundle(5, { price: 2e-9 });
   await amount(h, "0.6"); await tap(h, "Buy"); // (3 ETH into a pool that holds 2)
-  assert.equal(loss(h), "stop"); assert.equal(line(h), "This buy is blocked: you would pay $7,500.00 and get about $2,988.00 worth of $launcher. An amount this large moves the price against you. Buy less.");
+  assert.equal(loss(h), "stop"); assert.equal(line(h), "This buy is blocked: you would pay $7,500.00 and get about $2,988.00 worth of $launcher. An amount this large moves the price against you. Buy 0.039 ETH each instead");
   assert.equal(buyButton(h), "Buy", "there is nothing to agree to"); assert.equal(group(h), "");
   await pause(900); await tap(h, "Buy"); await pause(900); await tap(h, "Buy"); assert.equal(loss(h), "stop"); assert.equal(C.log.length, 0, "a wallet signed it all the same");
   await amount(h, "0.01"); assert.equal(loss(h), undefined, "another amount is worked out again"); await tap(h, "Buy"); assert.equal(line(h), "", "2.4% are nothing to ask about"); assert.match(group(h), /Checkers such as Codex/, "that these are one person's wallets is still said once");
   await pause(900); await tap(h, "Buy anyway"); assert.match(toasts.at(-1), /^5 landed$/); assert.equal(sent(C), 5);
 });
 
-test("a group's buy that loses 15% or more: what it loses stands there, and it goes on the next press, not on a double tap", async () => {
+test("a group's buy that loses a lot: what it loses stands there, and it goes on the next press, not on a double tap", async () => {
   const { C, h, ws } = await bundle(5, { price: 2e-9 });
   await amount(h, "0.2"); await tap(h, "Buy"); // (1 ETH into 2)
-  assert.equal(loss(h), "ask"); assert.equal(line(h), "You pay $2,500.00 and get about $1,655.50 worth of $launcher. An amount this large moves the price against you."); assert.match(group(h), /Checkers such as Codex/);
+  assert.equal(loss(h), "ask"); assert.equal(line(h), "You pay $2,500.00 and get about $1,655.50 worth of $launcher. An amount this large moves the price against you. Buy 0.039 ETH each instead"); assert.match(group(h), /Checkers such as Codex/);
   assert.equal(buyButton(h), "Buy anyway, lose about 34%"); assert.equal(C.log.length, 0);
   await press(h, /^Buy anyway/, 0); await pause(100); assert.equal(C.log.length, 0, "the second half of a double tap sent it"); assert.equal(loss(h), "ask");
   await pause(900); await tap(h, /^Buy anyway/); assert.match(toasts.at(-1), /^5 landed$/); assert.ok(ws.every((w) => C.tok(w) > 0n)); assert.equal(loss(h), undefined); assert.equal(buyButton(h), "Buy");
@@ -53,9 +53,36 @@ test("a group's buy that loses 15% or more: what it loses stands there, and it g
   const n = sent(C); await tap(h, "Buy"); assert.equal(loss(h), "ask"); assert.equal(group(h), "", "that is said before the first one only"); assert.equal(sent(C), n);
 });
 
+test("the amount that would go out on one press is a tap away: each wallet's ETH, or the part of what they hold", async () => {
+  const { C, h, ws } = await bundle(5, { price: 2e-9, tokens: BILLION / 50n });
+  await amount(h, "0.2"); await tap(h, "Buy"); assert.equal(loss(h), "ask"); await press(h, "data-desk-less", 50);
+  assert.equal(at(h, "Buy per wallet").props.value, "0.039"); assert.equal(loss(h), undefined, "another amount: what was said about the one before is gone"); assert.equal(C.log.length, 0);
+  await tap(h, "Buy"); assert.equal(line(h), "", "that amount is asked about as well"); await pause(900); await tap(h, "Buy anyway"); assert.match(toasts.at(-1), /^5 landed$/); // (only that these are one person's wallets)
+  await type(h, "Sell portion", "100"); await tap(h, "Sell"); assert.equal(loss(h), "ask", `${toasts.at(-1)} | ${results(h).join(" / ")} | ${text(h).slice(-1_600)}`); const n = /Sell (\d+)% instead$/.exec(line(h))?.[1]; assert.ok(Number(n) > 0 && Number(n) < 100, line(h));
+  await press(h, "data-desk-less", 50); assert.equal(String(at(h, "Sell portion").props.value), n); await tap(h, "Sell"); assert.equal(line(h), ""); assert.match(toasts.at(-1), /^5 landed$/); assert.ok(ws.every((w) => C.tok(w) > 0n));
+});
+
+test("every wallet is in it and nobody has set how much: the first press only says what it would move", async () => {
+  const { C, h, ws } = await bundle(4, { price: 2e-9, eth: E / 100n, tokens: BILLION / 1_000n }), whole = () => (at(h, "data-desk-whole") ? say(h, "data-desk-whole") : "");
+  assert.match(text(at(h, "data-fee-preview", "sell")), /^Sells 50% of what 4 wallets hold \(about \$10\.00\) · fee 1% of the ETH each sale returns, to INK Launcher/, "how much it is stands there before any press");
+  await tap(h, "Sell"); assert.equal(C.log.length, 0, "one tap sold half of everything"); assert.equal(whole(), "All 4 wallets sell 50% of what they hold, about $10.00."); assert.equal(text(button(h, /^Sell from/)), "Sell from all 4"); assert.equal(loss(h), undefined);
+  await pause(900); await tap(h, "Sell from all 4"); assert.match(toasts.at(-1), /^4 landed$/); assert.ok(ws.every((w) => C.tok(w) === BILLION / 2_000n)); assert.equal(whole(), "");
+  await tap(h, "Sell"); assert.match(toasts.at(-1), /^4 landed$/); assert.ok(ws.every((w) => C.tok(w) === BILLION / 4_000n), "it was seen and pressed again: the next one goes at once");
+  await tap(h, "Buy"); assert.equal(whole(), "All 4 wallets spend 50% of their ETH, about $57.40."); /* (0.01 ETH each, and what the two sales brought) */ assert.equal(buyButton(h), "Buy anyway", "together with what one person's wallets mean for a token");
+  await type(h, "Portion", "40"); assert.equal(whole(), ""); const n = C.log.length; await tap(h, "Buy"); assert.equal(whole(), "", "set by hand"); assert.equal(C.log.length, n); assert.match(group(h), /Checkers/);
+});
+
+test("a sweep to an address that is not the wallet at hand: the address stands there in full first, and a double tap does not send it", async () => {
+  const { C, h, ws } = await bundle(2, { tokens: BILLION / 100n }), far = `0x${"9".repeat(40)}`, there = () => (at(h, "data-desk-there") ? say(h, "data-desk-there") : "");
+  await type(h, "Sweep destination", far); await press(h, "Sweep", 0); await pause(50); await press(h, "Sweep there", 100); await free(h);
+  assert.equal(C.tok(far), 0n, "a double tap sent it"); assert.equal(there(), `Everything goes to ${far}. That is not the wallet you are connected with, and it cannot be undone.`);
+  await type(h, "Sweep destination", ME); assert.equal(there(), "", "another address is asked about anew"); await type(h, "Sweep destination", far); assert.equal(there(), ""); await press(h, "Sweep", 100); await pause(900); await press(h, "Sweep there", 200); await free(h); assert.equal(C.tok(far), BILLION / 50n);
+  for (const w of ws) C.setTok(w, E); await press(h, "Refresh"); await pause(300); await free(h); await type(h, "Sweep destination", ME); await press(h, "Sweep", 200); await free(h); assert.equal(there(), ""); assert.equal(C.tok(ME), 2n * E, "the wallet at hand is not asked about");
+});
+
 test("the price gets worse between the two presses: what was agreed to does not cover it, and the new figure is asked about", async () => {
   const { C, h } = await bundle(5);
-  await amount(h, "0.1"); await tap(h, "Buy"); assert.equal(buyButton(h), "Buy anyway, lose about 21%"); assert.equal(line(h), "You lose about 21% of what you pay. An amount this large moves the price against you.", "without a price in dollars it is said as a part");
+  await amount(h, "0.1"); await tap(h, "Buy"); assert.equal(buyButton(h), "Buy anyway, lose about 21%"); assert.equal(line(h), "You lose about 21% of what you pay. An amount this large moves the price against you. Buy 0.039 ETH each instead", "without a price in dollars it is said as a part");
   await pause(900); C.setPool(E, 2n * BILLION); await tap(h, /^Buy anyway/); // (half the money left in the pool)
   assert.equal(C.log.length, 0); assert.equal(buyButton(h), "Buy anyway, lose about 34%");
   await pause(900); await tap(h, /^Buy anyway/); assert.match(toasts.at(-1), /^5 landed$/);
@@ -65,7 +92,7 @@ test("a sale is asked about and never refused: whoever holds a token must be abl
   const { C, h, ws } = await bundle(4, { tokens: BILLION / 2n, price: 2e-9 }); // (twice what the pool holds)
   for (const w of ws) C.setTok(w, BILLION / 100n); await press(h, "Refresh"); await pause(300); await free(h); await type(h, "Sell portion", "1"); await tap(h, "Sell"); assert.match(toasts.at(-1), /^4 landed$/, "a small one goes on one press"); assert.equal(loss(h), undefined);
   for (const w of ws) C.setTok(w, BILLION / 2n); C.setPool(2n * E, BILLION); await press(h, "Refresh"); await pause(300); await free(h); const n = C.log.length;
-  await type(h, "Sell portion", "100"); await tap(h, "Sell"); assert.equal(loss(h), "ask"); assert.equal(line(h), "You give about $10,000.00 worth of $launcher and get $3,300.00. An amount this large moves the price against you.");
+  await type(h, "Sell portion", "100"); await tap(h, "Sell"); assert.equal(loss(h), "ask"); assert.equal(line(h), "You give about $10,000.00 worth of $launcher and get $3,300.00. An amount this large moves the price against you. Sell 4% instead");
   assert.equal(sellButton(h), "Sell anyway, lose about 67%"); assert.equal(buyButton(h), "Buy", "that was about the sale"); assert.equal(C.log.length, n);
   await type(h, "Sell portion", "50"); assert.equal(sellButton(h), "Sell", "another part is worked out again"); await tap(h, "Sell"); await pause(900); await tap(h, /^Sell anyway, lose about 51%$/);
   assert.match(toasts.at(-1), /^4 landed$/); assert.ok(ws.every((w) => C.tok(w) === BILLION / 4n));
@@ -76,7 +103,7 @@ test("the pool's price is far from the one on the page, which may be some second
   const { C, h } = await bundle(2, { price: 1e-9 }); await amount(h, "0.001"); await tap(h, "Buy");
   assert.equal(loss(h), "ask"); assert.match(line(h), /^You pay \$5\.00 and get about \$2\.\d+ worth of \$launcher\. That is far from the price on this page\.$/); assert.equal(C.log.length, 0); assert.match(buyButton(h), /^Buy anyway, lose about 5\d%$/);
   await pause(900); await tap(h, /^Buy anyway/); assert.match(toasts.at(-1), /^2 landed$/);
-  C.setPool((E * 13n) / 10n, BILLION); await tap(h, "Buy"); assert.match(toasts.at(-1), /^2 landed$/); assert.equal(sent(C), 4, "a quarter off is what a few seconds can do");
+  C.setPool((E * 115n) / 100n, BILLION); await tap(h, "Buy"); assert.match(toasts.at(-1), /^2 landed$/); assert.equal(sent(C), 4, "an eighth off is what a few seconds can do");
 });
 
 test("random amounts stay what they were between the two presses", async () => {

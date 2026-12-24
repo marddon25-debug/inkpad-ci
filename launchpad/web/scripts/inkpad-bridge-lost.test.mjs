@@ -19,7 +19,7 @@ test("one kind of coin says it itself, whatever a price or the bridge says", () 
   assert.deepEqual(at(eth, E + 5n), ["fine", 0], "more than was sent is no loss");
   // (eighteen digits on one side, six on the other)
   const bnb = ask(56, "USDC", 57073, "USDC", 100n * E); assert.deepEqual(at(bnb, 99n * U), ["fine", 100]); assert.deepEqual(at(bnb, 45n * U), ["stop", 5_500]);
-  assert.deepEqual(at(ask(8453, "ETH", 57073, "WETH", E), (E * 88n) / 100n), ["ask", 1_200]);
+  assert.deepEqual(at(ask(8453, "ETH", 57073, "ETH", E), (E * 88n) / 100n), ["ask", 1_200]);
 });
 
 test("two different coins: this site's prices say it, the worse word is asked about, only ours stops it", () => {

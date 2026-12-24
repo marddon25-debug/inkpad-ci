@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui";
 import { CaretDown, Search } from "@/components/icons";
 import { fmtUsd, fmtUsdCompact } from "@/lib/format";
 import { inkListed } from "@/lib/inkpad/hidden";
-import { heightsOf, queryOf, type MarketSort } from "@/lib/inkpad/market";
+import { heightsOf, queryOf, trapWords, type MarketSort } from "@/lib/inkpad/market";
 import { ageOf, INK_TERMINAL_SORTS, inkTerminalPick, termRows, termSearch, termShown, termSort, type InkTermRow } from "@/lib/inkpad/terminal";
 import { INKPAD } from "@/lib/inkpad/site";
 import type { InkSeen } from "./InkAnyToken";
@@ -41,7 +41,8 @@ const Row = memo(function Row({ r, on, isNew, twin, now, onPick }: { r: InkTermR
           {r.own ? <><InkMark size={12} /><span className="sr-only">, launched here</span></> : null}
         </span>
         <span className="num mt-0.5 block truncate text-[11.5px] leading-4 text-mut">
-          {isNew ? <><span className="sr-only">Age </span>{r.born && now > 0 ? `${ageOf(now - r.born)} old` : "-"}</> : <>Vol {r.volume === null ? "-" : fmtUsdCompact(r.volume)}</>}
+          {r.back !== undefined ? <span className="text-warn" data-ink-trap title={trapWords(r.back).long}>{trapWords(r.back).short}</span>
+            : isNew ? <><span className="sr-only">Age </span>{r.born && now > 0 ? `${ageOf(now - r.born)} old` : "-"}</> : <>Vol {r.volume === null ? "-" : fmtUsdCompact(r.volume)}</>}
           {twin ? <span className="ink-term-twin" title={r.address}> …{a.slice(-4)}</span> : null}
         </span>
       </span>
