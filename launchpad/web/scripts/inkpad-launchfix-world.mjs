@@ -90,6 +90,8 @@ const FACTORY = "0x640887A9ba3A9C53Ed27D0F7e8246A4F933f3424", LOCKER = "0xa47af0
 const WIRED = V.parseAbi(["function pad() view returns (address)", "function quote() view returns (address)", "function hook() view returns (address)", "function poolManager() view returns (address)", "function feeRouter() view returns (address)", "function launchpad() view returns (address)", "function MIN_LOCK() view returns (uint256)",
   "function PRINCIPAL_ROUTING_VERSION() view returns (uint256)", "function platformShareBps() view returns (uint16)", "function platformSupplyBps() view returns (uint16)", "function feeAmountTickSpacing(uint24) view returns (int24)", "function LOCK_DURATION() view returns (uint64)", "function LP_FEE() view returns (uint24)"]);
 export const USDC = "0x2D270e6886d130D724215A266106e6832161EAEd";
+const VIEW = "0x76Fd297e2D437cd7f76d50F01AfE6160f86e9990", VIEW_ABI = V.parseAbi(["function getSlot0(bytes32) view returns (uint160,int24,uint24,uint24)", "function getLiquidity(bytes32) view returns (uint128)"]);
+const SITE_FEE = V.parseAbi(["function appFeeBps() view returns (uint16)", "function feeRecipient() view returns (address)"]);
 
 /** A new chain; it answers every fetch of the app from now on. */
 export async function makeInk({ blockMs = 1_000 } = {}) {
@@ -120,7 +122,11 @@ export async function makeInk({ blockMs = 1_000 } = {}) {
       symbol: () => o.symbol ?? "launcher", name: () => o.name ?? "Launcher", decimals: () => o.decimals ?? 18, platformFeeBps: () => o.fee ?? 100, baseTaxBps: () => o.tax ?? 300, distributor: () => o.vault ?? NONE, treasury: () => o.treasury ?? ME,
       balanceOf: ([a], x) => get(x.S.bal, t, a), allowance: ([a, s], x) => get(x.S.allow, t, a, s),
       approve: ([s, n], x) => { x.use(24_000n); x.S.allow.set(key(t, x.from, s), n); return true; },
-      transfer: ([to, n], x) => { if (o.fixed) throw new Revert("execution reverted: WalletCap"); x.use(o.transfer ?? 30_000n); move(x, t, x.from, to, n); return true; },
+      transfer: ([to, n], x) => {
+        if (o.fixed) throw new Revert("execution reverted: WalletCap");
+        if (low(x.from) === low(MANAGER) && get(x.S.bal, t, MANAGER) < n) x.S.bal.set(key(t, MANAGER), n); // (a test trade is lent its tokens by the pools, which hold more than anybody asks for)
+        x.use(o.transfer ?? 30_000n); move(x, t, x.from, to, n); return true;
+      },
       transferFrom: ([from, to, n], x) => {
         const may = get(x.S.allow, t, from, x.from);
         if (may < n) throw new Revert("execution reverted: ERC20InsufficientAllowance");
@@ -211,7 +217,14 @@ export async function makeInk({ blockMs = 1_000 } = {}) {
     },
   });
   C.row = { mode: 0, category: 1, lpMode: 0, quote: WETH, baseTaxBps: 300, launchTaxBps: 0, launchTaxDuration: 0, unlockTime: 0n, graduated: false, gradV2: false, pool: HOOK, tickLower: 0, tickUpper: 0, virtualBase: 0n, virtualToken: 0n, realBase: 0n, vault: NONE };
-  for (const a of [FEE_ROUTER, MANAGER]) C.put(a, [], {});
+  C.put(MANAGER, [], {}); C.put(FEE_ROUTER, SITE_FEE, { appFeeBps: () => 30, feeRecipient: () => "0xa6274c9b22c127143b201294eddc51c344444444" });
+  // the pool's price and depth, as Uniswap's own reader tells them. A pool that a test said nothing about has one price for everybody
+  const idOf = (t) => V.keccak256(V.encodeAbiParameters(["address", "address", "uint24", "int24", "address"].map((type) => ({ type })), [...(BigInt(t) < BigInt(WETH) ? [t, WETH] : [WETH, t]), 0, 60, HOOK]));
+  const inIt = (x) => (x.S.own.get("pool") ?? [10n ** 9n * E, 10n ** 9n * E * C.price]).map(Number);
+  C.put(VIEW, VIEW_ABI, {
+    getSlot0: ([id], x) => { const [e, t] = inIt(x).map((n) => n || 1) /* (an empty pool has a price all the same) */, first = [...C.tokens.keys(), ...born.keys()].some((a) => BigInt(a) < BigInt(WETH) && idOf(a) === id); return [BigInt(Math.floor(Math.sqrt(first ? e / t : t / e) * 2 ** 96)), 0, 0, 0]; },
+    getLiquidity: (_, x) => { const [e, t] = inIt(x); return BigInt(Math.floor(Math.sqrt(e) * Math.sqrt(t))); },
+  });
   // the pool's hook: the tax of a buy waits here until somebody asks for it (contracts/src/v4/PadFeeHook.sol)
   const kept = (S, who, asset) => S.own.get(key("kept", who, asset)) ?? 0n;
   C.kept = (who, asset = TOKEN) => kept(S, who, asset);

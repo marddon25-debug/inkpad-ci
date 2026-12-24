@@ -222,9 +222,11 @@ test("Sweep: the address can be emptied and another one typed", async () => {
 // ── A bundle's trades on a pool: one transaction per wallet, one price for all of them ─────────────────────────────────
 const FEES = "0xa6274c9b22c127143b201294eddc51c344444444", ROUTER = "0x112908daC86e20e7241B0927479Ea3Bf935d1fa0", BILLION = 10n ** 27n;
 /** (the first buy of a token with several wallets is asked about and pressed once more: lib/inkpad/groupBuy.ts) */
-async function goBuy(h) { await press(h, "Buy", 200); await free(h); if (button(h, "Buy anyway")) { await press(h, "Buy anyway", 200); await free(h); } }
+async function goBuy(h) { await press(h, "Buy", 200); await free(h); await anyway(h, /^Buy anyway/); }
+/** (a trade that is asked about first: the second press, and not the second half of a double tap) */
+async function anyway(h, says) { if (!button(h, says)) return; await pause(900); await press(h, says, 200); await free(h); }
 async function buy(h, eth) { if (!at(h, "Buy per wallet")) await press(h, "Same amount", 50); await type(h, "Buy per wallet", eth); await goBuy(h); }
-async function sell(h, pct = 100) { await type(h, "Sell portion", String(pct)); await press(h, "Sell", 200); await free(h); }
+async function sell(h, pct = 100) { await type(h, "Sell portion", String(pct)); await press(h, "Sell", 200); await free(h); await anyway(h, /^Sell anyway/); }
 const each = (C, ws, name) => ws.map((w) => C.log.filter((l) => l.from === low(w) && (!name || l.name === name)).length);
 
 test("Bundler: twenty wallets on a pool that has just opened: all of them buy and all of them sell, each with one transaction, and the 1% is what it was", async () => {

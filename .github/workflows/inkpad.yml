@@ -94,7 +94,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: |
           # (why a build failed is printed first: it can stand far above its last lines)
-          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "error TS|Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -60 "$RUNNER_TEMP/build.log"
       - name: the built site carries no trace of the old brand name (chunks, pages, public files)
         working-directory: launchpad/web
@@ -116,7 +116,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # (tried a second time: on 2026-12-24 its download hung for the whole six minutes and took a leg of an hour with it)
       - uses: foundry-rs/foundry-toolchain@v1
+        id: anvil
+        continue-on-error: true
+        timeout-minutes: 4
+        with: { version: stable, cache: false }
+      - uses: foundry-rs/foundry-toolchain@v1
+        if: steps.anvil.outcome != 'success'
         timeout-minutes: 6
         with: { version: stable, cache: false }
       - uses: actions/setup-node@v4
@@ -305,7 +312,14 @@ jobs:
       VERCEL: "1"
     steps:
       - uses: actions/checkout@v4
+      # (tried a second time: on 2026-12-24 its download hung for the whole six minutes and took a leg of an hour with it)
       - uses: foundry-rs/foundry-toolchain@v1
+        id: anvil
+        continue-on-error: true
+        timeout-minutes: 4
+        with: { version: stable, cache: false }
+      - uses: foundry-rs/foundry-toolchain@v1
+        if: steps.anvil.outcome != 'success'
         timeout-minutes: 6
         with: { version: stable, cache: false }
       - uses: actions/setup-node@v4
@@ -323,7 +337,7 @@ jobs:
         working-directory: launchpad/web
         env: { NODE_OPTIONS: --max-old-space-size=6144 }
         run: |
-          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "error TS|Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -5 "$RUNNER_TEMP/build.log"
       - name: the bridge in the browser (transfers really leave one fork and arrive on the other)
         id: bridge
@@ -378,7 +392,14 @@ jobs:
       - name: free disk
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
       # (no RPC cache and a time limit: on 2026-12-19 this step hung for the whole hour on the fresh leg, twice slow before)
+      # (tried a second time: on 2026-12-24 its download hung for the whole six minutes and took a leg of an hour with it)
       - uses: foundry-rs/foundry-toolchain@v1
+        id: anvil
+        continue-on-error: true
+        timeout-minutes: 4
+        with: { version: stable, cache: false }
+      - uses: foundry-rs/foundry-toolchain@v1
+        if: steps.anvil.outcome != 'success'
         timeout-minutes: 6
         with: { version: stable, cache: false }
       - uses: actions/setup-node@v4
@@ -481,7 +502,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: |
           # (why a build failed is printed first: it can stand far above its last lines)
-          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "error TS|Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -40 "$RUNNER_TEMP/build.log"
       - name: browser e2e on the fork (pool launch for two wallets, buy, sell, every page, wallet prompts)
         working-directory: launchpad/web

@@ -379,8 +379,22 @@ async function main() {
     const submit = page.locator(side === "buy" ? "button.btn-lg.btn-primary" : "button.btn-lg.btn-danger").last();
     await waitFor(async () => submit.isEnabled(), 30_000, `${side} button enabled`);
     speed(`quote for a ${what} (amount typed to button ready)`, Date.now() - t0);
+    const n0 = await asksOf(page);
     await submit.click();
     clickedAt = Date.now();
+    // (a trade that loses a lot is asked about first: the button says what it loses, nothing is sent, and a second press, which is no
+    // double tap, sends it)
+    for (const end = Date.now() + 10_000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+      if ((await asksOf(page)) > n0) return;
+      if (/^(?:Buy|Sell) anyway/.test((await submit.innerText({ timeout: 1_000 }).catch(() => "")).trim())) {
+        check((await asksOf(page)) === n0, `${what}: a trade that loses a lot is asked about before anything is sent ("${(await submit.innerText()).trim()}")`);
+        await page.waitForTimeout(900);
+        await submit.click();
+        clickedAt = Date.now();
+        return;
+      }
+      if (Date.now() - clickedAt > 500 && (await page.locator("[data-ink-told]").count())) return; // (what became of it is the caller's)
+    }
   };
   const landed = async (what) => { speed(`${what} (click to landed on chain)`, Date.now() - clickedAt); await gasOfLast(what); };
 
@@ -798,6 +812,25 @@ async function main() {
     await section("Larger trades", async () => {
       if (!page.url().includes(`/token/${token}`)) await page.goto(`${BASE}/ink/token/${token}`, { waitUntil: "networkidle" });
       let b0 = await bal(token, ME);
+      // What a trade loses is said before anything is sent: from 15% on it takes a second press, and a buy that would lose half
+      // or more has no press at all
+      {
+        const go = page.locator("button[data-ink-trade-go]").last(), note = page.locator("[data-ink-loss]"), n0 = await asksOf(page);
+        const says = async () => ((await note.count()) ? (await note.first().innerText()).replace(/\s+/g, " ").trim() : ""), kind = async () => ((await note.count()) ? await note.first().getAttribute("data-ink-loss") : "fine");
+        await page.getByRole("group", { name: "Trade side" }).getByRole("button", { name: "buy" }).click();
+        const at = async (v) => { await amount().fill(v); await page.waitForTimeout(150); await waitFor(async () => (await page.locator("#trade-panel").getAttribute("data-priced")) === "yes", 30_000, `a figure for ${v} ETH`); await page.waitForTimeout(100); return kind(); };
+        let ask = "";
+        for (const v of ["0.2", "0.4", "0.7", "1", "1.5", "2", "3", "5"]) if ((await at(v)) !== "fine") { ask = v; break; }
+        const first = await says(), was = await kind(), label = (await go.innerText()).trim();
+        await go.dblclick(); await page.waitForTimeout(1_500);
+        const button = (await go.innerText()).trim();
+        check(was === "ask" && /^You pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\.$/.test(first) && /^Buy anyway, lose about \d+%$/.test(button) && (await asksOf(page)) === n0, `Larger trades: a buy of ${ask || "?"} ETH that loses 15% or more says so, and a double tap does not send it ("${first}", "${label}" then "${button}")`);
+        await shot(page, "trade-loses");
+        const stop = await at("60"), said = await says(), shut = (await go.innerText()).trim();
+        check(stop === "stop" && /^This buy is blocked: you would pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\. Buy less\.$/.test(said) && shut === "This buy is blocked" && !(await go.isEnabled()) && (await asksOf(page)) === n0, `Larger trades: a buy that would lose more than half is blocked ("${said}", button "${shut}")`);
+        await shot(page, "trade-blocked");
+        await amount().fill("");
+      }
       await trade("buy", "1");
       await waitFor(async () => (await bal(token, ME)) > b0, 180_000, "larger buy landed");
       await landed("larger pool buy (1 ETH)");
@@ -1604,10 +1637,11 @@ async function main() {
     // (the test presses a few hundredths of a second after typing. A trade that moves the price a lot is not sent then, before the
     // page had a figure for it: it is shown, and goes out on the next press)
     const through = async (side, done, what, wait) => {
-      const first = page.getByText(new RegExp(`moves the price a lot, so nothing was sent yet\\. Check what you get, then press ${side === "buy" ? "Buy" : "Sell"} again`));
+      const word = side === "buy" ? "Buy" : "Sell", first = page.getByText(new RegExp(`(?:moves the price a lot, so nothing was sent yet\\. Check what you get, then press ${word} again|would lose a lot, so nothing was sent yet\\. Look at what you get, then press ${word} anyway)`));
       await waitFor(async () => (await done()) || (await first.count()) > 0, 120_000, wait);
       if (await done()) return;
       check((await asksOf(page)) === 0, `All of Ink: ${what} that moves the price a lot, pressed before its figure was there, is shown and not sent`);
+      await page.waitForTimeout(900);
       await page.locator(side === "buy" ? "button.btn-lg.btn-primary" : "button.btn-lg.btn-danger").last().click();
       clickedAt = Date.now();
       await waitFor(done, 120_000, wait);
@@ -1687,6 +1721,18 @@ async function main() {
       const said = await waitFor(async () => { const l = page.locator("[data-ink-no-trade], [data-ink-closed]"); return (await l.count()) ? (await l.first().innerText()).replace(/\s+/g, " ") : null; }, 90_000, "the word that it cannot be traded").catch(() => "");
       check(/only takes trades from its own launch site|cannot be (bought|traded)/.test(said), `All of Ink: a token whose pool refuses other sites says so and offers no buy ("${said.slice(0, 120)}")`);
       await shot(page, "terminal-no-trade");
+      // A token whose only pools here keep most of every trade as their fee (one took 94% of a buy on 2026-12-24): its price is
+      // shown, and it cannot be bought. Should the world have changed, and it has a pool like any other, that is said instead.
+      const TRAP = "0x9e46c3be1376edf31ddc2a4141b264731c2f6683", facts = await page.request.get(`${BASE}/api/ink-market/${TRAP}`, { timeout: 60_000 }).then((r) => r.json(), () => null);
+      const keeps = (w) => Math.max(0, ...(w.hops ?? []).map((h) => (h.key?.fee > 1_000_000 ? 0 : h.key?.fee ?? 0))) / 10_000, ways = facts?.ways ?? [];
+      if (!ways.length || ways.some((w) => keeps(w) < 50)) log(`NOTE All of Ink: the token with the pools that keep the money has other ways now (${ways.map((w) => `${keeps(w)}%`).join(", ") || "none"}): not looked at`);
+      else {
+        await page.goto(`${BASE}/ink/token/${TRAP}`, { waitUntil: "domcontentloaded" });
+        const why = await waitFor(async () => { const l = page.locator("[data-ink-closed], [data-ink-no-trade]"); return (await l.count()) ? (await l.first().innerText()).replace(/\s+/g, " ").trim() : null; }, 90_000, "the word that it cannot be bought").catch(() => "");
+        const go = page.locator("button[data-ink-trade-go]").last(), open = (await go.count()) > 0 && (await go.isEnabled()), says = (await go.count()) ? (await go.innerText()).trim() : "no button";
+        check(why.length > 20 && !open, `All of Ink: a token whose pools keep ${ways.map((w) => `${keeps(w)}%`).join(" and ")} of every trade cannot be bought ("${why.slice(0, 200)}", button "${says}")`);
+        await shot(page, "token-trap");
+      }
       // an address that is no token at all
       const none = `0x${"12".repeat(20)}`;
       await page.goto(`${BASE}/ink/token/${none}`, { waitUntil: "domcontentloaded" });
@@ -2368,6 +2414,26 @@ async function main() {
       }
 
       const sends = (a) => pub.getTransactionCount({ address: a }), sent0 = await Promise.all(ws.map(sends));
+      // What the group's buy does to the price is worked out for all of them together before the first one signs: from 15% on it is
+      // asked about, and one that would lose half or more is not sent (each wallet has 2 ETH for this, and what it had again after)
+      {
+        const deal = async (v) => { await desk.getByLabel("Buy per wallet").fill(v); await desk.getByRole("button", { name: "Buy", exact: true }).first().click(); const l = desk.locator("[data-desk-loss], [data-desk-group]"); await l.first().waitFor({ timeout: 60_000 }).catch(() => {}); const n = desk.locator("[data-desk-loss]"); return (await n.count()) ? [await n.first().getAttribute("data-desk-loss"), (await n.first().innerText()).replace(/\s+/g, " ").trim()] : ["fine", ""]; };
+        const refresh = async () => { await desk.getByRole("button", { name: "Refresh", exact: true }).click(); await page.waitForTimeout(2_500); };
+        await Promise.all(ws.map((w) => rpc("anvil_setBalance", [w, "0x" + (2n * 10n ** 18n).toString(16)]))); await refresh();
+        await desk.getByRole("button", { name: "Same amount", exact: true }).first().click();
+        const [stop, blocked] = await deal("1.5");
+        await page.waitForTimeout(900); await desk.getByRole("button", { name: "Buy", exact: true }).first().click(); await page.waitForTimeout(4_000);
+        check(stop === "stop" && /^This buy is blocked: you would pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\. Buy less\.$/.test(blocked) && (await Promise.all(ws.map(sends))).every((n, k) => n === sent0[k]), `Bundler: ${N} wallets with 1.5 ETH each: a group's buy that would lose more than half is not sent, however often it is pressed ("${blocked || stop}")`);
+        await shot(page, "bundler-blocked");
+        let ask = ["fine", ""], each = "";
+        for (each of ["0.03", "0.05", "0.08", "0.12", "0.2", "0.3", "0.45"]) { ask = await deal(each); if (ask[0] !== "fine") break; }
+        const button = (await desk.getByRole("button", { name: /^Buy( anyway.*)?$/ }).first().innerText()).trim();
+        check(ask[0] === "ask" && /^You pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\.$/.test(ask[1]) && /^Buy anyway, lose about \d+%$/.test(button) && (await Promise.all(ws.map(sends))).every((n, k) => n === sent0[k]), `Bundler: ${each} ETH each: what the group loses together stands there before anything is sent, and the button says it ("${ask[1] || ask[0]}", "${button}")`);
+        await shot(page, "bundler-loses");
+        await desk.getByLabel("Buy per wallet").fill("0.005");
+        check((await desk.locator("[data-desk-loss]").count()) === 0 && (await desk.getByRole("button", { name: "Buy", exact: true }).count()) >= 1, "Bundler: another amount: what was said about the one before is gone");
+        await Promise.all(ws.map((w, k) => rpc("anvil_setBalance", [w, "0x" + funded[k].toString(16)]))); await refresh();
+      }
       // buy
       await desk.getByRole("button", { name: "Same amount", exact: true }).first().click();
       await desk.getByLabel("Buy per wallet").fill("0.005");
@@ -2381,10 +2447,11 @@ async function main() {
         await page.waitForTimeout(2500);
         await desk.getByRole("button", { name: "Buy", exact: true }).first().click();
         // (the first buy of a token with several wallets: what it means for the token is said, and nothing is sent before it is pressed once more)
-        const anyway = desk.getByRole("button", { name: "Buy anyway", exact: true });
+        const anyway = desk.getByRole("button", { name: /^Buy anyway/ });
         await anyway.waitFor({ timeout: 60_000 }).catch(() => {});
         const told = (await desk.locator("[data-desk-group]").innerText({ timeout: 5_000 }).catch(() => "nothing")).replace(/\s+/g, " ").trim();
         check(/^Your wallets would hold up to [\d.<]+% of the supply\. Checkers such as Codex can flag a token that one person buys with many wallets\. pump\.fun then hides it and stops buys there\.$/.test(told), `Bundler: before the first buy with several wallets the desk says what it means for the token (${told})`);
+        await page.waitForTimeout(900); // (the second half of a double tap sends nothing)
         await anyway.click({ timeout: 15_000 });
         const since = Date.now();
         await page.getByText(new RegExp(`Results · ${N - 1} landed`)).first().waitFor({ timeout: 180_000 }).catch(() => {});
@@ -2455,6 +2522,11 @@ async function main() {
       // sell everything
       await desk.getByRole("button", { name: "100%", exact: true }).first().click();
       await desk.getByRole("button", { name: "Sell", exact: true }).first().click();
+      {
+        // (a sale that loses a lot is asked about too, and goes on the next press)
+        const sure = desk.getByRole("button", { name: /^Sell anyway/ });
+        if (await sure.waitFor({ timeout: 5_000 }).then(() => true, () => false)) { log(`NOTE Bundler sell: ${(await sure.innerText()).trim()}`); await page.waitForTimeout(900); await sure.click(); }
+      }
       await landed("sell");
       const left = await Promise.all(ws.map((a) => bal(token, a)));
       const afterSell = await Promise.all(ws.map(eth));
@@ -2573,7 +2645,9 @@ async function main() {
       await press("Same amount");
       await desk.getByLabel("Buy per wallet").fill("0.005");
       await press("Buy");
-      await press("Buy anyway");
+      await desk.getByRole("button", { name: /^Buy anyway/ }).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(900); // (the second half of a double tap sends nothing)
+      await desk.getByRole("button", { name: /^Buy anyway/ }).click();
       const bags = await each((a) => bal(token, a), (h) => h > 0n, "the imported wallets' buys");
       check(bags.every((h) => h > 0n), `Bundler import: both buy the token (${bags.map((h) => String(h / 10n ** 18n)).join(", ")})`);
       const fee1 = await waitFor(async () => { const b = await eth(FEE_WALLET); return b > fee0 ? b : null; }, 20_000, "the 1% fee").catch(() => fee0);

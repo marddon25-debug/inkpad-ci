@@ -57,6 +57,8 @@ import { useTradeStep } from "./useTradeStep";
 const COIN = "ETH", SLIP_KEY = "ink.slippage", PARTS = [25, 50, 75, 100] as const;
 /** A trade that moves the price more than this says so, and so does a slippage picked by hand that is wider. */
 const HIGH_IMPACT_BPS = 500;
+/** A slippage picked by hand that is wider than this is for one trade: it stood for the whole visit, and the next buy went out with it. */
+const WIDE_BPS = 1_000;
 /** A wallet that has not answered for this long: there is a way to stop waiting for it. */
 const LATE_MS = 15_000;
 /** A trade that loses a lot goes out on a second press, and not on the second half of a double tap. */
@@ -130,7 +132,9 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
   // one that a hard trade needed is not the next token's)
   const [slip, setSlip] = useState<{ auto: boolean; bps: number }>({ auto: true, bps: 100 }), slipKey = `${SLIP_KEY}:${token.toLowerCase()}`;
   useEffect(() => { let s = 0; try { s = Number(sessionStorage.getItem(slipKey)) || 0; } catch { /* a private window */ } setSlip(s > 0 ? { auto: false, bps: clampSlippageBps(s) } : { auto: true, bps: 100 }); }, [slipKey]);
-  const pickSlip = (bps: number | null) => { setSlip((s) => (bps === null ? { ...s, auto: true } : { auto: false, bps: clampSlippageBps(bps) })); try { sessionStorage.setItem(slipKey, bps === null ? "auto" : String(clampSlippageBps(bps))); } catch { /* a private window */ } };
+  const pickSlip = (bps: number | null) => { setSlip((s) => (bps === null ? { ...s, auto: true } : { auto: false, bps: clampSlippageBps(bps) })); try { sessionStorage.setItem(slipKey, bps === null || bps > WIDE_BPS ? "auto" : String(clampSlippageBps(bps))); } catch { /* a private window */ } };
+  /** A trade went through: the wide slippage it was given ends with it. */
+  const once = () => setSlip((s) => (!s.auto && s.bps > WIDE_BPS ? { auto: true, bps: 100 } : s));
   const autoOf = (q: Quote | null) => autoSlippage({ impactBps: q ? q.impactBps : 0, volatilityBps: Math.max(widestStep(steps, Date.now()), stirBps), taxInQuote: true }), auto = autoOf(quote);
   const slipOf = (autoBps: number) => (slip.auto ? Math.max(autoBps, from ? 100 : 0) : slip.bps), slippageBps = slipOf(auto.bps); // (a payment takes seconds longer from another chain)
 
@@ -181,6 +185,8 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
   const [told, setTold] = useState<Said | null>(null), alive = useRef(true), running = useRef(run);
   running.current = run;
   useEffect(() => { setTold(null); }, [token, who]);
+  // (words about something that was never sent are over once another amount stands there; those about one that went out stay)
+  useEffect(() => { setTold((x) => (x && !x.hash && !x.url && !x.sent ? null : x)); }, [typed.text, side, picked]);
   // (when this box is gone, another token's may stand in its place: then it is told in a pop-up, with the token's name)
   const tell = useCallback((said: Said) => { const here = alive.current; if (here && said.stays) setTold(said); if (!here || !said.stays || !inSight()) toast({ kind: said.kind, text: here ? said.text : `${mine}: ${said.text}` }); }, [mine, toast]);
   const waiting = useTradeStep(busy);
@@ -202,7 +208,7 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
   // paid from another chain: what it costs there, the payment, and what became of it
   const far = useInkPayFrom({
     token, symbol, from, who, amount: most === null ? amount : 0n, least: exact ? least : 0n, gas: !!purse && purse.eth < INK_GAS / 10n, tell,
-    onBought: () => { setYes(null); toast({ kind: "ok", text: `Bought ${mine} · confirmed` }); setTyped((t) => (t.text === paidText.current ? { text: "" } : t)); setPaid((n) => n + 1); readPurse(); bumpLiveTick(); done.current(null); },
+    onBought: () => { setYes(null); once(); toast({ kind: "ok", text: `Bought ${mine} · confirmed` }); setTyped((t) => (t.text === paidText.current ? { text: "" } : t)); setPaid((n) => n + 1); readPurse(); bumpLiveTick(); done.current(null); },
   });
   const paidText = useRef(""); // (an amount typed since then stays)
 
@@ -288,7 +294,7 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
         beside, agreed,
       });
       if (here() && latest.current.text === text) setTyped({ text: "" }); // (what was typed meanwhile stays)
-      landedNow(t); setYes(null); // (what was agreed to was this one trade)
+      landedNow(t); setYes(null); once(); // (what was agreed to was this one trade)
       if (t.wrapped && here()) await toEth(t.eth, mineRun); // (told as sold already: this is the last step of its plan)
     } catch (e) {
       const said = saidOf(e, was), miss = e as { name?: string; loss?: Weighed } | null, lost = miss?.name === "LookFirst" ? miss.loss : undefined;
@@ -349,7 +355,7 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
               <p className="mt-2.5 flex items-start gap-1.5 text-[12px] leading-relaxed text-warn" role="alert"><Info size={13} className="mt-0.5 shrink-0" /> <span>This {buy ? "buy" : "sale"} moves the price by {bpsLabel(quote.impactBps!)}.</span></p>
             ) : null}
           {!slip.auto && slip.bps > HIGH_IMPACT_BPS ? (
-              <p className="mt-2.5 flex items-start gap-1.5 text-[12px] leading-relaxed text-warn" role="alert" data-ink-wide-slip><Info size={13} className="mt-0.5 shrink-0" /> <span>At {bpsLabel(slip.bps)} slippage you may get {bpsLabel(slip.bps)} less.</span></p>
+              <p className="mt-2.5 flex items-start gap-1.5 text-[12px] leading-relaxed text-warn" role="alert" data-ink-wide-slip><Info size={13} className="mt-0.5 shrink-0" /> <span>At {bpsLabel(slip.bps)} slippage you may get {bpsLabel(slip.bps)} less.{slip.bps > WIDE_BPS ? " For this trade only." : ""}</span></p>
             ) : null}
       </TradeSummary>
       {shut ? <p className="ink-told" role="note" data-ink-closed><Info size={14} aria-hidden className="mt-0.5 shrink-0" /><span className="min-w-0 flex-1">{closed}</span></p> : null}

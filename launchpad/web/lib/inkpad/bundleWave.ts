@@ -30,6 +30,8 @@ const UNWRAP = parseAbi(["function withdraw(uint256)"]);
 type Tx = { to: Address; data: Hex; value: bigint; gas: bigint };
 export interface WaveWork {
   way: PoolWay; side: Side; legs: readonly { wallet: BundleWallet; amount: bigint }[]; fee: BundleFee; slipBps: number;
+  /** what the last wallet of the whole group gets for how much, as it was played at the press (groupLoss.ts): the price that every
+   *  wallet's floor goes by, in every wave */ worst?: Wave["last"];
   /** the node this build is set to */ first: string; /** the network's price, on its way while the question is answered */ fees: () => Promise<unknown>;
   /** signs and sends one wallet's transactions in this order and waits until they have landed; `has`: what was just read about it */
   send: (w: BundleWallet, txs: Tx[], onSent: (hash: Hex, late?: boolean) => void, has: { count?: number; eth: bigint }) => Promise<{ hash: Hex; block?: number }>;
@@ -76,7 +78,7 @@ export async function inkWave(p: WaveWork): Promise<LegResult[]> {
     const at = (await Promise.race([counts, nap(500)])) ?? [], jobs: Promise<void>[] = [];
     for (const [k, x] of wave.entries()) {
       const has = said.legs[k], now = { count: at[k], eth: has.eth };
-      x.first ??= said.last ?? undefined;
+      x.first ??= p.worst ?? said.last ?? undefined;
       if (!buy && has.tokens < x.amount) { // (a figure that is a moment old: it sells what it holds)
         if (has.tokens === 0n) failed(x, "This wallet holds none of this token now. Refresh balances.");
         else { x.amount = has.tokens; x.all = true; line.push(x); }

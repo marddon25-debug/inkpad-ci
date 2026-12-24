@@ -247,6 +247,15 @@ test("a smart account's wallet answers with an error and nothing of it is seen: 
   await tap(h); await ends(h); assert.equal(told(h), "Your wallet may have sent this trade. Look at the trades before you press again."); assert.doesNotMatch(heard(h), /[Nn]othing was sent/);
 });
 
+test("another amount is typed: words about a trade that was never sent go, those about one that may have been sent stay", async () => {
+  const C = await makeTrading(), h = await ready(C);
+  wallet.says = () => { throw lostLine(); }; await tap(h); await ends(h); assert.match(told(h), /Nothing was sent\. Try again\.$/); popups.length = 0;
+  await typing(h, "0.2"); assert.equal(told(h), "", "it was about the amount before"); await until(() => state(h) === "yes", "its figure", 20_000);
+  wallet.says = () => { C.line = () => "away"; throw lostLine(); };
+  await tap(h); await skip(28_000); await ends(h); const said = "Your wallet may have sent this trade. Look at the trades before you press again."; assert.equal(told(h), said);
+  await typing(h, "0.3"); assert.equal(told(h), said); C.line = null; wallet.says = null;
+});
+
 test("the wallet's answer is an error and it sent nothing: the box says so once Ink has been asked", async () => {
   const C = await makeTrading(), h = await ready(C), at = Date.now();
   wallet.says = () => { throw lostLine(); };
@@ -411,9 +420,19 @@ test("the side that is lit is pressed again, in the box or in a phone's bar: the
 test("a slippage of 50% picked by hand: the box says what it may cost, and the next token starts at Auto", async () => {
   const C = await makeTrading(), h = await ready(C), gear = (h) => all(h).find((e) => e.props?.slippage?.onChange).props.slippage;
   assert.doesNotMatch(words(h), /you may get/); gear(h).onChange(9_900); await pause(20); assert.match(words(h), /At 50% slippage you may get 50% less\./);
-  gear(h).onChange(300); await pause(20); assert.doesNotMatch(words(h), /you may get/); gear(h).onChange(5_000); leave(h);
+  gear(h).onChange(300); await pause(20); assert.doesNotMatch(words(h), /you may get/); gear(h).onChange(900); await pause(20); leave(h);
   const other = await box({ token: OTHER, symbol: "OTHER" }); assert.ok(gear(other).auto.active, "the next token"); leave(other);
-  const back = await box(); assert.equal(gear(back).bps, 5_000); assert.ok(!gear(back).auto.active, "this token again"); void C;
+  const back = await box(); assert.equal(gear(back).bps, 900); assert.ok(!gear(back).auto.active, "this token again"); gear(back).onChange(5_000); await pause(20); leave(back);
+  const later = await box(); assert.ok(gear(later).auto.active, "a wide one is not kept for the visit"); void C;
+});
+
+test("a slippage above 10% picked by hand is for one trade: the next one starts at Auto; a smaller one stays", async () => {
+  const C = await makeTrading(), h = await ready(C), gear = () => all(h).find((e) => e.props?.slippage?.onChange).props.slippage;
+  gear().onChange(2_000); await pause(20); assert.match(words(h), /At 20% slippage you may get 20% less\. For this trade only\./);
+  wallet.says = () => { throw refused(); }; await tap(h); await until(() => popups.length || told(h), "the no in the wallet", 20_000); assert.equal(gear().bps, 2_000, "no trade, nothing used up"); wallet.says = null; popups.length = 0;
+  await priced(h); await tap(h); await until(() => /Bought/.test(heard(h)), () => `bought: ${told(h)}`, 30_000); assert.ok(gear().auto.active, "it ended with its trade"); popups.length = 0;
+  await typing(h, "0.1"); await until(() => state(h) === "yes", "a figure", 20_000); gear().onChange(800); await pause(20); await tap(h); await until(() => /Bought/.test(heard(h)), () => `bought again: ${told(h)}`, 30_000);
+  assert.equal(gear().bps, 800); assert.ok(!gear().auto.active); assert.equal(bought(C), 2);
 });
 
 test("0.0044 of a dear token is not \"0 held\"", async () => {

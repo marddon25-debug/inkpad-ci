@@ -25,6 +25,7 @@ export interface Played { side: "buy" | "sell"; used: bigint; out: bigint; impac
 /** What else is known about it. */
 export interface Beside {
   /** wei for the token's smallest unit where it is really traded, when this trade goes through another pool, or when nothing else tells what it loses */ price?: number;
+  /** that price is the page's own and can be some seconds behind: it is asked about, it never ends a buy */ behind?: boolean;
   /** what a small buy and the sale right after it leave of the money by this way, 0 to 1 */ back?: number | null;
   /** what bringing the money over from another chain takes of it, in hundredths of a percent */ carryBps?: number;
 }
@@ -44,15 +45,17 @@ export function weigh(t: Played, b: Beside = {}): Weighed {
   /** against the pool's own price, and against the token's real one */
   const own = size === null ? null : 1 - (1 - fees) * (1 - size), off = fair > 0 ? Math.max(0, 1 - got / fair) : null;
   const over = (x: number) => 1 - (1 - x) * (1 - carry), limit = buy ? LOSS_STOP / 10_000 : Infinity;
-  const all: { x: number; ask: number; by: NonNullable<Weighed["by"]>; small: number }[] = [];
-  // (a sale where the pool's own price is far above the real one loses nothing that the token was worth: the real price counts)
-  if (own !== null && (buy || off === null)) all.push({ x: over(own), ask: LOSS_ASK, by: carry > Math.max(fees, size!) ? "carry" : fees >= size! || fees >= LOSS_STOP / 10_000 ? "fees" : "size", small: over(fees) });
-  if (off !== null) all.push({ x: over(off), ask: PRICE_ASK, by: "price", small: over(1 - Math.min(1, (1 - off) / Math.max(1e-9, 1 - (size ?? 0)))) });
+  const all: { x: number; ask: number; by: NonNullable<Weighed["by"]>; small: number; end?: number }[] = [];
+  // (a sale where the pool's own price is far above the real one loses nothing that the token was worth: the real price counts. Where
+  // the two are the same, it is the pool's own doing)
+  const alike = own !== null && off !== null && Math.abs(off - own) <= 0.05, far = off !== null && (buy || !alike);
+  if (own !== null && (buy || off === null || alike)) all.push({ x: over(own), ask: LOSS_ASK, by: carry > Math.max(fees, size!) ? "carry" : fees >= size! || fees >= LOSS_STOP / 10_000 ? "fees" : "size", small: over(fees) });
+  if (far) all.push({ x: over(off!), ask: PRICE_ASK, by: "price", end: b.behind ? Infinity : limit, small: over(1 - Math.min(1, (1 - off!) / Math.max(1e-9, 1 - (size ?? 0)))) });
   const known = all.length > 0;
   if (buy && typeof b.back === "number") all.push({ x: Math.min(1, Math.max(0, 1 - b.back)), ask: SALE_ASK, by: "sale", small: 1 - b.back });
   // what weighs most is what is told: one that ends the trade before one that asks. (Of two about alike it is the pool's own: what it
   // keeps and what the size does say more than "the price is far off")
-  const rank = (m: (typeof all)[number]) => (m.x >= limit ? 2 : m.x >= m.ask / 10_000 ? 1 : 0), told = (m: (typeof all)[number]) => m.x + (m.by === "price" || m.by === "sale" ? 0 : 0.05);
+  const rank = (m: (typeof all)[number]) => (m.x >= (m.end ?? limit) ? 2 : m.x >= m.ask / 10_000 ? 1 : 0), told = (m: (typeof all)[number]) => m.x + (m.by === "price" || m.by === "sale" ? 0 : 0.05);
   const worst = [...all].sort((m, n) => rank(n) - rank(m) || told(n) - told(m))[0];
   const most = worst && rank(worst) ? worst : known ? all[0] : undefined;
   if (!most) return { bps: null, by: null, verdict: "ask", less: false };

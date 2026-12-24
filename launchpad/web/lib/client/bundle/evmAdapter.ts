@@ -686,7 +686,7 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
       const slip = p.slipBps ?? 500;
       if (INK && !p.referrer) { // a token whose pool is open: one transaction per wallet
         const { inkPoolWay, inkWave } = await import("@/lib/inkpad/bundleWave"), way = await inkPoolWay(t);
-        if (way) return inkWave({ way, side: p.side, legs: p.legs, fee: { bps: BigInt(feeBpsOf(p.feeBps)), to: getAddress(BUNDLE_FEE_WALLET) }, slipBps: slip, first: rpcUrl, fees: feesNow, say: err, onLeg: p.onLeg, send: (w, txs, onSent, has) => sendAll(w, txs, onSent, txs.length, has) });
+        if (way) return inkWave({ way, side: p.side, legs: p.legs, fee: { bps: BigInt(feeBpsOf(p.feeBps)), to: getAddress(BUNDLE_FEE_WALLET) }, slipBps: slip, worst: p.worst, first: rpcUrl, fees: feesNow, say: err, onLeg: p.onLeg, send: (w, txs, onSent, has) => sendAll(w, txs, onSent, txs.length, has) });
       }
       const states: LegResult[] = p.legs.map((l) => ({ address: l.wallet.address, phase: l.amount > 0n ? "queued" : "skipped", note: l.amount > 0n ? undefined : "nothing" }));
       const emit = () => p.onLeg?.(states.map((s) => ({ ...s })));
