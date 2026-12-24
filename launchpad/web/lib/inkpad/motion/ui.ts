@@ -40,6 +40,7 @@ export function mountSwell(h: HTMLElement): () => void {
   const measure = () => { const a = h.getBoundingClientRect(); mid = letters.map((l) => ({ x: l.offsetLeft + l.offsetWidth / 2 + ((l.offsetParent as HTMLElement | null)?.getBoundingClientRect().left ?? a.left) - a.left, y: l.offsetTop + l.offsetHeight / 2 + ((l.offsetParent as HTMLElement | null)?.getBoundingClientRect().top ?? a.top) - a.top })); };
   const tick = () => {
     raf = 0;
+    if (!mid.length) measure(); // (the window has changed its size since the pointer moved)
     let busy = false;
     const size = h.getBoundingClientRect().height || 100;
     letters.forEach((l, i) => {

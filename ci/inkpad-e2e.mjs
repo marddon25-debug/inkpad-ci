@@ -2533,7 +2533,9 @@ async function main() {
       check(/address/i.test(no) && (await go.isDisabled()), `Bundler import: a list of addresses is not taken for keys, and the page says so ("${no}")`);
       await field.fill("");
       await pasteInto(page, field, keys.join("\n"));
-      const n = await waits(), how = await field.evaluate((e) => ({ dots: getComputedStyle(e).webkitTextSecurity, off: [e.autocomplete, e.spellcheck].join(), stands: e.value.length }));
+      const n = await waits(), how = await field.evaluate((e) => ({ off: [e.autocomplete, e.spellcheck].join(), stands: e.value.length }));
+      // (what is not a whole key stays in the field, to be corrected: that stands there as dots)
+      await field.fill(keys[0].slice(0, 40)); how.dots = await field.evaluate((e) => getComputedStyle(e).webkitTextSecurity); await field.fill("");
       check(n === "2" && how.dots === "disc" && how.off === "off,false" && how.stands === 0 && /^Import 2 wallets$/.test((await go.innerText()).trim()), `Bundler import: two pasted keys are counted, and neither stands in the field (${n} read, ${JSON.stringify(how)}, "${(await go.innerText()).trim()}")`);
       // closed without an import, nothing of them waits there; typed in one go they are taken out of the field all the same
       await desk.locator("[data-ink-own-open]").click(); await desk.locator("[data-ink-own-open]").click();
@@ -2541,14 +2543,19 @@ async function main() {
       await field.fill(keys[0]); const one = [await waits(), (await field.inputValue()).length];
       await pasteInto(page, field, keys.join("\n")); const two = await waits();
       check(gone && one.join() === "1,0" && two === "2", `Bundler import: "Close" lets go of what was not imported, and a key put in twice counts once (${gone ? "gone" : "still there"}, ${one.join(" in the field with length ")}, then ${two})`);
+      // (from here on it is written down how long the page's one thread is held up at a time)
+      await page.evaluate(() => { const l = (window.__held = []); new PerformanceObserver((o) => { for (const e of o.getEntries()) l.push(Math.round(e.duration)); }).observe({ type: "longtask" }); });
       await go.click();
       const got = await there();
       check(same(got), `Bundler import: both wallets stand on the list, marked as imported (${got.join(", ") || "none"})`);
       const all = await keptBy(page), plain = secretsIn(all, secrets.map(piecesOf));
       check(plain === 0 && (await desk.locator("[data-ink-own-keys]").count()) === 0, `Bundler import: none of ${secrets.length} secrets lies readable in the browser's stores, databases, cookies or in the page, and the field is gone (${plain} readable in ${Math.round(all.length / 1024)} KB)`);
-      await desk.locator("[data-ink-own-clip]").click({ timeout: 10_000 }).catch(() => {});
+      const pressed = Date.now(); let why = "";
+      await desk.locator("[data-ink-own-clip]").click({ timeout: 40_000 }).catch((e) => { why = String(e?.message ?? e).replace(/\x1b\[\d+m/g, "").replace(/\s+/g, " ").slice(0, 900); });
+      const took = Date.now() - pressed, held = await page.evaluate(() => window.__held);
+      log(`NOTE Bundler import: the press on "Clear the clipboard" took ${took} ms; since the import the page was held up ${held.length} times for ${held.reduce((a, b) => a + b, 0)} ms in all, ${Math.max(0, ...held)} ms at the longest`);
       const clip = await waitFor(async () => (await page.evaluate(() => navigator.clipboard.readText())) === "", 10_000, "the clipboard empty").catch(() => false);
-      check(!!clip, "Bundler import: afterwards one press empties the clipboard the keys were copied to");
+      check(!!clip, `Bundler import: afterwards one press empties the clipboard the keys were copied to${why ? ` (${why})` : ""}`);
       // fund, buy and sell with these two alone
       await press("Imported");
       await desk.getByLabel("Amount per wallet").fill("0.02");
@@ -2642,6 +2649,7 @@ async function main() {
         await page.waitForTimeout(1_500);
         const filled = await f.inputValue(), stays = secretsIn(await keptBy(page), its);
         check(said && [pasted, put, filled].every((v) => v === "") && stays === 0, `Keys: a private key does not stay in ${what}, and the page says so (${said ? "said" : "not said"}; left of it: ${[pasted, put, filled].map((v) => v.length).join(", ")} signs; ${stays} kept)`);
+        if (path === "/ink/bridge") await page.locator('[data-ink-bridge-who="me"]').click({ timeout: 30_000 }); // (the bridge keeps that choice for the tab: the next part opens it as a visitor finds it)
       }
       await page.evaluate(() => navigator.clipboard.writeText(""));
       const went = ear.with(its);
