@@ -10,7 +10,7 @@
 //     between. "Nothing was sent" is said only when that is known.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Address } from "viem";
-import { payerFor, quoteBuy, RelayError, relayTransferStatus, signOrigin, type RelayOrigin, type RelayQuote } from "@/lib/client/relay";
+import { patient, payerFor, quoteBuy, RelayError, relayTransferStatus, signOrigin, type RelayOrigin, type RelayQuote } from "@/lib/client/relay";
 import { ended, forgetPaid, holding, keepPaid, keptPaid, nextLook, nowSure, paidFor, UNSEEN_MS, type Fill, type Paid } from "@/lib/inkpad/brought";
 import { INKPAD } from "@/lib/inkpad/site";
 import type { Said } from "@/lib/inkpad/swap/box";
@@ -100,33 +100,37 @@ export function useInkPayFrom(o: {
   });
   const quote = got && got.key === key ? got.q : null;
 
-  const ask = useCallback((maxIn?: string) => {
-    const c = now.current;
-    return quoteBuy({ chain: INKPAD.chainKey, token: c.token, amountIn: c.amount, minOut: c.least, origin: c.from!, user: payerFor(c.from!)!, recipient: c.who!, ...(maxIn ? { maxIn } : {}), ...(c.gas ? { gas: true } : {}) });
+  /** Without `maxIn` only the figures, as often as the page wants them; with it the payment itself, which Relay tells one address
+   *  a few times a minute: it is asked for at the press. */
+  const ask = useCallback((c: typeof o, maxIn?: string) => {
+    return quoteBuy({ chain: INKPAD.chainKey, token: c.token, amountIn: c.amount, minOut: c.least, origin: c.from!, user: payerFor(c.from!)!, recipient: c.who!, ...(maxIn ? { maxIn } : { look: true }), ...(c.gas ? { gas: true } : {}) });
   }, []);
   // (the floor moves every few seconds with the pool; Relay's own price does not, and is asked for once per amount)
   useEffect(() => {
     if (!key || !ready || busy) return;
     let dead = false, timer = 0;
     const next = (ms: number) => { timer = window.setTimeout(() => { if (document.visibilityState === "visible") go(); else next(2_000); }, ms); };
-    const go = () => { ask().then((q) => { if (!dead) { setGot({ key, q }); setNo(null); next(AGAIN_MS); } }, (e) => { if (!dead) { setNo({ key, text: words(e) }); next(RETRY_MS); } }); };
+    const go = () => { ask(now.current).then((q) => { if (!dead) { setGot({ key, q }); setNo(null); next(AGAIN_MS); } }, (e) => { if (!dead) { setNo({ key, text: words(e) }); next(RETRY_MS); } }); };
     timer = window.setTimeout(go, TYPING_MS);
     return () => { dead = true; window.clearTimeout(timer); };
   }, [key, ready, busy, turn, ask]);
 
+  /** (what is paid for is what stood on the page as the button was pressed, with the least it showed then: a word typed while the
+   *  price is asked for changes nothing any more) */
   async function pay() {
     if (!from || !who || !user || !quote || run.current) return;
-    const mine = { stopped: false }, step = (s: string) => { if (!mine.stopped) setBusy(s); };
+    const mine = { stopped: false }, was = now.current, step = (s: string) => { if (!mine.stopped) setBusy(s); };
     run.current = mine; step("Getting the price…");
     try {
-      const fresh = await ask(((BigInt(quote.in.amount) * 1_005n) / 1_000n).toString());
+      const most = ((BigInt(quote.in.amount) * 1_005n) / 1_000n).toString();
+      const fresh = await patient(() => ask(was, most), () => step("Relay is busy. Asking again…"), () => !mine.stopped);
       if (mine.stopped) return;
       const said = await payThere(fresh, user, { chain: from.chain, chainId: from.chainId, coin: from.symbol, token, symbol, who }, { follow, drop, step, stopped: () => mine.stopped });
       if (!said) return;
       if (said.url || !mine.stopped) now.current.tell(said);
       setTurn((n) => n + 1);
     } catch (e) {
-      if (!mine.stopped) now.current.tell({ kind: "err", stays: true, text: words(e) });
+      if (!mine.stopped) now.current.tell({ kind: "err", stays: true, text: e instanceof RelayError && e.busy ? "Relay is busy just now. Nothing was sent. Try again in a minute." : words(e) });
       setTurn((n) => n + 1);
     } finally { if (run.current === mine) { run.current = null; setBusy(""); } }
   }

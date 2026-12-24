@@ -171,7 +171,7 @@ test("PAGES-5: an answer that got old on the way is asked for again, a few times
 import { readFileSync } from "node:fs";
 const C = await import("../lib/inkpad/bridge/chains.ts");
 const { readAcross, acrossUrl } = await import("../lib/inkpad/bridge/across.ts");
-const { readRelay, relayBody, orderId } = await import("../lib/inkpad/bridge/relay.ts");
+const { lookRelay, readRelay, relayBody, orderId } = await import("../lib/inkpad/bridge/relay.ts");
 const { readLifi, lifiUrl } = await import("../lib/inkpad/bridge/lifi.ts");
 const { ownRoute, ownServes } = await import("../lib/inkpad/bridge/own.ts");
 const fix = (n) => JSON.parse(readFileSync(new URL(`./fixtures/ink-bridge/${n}.json`, import.meta.url), "utf8"));
@@ -285,9 +285,57 @@ test("Relay: the number in the transaction is the hash of the order that names t
 
 test("Relay is asked to keep close to its figure: a fifth of a percent for the same kind of coin, one percent for others", async () => {
   const { BRIDGES } = await import("../lib/inkpad/bridge/net.ts"), was = globalThis.fetch, sent = [], of = (id, symbol) => C.chainOf(id).coins.find((c) => c.symbol === symbol).address;
-  globalThis.fetch = async (url, init) => { sent.push([String(url), JSON.parse(init.body)]); return { status: 429, json: async () => ({}) }; };
-  try { for (const x of [ASK, { ...ASK, coin: of(8453, "USDC"), get: of(57073, "USDT0") }, { ...ASK, coin: of(8453, "USDC") }]) assert.equal((await BRIDGES.find((b) => b.by === "relay").ask(x)).why, "busy"); } finally { globalThis.fetch = was; }
-  assert.deepEqual(sent.map(([url, b]) => [url, b.slippageTolerance]), [["https://api.relay.link/quote", "20"], ["https://api.relay.link/quote", "20"], ["https://api.relay.link/quote", "100"]]);
+  globalThis.fetch = async (url, init) => { sent.push([String(url), JSON.parse(init.body)]); return { status: 500, json: async () => ({}) }; };
+  const relay = BRIDGES.find((b) => b.by === "relay");
+  try { for (const x of [ASK, { ...ASK, coin: of(8453, "USDC"), get: of(57073, "USDT0") }, { ...ASK, coin: of(8453, "USDC") }]) { assert.equal((await relay.ask(x)).why, "busy"); assert.equal((await relay.look(x)).why, "busy"); } } finally { globalThis.fetch = was; }
+  const q = "https://api.relay.link/quote", p = "https://api.relay.link/price";
+  assert.deepEqual(sent.map(([url, b]) => [url, b.slippageTolerance]), [[q, "20"], [p, "20"], [q, "20"], [p, "20"], [q, "100"], [p, "100"]]);
+  assert.deepEqual(sent[0][1], sent[1][1], "both are asked about the very same transfer");
+});
+
+const PRICE = fix("price"), priced = (n, change = () => {}, askChange = {}) => { const x = structuredClone(PRICE[n]); change(x.body, x); return lookRelay({ ...askOf(x), ...askChange }, x.status, x.body); };
+test("Relay's price (recorded 2026-12-24): the figure for exactly this transfer, with nothing in it that could be signed", () => {
+  const want = { "base-ink-eth": [9975838663800108n, 9955886986472508n], "base-ink-usdc-friend": [9978284n, 9958328n], "base-usdc-ink-eth": [6482462006160250n, 6469497082147930n], "ink-kbtc-eth-kbtc": [99679n, 99480n], dead: [9975838733988162n, 9955887056520186n] };
+  for (const [n, [out, least]] of Object.entries(want)) {
+    const r = priced(n), a0 = askOf(PRICE[n]);
+    assert.ok(T.isOffer(r) && !T.isRoute(r), `${n}: ${said(r)}`); assert.deepEqual([r.by, r.key, r.out, r.least], ["relay", T.keyOf(a0), out, least], n);
+    assert.ok(r.seconds >= 1 && r.feeUsd !== null && r.fuel > 0n, n); assert.equal(r.spender === null, C.isNative(a0.coin), n);
+    for (const x of ["tx", "ref", "mark"]) assert.ok(!(x in r), `${n}: no ${x}`);
+  }
+  assert.equal(priced("tiny").why, "small"); assert.equal(priced("huge").why, "large");
+  for (const status of [0, 408, 429, 500, 503]) assert.equal(lookRelay(ASK, status, null).why, "busy", String(status));
+  for (const body of [null, "x", [], {}, { details: { currencyIn: 1 } }]) assert.equal(lookRelay(ASK, 200, body).why, "bad", JSON.stringify(body));
+  // a figure for something else is no figure
+  const usdc = (id) => C.chainOf(id).coins.find((c) => c.symbol === "USDC").address;
+  for (const n of Object.keys(want)) {
+    const was = askOf(PRICE[n]);
+    for (const [what, change] of Object.entries({ "from another chain": { from: 10 }, "to another chain": { to: 130 }, "another amount": { amount: was.amount + 1n }, "another coin in": { coin: C.isNative(was.coin) ? usdc(8453) : C.NATIVE }, "another coin out": { get: C.isNative(was.get) ? usdc(57073) : C.NATIVE }, "another recipient": { recipient: THIEF } })) {
+      const r = priced(n, () => {}, change); assert.ok(!T.isOffer(r) && r.why === "bad", `${n}, ${what}: ${said(r)}`);
+    }
+    const odd = (f) => priced(n, (b) => f(b.details.currencyOut));
+    assert.equal(odd((o) => { o.minimumAmount = String(BigInt(o.amount) + 1n); }).note, "an odd figure", "more promised than expected"); assert.equal(odd((o) => { o.minimumAmount = String((BigInt(o.amount) * 9n) / 10n); }).note, "an odd figure", "a promise far under the figure");
+    assert.equal(odd((o) => { o.minimumAmount = "0"; }).why, "bad"); assert.equal(odd((o) => { delete o.minimumAmount; }).why, "bad");
+  }
+});
+
+test("asked too often: the site's own server puts the same question to Relay, and its answer is checked like any other", async () => {
+  const { BRIDGES } = await import("../lib/inkpad/bridge/net.ts"), relay = BRIDGES.find((b) => b.by === "relay"), was = globalThis.fetch, rec = REC.relay["base-ink-usdc-friend"], x = askOf(rec);
+  const run = async (f, say) => { const sent = []; globalThis.fetch = async (url, init) => { sent.push([String(url), JSON.parse(init.body), init]); const r = say(String(url), sent.length); return { status: r.status, json: async () => r.body }; }; try { return [await f(), sent]; } finally { globalThis.fetch = was; } };
+  const mine = (url) => url.endsWith("/api/ink-bridge"), often = { status: 429, body: { message: "Too many requests" } }, site = (body, status = 200) => (url) => (mine(url) ? { status, body } : often);
+  const [ok, sent] = await run(() => relay.ask(x), site({ status: 200, body: rec.body }));
+  assert.ok(T.isRoute(ok)); assert.equal(ok.out, readOf("relay", "base-ink-usdc-friend").out);
+  assert.equal(sent.length, 2); assert.ok(mine(sent[1][0])); assert.deepEqual(sent[1][1], { ...x, amount: String(x.amount) }); assert.equal(sent[1][2].method, "POST");
+  // whoever stands in between cannot change who is paid, or how much
+  const bent = structuredClone(rec.body); bent.protocol.v2.orderData.output.payments[0].recipient = THIEF; assert.equal((await run(() => relay.ask(x), site({ status: 200, body: bent })))[0].why, "bad");
+  assert.equal((await run(() => relay.ask({ ...x, recipient: THIEF }), site({ status: 200, body: rec.body })))[0].why, "bad");
+  // the server had no time either, or no words: busy, never "no route". What Relay itself refuses stays refused
+  for (const s of [site({ status: 429, body: null }), site({ error: "Too many requests." }, 429), site(null), site({ status: "200", body: rec.body }), site({}, 500)]) assert.equal((await run(() => relay.ask(x), s))[0].why, "busy");
+  assert.equal((await run(() => relay.ask(x), site({ status: 400, body: { errorCode: "AMOUNT_TOO_LOW" } })))[0].why, "small");
+  const [, once] = await run(() => relay.ask(x), () => ({ status: 200, body: rec.body })); assert.equal(once.length, 1, "the server is asked only then");
+  // the price: never through the server, and by the other question once Relay has closed that door
+  const [p, one] = await run(() => relay.look(askOf(PRICE["base-ink-eth"])), () => PRICE["base-ink-eth"]); assert.ok(T.isOffer(p) && !T.isRoute(p)); assert.deepEqual(one.map((r) => r[0]), ["https://api.relay.link/price"]);
+  assert.equal((await run(() => relay.look(x), () => often))[1].length, 1);
+  for (const status of [401, 403, 404, 405, 410]) { const [r, two] = await run(() => relay.look(x), (url) => (url.endsWith("/price") ? { status, body: {} } : { status: 200, body: rec.body })); assert.ok(T.isRoute(r), String(status)); assert.equal(two.length, 2); }
 });
 
 test("no fee and no name of ours in any question; the refund goes to the wallet that pays", () => {
@@ -318,12 +366,14 @@ test("the table: one side is always Ink, no coin twice, no other product's chain
 // ---- 4. all bridges at once -----------------------------------------------------------------------------------------------
 const R = await import("../lib/inkpad/bridge/race.ts");
 const tickle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-/** A clock that is moved by hand, and bridges that answer what they are told to, when they are told to. */
+/** A clock that is moved by hand, and bridges that answer what they are told to, when they are told to. One written as { look, ask }
+ *  has a lighter question for the figure. */
 function stage(script, more = {}) {
   let now = 0; const timers = new Set(), asked = [], lifi = { left: 45 };
   const later = (ms, f) => { const t = { at: now + ms, f }; timers.add(t); return () => timers.delete(t); };
   const go = async (ms) => { const end = now + ms; for (;;) { await tickle(); const t = [...timers].filter((x) => x.at <= end).sort((x, y) => x.at - y.at)[0]; if (!t) break; now = Math.max(now, t.at); timers.delete(t); t.f(); } now = end; await tickle(); };
-  const bridges = Object.keys(script).map((by) => ({ by, serves: () => true, ask: (x) => { const key = T.keyOf(x), n = asked.filter((q) => q.by === by).length; asked.push({ by, at: now, key, amount: x.amount }); const say = script[by]({ ask: x, key, n, now }); return new Promise((yes, no) => { const ms = say?.ms ?? 0; const out = () => (say instanceof Error ? no(say) : yes(say.r ?? say)); if (ms) later(ms, out); else out(); }); } }));
+  const put = (by, say0, sign) => (x) => { const key = T.keyOf(x), n = asked.filter((q) => q.by === by).length; asked.push({ by, at: now, key, amount: x.amount, sign }); const say = say0({ ask: x, key, n, now }); return new Promise((yes, no) => { const ms = say?.ms ?? 0; const out = () => (say instanceof Error ? no(say) : yes(say.r ?? say)); if (ms) later(ms, out); else out(); }); };
+  const bridges = Object.entries(script).map(([by, f]) => (typeof f === "function" ? { by, serves: () => true, ask: put(by, f, true) } : { by, serves: () => true, ask: put(by, f.ask, true), look: put(by, f.look, false) }));
   const env = { visible: true }, q = new R.Quotes({ bridges, worth: { out: () => null, gas: () => null }, now: () => now, later, visible: () => env.visible, lifiLeft: () => lifi.left, lifiAsked: () => { lifi.left--; }, ...more });
   return { q, go, asked, env, lifi, count: (by) => asked.filter((x) => x.by === by).length, at: () => now };
 }
@@ -431,6 +481,45 @@ test("asked afresh for the press: the shown one first, the next when it says no,
   void s.q.fresh(ASK, ["relay", "across", "lifi"]).then((x) => { got = x; }); await s.go(10); assert.deepEqual(got, []);
   const t = stage({ across: ({ key, n }) => ({ ms: n ? 60_000 : 0, r: route("across", key, 10n) }), relay: good("relay", 9n) });
   t.q.want(ASK); await t.go(500); got = null; void t.q.fresh(ASK, []).then((x) => { got = x; }); await t.go(2_000); assert.equal(got, null); await t.go(1_000); assert.equal(got.by, "relay");
+});
+
+const figure = (by, key, out) => { const { tx, ref, mark, till, ...o } = route(by, key, out); return o; };
+test("the page runs on Relay's price; what can be signed is asked for only at the press", async () => {
+  const s = stage({ relay: { look: ({ key, n }) => figure("relay", key, 9_000_000n + BigInt(n)), ask: ({ key }) => route("relay", key, 9_000_100n) }, across: no("across", "none") });
+  s.q.want(ASK); await s.go(120_000);
+  const laps = s.asked.filter((x) => x.by === "relay"); assert.ok(laps.length >= 9 && laps.every((x) => !x.sign), `${laps.length} figures in two minutes, none of them the scarce question`);
+  assert.deepEqual([s.q.get().state, s.q.get().best.by, "tx" in s.q.get().best], ["route", "relay", false]);
+  let got; s.q.pause(true); void s.q.fresh(ASK, []).then((x) => { got = x; }); await s.go(10);
+  assert.ok(T.isRoute(got)); assert.equal(got.out, 9_000_100n); assert.deepEqual(s.asked.filter((x) => x.sign && x.by === "relay").length, 1);
+  assert.equal(s.q.get().best, got, "what the press was told stands on the page as well");
+  // a figure for a line of a list: the light question again
+  const n = s.asked.length, other = { ...ASK, amount: ASK.amount + 7n }; void s.q.glance(other, []).then((x) => { got = x; }); await s.go(10); assert.equal(got.key, T.keyOf(other)); assert.ok(!T.isRoute(got)); assert.ok(s.asked.slice(n).every((x) => x.by !== "relay" || !x.sign));
+  void s.q.glance(ASK, ["relay"]).then((x) => { got = x; }); await s.go(10); assert.deepEqual(got.map((x) => x.why), ["none"]);
+  // a new amount after every key: never the scarce question
+  const t = stage({ relay: { look: ({ key }) => figure("relay", key, 5n), ask: () => assert.fail("asked for something to sign while typing") } });
+  for (let i = 1n; i <= 30n; i++) { t.q.want({ ...ASK, amount: ASK.amount + i }); await t.go(500); assert.equal(t.q.get().state, "route"); }
+});
+
+test("a press on a pair that only a busy bridge carries: it is waited for, for as long as the press stands", async () => {
+  const busy = (till) => ({ look: ({ key }) => figure("relay", key, 100n), ask: ({ key, now }) => (now < till ? { by: "relay", why: "busy", key } : route("relay", key, 100n)) });
+  const press = async (till, over = {}) => {
+    const s = stage({ relay: busy(till), across: no("across", "none"), lifi: no("lifi", "none") }), w = { on: true, said: 0 }; let got;
+    s.q.want(ASK); await s.go(500); s.q.pause(true);
+    void s.q.fresh(ASK, [], undefined, { still: () => w.on, busy: () => { w.said++; } }).then((x) => { got = x; });
+    return Object.assign(s, { w, got: () => got, signed: () => s.asked.filter((x) => x.by === "relay" && x.sign).length }, over);
+  };
+  const a1 = await press(12_000); await a1.go(100); assert.equal(a1.got(), undefined); assert.equal(a1.w.said, 1, "the page is told that it waits"); await a1.go(25_000); assert.ok(T.isRoute(a1.got())); assert.equal(a1.signed(), 4, "at 0, 3, 9 and 19 seconds");
+  // others are asked with the first question only: they have said no
+  assert.equal(a1.asked.filter((x) => x.by === "across" && x.at > 1_000).length, 0);
+  // it stays busy: the press ends by itself after a minute, and says what it was
+  const b = await press(Infinity), sum = R.PRESS_MS.reduce((x, y) => x + y, 0); await b.go(sum - 100); assert.equal(b.got(), undefined); await b.go(200); assert.equal(b.got().find((x) => x.by === "relay").why, "busy"); assert.equal(b.signed(), 1 + R.PRESS_MS.length); assert.ok(sum >= 45_000 && sum <= 65_000);
+  // the person changed the amount, or stopped waiting: nothing is asked any more
+  const c = await press(Infinity); await c.go(4_000); const n = c.signed(); c.w.on = false; await c.go(60_000); assert.equal(c.signed(), n); assert.equal(c.got().find((x) => x.by === "relay").why, "busy");
+  // nobody waits where every bridge said no, or where nobody watches over the press (a list's figures)
+  const d = stage({ relay: no("relay", "none"), across: no("across", "small") }); let got; void d.q.fresh(ASK, [], undefined, { still: () => true, busy: () => assert.fail("nothing to wait for") }).then((x) => { got = x; }); await d.go(10); assert.deepEqual(got.map((x) => x.why), ["small", "none"]);
+  const e = stage({ relay: busy(Infinity) }); got = undefined; void e.q.fresh(ASK, []).then((x) => { got = x; }); await e.go(10); assert.equal(got[0].why, "busy");
+  // while one is busy another one that takes it goes first
+  const f = stage({ relay: busy(Infinity), across: good("across", 90n) }); void f.q.fresh(ASK, [], undefined, { still: () => true, busy: () => assert.fail("not needed") }).then((x) => { got = x; }); await f.go(10); assert.equal(got.by, "across");
 });
 
 // ---- 5. following it until it is there ---------------------------------------------------------------------------------------
@@ -811,7 +900,9 @@ test("the one button always says the next thing to do", () => {
     ["Finding the best route", "none", { view: none("asking") }], ["Bridges are busy. Try again", "again", { view: none("busy") }], ["No route now. Try again", "again", { view: none("none") }], ["Amount too small", "none", { view: none("small") }], ["Amount too large", "none", { view: none("large") }], ["Use 11.7545 ETH, the most", "most", { view: none("large", 11754564689287673379n) }],
     ["Switch to Base", "switch", { walletChain: 57073 }], ["Switch to Base", "switch", { walletChain: undefined }], ["Tick the box first", "none", { tick: true }], ["Now 0.0098 ETH. Bridge?", "go", { route: { ...best, out: 98n * 10n ** 14n, least: 98n * 10n ** 14n }, was: best }], ["At least 0.00991234. Bridge?", "go", { route: { ...best, least: 9_912_340_000_000_000n }, was: best }],
     ["Approve USDC", "go", { ask: u, view: uv, allowed: 0n }], ["Bridge 10 USDC", "go", { ask: u, view: uv, allowed: 10_000_000n }], ["Bridge 10 USDC", "go", { ask: u, view: uv, allowed: null }], ["Bridge 0.01 ETH", "go", {}], ["Bridge 0.01 ETH", "go", { held: null, gas: null }],
-    ["Confirm in your wallet", "none", { stage: "wallet", owner: null }], ["Approve in your wallet", "none", { stage: "approve" }],
+    ["Confirm in your wallet", "none", { stage: "wallet", owner: null }], ["Approve in your wallet", "none", { stage: "approve" }], ["Waiting for the bridge", "none", { stage: "busy" }],
+    ["This transfer is blocked", "none", { lost: { bps: 6_000, usd: 90, verdict: "stop" }, walletChain: 57073 }], ["Bridge 0.01 ETH", "go", { lost: { bps: 2_200, usd: 90, verdict: "ask" } }], ["Bridge anyway, lose about 22%", "go", { lost: { bps: 2_200, usd: 90, verdict: "ask" }, sure: true }], ["Bridge anyway", "go", { lost: { bps: null, usd: null, verdict: "ask" }, sure: true }],
+    ["Bridge 0.01 ETH", "go", { lost: { bps: 100, usd: 90, verdict: "fine" }, sure: true }], ["Not enough ETH on Base", "none", { held: 1n, lost: { bps: 6_000, usd: 90, verdict: "stop" } }],
   ]) { const n = SH.nextStep({ ...f, route: (over.view ?? view).best, ...over }); assert.deepEqual([n.label, n.act], [want, act]); assert.ok(n.label.length <= 30, `${n.label} fits a small phone`); }
 });
 
@@ -912,6 +1003,7 @@ test("the one button of a list, and why a list stands still", () => {
     ["Not enough ETH on Base", "none", { held: 29n }], ["Leave some ETH for gas", "none", { held: 32n }], ["No ETH on Base for gas", "none", { native: false, coin: "USDC", gasHeld: 2n }],
     ["Finding the best route", "none", { priced: false }], ["Bridges are busy. Try again", "again", { priced: false, stuck: "busy" }], ["No route now. Try again", "again", { priced: false, stuck: "none" }], ["An amount is too small", "none", { priced: false, stuck: "small" }], ["An amount is too large", "none", { priced: false, stuck: "large" }],
     ["Switch to Base", "switch", { onChain: false }], ["Switching network", "none", { turning: true, onChain: false }], ["Send to 3 wallets", "go", {}], ["Send to 1 wallet", "go", { rows: 1, left: 1 }], ["Go on with 2 left", "go", { left: 2 }], ["Go on at the new price", "go", { halt: { why: "worse", row: 0, route: {} } }],
+    ["This list is blocked", "none", { lost: { bps: 6_000, usd: 90, verdict: "stop" } }], ["Send to 3 wallets", "go", { lost: { bps: 2_200, usd: 90, verdict: "ask" } }], ["Send anyway, lose about 22%", "go", { lost: { bps: 2_200, usd: 90, verdict: "ask" }, sure: true }],
     ["Sending 1 of 3", "none", { on: true }], ["Sending 3 of 3", "none", { on: true, left: 1 }], ["Sending 3 of 3", "none", { on: true, left: 0 }], ["Send to 3 wallets", "go", { held: null, gas: null, gasHeld: null }],
   ]) { const n = MANY.manyStep({ ...f, ...over }); assert.deepEqual([n.label, n.act], [want, act]); assert.ok(n.label.length <= 30); }
   assert.equal(MANY.manyStep({ ...f, on: true }).busy, true);

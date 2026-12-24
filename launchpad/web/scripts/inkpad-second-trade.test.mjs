@@ -145,6 +145,8 @@ async function tap(h, ms = 100) {
   const b = await until(() => { const b = go(h); return b && !b.props.disabled ? b : null; }, () => `the button (${words(go(h))})`, 20_000);
   b.props.onPointerDown?.({}); await pause(ms); go(h).props.onClick?.({}); await pause(20);
 }
+/** A trade that loses a lot: the first press only turns the button's words, the second one a moment later sends it. */
+async function twice(h) { const n = wallet.asked.length; await tap(h); assert.match(words(go(h)), /^(Buy|Sell) anyway, lose /); assert.equal(wallet.asked.length, n, "the first press asked the wallet"); await pause(900); await tap(h); }
 /** The box with an amount in it that has its figure. */
 async function ready(C, amount = "1", props) { const h = await box(props); await pause(500); await typing(h, amount); await priced(h); return h; }
 const bought = (C) => C.log.filter((l) => l.ok && (l.name === "execute" || l.name === "curveBuy")).length;
@@ -180,8 +182,8 @@ test("a buy that is larger than a pool's money: the box says how much it takes, 
   const C = await makeTrading(); C.deep = 10n * E; C.room = 4n * E;
   let trade = null; const h = await ready(C, "20", { ways: oldPoolWay(), onDone: (t) => { trade = t; } }), page = words(h);
   assert.match(page, /This pool takes only 4\.00\d* ETH\. That is what you pay\./);
-  assert.match(page, /This buy moves the price by [23]\d(\.\d+)?%/);
-  const had = C.eth(ME); await tap(h); await until(() => trade, "the end", 30_000); await calm();
+  assert.match(page, /You pay \$10,010\.00 and get about \$6,9\d\d\.\d\d worth of \$PROOF\. An amount this large moves the price against you\./);
+  const had = C.eth(ME); await twice(h); await until(() => trade, "the end", 30_000); await calm();
   const paid = wallet.asked.at(-1).value;
   assert.ok(paid >= 4n * E && (paid * 997n) / 1000n < 4n * E, `the wallet was asked for ${paid}`);
   assert.equal(C.weth(UNI), 0n); assert.equal(C.eth(UNI), 0n); assert.equal(trade.eth, paid);
@@ -212,7 +214,7 @@ test("every coin that a v3 pool may leave in the router is sent back to the buye
 test("a trade that walks out of the range where a pool's money lies: the box says what it costs and warns, and \"Fees\" are the fees", async () => {
   const C = await makeTrading(); C.deep = 6n * E; C.cut = 10n; C.walked = 5n;
   const h = await ready(C, "3", { ways: oldPoolWay(), own: false, taxBps: 0 });
-  assert.match(words(h), /This buy moves the price by 3[23](\.\d+)?%/); assert.equal(words(all(h).find((e) => e.props?.["data-fee-total"] !== undefined)), "1.3%");
+  assert.match(words(h), /You pay \$7,500\.00 and get about \$4,9\d\d\.\d\d worth of \$PROOF\. An amount this large moves the price against you\./); assert.equal(words(all(h).find((e) => e.props?.["data-fee-total"] !== undefined)), "1.3%");
 });
 
 // ── The wallet sends, and its answer is an error ────────────────────────────────────────────────────────────────────
@@ -329,9 +331,57 @@ test("an amount pressed before its figure is there, and it moves the price by a 
   const C = await makeTrading(); C.deep = 2n * E; C.delay = 400; const h = await ready(C, "0.01");
   wallet.says = () => { throw refused(); };
   await typing(h, "1"); await pause(150); assert.notEqual(state(h), "yes"); await tap(h, 90); await until(() => told(h) || wallet.asked.length, "an end", 20_000);
-  assert.equal(wallet.asked.length, 0, "the wallet was asked for a trade that nobody had seen"); assert.equal(told(h), "This buy moves the price a lot, so nothing was sent yet. Check what you get, then press Buy again.");
-  assert.equal(state(h), "yes"); assert.match(words(h), /This buy moves the price by 3\d(\.\d+)?%/); assert.match(line(h, "data-min-received"), /Auto 3% slippage\) ?[\d,]+/);
-  await tap(h); await until(() => wallet.asked.length, "the wallet", 20_000);
+  assert.equal(wallet.asked.length, 0, "the wallet was asked for a trade that nobody had seen"); assert.equal(told(h), "This buy would lose a lot, so nothing was sent yet. Look at what you get, then press Buy anyway.");
+  assert.equal(state(h), "yes"); assert.match(words(h), /You pay \$2,500\.00 and get about \$1,\d{3}\.\d\d worth of \$PROOF\./); assert.match(words(go(h)), /^Buy anyway, lose about 3\d%$/, "what it loses stands on the button that sends it"); assert.match(line(h, "data-min-received"), /Auto 3% slippage\) ?[\d,]+/);
+  await pause(900); await tap(h); await until(() => wallet.asked.length, "the wallet", 20_000);
+});
+
+test("an amount pressed before its figure is there, and it moves the price by a tenth: the box shows it first, and the next press sends it", async () => {
+  const C = await makeTrading(); C.deep = 9n * E; C.delay = 400; const h = await ready(C, "0.01");
+  wallet.says = () => { throw refused(); };
+  await typing(h, "1"); await pause(150); assert.notEqual(state(h), "yes"); await tap(h, 90); await until(() => told(h) || wallet.asked.length, "an end", 20_000);
+  assert.equal(wallet.asked.length, 0); assert.equal(told(h), "This buy moves the price a lot, so nothing was sent yet. Check what you get, then press Buy again.");
+  assert.match(words(h), /This buy moves the price by 9(\.\d+)?%/); assert.equal(words(go(h)), "Buy $PROOF"); await tap(h); await until(() => wallet.asked.length, "the wallet", 20_000);
+});
+
+// ── A trade that loses a lot (the buy of 2026-12-24 that lost more than nine tenths) ────────────────────────────────
+const note = (h) => line(h, "data-ink-loss"), kind = (h) => all(h).find((e) => e.props?.["data-ink-loss"] !== undefined)?.props["data-ink-loss"];
+test("a buy that loses a fifth goes out on the second press, a double tap is one press, and the next buy of the same amount is asked about again", async () => {
+  const C = await makeTrading(); C.deep = 10n * E; let trade = null; const h = await ready(C, "2", { onDone: (t) => { trade = t; } });
+  assert.equal(kind(h), "ask"); assert.match(note(h), /^You pay \$5,000\.00 and get about \$4,0\d\d\.\d\d worth of \$PROOF\. An amount this large moves the price against you\.$/); assert.equal(words(go(h)), "Buy $PROOF");
+  await tap(h); assert.match(words(go(h)), /^Buy anyway, lose about (19|20)%$/); await tap(h, 40); assert.equal(wallet.asked.length, 0, "a double tap sent it");
+  await pause(900); await tap(h); await until(() => trade, "the trade", 30_000); assert.equal(wallet.asked.length, 1);
+  C.deep = 10n * E; await until(() => !go(h).props.disabled, "the button", 20_000); await typing(h, "2"); await priced(h); assert.equal(words(go(h)), "Buy $PROOF", "what was agreed to was the first one");
+});
+test("another amount is another trade: what was agreed to does not cover it", async () => {
+  const C = await makeTrading(); C.deep = 10n * E; const h = await ready(C, "2"); await tap(h); assert.match(words(go(h)), /^Buy anyway/);
+  await typing(h, "3"); await priced(h); assert.equal(words(go(h)), "Buy $PROOF"); await pause(900); await tap(h); assert.equal(wallet.asked.length, 0); assert.match(words(go(h)), /^Buy anyway, lose about 2\d%$/);
+});
+test("a buy that would lose half or more is not sent, however it is pressed: the button is off and the reason stands above it", async () => {
+  const C = await makeTrading(); C.deep = E; C.delay = 400; const h = await ready(C, "0.001");
+  await typing(h, "2"); await pause(150); assert.notEqual(state(h), "yes"); await tap(h, 90); await until(() => told(h) || wallet.asked.length, "an end", 20_000);
+  assert.equal(told(h), "This buy would lose too much, so it was stopped. Nothing was sent."); assert.equal(wallet.asked.length, 0);
+  await priced(h); assert.equal(kind(h), "stop"); assert.ok(go(h).props.disabled); assert.equal(words(go(h)), "This buy is blocked");
+  assert.match(note(h), /^This buy is blocked: you would pay \$5,000\.00 and get about \$1,6\d\d\.\d\d worth of \$PROOF\. An amount this large moves the price against you\. Buy less\.$/);
+  go(h).props.onClick({}); await pause(200); assert.equal(wallet.asked.length, 0, "pressed all the same (a page that is a moment behind): it asks no wallet");
+  await typing(h, "0.01"); await priced(h); assert.equal(note(h), ""); assert.equal(words(go(h)), "Buy $PROOF");
+});
+test("a pool that keeps 85% of every trade: no buy however small, and whoever holds the token can still sell it", async () => {
+  const C = await makeTrading(); C.cut = 850n; C.setTok(ME, 5_000_000n * E); const h = await ready(C, "0.001", { own: false, taxBps: 0 });
+  assert.equal(kind(h), "stop"); assert.match(note(h), /^This buy is blocked: you would pay \$2\.50 and get about \$0\.3\d+ worth of \$PROOF\. The pool and the fees keep 85%\.$/, "and nobody is told to buy less"); assert.ok(go(h).props.disabled);
+  sideButton(h, "sell").props.onClick(); await typing(h, "1000000"); await priced(h); assert.equal(kind(h), "ask"); assert.match(note(h), /^You give about \$2,500\.00 worth of \$PROOF and get \$37\d\.\d\d\. The pool and the fees keep 85%\.$/);
+  await twice(h); await until(() => wallet.asked.length, "the wallet", 20_000);
+});
+test("a pool whose price is ten times the token's real one is told by the real price, and the token's own main pool is not measured by it", async () => {
+  const { poolOf } = await app("lib/inkpad/swap/sim.ts"), M = await app("lib/inkpad/market.ts"), C = await makeTrading(), other = { pool: `0x${"17".repeat(32)}`, place: "Calamari" }, k = keyOf(TOKEN), mine = { pool: poolOf(poolWay()[0]), place: "Uniswap v4" };
+  assert.equal(mine.pool, M.idOf({ kind: "v4", maker: MANAGER, a: low(k.currency0), b: low(k.currency1), fee: 0, spacing: 60, hooks: low(HOOK), at: "" }), "the pool has one name in the list and in the box");
+  const h = await ready(C, "0.1", { own: false, price: 1e-7, main: other }); assert.equal(kind(h), "stop"); assert.match(note(h), /^This buy is blocked: you would pay \$250\.00 and get about \$2[34]\.\d\d worth of \$PROOF\. On Calamari it costs far less\.$/); leave(h);
+  const same = await ready(C, "0.1", { own: false, price: 1e-7, main: mine }); assert.equal(note(same), ""); assert.equal(words(go(same)), "Buy $PROOF"); leave(same);
+  const near = await ready(C, "0.1", { own: false, price: 0.9e-6, main: other }); assert.equal(note(near), "", "a tenth is what a price read a moment ago can be off by");
+});
+test("a token that costs two fifths to buy and sell again: the test trade's loss stands there before the first press", async () => {
+  const C = await makeTrading(), h = await ready(C, "0.1", { own: false, back: () => 0.6 }); assert.equal(kind(h), "ask"); assert.equal(note(h), "A test buy and the sale right after it lost 40% of the money.");
+  await twice(h); await until(() => wallet.asked.length, "the wallet", 20_000);
 });
 
 test("an amount pressed before its figure is there: one press is enough for an ordinary trade, and the box shows it while the wallet is open", async () => {
@@ -373,18 +423,21 @@ test("0.0044 of a dear token is not \"0 held\"", async () => {
 
 // ── Paid from another chain ─────────────────────────────────────────────────────────────────────────────────────────
 const DEPOT = V.getAddress("0x00000000000000000000000000000000000d3b07"), REQUEST = `0x${"77".repeat(32)}`;
-/** The same wallet on Base (the made-up chain stands for both). `S.status`, `S.inTx`: what Relay says of the payment. */
+/** The same wallet on Base (the made-up chain stands for both). `S.status`, `S.inTx`: what Relay says of the payment. `S.asked`: what the
+ *  site was asked for a price or a payment. `S.tired`: Relay has no time, for the site's address or for the visitor's either. */
 async function onBase() {
-  const C = await makeTrading(), S = { C, status: "waiting", inTx: undefined }, { originKey, RELAY_ORIGINS } = await app("lib/relayBuy.ts");
+  const C = await makeTrading(), S = { C, status: "waiting", inTx: undefined, asked: [], tired: false }, { originKey, RELAY_ORIGINS } = await app("lib/relayBuy.ts");
   S.from = RELAY_ORIGINS.find((o) => o.chainId === 8453 && o.symbol === "ETH");
   if (!wagmiConfig.chains[1]) wagmiConfig.chains.push({ ...wagmiConfig.chains[0], id: 8453, name: "Base", blockExplorers: { default: { url: "https://basescan.org" } } });
   wallet.chainId = 8453; wallet.hub = { conns: { evm: { address: ME, brand: "metamask" } } };
   C.line = (m, host, p) => S.line?.(m, host, p) ?? (m === "eth_chainId" ? { result: hx(wallet.chainId) } : undefined);
   const ink = globalThis.fetch;
   globalThis.fetch = async (u, i) => {
+    if (String(u).includes("//api.relay.link/")) return new Response("{}", { status: 429 });
     if (!String(u).includes("/api/relay")) return ink(u, i);
-    const q = JSON.parse(i.body), n = String(q.amountIn ?? 3n * 10n ** 14n); await pause(150);
-    return new Response(JSON.stringify(q.op === "chains" ? C.api["/api/relay"] : q.op === "status" ? { status: S.status, inTx: S.inTx } : { quote: { requestId: REQUEST, origin: S.from, destChainId: 57073, in: { amount: n, usd: 1 }, out: {}, fees: { relayerUsd: 0.01, gasUsd: 0, appUsd: 0 }, seconds: 2, recipient: ME, steps: { kind: "evm", chainId: 8453, approval: null, txs: [{ to: DEPOT, data: "0x", value: n, chainId: 8453 }] } } }), { headers: { "content-type": "application/json" } });
+    const q = JSON.parse(i.body), n = String(q.amountIn ?? 3n * 10n ** 14n), look = q.look === true; await pause(150);
+    if (q.op === "buy" || q.op === "bridge") { S.asked.push(q); if (S.tired && !look) return new Response(JSON.stringify({ error: "Relay is rate-limiting quotes right now - try again in a few seconds.", ask: { door: "quote", question: {} } }), { status: 429 }); }
+    return new Response(JSON.stringify(q.op === "chains" ? C.api["/api/relay"] : q.op === "status" ? { status: S.status, inTx: S.inTx } : { quote: { ...(look ? { look } : {}), requestId: look ? "" : REQUEST, origin: S.from, destChainId: 57073, in: { amount: n, usd: 1 }, out: S.out ?? {}, fees: { relayerUsd: S.fee ?? 0.01, gasUsd: 0, appUsd: 0 }, seconds: 2, recipient: ME, steps: { kind: "evm", chainId: 8453, approval: null, txs: look ? [] : [{ to: DEPOT, data: "0x", value: n, chainId: 8453 }] } } }), { headers: { "content-type": "application/json" } });
   };
   S.payments = () => { C.land(); return C.log.filter((l) => l.ok && low(l.to) === low(DEPOT)).length; };
   /** The box with an amount that is to be paid from Base. */
@@ -392,6 +445,33 @@ async function onBase() {
   S.box = async () => { const h = await ready(C, "1"); S.pick(h); await until(() => /Pay with ETH on Base/.test(words(go(h))) && !go(h).props.disabled, () => `the price there (${words(h).slice(-300)})`, 30_000); return h; };
   return S;
 }
+test("paid from Base: what a trade loses counts there too, and so does what the way over costs", async () => {
+  const S = await onBase(), h = await S.box(); assert.equal(note(h), ""); leave(h);
+  S.C.deep = 5n * E; const big = await S.box(); assert.equal(kind(big), "ask"); await tap(big); assert.match(words(go(big)), /^Buy anyway, lose about (19|20)%$/); assert.equal(S.payments(), 0); await pause(900); await tap(big); await until(() => S.payments(), "the payment", 20_000); leave(big);
+});
+test("paid from Base: a buy that would lose half or more is not paid for, and a way over that costs a third is asked about", async () => {
+  const S = await onBase(); S.C.deep = E / 2n; const h = await ready(S.C, "1"); S.pick(h); await until(() => words(go(h)) === "This buy is blocked", () => words(go(h)), 20_000); await pause(1_500); assert.ok(go(h).props.disabled); go(h).props.onClick({}); await pause(500); assert.equal(S.payments(), 0); leave(h);
+  S.C.deep = 1_000_000n * E; S.fee = 0.33; const dear = await S.box(); await until(() => kind(dear) === "ask", () => note(dear), 20_000); assert.match(note(dear), /Most of the difference is the cost of bringing the money over\.$/);
+});
+
+test("paid from Base: only a price is asked for while the page stands there, and the whole cost of the way over is named, not just the fees", async () => {
+  const S = await onBase(); S.out = { usd: 0.96 }; const h = await S.box(), cost = all(h).find((e) => e.props?.extras)?.props.extras;
+  assert.deepEqual(cost, [{ label: "Relay fee", text: "$0.04" }]); await pause(60_000 / 10); assert.ok(S.asked.length > 0 && S.asked.every((q) => q.look === true && !("maxIn" in q)), JSON.stringify(S.asked.map((q) => [q.look, q.maxIn])));
+  S.asked.length = 0; await tap(h); await until(() => S.payments(), "the payment", 20_000); const own = S.asked.filter((q) => !q.look); assert.equal(own.length, 1); assert.equal(own[0].amountIn, String(E)); assert.equal(own[0].maxIn, String((E * 1_005n) / 1_000n));
+});
+test("paid from Base while Relay has no time for anybody: the press waits and says so, and pays once Relay answers", async () => {
+  const S = await onBase(), h = await S.box(); S.tired = true; await tap(h); await until(() => words(go(h)) === "Relay is busy. Asking again…", () => words(go(h)), 20_000); assert.equal(S.payments(), 0); assert.equal(heard(h), "");
+  S.tired = false; await until(() => S.payments(), "the payment, without another press", 30_000); assert.equal(S.payments(), 1);
+});
+test("paid from Base, and Relay never finds the time: the box says whose fault it is and that nothing was sent, and the button is free again", async () => {
+  const S = await onBase(), h = await S.box(); S.tired = true; await tap(h); await until(() => heard(h), "a word", 90_000); assert.equal(heard(h), "Relay is busy just now. Nothing was sent. Try again in a minute."); assert.equal(S.asked.filter((q) => !q.look).length, 5);
+  await until(() => !go(h).props.disabled, "the button again", 20_000); assert.match(words(go(h)), /Pay with ETH on Base/); assert.equal(S.payments(), 0);
+});
+test("the ETH for a sale's network fee, from Base, while Relay is busy: it is waited for there as well", async () => {
+  const S = await onBase(), gas = (h) => all(h).find((e) => e.props?.["data-ink-bring-gas"] !== undefined), h = await draw("components/inkpad/InkGetEth.tsx", "InkNeedGas", { from: S.from, who: ME, onArrived: () => {} });
+  S.tired = true; gas(h).props.onClick(); await until(() => words(gas(h)) === "Relay is busy. Asking again…", () => words(gas(h)), 20_000); S.tired = false; await until(() => S.payments(), "the payment", 30_000); assert.equal(S.payments(), 1); assert.equal(heard(h), "");
+});
+
 const closed = () => new Error("The connection to the wallet was closed."), paidWords = (h) => words(all(h).find((e) => e.props?.["data-ink-paid"] !== undefined));
 
 test("the wallet pays on Base and answers with an error: the payment is looked for and found, and until then no second one is offered", async () => {

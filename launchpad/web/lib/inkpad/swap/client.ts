@@ -25,6 +25,7 @@ import { INKPAD } from "../site";
 import { checkingSent, tellPlan, whileSwitching, type Step } from "../tradeStep";
 import { askAt, firstNode } from "./ask";
 import { refusedByOwner } from "./box";
+import { covers, TooDear, weigh, type Beside, type Weighed } from "./loss";
 import { firstGood } from "./race";
 import { landed, moved, TRANSFER, TurnedBack, word } from "./receipt";
 import { callOf, feeOn, preludes, restOf, WETH, type Call, type Route } from "./route";
@@ -139,8 +140,9 @@ export class MaybeSent extends Error {
 }
 /** The visitor stopped waiting for the wallet. */
 export class Stopped extends Error { constructor() { super("Stopped."); this.name = "Stopped"; } }
-/** Pressed before the page had a figure for this amount, and it is one to look at first. Nothing was sent. */
-export class LookFirst extends Error { constructor() { super("Look at the figure first."); this.name = "LookFirst"; } }
+/** Pressed before the page had a figure for this amount, and it is one to look at first. Nothing was sent. `loss`: what it would
+ *  lose, when it is that much; the next press agrees to it. */
+export class LookFirst extends Error { loss?: Weighed; constructor(loss?: Weighed) { super("Look at the figure first."); this.name = "LookFirst"; this.loss = loss; } }
 
 export interface Press {
   side: Side; amount: bigint; routes: readonly Route[];
@@ -148,6 +150,8 @@ export interface Press {
   /** the last played trade the page has, and the answer it is still waiting for */ last?: Quote | null; coming?: Promise<Quote> | null;
   /** the least the page showed at the press; null: the end of a curve, which is worked out again */ seen?: bigint | null;
   /** the trade as it was played just now, before the wallet is asked: the page shows it. false: it has to be looked at first */ played?: (q: Quote) => boolean;
+  /** what the page knows of the token's real price, for the way this trade takes */ beside?: (q: Quote) => Beside;
+  /** what the visitor agreed to lose on exactly this trade, in hundredths of a percent (null: a loss that nobody can tell). undefined: nobody was asked */ agreed?: number | null;
   /** asked before every question to the wallet */ stopped?: () => boolean;
   /** the trade itself is on its way */ onSent?: (hash: Hex) => void;
 }
@@ -222,7 +226,11 @@ async function putThrough(p: Press, out: Step[]): Promise<Traded> {
   const had = fits(p.last) ? p.last : await p.coming?.catch(() => null);
   let q = fits(had) ? had : await quoteOf(p.routes, deal);
   if (q.lent) throw new Refused("", "short");
-  if (p.played && !p.played(q)) throw new LookFirst();
+  const shown = p.played ? p.played(q) : true;
+  // Whoever calls this: a buy that would lose half or more goes to no wallet, and nothing that loses a lot goes unasked (loss.ts)
+  const fairly = (x: Quote) => { const w = weigh(x, p.beside?.(x)); if (w.verdict === "stop") throw new TooDear(w); if (w.verdict === "ask" && !covers(p.agreed, w)) throw new LookFirst(w); };
+  fairly(q);
+  if (!shown) throw new LookFirst();
   // only a part of it can be bought (a pool's money ends, or a curve does before the page had a figure): the page shows how much now
   if (p.side === "buy" && q.used < p.amount && (q.route.via === "uni" || p.seen === undefined)) throw new PriceMoved();
   const seen = p.seen === undefined ? netMinOut(q.out, p.slippageBps(q)) : p.seen ?? undefined; // (what the page shows from here on binds as well)
@@ -241,7 +249,7 @@ async function putThrough(p: Press, out: Step[]): Promise<Traded> {
       if (n >= 6) throw new Error("Your wallet allowed less than this trade needs. Allow at least that amount, then try again.");
       await new Promise((r) => setTimeout(r, 400)); // (a node that is a moment behind)
     }
-    p.played?.(q);
+    p.played?.(q); fairly(q);
   }
   const minOut = heldFloor(q.out, netMinOut(q.out, p.slippageBps(q)), seen);
   const taxed = p.side === "buy" && q.route.via === "uni" && q.route.taxed;

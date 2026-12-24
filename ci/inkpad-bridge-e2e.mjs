@@ -99,10 +99,10 @@ export const SHIM = ({ me, rpcs, first }) => {
 };
 
 // ---- the bridges' servers ----------------------------------------------------------------------------------------------------
-/** How the bridges answer at the moment. Across: "good" | "busy" | "none". `rate`: what arrives of 100,000. `old`: seconds its
+/** How the bridges answer at the moment. Across: "good" | "busy" | "none"; Relay, which never has a route here: "busy" | "none". `rate`: what arrives of 100,000. `old`: seconds its
  *  quote is behind the chain (its contract takes an hour at the most). `spoil`: so many of its next answers would pay somebody
  *  else. `silent`: networks whose nodes know no receipt. */
-export const switches = () => ({ across: "good", rate: 99_940n, old: 0, spoil: 0, status: new Map(), statusDown: false, silent: new Set(), quotes: 0 });
+export const switches = () => ({ across: "good", relay: "busy", rate: 99_940n, old: 0, spoil: 0, status: new Map(), statusDown: false, silent: new Set(), quotes: 0 });
 
 const NATIVE_ARGS = parseAbiParameters("address spokePool, address depositor, bytes32 recipient, address inputToken, uint256 inputAmount, bytes32 outputToken, uint256 outputAmount, uint256 destinationChainId, bytes32 exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityParameter, bytes message");
 const DEPOSIT_ARGS = parseAbiParameters("bytes32 depositor, bytes32 recipient, bytes32 inputToken, bytes32 outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, bytes32 exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityParameter, bytes message");
@@ -137,7 +137,7 @@ export async function bridgeAnswer(S, url, clockOf) {
   }
   // (the two others never have a route here: the page must not need them, nor say a word about it)
   if (u.host === "li.quest") return { status: 404, body: { message: "No available quotes for the requested transfer", code: 1002 } };
-  if (u.host === "api.relay.link") return S.across === "none" ? { status: 400, body: { message: "no routes found", errorCode: "NO_SWAP_ROUTES_FOUND" } } : { status: 429, body: { message: "Too many requests" } };
+  if (u.host === "api.relay.link") return S.relay === "none" || S.across === "none" ? { status: 400, body: { message: "no routes found", errorCode: "NO_SWAP_ROUTES_FOUND" } } : { status: 429, body: { message: "Too many requests" } };
   return null;
 }
 
@@ -383,12 +383,12 @@ export async function steps({ p, S, rpc, connect, check, log, section, shot, spe
     await again("0.06");
     await says(/^Bridge 0\.06 ETH$/);
     await forget();
-    S.old = 18_000; // (five hours behind: Across's own contract refuses it)
+    S.old = 18_000; S.relay = "none"; // (five hours behind: Across's own contract refuses it; and nobody else has a route)
     const nonce = await count(BASE);
     await p.press(GO);
     const said = await waitFor(async () => { const t = await text(SAY); return /Nothing was sent/.test(t) ? t : null; }, 60_000, "the page to say so", state);
     check(said === "No bridge took it just now. Nothing was sent." && (await asked()).length === 0 && (await count(BASE)) === nonce, `A route that fails on the chain: the wallet is never asked ("${said}")`);
-    S.old = 0;
+    S.old = 0; S.relay = "busy";
     check((await says(/^Bridge 0\.06 ETH$/)).on, "A route that fails on the chain: the page is ready again");
   });
 
@@ -397,13 +397,13 @@ export async function steps({ p, S, rpc, connect, check, log, section, shot, spe
     await again("0.061");
     await says(/^Bridge 0\.061 ETH$/);
     await forget();
-    S.spoil = Infinity;
+    S.spoil = Infinity; S.relay = "none";
     await p.press(GO);
     const said = await waitFor(async () => { const t = await text(SAY); return /Nothing was sent/.test(t) ? t : null; }, 60_000, "the page to say so", state);
     check((await asked()).length === 0, `An answer for somebody else: the wallet never hears of it ("${said}")`);
     check((await text(GO)) === "Bridge 0.061 ETH", `An answer for somebody else: the good figure from before stays ("${await text(GO)}")`);
     // one of those among right ones: asked once more, and the right one is taken
-    S.spoil = 1;
+    S.spoil = 1; S.relay = "busy";
     await p.press(GO);
     await reaches(["sent", "crossing"]);
     const wrong = isExact(await asked(), { from: BASE, to: INK, amount, out: part(amount) });
@@ -430,6 +430,52 @@ export async function steps({ p, S, rpc, connect, check, log, section, shot, spe
     check(true, `Busy bridges: "${n.text}" heals by itself as well`);
     await p.type(AMOUNT, "5000");
     check(!(await says(/^Not enough ETH on Base$/)).on, "Busy bridges: more than the wallet holds is said, and cannot be pressed");
+  });
+
+  await section("Busy at the press", async () => {
+    const amount = parseEther("0.072");
+    await p.type(AMOUNT, "0.072");
+    await says(/^Bridge 0\.072 ETH$/);
+    await forget();
+    S.across = "busy";
+    await p.press(GO);
+    const b = await says(/^Waiting for the bridge$/), OUT = ".ib-say button, .ib-peek button", way = await waitFor(async () => (await text(OUT)) || null, 10_000, "a way out", state);
+    check(!b.on && way === "The bridge is busy. Asking again. Stop waiting" && !(await asked()).length, `Busy at the press: the page waits, says for what, and has a way out ("${b.text}", "${way}")`);
+    await shot?.("bridge-busy");
+    await p.press(OUT);
+    const free = await says(/^Bridge 0\.072 ETH$/, 10_000);
+    check(free.on && !(await asked()).length && !(await track()), "Busy at the press: \"Stop waiting\" gives the button back, and the wallet was asked for nothing");
+    await p.press(GO);
+    await says(/^Waiting for the bridge$/);
+    S.across = "good";
+    await reaches(["sent", "crossing"]);
+    const wrong = isExact(await asked(), { from: BASE, to: INK, amount, out: part(amount) });
+    check(!wrong, `Busy at the press: once a bridge answers it goes on by itself, asked once, for exactly 0.072 ETH${wrong ? ` (${wrong})` : ""}`);
+    await reaches("crossing");
+    await land(await last(BASE, amount));
+    await reaches("arrived");
+  });
+
+  await section("A transfer that loses money", async () => {
+    const LOST = "[data-ink-lost]", nonce = await count(BASE);
+    S.rate = 80_000n;
+    await again("0.073");
+    await says(/^Bridge 0\.073 ETH$/);
+    const note = await waitFor(() => p.peek(LOST), 20_000, "a word about it", state);
+    check(note.at["data-ink-lost"] === "ask" && /about 20%|You send \$[\d,.]+ and get about \$[\d,.]+ worth/.test(note.text), `A transfer that loses money: a fifth of it, and the page says so ("${note.text}")`);
+    await forget();
+    await p.press(GO);
+    const b = await says(/^Bridge anyway, lose about 20%$/);
+    check(b.on && !(await asked()).length && !(await track()), `A transfer that loses money: the first press only names it ("${b.text}")`);
+    await shot?.("bridge-loses");
+    S.rate = 40_000n;
+    await p.type(AMOUNT, "0.074");
+    const c = await says(/^This transfer is blocked$/);
+    check(!c.on && (await p.peek(LOST))?.at["data-ink-lost"] === "stop" && (await count(BASE)) === nonce, `A transfer that loses money: more than half of it, and there is nothing to press ("${await text(LOST)}")`);
+    S.rate = 99_940n;
+    await p.type(AMOUNT, "0.075");
+    await says(/^Bridge 0\.075 ETH$/);
+    check(!(await p.peek(LOST)), "A transfer that loses money: a good price says nothing of the kind");
   });
 
   await section("USDC", async () => {
@@ -519,7 +565,7 @@ export async function steps({ p, S, rpc, connect, check, log, section, shot, spe
     await p.press("[data-ink-bridge-past]");
     await waitFor(() => p.peek("[data-ink-bridge-history]"), 30_000, "the history");
     const rows = await p.run(() => [...document.querySelectorAll("[data-ink-bridge-history] [data-ink-bridge-row]")].map((e) => e.getAttribute("data-ink-bridge-row")));
-    check(rows.length === 10 && rows.filter((r) => r === "arrived").length === 9 && rows.includes("refunded"), `History: all ten transfers, nine arrived and one refunded (${rows.join(" ")})`);
+    check(rows.length === 11 && rows.filter((r) => r === "arrived").length === 10 && rows.includes("refunded"), `History: all eleven transfers, ten arrived and one refunded (${rows.join(" ")})`);
     check((await p.peek("[data-ink-bridge-past]")).at["aria-pressed"] === "true", "History: its button is lit");
     if (!(await p.peek("[data-ink-bridge-older] + *"))) await p.press("[data-ink-bridge-older]");
     await shot?.("bridge-history");
@@ -580,6 +626,8 @@ async function main() {
     await ctx.addInitScript(SHIM, { me, first: "0xdef1", rpcs: { "0xdef1": RPCS[INK], "0x2105": RPCS[BASE] } });
     const give = (route, status, body) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: typeof body === "string" ? body : JSON.stringify(body) }).catch(() => {});
     await ctx.route((u) => ["app.across.to", "li.quest", "api.relay.link"].includes(u.host), async (route) => { const a = await bridgeAnswer(S, route.request().url(), clockOf).catch((e) => ({ status: 500, body: { message: String(e.message) } })); return give(route, a.status, a.body); });
+    // (the site's own way to Relay, for a visitor whose address has had its share: it has none left either)
+    await ctx.route((u) => u.pathname.endsWith("/api/ink-bridge"), (route) => give(route, 200, { status: 429, body: null }));
     // (the wallet window asks for the balance of every token on Ink in one question: hundreds of contracts, which the copy of Ink would
     // have to fetch one by one. This wallet holds none of them)
     await ctx.route((u) => u.href.startsWith(RPCS[INK]), (route) => (/"method":"eth_call","params":\[\{"data":"0x6370a0823160e01b/.test((route.request().postData() ?? "").slice(0, 200)) ? give(route, 200, { jsonrpc: "2.0", id: JSON.parse(route.request().postData()).id, result: "0x" }) : route.fallback()));

@@ -16,7 +16,7 @@ import { readBack } from "@/lib/inkpad/swap/history";
 import { routeId, type Route } from "@/lib/inkpad/swap/route";
 import { together, type Market, type Row } from "@/lib/inkpad/swap/rows";
 import type { Trial } from "@/lib/inkpad/swap/tried";
-import { DEAR, works } from "@/lib/inkpad/swap/works";
+import { DEAR, fair } from "@/lib/inkpad/swap/works";
 import { saidOf, unCounted, volumesIn, withVolumes, type DexPair } from "@/lib/inkpad/terminal";
 import { ours, useInkLive } from "./useInkLive";
 
@@ -158,7 +158,7 @@ export function useInkTrials(m: TokenMarket | null): readonly Trial[] | null {
       // good one, there is a second look before another way is offered, and a dear one waits for all of those turns. (A token
       // that is paired with another token has one good way and a few that keep half of the money.)
       const enough = !due.length || (heard.length > 0 && missed >= 5);
-      if (enough || heard.some((x) => works(x) && (!due.includes(routes[0]) || (missed > 0 && x.back! >= DEAR)))) setGot({ id, trials: heard });
+      if (enough || heard.some((x) => fair(x) && (!due.includes(routes[0]) || (missed > 0 && x.back! >= DEAR)))) setGot({ id, trials: heard });
       missed = enough ? 0 : missed + 1;
       if (enough) due = routes;
       timer = window.setTimeout(() => void turn(), enough ? AGAIN_MS : Math.min(15_000, 600 * 2 ** missed));

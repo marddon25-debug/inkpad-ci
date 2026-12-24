@@ -3,6 +3,7 @@
 // corrected line cannot pay anybody twice. A "no" in the wallet ends the run; the rest waits for the next press.
 import type { Addr } from "./chains";
 import { sentOf, type Row } from "./list";
+import { lostPress, type Lost } from "./lost";
 import type { Outcome, Stage } from "./send";
 import { holding, type Sent } from "./sent";
 import type { Figures } from "./sign";
@@ -91,6 +92,8 @@ export interface ManyFacts {
   total: bigint; held: bigint | null; gas: bigint | null; gasHeld: bigint | null; native: boolean;
   coin: string; chain: string; gasCoin: string;
   halt: Halt | null;
+  /** the line that loses the most on the way (lost.ts), and whether the person has pressed once and read it */
+  lost?: Lost | null; sure?: boolean;
 }
 export type ManyAct = "connect" | "switch" | "go" | "new" | "anew" | "again" | "see" | "none";
 /** The one button of a list: always the next thing to do. */
@@ -109,9 +112,11 @@ export function manyStep(f: ManyFacts): { label: string; act: ManyAct; busy: boo
   if (f.held !== null && f.total > f.held) return say(`Not enough ${f.coin} on ${f.chain}`);
   if (f.gas !== null && (f.native ? f.held !== null && f.total + f.gas > f.held : f.gasHeld !== null && f.gasHeld < f.gas)) return say(f.native ? `Leave some ${f.gasCoin} for gas` : `No ${f.gasCoin} on ${f.chain} for gas`);
   if (!f.priced) return !f.stuck ? say("Finding the best route", "none", true) : f.stuck === "small" ? say("An amount is too small") : f.stuck === "large" ? say("An amount is too large") : say(f.stuck === "busy" ? "Bridges are busy. Try again" : "No route now. Try again", "again");
+  if (f.lost?.verdict === "stop") return say("This list is blocked");
   if (!f.onChain) return say(`Switch to ${f.chain}`, "switch");
   if (f.looking) return say("Checking the wallets", "none", true);
   if (f.tick) return say("Tick the box first");
+  if (f.sure && f.lost?.verdict === "ask") return say(lostPress(f.lost, "Send"), "go");
   if (f.halt?.why === "worse") return say("Go on at the new price", "go");
   return say(f.again ? `Only the ${f.left} left` : f.left < f.rows ? `Go on with ${f.left} left` : f.rows === 1 ? "Send to 1 wallet" : `Send to ${f.rows} wallets`, "go");
 }

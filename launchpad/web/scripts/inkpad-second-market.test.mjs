@@ -550,6 +550,23 @@ test("the page of WETH says what it is", async () => {
   assert.match(X.text(h), /This is ETH in its token form\./); assert.ok(!/no token/i.test(X.text(h))); assert.deepEqual(I.asked.map((q) => `${q.host}${q.path} ${q.method ?? ""}`), []); X.leave(h);
 });
 
+test("a token whose pools here keep most of every trade: buying is off, with what the test lost and where it is really traded, and what somebody holds can still be sold", async () => {
+  const drawn = async (t, back, main) => { // `back`: what each of its ways leaves of the money; `main`: whether the first of them is its main pool
+    ink(); await skip(3_600_000); const real = pool({ token: token(t, "TRAP") }), mine = back.map((_, i) => pool({ token: t, fee: 850_000 + i, spacing: 8_500 })), way = (p) => ({ via: "uni", token: t, hops: [{ v: 4, key: { currency0: p.a, currency1: p.b, fee: p.fee, tickSpacing: p.spacing, hooks: p.hooks } }] });
+    const m = pageOf(main ? mine[0] : real); m.markets[0].place = main ? "Uniswap v4" : "Calamari"; m.ways = mine.map(way);
+    routes({ [t]: () => json({ ...m, at: Date.now(), row: packed(listed(t))[0] }) });
+    globalThis.__testWays = async (all) => all.map((route) => ({ route, buys: true, back: back[mine.findIndex((p) => p.fee === route.hops[0].key.fee)], no: "" }));
+    const h = await X.draw("components/inkpad/InkAnyToken.tsx", "InkAnyToken", { address: t }), box = () => X.all(h).find((e) => e.props?.ways !== undefined && e.props?.stirBps !== undefined)?.props;
+    await until(() => box()?.ways, () => `the test trades: ${X.text(h).slice(0, 200)}`, 30_000); const b = box(), said = X.text(h); X.leave(h);
+    return { off: b.closed, fees: b.ways.map((w) => w.hops[0].key.fee - 850_000), main: b.main, back: b.back(b.ways[0]), said };
+  };
+  let r = await drawn(addr(0xe7), [0.0223, 0.0113], false);
+  assert.equal(r.off, "A test buy and the sale right after it lost 98% of the money, so buying is off here. It is traded on Calamari, which this page cannot reach."); assert.deepEqual(r.fees, [0, 1], "the way out stays, for a sale"); assert.equal(r.main.place, "Calamari"); assert.equal(r.back, 0.0223); assert.doesNotMatch(r.said, /That is what a buy and a sale/);
+  r = await drawn(addr(0xe8), [0.001], true); assert.equal(r.off, "A test buy and the sale right after it lost more than 99% of the money, so buying is off here.", "its main pool is this very one: there is no better place to name");
+  // a good pool beside a bad one: the good one alone is offered
+  r = await drawn(addr(0xe9), [0.0223, 0.97], false); assert.equal(r.off, ""); assert.deepEqual(r.fees, [1]);
+});
+
 test("small amounts stand in the list of trades as they are, not as 0", async () => {
   const row = (tokens) => ({ key: String(tokens), time: 1, side: "buy", tokens, base: 0.1, trader: addr(1), txHash: "0x1" }), h = await X.draw("components/inkpad/InkTape.tsx", "InkTape", { rows: [0.004442, 0.0000071, 3.14159, 1_234_567].map(row), symbol: "kBTC", worth: () => "$300", txUrl: () => null, whoUrl: () => null });
   assert.deepEqual(X.all(h).filter((e) => e.type === "td" && e.props["data-c"] === "amount").map((e) => X.text(e)), ["0.004442 kBTC", "0.0\u208571 kBTC", "3.14 kBTC", "1.23M kBTC"]); X.leave(h);

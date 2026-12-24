@@ -15,7 +15,7 @@ import { holding, settled, type Sent } from "./sent";
 import type { Figures } from "./sign";
 import { worth as dollars, type Prices } from "./show";
 import { Book } from "./store";
-import { keyOf, type Ask, type Route } from "./types";
+import { keyOf, type Ask, type Offer } from "./types";
 import * as wallet from "./wallet";
 
 const here = typeof window !== "undefined";
@@ -36,8 +36,8 @@ export async function readGas(chainId: number): Promise<bigint | null> {
   return price ?? m?.price ?? null;
 }
 /** What a route takes in gas, in the chain's own coin; null = the price of gas is not known. */
-export const gasOf = (a: Ask, r: Route | null): bigint | null => { const c = chainOf(a.from), g = market.gas.get(a.from); return c && g ? (r?.gas ?? c.gasUnits) * g.price : null; };
-export function gasUsd(a: Ask, r: Route | null): number | null {
+export const gasOf = (a: Ask, r: Offer | null): bigint | null => { const c = chainOf(a.from), g = market.gas.get(a.from); return !c || !g ? null : r?.gas ? r.gas * g.price : r?.fuel ?? c.gasUnits * g.price; };
+export function gasUsd(a: Ask, r: Offer | null): number | null {
   const c = chainOf(a.from), g = gasOf(a, r), one = c && (c.gas === "ETH" ? market.prices.ETH : market.prices[c.gas]);
   return g === null || !one ? null : (Number(g) / 1e18) * one;
 }
@@ -115,7 +115,7 @@ export async function send(a: Ask, shown: Figures, p: Press): Promise<Outcome> {
     return await press(a, shown, {
       now: () => performance.now(), time: () => Date.now(), id, tab, key: p.key, say: p.say,
       ahead: (x) => { const v = quotes.get(); wallet.lookAhead(x, v.key === keyOf(x) ? v.best?.spender ?? null : null); },
-      fresh: (x, skip, good) => quotes.fresh(x, skip, good), allowance: wallet.mayTake, approve: (x, spender, ask) => wallet.approve(x, spender, p.total && p.total > x.amount ? p.total : x.amount, ask),
+      fresh: (x, skip, good, w) => quotes.fresh(x, skip, good, { ...w, still: () => gone === mine && w.still() }), allowance: wallet.mayTake, approve: (x, spender, ask) => wallet.approve(x, spender, p.total && p.total > x.amount ? p.total : x.amount, ask),
       trial: (x, r) => wallet.tryOut(x, r, p.agreed), open: wallet.openWallet, isNo, notSent,
       // (a list has a rule of its own: whoever it has paid, with whatever amount, is not paid by it again)
       held: (x) => { book.pull(); return gone !== mine || !!holding(book.all(), x) || !!p.list && !!sentOf(book.all(), p.list.group, x); },

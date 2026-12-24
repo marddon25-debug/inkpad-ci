@@ -11,7 +11,7 @@
 //     needs one more press;
 //   - a route that refuses on the way is left out and the next one is taken, by the same rules.
 import { coinOf } from "./chains";
-import type { Ask, By, Route } from "./types";
+import type { Ask, By, Offer, Route } from "./types";
 
 /** An answer older than this is asked for again before the wallet opens. */
 export const FRESH_MS = 20_000;
@@ -59,10 +59,10 @@ export const isWorse = (r: Figures, shown: Figures): boolean => r.out < floorOf(
 export const lessSure = (r: Figures, shown: Figures): boolean => isWorse(r, shown) && r.out >= floorOf(shown.out, shown.give);
 
 /** A press that came back because less arrives than the page said. */
-export interface Worse { key: string; route: Route; /** the best one on the page at that moment */ seen: Route | null; /** what the person agreed to */ was: Figures }
+export interface Worse { key: string; route: Offer; /** the best one on the page at that moment */ seen: Offer | null; /** what the person agreed to */ was: Figures }
 /** The route the page stands on, and, while it is worse than what the person agreed to, what that was: the button names the new
  *  figure until it is agreed to (by the next press) or the bridges are as good as before. */
-export function standing(w: Worse | null, key: string, best: Route | null): { route: Route | null; was: Figures | null } {
+export function standing(w: Worse | null, key: string, best: Offer | null): { route: Offer | null; was: Figures | null } {
   if (!w || w.key !== key) return { route: best, was: null };
   const route = w.seen === best ? w.route : best;
   return { route, was: route && isWorse(route, w.was) ? w.was : null };

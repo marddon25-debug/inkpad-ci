@@ -52,15 +52,17 @@ const numberOf = (order) => hashStruct({ types: ORDER, primaryType: "Order", dat
 const callOf = (t) => { const d = t.data.slice(2), n = d.length / 2; return `0x${word(t.to)}${word(96)}${word(t.value)}${word(32)}${word(n)}${d.padEnd(Math.ceil(n / 32) * 64, "0")}`; };
 
 /** How it answers at the moment. `dear`: what it takes for 100,000 delivered. `spoil`: what is wrong with its answers. `asked`: the
- *  orders it has named, by number. `status`: what became of them. */
-export const relayState = () => ({ dear: 102_000n, spoil: null, quotes: 0, asked: new Map(), status: new Map(), salt: 0 });
-/** Its answer to a question for a price (EXACT_OUTPUT: so much is to arrive, and `txs` are to run there with it). */
-export function relayAnswer(R, q) {
-  R.quotes++;
-  const from = Number(q.originChainId), to = Number(q.destinationChainId), native = q.originCurrency === ZERO, out = BigInt(q.amount), bad = (what) => R.spoil === what;
-  if (!NAME[from] || !NAME[to] || q.tradeType !== "EXACT_OUTPUT") return { status: 400, body: { message: "no routes found", errorCode: "NO_SWAP_ROUTES_FOUND" } };
+ *  orders it has named, by number. `status`: what became of them. `tired`: whose address has had its share of quotes, the site's
+ *  and the visitor's own (its prices have no such end). `price`: the last price it gave. `told`: who asked it for what. */
+export const relayState = () => ({ dear: 102_000n, spoil: null, quotes: 0, prices: 0, asked: new Map(), status: new Map(), salt: 0, tired: { site: false, page: false }, price: null, told: [] });
+/** Its answer to a question (EXACT_OUTPUT: so much is to arrive, and `txs` are to run there with it; EXACT_INPUT: so much is paid).
+ *  `look`: only the figures were asked for, no order. */
+export function relayAnswer(R, q, look = false) {
+  if (look) R.prices++; else R.quotes++;
+  const from = Number(q.originChainId), to = Number(q.destinationChainId), native = q.originCurrency === ZERO, gives = q.tradeType === "EXACT_INPUT", out = gives ? (BigInt(q.amount) * 100_000n) / R.dear : BigInt(q.amount), least = gives ? out - out / 500n : out, bad = (what) => R.spoil === what;
+  if (!NAME[from] || !NAME[to] || !(gives ? native : q.tradeType === "EXACT_OUTPUT")) return { status: 400, body: { message: "no routes found", errorCode: "NO_SWAP_ROUTES_FOUND" } };
   // ($3,000 for an ETH, where it is paid in dollars of six digits)
-  const paid = native ? (out * R.dear) / 100_000n : (out * R.dear * 3_000n) / (100_000n * 10n ** 12n) + 1n, till = Math.floor(Date.now() / 1000) + 7 * 86_400, extraData = padHex(ROUTER, { size: 32 });
+  const paid = gives ? BigInt(q.amount) : native ? (out * R.dear) / 100_000n : (out * R.dear * 3_000n) / (100_000n * 10n ** 12n) + 1n, till = Math.floor(Date.now() / 1000) + 7 * 86_400, extraData = padHex(ROUTER, { size: 32 });
   const txs = (q.txs ?? []).map((t, i, l) => (bad("buyer") && i === l.length - 1 ? { ...t, to: same(t.to, q.recipient) ? STRANGER : t.to, data: t.data.toLowerCase().replaceAll(q.recipient.slice(2).toLowerCase(), STRANGER.slice(2).toLowerCase()) } : t));
   const order = {
     version: "v1", solverChainId: "base", solver: SOLVER, salt: keccak256(numberToHex(++R.salt, { size: 32 })),
@@ -69,34 +71,42 @@ export function relayAnswer(R, q) {
       refunds: [{ chainId: NAME[from], recipient: bad("refund") ? STRANGER : q.user, currency: q.originCurrency, minimumAmount: "0", deadline: till, extraData }, { chainId: NAME[to], recipient: q.recipient, currency: q.destinationCurrency, minimumAmount: "0", deadline: till, extraData }],
     }],
     // (with calls to run Relay's own router is paid, without them the receiver)
-    output: { chainId: NAME[to], payments: [{ recipient: bad("receiver") ? STRANGER : txs.length ? ROUTER : q.recipient, currency: q.destinationCurrency, minimumAmount: String(out), expectedAmount: String(out) }], calls: txs.map(callOf), deadline: till, extraData },
+    output: { chainId: NAME[to], payments: [{ recipient: bad("receiver") ? STRANGER : txs.length ? ROUTER : q.recipient, currency: q.destinationCurrency, minimumAmount: String(least), expectedAmount: String(out) }], calls: txs.map(callOf), deadline: till, extraData },
     fees: [],
   };
   const id = numberOf(order), named = bad("number") ? keccak256(id) : id;
   const pays = { from: q.user, to: bad("contract") ? STRANGER : DEPOSITORY, value: native ? String(bad("amount") ? paid * 2n : paid) : "0", chainId: from, data: native ? `0x49290c1c${word(q.user)}${named.slice(2)}` : `0xe8017952${word(q.user)}${word(q.originCurrency)}${word(paid)}${named.slice(2)}` };
   const step = (name, data) => ({ id: name, kind: "transaction", requestId: id, items: [{ status: "incomplete", data }] });
   const steps = [...(native ? [] : [step("approve", { from: q.user, to: q.originCurrency, value: "0", chainId: from, data: `0x095ea7b3${word(DEPOSITORY)}${word(paid)}` })]), step("deposit", pays)];
-  if (!R.spoil) R.asked.set(id, { ...q, paid, out });
+  if (look) R.price = { ...q, paid, out }; else if (!R.spoil) R.asked.set(id, { ...q, paid, out });
   const usd = (wei) => String((Number(wei) / 1e18) * 3_000), coin = (chainId, address, usdc) => ({ chainId, address, symbol: usdc ? "USDC" : "ETH", decimals: usdc ? 6 : 18 });
   return { status: 200, body: {
-    steps, protocol: { v2: { orderId: id, orderData: order } },
+    ...(look ? {} : { steps, protocol: { v2: { orderId: id, orderData: order } } }),
     fees: { gas: { amount: "218155148919", amountUsd: "0.0003" }, relayer: { amount: "0", amountUsd: "0.02" }, app: { amount: "0", amountUsd: "0" } },
     details: {
       recipient: q.recipient, timeEstimate: 1, currencyIn: { currency: coin(from, q.originCurrency, !native), amount: String(paid), amountUsd: usd((out * R.dear) / 100_000n), minimumAmount: String(paid) },
-      currencyOut: { currency: coin(to, q.destinationCurrency), amount: String(out), amountUsd: usd(out), minimumAmount: String(out) },
+      currencyOut: { currency: coin(to, q.destinationCurrency), amount: String(out), amountUsd: usd(out), minimumAmount: String(least) },
     },
   } };
 }
+/** Relay's server. `who` asks: "site" (the site's own server) or "page" (a visitor's browser). */
+export function relaySays(R, who, url, text) {
+  const u = new URL(url, "http://relay");
+  try {
+    if (u.pathname === "/chains") return { status: 200, body: { chains: CHAINS } };
+    if (u.pathname === "/quote" || u.pathname === "/price") {
+      const look = u.pathname === "/price"; R.told.push(`${who} ${u.pathname.slice(1)}`);
+      return !look && R.tired[who] ? { status: 429, body: { message: "Too many requests", errorCode: "RATE_LIMITED" } } : relayAnswer(R, JSON.parse(text), look);
+    }
+    if (u.pathname.startsWith("/intents/status")) { const id = String(u.searchParams.get("requestId")).toLowerCase(); return { status: 200, body: R.status.get(id) ?? { status: R.asked.has(id) ? "waiting" : "unknown" } }; }
+    return { status: 404, body: { message: "Not found" } };
+  } catch (e) { return { status: 500, body: { message: String(e?.message ?? e) } }; }
+}
 export const relayServer = (R) => http.createServer(async (req, res) => {
-  const u = new URL(req.url, "http://relay"), say = (status, body) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
   let text = "";
   for await (const c of req) text += c;
-  try {
-    if (u.pathname === "/chains") return say(200, { chains: CHAINS });
-    if (u.pathname === "/quote") { const a = relayAnswer(R, JSON.parse(text)); return say(a.status, a.body); }
-    if (u.pathname.startsWith("/intents/status")) { const id = String(u.searchParams.get("requestId")).toLowerCase(); return say(200, R.status.get(id) ?? { status: R.asked.has(id) ? "waiting" : "unknown" }); }
-    return say(404, { message: "Not found" });
-  } catch (e) { return say(500, { message: String(e?.message ?? e) }); }
+  const a = relaySays(R, "site", req.url, text);
+  res.writeHead(a.status, { "content-type": "application/json" }); res.end(JSON.stringify(a.body));
 });
 
 const COIN = parseAbi(["function balanceOf(address) view returns (uint256)", "function allowance(address, address) view returns (uint256)"]);
@@ -139,8 +149,9 @@ async function main() {
   await new Promise((ok, no) => { relay.once("error", no); relay.listen(Number(new URL(process.env.RELAY_STAND_IN || "http://127.0.0.1:3199").port), "127.0.0.1", ok); });
   /** What Relay does once it has seen a payment: the order's calls on Ink, all in one transaction of its own. */
   const deliver = async (id, hash) => {
-    const q = R.asked.get(id), calls = (q.txs?.length ? q.txs : [{ to: q.recipient, value: String(q.out), data: "0x" }]).map((t) => ({ target: t.to, allowFailure: false, value: BigInt(t.value), callData: t.data }));
-    const tx = await rpc(INK, "eth_sendTransaction", [{ from: CARRIER, to: MULTICALL, gas: "0x7a1200", value: numberToHex(calls.reduce((n, c) => n + c.value, 0n)), data: encodeFunctionData({ abi: RUN, functionName: "aggregate3Value", args: [calls] }) }]);
+    const q = R.asked.get(id), calls = (q.txs ?? []).map((t) => ({ target: t.to, allowFailure: false, value: BigInt(t.value), callData: t.data }));
+    // (money alone it sends straight to the recipient)
+    const tx = await rpc(INK, "eth_sendTransaction", [calls.length ? { from: CARRIER, to: MULTICALL, gas: "0x7a1200", value: numberToHex(calls.reduce((n, c) => n + c.value, 0n)), data: encodeFunctionData({ abi: RUN, functionName: "aggregate3Value", args: [calls] }) } : { from: CARRIER, to: q.recipient, value: numberToHex(q.out) }]);
     const r = await waitFor(() => rpc(INK, "eth_getTransactionReceipt", [tx]), 30_000, "Relay's transaction on Ink");
     if (r.status !== "0x1") throw new Error(`the order's calls failed on Ink (${tx})`);
     R.status.set(id, { status: "success", inTxHashes: [hash], txHashes: [tx] });
@@ -161,6 +172,9 @@ async function main() {
     const ctx = await browser.newContext({ serviceWorkers: "block", ...opts });
     await ctx.addInitScript(SHIM, { me, first: "0x2105", rpcs: { "0xdef1": RPCS[INK], "0x2105": RPCS[BASE] } });
     const give = (route, status, body) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: typeof body === "string" ? body : JSON.stringify(body) }).catch(() => {});
+    // (Relay as this browser reaches it by itself; the two other bridges never have a route here)
+    await ctx.route((u) => u.host === "api.relay.link", (route) => { const a = relaySays(R, "page", route.request().url(), route.request().postData() ?? ""); return give(route, a.status, a.body); });
+    await ctx.route((u) => ["app.across.to", "li.quest"].includes(u.host), (route) => give(route, 400, { type: "AcrossApiError", code: "ROUTE_NOT_ENABLED", message: "No available quotes for the requested transfer" }));
     // (the one question about every balance on Ink: hundreds of contracts a fork would have to fetch one by one)
     await ctx.route((u) => u.href.startsWith(RPCS[INK]), (route) => (/"method":"eth_call","params":\[\{"data":"0x6370a0823160e01b/.test((route.request().postData() ?? "").slice(0, 200)) ? give(route, 200, { jsonrpc: "2.0", id: JSON.parse(route.request().postData()).id, result: "0x" }) : route.fallback()));
     await ctx.route((u) => nodeOf(u.host) !== null, async (route) => {
@@ -224,7 +238,7 @@ async function main() {
     try { await fn(); } catch (e) {
       check(false, `${name}: ${String(e?.message ?? e).split("\n")[0].slice(0, 700)}`);
       await who.shot(`fail-paid-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`);
-      R.spoil = null; R.dear = 102_000n;
+      R.spoil = null; R.dear = 102_000n; R.tired = { site: false, page: false };
     }
   };
 
@@ -241,8 +255,9 @@ async function main() {
     await h.ready();
     speed("paid from Base: chosen to a price", Date.now() - t0);
     await page.getByRole("button", { name: "Fee breakdown" }).click();
-    const all = (await page.locator("[data-fee-breakdown]").innerText()).replace(/\s+/g, " "), charged = Number(/Charged on Base ([\d.]+) ETH/.exec(all)?.[1]), q = [...R.asked.values()].at(-1);
-    check(Math.abs(charged - Number(formatEther(q.paid))) < 0.00006 && /For your network fees on Ink 0\.0003 ETH/.test(all) && /Relay fee/.test(all), `Offered: it says what is charged on Base, Relay's fee, and what comes along for the network's fee (${all.slice(0, 260)})`);
+    const all = (await page.locator("[data-fee-breakdown]").innerText()).replace(/\s+/g, " "), charged = Number(/Charged on Base ([\d.]+) ETH/.exec(all)?.[1]), q = R.price, whole = (Number(formatEther(q.paid - q.out)) * 3_000), named = Number(/Relay fee \$([\d.]+)/.exec(all)?.[1]);
+    check(Math.abs(charged - Number(formatEther(q.paid))) < 0.00006 && /For your network fees on Ink 0\.0003 ETH/.test(all) && Math.abs(named - whole) < 0.011, `Offered: it says what is charged on Base, all that Relay keeps of it ($${whole.toFixed(2)}), and what comes along for the network's fee (${all.slice(0, 260)})`);
+    check(R.quotes === 0 && R.told.length > 0, `Offered: only Relay's price was asked for, the scarce question is kept for the press (${R.told.join(", ")})`);
     await page.keyboard.press("Escape");
     check((await h.asked()).length === 0, "Offered: the wallet was asked for nothing yet");
     await h.shot("paid-offered");
@@ -323,22 +338,91 @@ async function main() {
   await section("An order that is not what was asked for", async () => {
     let n = 0;
     for (const [spoil, what] of [["receiver", "pays somebody else on Ink"], ["buyer", "buys for somebody else"], ["number", "is not the one the payment names"], ["refund", "would pay a refund to somebody else"], ["amount", "takes more than it says"], ["contract", "is paid to a contract that is not Relay's"]]) {
+      // (the price on the page is a good one, the order that would be signed is another)
+      await h.type(`0.002${++n + 1}`);
+      await h.ready();
+      await waitFor(async () => !/didn't check out/.test(await h.page()), 30_000, "the words about the one before to go", h.state);
       await h.forget();
       R.spoil = spoil;
-      await h.type(`0.002${++n + 1}`);
-      const said = await waitFor(async () => /the (?:Relay|swap) route didn't check out \([^)]*\)[^.]*sent/.exec(await h.words())?.[0], 60_000, "the page to refuse it", h.state);
-      check(!(await h.go.isEnabled()) && (await h.asked()).length === 0, `An order that is not what was asked for: one that ${what} is refused before the wallet hears of it ("${said}")`);
+      await h.go.click();
+      const said = await h.hears(/the (?:Relay|swap) route didn't check out \([^)]*\)[^.]*sent/);
+      check((await h.asked()).length === 0 && (await h.line()) === "", `An order that is not what was asked for: one that ${what} is refused before the wallet hears of it ("${said}")`);
       R.spoil = null;
     }
-    // the same at the last moment: the price on the page was a good one, the order that is signed is another
-    await h.type("0.0029");
+  });
+
+  await section("Relay has no time for the site", async () => {
+    // the site's address has had its share of quotes: the visitor's own browser asks, and the site checks what it brings
+    await h.type("0.0033");
+    await h.ready();
+    await waitFor(async () => !/didn't check out/.test(await h.page()), 30_000, "the words about the one before to go", h.state);
+    await h.forget();
+    R.tired.site = true; R.told.length = 0;
+    const place = await count(BASE, WHO), had = await coins(INK, POOL_TOKEN, WHO);
+    await h.go.click();
+    const [x] = await h.wallet(), { id, q, wrong } = payment(x, WHO), quoted = R.told.filter((t) => /quote/.test(t));
+    check(!wrong && quoted.at(-1) === "page quote" && quoted.filter((t) => t === "page quote").length === 1, `Relay has no time for the site: this browser asks it once, and the wallet is asked for exactly the order that was checked (${quoted.join(", ")})${wrong ? ` (${wrong})` : ""}`);
+    await waitFor(async () => /^Paid on Base\./.test(await h.line()), 60_000, "the page to say that it is paid", h.state);
+    await deliver(id, await paidBy(WHO, place));
+    await h.hears(/Bought \S+ . confirmed/, 30_000);
+    const got = (await coins(INK, POOL_TOKEN, WHO)) - had, want = promised(q);
+    check(same(want.who, WHO) && want.least > 0n && got >= want.least, `Relay has no time for the site: the tokens are in the wallet (${formatEther(got)} of at least ${formatEther(want.least)})`);
+    // and a wrong order is refused on this way too
+    await waitFor(async () => (await h.line()) === "", 20_000, "the line to go", h.state);
+    await h.type("0.0034");
     await h.ready();
     await h.forget();
     R.spoil = "buyer";
     await h.go.click();
-    const said = await h.hears(/the (?:Relay|swap) route didn't check out/);
-    check((await h.asked()).length === 0 && (await h.line()) === "", `An order that is not what was asked for: also when only the last answer before the wallet is a wrong one ("${said}")`);
+    const no = await h.hears(/the (?:Relay|swap) route didn't check out/);
+    check((await h.asked()).length === 0, `Relay has no time for the site: an answer that the browser brings is checked like any other ("${no}")`);
     R.spoil = null;
+    // nobody has time: the press waits and says so, and goes on by itself
+    await h.type("0.0035");
+    await h.ready();
+    await h.forget();
+    R.tired.page = true;
+    await page.evaluate(() => { window.__inkRejectAt = [1]; });
+    await h.go.click();
+    const wait = await h.says(/^Relay is busy\. Asking again…$/);
+    check((await h.asked()).length === 0, `Relay has no time for anybody: the box waits and says so ("${wait}")`);
+    await h.shot("paid-busy");
+    R.tired.page = false;
+    await h.wallet();
+    check(!payment((await h.asked())[0], WHO).wrong, "Relay has no time for anybody: once it answers the wallet is asked, without another press");
+    await h.hears(/Cancelled in your wallet\. Nothing was sent\./);
+    R.tired.site = false;
+  });
+
+  await section("The bridge, where only Relay has a way", async () => {
+    const GO = "[data-ink-bridge-go]", see = async (sel) => ((await page.locator(sel).count()) ? (await page.locator(sel).first().innerText().catch(() => "")).replace(/\s+/g, " ").trim() : ""), says = (re, ms = 60_000) => waitFor(async () => { const t = await see(GO); return re.test(t) ? t : null; }, ms, `the bridge's button to say ${re}`, async () => `it says "${await see(GO)}", under it "${await see(".ib-say")}"`);
+    const track = async () => ((await page.locator("[data-ink-bridge-track]").count()) ? page.locator("[data-ink-bridge-track]").first().getAttribute("data-ink-bridge-track") : null), type = async (v) => { await page.locator("[data-ink-bridge-amount]").first().click(); await page.keyboard.press("ControlOrMeta+A"); await page.keyboard.press("Delete"); await page.keyboard.type(v, { delay: 15 }); };
+    await page.goto(`${SITE}/ink/bridge?from=8453:ETH&to=57073:ETH`, { waitUntil: "domcontentloaded" });
+    await h.alive("[data-ink-bridge] button");
+    R.told.length = 0; R.tired = { site: false, page: true }; // (this visitor has asked too often; the site's own address has not)
+    const amount = parseEther("0.05");
+    await type("0.05");
+    await says(/^Bridge 0\.05 ETH$/, 90_000);
+    await pause(14_000);
+    check((await see(GO)) === "Bridge 0.05 ETH" && R.told.length >= 2 && R.told.every((t) => t === "page price"), `The bridge, where only Relay has a way: its figure stands there by the price alone (${R.told.join(", ")})`);
+    await h.shot("bridge-relay-ready");
+    await h.forget();
+    const place = await count(BASE, WHO), before = await eth(BASE, DEPOSITORY), had = await eth(INK, WHO);
+    await page.locator(GO).first().click();
+    const [x] = await waitFor(async () => { const a = await h.asked(); return a.length ? a : null; }, 90_000, "the wallet to be asked", async () => see(GO)), { id, q, wrong } = payment(x, WHO), quoted = R.told.filter((t) => /quote/.test(t));
+    // (after a refusal the site leaves Relay alone for twenty seconds: then the page asks a few times)
+    check(!wrong && q.paid === amount && quoted[0] === "page quote" && quoted.at(-1) === "site quote" && quoted.filter((t) => t === "site quote").length === 1, `The bridge, where only Relay has a way: this browser is turned away, the site asks for it, and the wallet is asked for exactly 0.05 ETH, for the order that was checked (${quoted.join(", ")})${wrong ? ` (${wrong})` : ""}`);
+    await waitFor(async () => (await track()) === "crossing", 60_000, "it to be on its way", async () => String(await track()));
+    const hash = await paidBy(WHO, place);
+    check(!!hash && (await count(BASE, WHO)) === place + 1 && (await eth(BASE, DEPOSITORY)) === before + amount && (await h.asked()).length === 1, "The bridge, where only Relay has a way: one confirmation, one transaction, and Relay's contract holds the money");
+    await deliver(id, hash);
+    await waitFor(async () => (await track()) === "arrived", 90_000, "it to arrive", async () => String(await track()));
+    check((await eth(INK, WHO)) === had + q.out, `The bridge, where only Relay has a way: "Arrived" after ${formatEther(q.out)} ETH came in on Ink`);
+    await h.shot("bridge-relay-arrived");
+    R.tired = { site: false, page: false };
+    await h.open(POOL_TOKEN);
+    await waitFor(() => h.go.count(), 60_000, "the wallet to be back on the token's page");
+    await h.from(ZERO);
   });
 
   await section("An answer that is lost, and a refund", async () => {
@@ -460,7 +544,7 @@ async function main() {
   }, k);
 
   check(errors.length === 0, `No page errors${errors.length ? ` (${[...new Set(errors)].slice(0, 5).join(" | ").slice(0, 600)})` : ""}`);
-  log(`NOTE Relay was asked for ${R.quotes} prices`);
+  log(`NOTE Relay was asked for ${R.prices} prices and ${R.quotes} quotes`);
   await browser.close();
   relay.close();
   for (const chain of [INK, BASE]) for (const a of [WHO, PHONE, CARRIER]) await rpc(chain, "anvil_stopImpersonatingAccount", [a]).catch(() => {});

@@ -1,6 +1,9 @@
-// Relay, asked straight from the visitor's browser: no key, no fee of ours. (The site's own server also asks Relay, but does
-// not hand on the order itself, and without the order nobody can tell who would be paid.) Relay ends questions without a key
-// on 2027-02-23: from then on it simply has no answer here, and the other bridges carry on.
+// Relay, asked straight from the visitor's browser: no key, no fee of ours. Relay ends questions without a key on 2027-02-23:
+// from then on it simply has no answer here, and the other bridges carry on.
+//
+// Two questions. "/price" says what would arrive, as often as a page wants to know: it is what stands on the page. "/quote"
+// says the same with the transaction in it, but since 2026-12-11 only about five times a minute for one address: it is kept
+// for the press of the button. (Both gave the same figures to the last digit, 2026-12-24.)
 //
 // Its deposit carries nothing but a number, and that number is the hash of the whole order: who gets what, how much at least,
 // on which chain. So the order is hashed again here and must give the number in the transaction. (The hashing is the one of
@@ -9,7 +12,7 @@ import { decodeAbiParameters, hashStruct, parseAbiParameters } from "viem";
 import { b58decode } from "@/lib/otc/b58";
 import { chainOf, isNative, NOBODY, sameAddr } from "./chains";
 import { isAddr, isBusy, isHash, isHex, num, obj, refuse, units } from "./read";
-import { keyOf, type Ask, type Hex, type Refusal, type Route } from "./types";
+import { keyOf, type Ask, type Hex, type Offer, type Refusal, type Route } from "./types";
 
 export const RELAY_API = "https://api.relay.link";
 export const RELAY_NATIVE = "0x49290c1c", RELAY_COIN = "0xe8017952";
@@ -36,7 +39,7 @@ const lower = (x: unknown, key = ""): unknown => (Array.isArray(x) ? x.map((v) =
 export const orderId = (order: unknown): Hex => hashStruct({ types: ORDER, primaryType: "Order", data: lower(order) as never });
 
 export const relayServes = (a: Ask): boolean => !!chainOf(a.from)?.relay && !!chainOf(a.to)?.relay;
-export const RELAY_URL = `${RELAY_API}/quote`;
+export const RELAY_URL = `${RELAY_API}/quote`, RELAY_LOOK = `${RELAY_API}/price`;
 export const relayBody = (a: Ask, looseBps: number) => ({
   user: a.owner, recipient: a.recipient, originChainId: a.from, destinationChainId: a.to, originCurrency: a.coin, destinationCurrency: a.get,
   amount: String(a.amount), tradeType: "EXACT_INPUT", refundTo: a.owner, slippageTolerance: String(looseBps),
@@ -71,13 +74,37 @@ export function misfit(order: Order, w: Asked): string | null {
   return null;
 }
 
-export function readRelay(a: Ask, status: number, body: unknown): Route | Refusal {
-  const b = obj(body), no = (note: string) => refuse("relay", a, "bad", note);
+/** Why Relay gave no figure, from either question; null when it gave one. */
+function refused(a: Ask, status: number, b: Record<string, unknown>): Refusal | null {
   if (isBusy(status)) return refuse("relay", a, "busy");
-  if (status !== 200) {
-    const code = `${String(b.errorCode ?? "")} ${String(b.message ?? "")}`;
-    return refuse("relay", a, /TOO_LOW|too (low|small)/i.test(code) ? "small" : /LIQUIDITY|CAPACITY|TOO_HIGH/i.test(code) ? "large" : /RATE|TIMEOUT|try again/i.test(code) ? "busy" : "none");
-  }
+  if (status === 200) return null;
+  const code = `${String(b.errorCode ?? "")} ${String(b.message ?? "")}`;
+  return refuse("relay", a, /TOO_LOW|too (low|small)/i.test(code) ? "small" : /LIQUIDITY|CAPACITY|TOO_HIGH/i.test(code) ? "large" : /RATE|TIMEOUT|try again/i.test(code) ? "busy" : "none");
+}
+/** The least may stand this far under what is expected, in hundredths: further apart, one of the two is wrong. */
+const FAR = 5n;
+const costOf = (details: Record<string, unknown>): { feeUsd: number | null; seconds: number } => {
+  const inUsd = num(obj(details.currencyIn).amountUsd), outUsd = num(obj(details.currencyOut).amountUsd), sec = num(details.timeEstimate);
+  return { feeUsd: inUsd !== null && outUsd !== null ? inUsd - outUsd : null, seconds: sec !== null && sec > 0 ? sec : 5 };
+};
+
+/** Relay's price: a figure for the page, for exactly these coins, this amount and this recipient. There is nothing to sign in it. */
+export function lookRelay(a: Ask, status: number, body: unknown): Offer | Refusal {
+  const b = obj(body), no = (note: string) => refuse("relay", a, "bad", note), why = refused(a, status, b);
+  if (why) return why;
+  const d = obj(b.details), i = obj(d.currencyIn), o = obj(d.currencyOut), is = (x: Record<string, unknown>, id: number, coin: string) => ((c) => num(c.chainId) === id && sameAddr(String(c.address ?? ""), coin))(obj(x.currency));
+  if (!is(i, a.from, a.coin) || units(i.amount) !== a.amount) return no("another amount");
+  if (!is(o, a.to, a.get)) return no("another coin arrives");
+  if (d.recipient !== undefined && !sameAddr(String(d.recipient), a.recipient)) return no("another recipient");
+  const out = units(o.amount), least = units(o.minimumAmount);
+  if (!out || !least) return no("nothing arrives");
+  if (out < least || out > least + (least * FAR) / 100n) return no("an odd figure");
+  return { by: "relay", via: "Relay", key: keyOf(a), out, least, ...costOf(d), spender: isNative(a.coin) ? null : chainOf(a.from)!.relay!, gas: null, fuel: units(obj(obj(b.fees).gas).amount) || null };
+}
+
+export function readRelay(a: Ask, status: number, body: unknown): Route | Refusal {
+  const b = obj(body), no = (note: string) => refuse("relay", a, "bad", note), why = refused(a, status, b);
+  if (why) return why;
   const here = chainOf(a.from)!, native = isNative(a.coin);
   try {
     const steps = Array.isArray(b.steps) ? (b.steps as Record<string, unknown>[]) : [];
@@ -110,12 +137,11 @@ export function readRelay(a: Ask, status: number, body: unknown): Route | Refusa
     if (wrong) return no(wrong);
     const least = units(order.output!.payments![0].minimumAmount), details = obj(b.details), said = units(obj(details.currencyOut).amount);
     if (!least || !said) return no("nothing arrives");
-    if (said < least || said > least + (least * 5n) / 100n) return no("an odd figure");
-    const inUsd = num(obj(details.currencyIn).amountUsd), outUsd = num(obj(details.currencyOut).amountUsd), sec = num(details.timeEstimate);
+    if (said < least || said > least + (least * FAR) / 100n) return no("an odd figure");
     return {
-      by: "relay", via: "Relay", key: keyOf(a), out: said, least, seconds: sec !== null && sec > 0 ? sec : 5,
+      by: "relay", via: "Relay", key: keyOf(a), out: said, least, ...costOf(details),
       tx: { to: tx.to as Route["tx"]["to"], data: tx.data, value: tx.value }, spender: native ? null : here.relay!, gas: tx.gas && tx.gas > 21_000n ? tx.gas : null,
-      feeUsd: inUsd !== null && outUsd !== null ? inUsd - outUsd : null, ref, mark: id, till: num(order.output?.deadline),
+      ref, mark: id, till: num(order.output?.deadline),
     };
   } catch { return no("it does not read"); }
 }

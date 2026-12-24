@@ -23,10 +23,11 @@ import { noteTraded } from "@/lib/inkpad/held";
 import { isPicture, pictureAt, type MarketRow } from "@/lib/inkpad/market";
 import { inkLinkOk } from "@/lib/inkpad/links";
 import { INKPAD } from "@/lib/inkpad/site";
-import { WETH } from "@/lib/inkpad/swap/route";
+import { routeId, WETH, type Route } from "@/lib/inkpad/swap/route";
 import { ownRow, rowsIn, widestJump } from "@/lib/inkpad/swap/rows";
+import { poolOf } from "@/lib/inkpad/swap/sim";
 import { worthUsing, type Trial } from "@/lib/inkpad/swap/tried";
-import { DEAR, works } from "@/lib/inkpad/swap/works";
+import { DEAR, fair } from "@/lib/inkpad/swap/works";
 import type { Traded } from "@/lib/inkpad/swap/client";
 import { ageOf, anyWindows, mainPriced } from "@/lib/inkpad/terminal";
 import { part } from "@/lib/inkpad/parts";
@@ -47,11 +48,15 @@ const TAPE = 60, DAY = 86_400;
 /** What the page has read, for the list beside it: the two never say different things. */
 export interface InkSeen { address: string; price: number; change: number | null; cap: number | null; volume: number | null }
 
-/** Why it cannot be bought. "" = it can, or it is not known yet. */
-function whyNot(trials: readonly Trial[] | null, ways: number): { off: string; none: string } {
-  if (!trials || trials.some(works)) return { off: "", none: "" };
+/** Why it cannot be bought. "" = it can, or it is not known yet. `main`: where it is really traded. */
+function whyNot(trials: readonly Trial[] | null, ways: number, main: { pool: string; place: string } | null): { off: string; none: string } {
+  if (!trials || trials.some(fair)) return { off: "", none: "" };
   if (!ways) return { off: "", none: "No exchange that this page trades on has a pool for it." };
   if (trials.length && trials.every((t) => t.no === "elsewhere")) return { off: "", none: "Its pool only takes trades from its own launch site." };
+  // It buys and sells, and more than half of the money is gone after that: a pool that keeps most of every trade. Anybody can open one
+  // for any token, and that is where a buy from here would end
+  const left = Math.max(-1, ...trials.map((t) => (t.buys && t.back !== null ? t.back : -1)));
+  if (left >= 0) return { off: `A test buy and the sale right after it lost ${left < 0.005 ? "more than 99" : Math.round((1 - left) * 100)}% of the money, so buying is off here.${main && !trials.some((t) => poolOf(t.route) === main.pool.toLowerCase()) ? ` It is traded on ${main.place}, which this page cannot reach.` : ""}`, none: "" };
   if (trials.some((t) => t.buys)) return { off: "A test sale of this token was refused, so it cannot be bought here.", none: "" };
   return { off: "A test buy of this token was refused, so it cannot be bought here right now.", none: "" };
 }
@@ -126,7 +131,8 @@ export function InkAnyToken({ address, embedded = false, row, onOpen, onSeen }: 
   if (!opened.current && rows.length) opened.current = rows[rows.length - 1].time;
 
   const offered = useMemo(() => { if (!trials) return null; const good = worthUsing(trials); return good.length ? good : trials.map((x) => x.route); }, [trials]);
-  const no = whyNot(trials, market?.ways.length ?? 0), back = trials ? Math.max(-1, ...trials.map((x) => x.back ?? -1)) : -1;
+  const backOf = useCallback((way: Route) => trials?.find((x) => routeId(x.route) === routeId(way))?.back ?? null, [trials]);
+  const no = whyNot(trials, market?.ways.length ?? 0, main), back = trials ? Math.max(-1, ...trials.map((x) => x.back ?? -1)) : -1;
 
   if (!cfg) return null;
   if (plain) return <Notice title="WETH">This is ETH in its token form.</Notice>;
@@ -214,7 +220,7 @@ export function InkAnyToken({ address, embedded = false, row, onOpen, onSeen }: 
           {box ? (
             <div className="!order-2"><div id="ink-trade" className="trade-panel">
               <InkSheetTop address={t.address} symbol={symbol} logo={t.image ?? undefined} price={priceText} change={change} />
-              <InkTradeBox key={t.address} token={t.address as Address} symbol={symbol} decimals={decimals} supply={supply} price={price !== null && eth > 0 ? price / eth : 0} ethUsd={eth} ways={offered} closed={no.off} stirBps={stir} onDone={onTraded} />
+              <InkTradeBox key={t.address} token={t.address as Address} symbol={symbol} decimals={decimals} supply={supply} price={price !== null && eth > 0 ? price / eth : 0} ethUsd={eth} ways={offered} closed={no.off} stirBps={stir} main={main ?? undefined} back={backOf} onDone={onTraded} />
             </div></div>
           ) : (
             <section className="card !order-2 space-y-3.5 p-5" aria-label="Trade" data-ink-no-trade>

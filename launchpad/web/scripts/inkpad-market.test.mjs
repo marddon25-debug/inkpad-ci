@@ -75,6 +75,12 @@ test("the ways to a token: straight, through a coin the site knows, through any 
   assert.equal(M.usable({ ...straight, maker: addr("99") }), null); assert.equal(M.usable({ kind: "solid", maker: addr("99"), a: A, b: B, fee: 0, spacing: 0, hooks: "", at: addr("98") }), null);
 });
 
+test("pools that keep most of a trade cannot push a token's good way off the list, however much money they show", () => {
+  const good = pool(A, WETH, 0.001, 50), traps = Array.from({ length: 9 }, (_, i) => pool(A, WETH, 0.001, 5_000 + i, { fee: 850_000 + i, spacing: 8_500 })), all = [hub, good, ...traps], w = M.worthOf(all, state, dec), list = M.waysTo(A, all, state, w, dec);
+  assert.equal(list[0].pool, good); assert.equal(list.length, 6); assert.ok(list.slice(1).every((x) => traps.includes(x.pool)), "they stay behind it: somebody may hold what was bought there");
+  assert.deepEqual([3_000, 100_000, 100_001, 893_420, 1_000_000, 8_388_608].map((fee) => M.greedy({ ...good, fee })), [false, false, true, true, true, false]);
+});
+
 test("ETH's clock: one block a second", () => { assert.equal(M.timeOfBlock(1), 1_733_498_412); assert.equal(M.timeOfBlock(64_000_000), 1_797_498_411); });
 
 // ---- the list
@@ -192,6 +198,8 @@ test("a token is played through before it can be bought: bought, and sold again 
   await assert.rejects(tryOut(chain({ dead: true }), route, amount, fee), /did not play/, "no answer is no verdict");
   const t = (n, back, buys = true) => ({ route: { n }, buys, back, no: "" }), names = (l) => worthUsing(l).map((r) => r.n).join("");
   assert.equal(names([t("a", 0.9), t("b", 0.99), t("c", 0.98), t("d", 0.97), t("e", 0.3)]), "abc", "the deepest good one, and the two that give back most"); assert.equal(names([t("a", null), t("b", 0.01), t("c", 0.5, false)]), ""); assert.equal(names([t("a", 0.2), t("b", 0.9)]), "b", "a deep pool that keeps most of it is not offered");
+  // the pool of 2026-12-24 that keeps 85% of every trade left 2.2% of the test's money: it is no way for a buyer, alone or beside another like it
+  assert.equal(names([t("a", 0.0223)]), ""); assert.equal(names([t("a", 0.0223), t("b", 0.0113)]), ""); assert.equal(names([t("a", 0.49)]), ""); assert.equal(names([t("a", 0.5)]), "a");
 });
 
 // ---- the trades, read backwards

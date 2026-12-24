@@ -1,11 +1,13 @@
 // What the page says: amounts, dollars, times and the one button. Pure. Amounts are cut, never rounded up, and what was not
 // read is "-", never 0.
 import { chainOf, coinOf, isNative, sameAddr, type Chain, type Coin } from "./chains";
+import { lostPress, type Lost } from "./lost";
 import type { View } from "./race";
 import { late, paidOut, type Landed, type Sent } from "./sent";
 import { lessSure, type Figures } from "./sign";
 import type { Stage } from "./send";
-import type { Ask, Route } from "./types";
+import type { Ask, Offer } from "./types";
+import { worth, type Prices } from "./worth";
 
 /** A whole number of units in full, as a number field takes it: 0.05 */
 export function plain(units: bigint, decimals: number): string {
@@ -31,18 +33,14 @@ export const about = (seconds: number): string => (seconds < 60 ? `~${Math.max(1
 export const took = (ms: number): string => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`; };
 export const short = (address: string): string => `${address.slice(0, 6)}...${address.slice(-4)}`;
 
-/** Prices of the coins, by the name the chain table uses; 0 or nothing = not known. */
-export type Prices = Readonly<Record<string, number | undefined>>;
-export function worth(coin: Coin | undefined, units: bigint, p: Prices): number | null {
-  const one = !coin ? undefined : coin.usd === 1 ? 1 : p[coin.usd ?? coin.symbol];
-  return coin && one ? (Number(units) / 10 ** coin.decimals) * one : null;
-}
+export { worth, type Prices } from "./worth";
 /** Everything a transfer costs, in dollars: what goes in less what comes out, and the gas. null = not known. */
-export function cost(a: Ask, r: Route, gasUsd: number | null, p: Prices): number | null {
+export function cost(a: Ask, r: Offer, gasUsd: number | null, p: Prices): number | null {
   const x = coinOf(a.from, a.coin), y = coinOf(a.to, a.get);
-  // the same money on both sides: the difference itself. Else the bridge's own two dollar figures.
-  const same = x && y && x.usd !== null && x.usd === y.usd, i = worth(x, a.amount, p), o = worth(y, r.out, p);
-  const fee = same && i !== null && o !== null ? i - o : r.feeUsd;
+  // the same money on both sides: the difference itself. Else the bridge's own two dollar figures, unless this site's prices say
+  // that clearly more is gone (they may be a minute old: a small difference is no news).
+  const same = x && y && x.usd !== null && x.usd === y.usd, i = worth(x, a.amount, p), o = worth(y, r.out, p), own = i !== null && o !== null ? i - o : null;
+  const fee = own !== null && (same || r.feeUsd === null || own - r.feeUsd > i! * 0.03) ? own : r.feeUsd;
   return fee === null || gasUsd === null ? null : Math.max(0, fee) + gasUsd;
 }
 /** What a chain's own coin keeps back when everything is sent: twice the transfer's gas, and a hair. */
@@ -74,14 +72,16 @@ export interface Facts {
   /** the same transfer, made before and not settled yet */
   same: Sent | undefined;
   /** the route the page stands on, and what the person had agreed to while this one brings less (sign.ts standing) */
-  route: Route | null; was: Figures | null;
+  route: Offer | null; was: Figures | null;
+  /** what of the money is gone on the way (lost.ts), and whether the person has pressed once and read it */
+  lost?: Lost | null; sure?: boolean;
   /** what the route's contract may take of the coin today; null = not read, or no need */
   allowed: bigint | null;
 }
 /** The one button: always the next thing to do. */
 export function nextStep(f: Facts): Next {
   const say = (label: string, act: Act = "none", busy = false): Next => ({ label, act, busy });
-  if (f.stage) return say({ quote: "Checking the price", approve: "Approve in your wallet", check: "Checking the transfer", wallet: "Confirm in your wallet", switch: "Switching network" }[f.stage], "none", true);
+  if (f.stage) return say({ quote: "Checking the price", busy: "Waiting for the bridge", approve: "Approve in your wallet", check: "Checking the transfer", wallet: "Confirm in your wallet", switch: "Switching network" }[f.stage], "none", true);
   if (!f.owner) return say("Connect wallet", "connect");
   const a = f.ask;
   if (!a || a.amount <= 0n) return say("Enter an amount");
@@ -98,8 +98,10 @@ export function nextStep(f: Facts): Next {
     if (v.state === "large") return v.limit ? say(`Use ${amount(v.limit, coin.decimals)} ${coin.symbol}, the most`, "most") : say("Amount too large");
     return v.state === "none" ? say("No route now. Try again", "again") : say("Finding the best route", "none", true);
   }
+  if (f.lost?.verdict === "stop") return say("This transfer is blocked");
   if (f.walletChain !== a.from) return say(`Switch to ${chain.name}`, "switch");
   if (f.tick) return say("Tick the box first");
+  if (f.sure && f.lost?.verdict === "ask") return say(lostPress(f.lost, "Bridge"), "go");
   if (f.was && out) return say(lessSure(r, f.was) ? `At least ${amount(r.least, out.decimals)}. Bridge?` : `Now ${amount(r.out, out.decimals)} ${out.symbol}. Bridge?`, "go");
   if (r.spender && f.allowed !== null && f.allowed < a.amount) return say(`Approve ${coin.symbol}`, "go");
   return say(`Bridge ${amount(a.amount, coin.decimals)} ${coin.symbol}`, "go");
