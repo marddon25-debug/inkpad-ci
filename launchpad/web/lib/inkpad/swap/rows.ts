@@ -4,6 +4,7 @@
 // Pure: it is handed logs and gives rows. Tested in scripts/inkpad-rows.test.mjs on receipts taken from Ink.
 import { encodeAbiParameters, keccak256, type Address } from "viem";
 import { paidOnCurve } from "../padBook";
+import { doorsOf } from "./houses";
 import { across, coinsOf, WETH, type Route } from "./route";
 import { POOL_MANAGER } from "./sim";
 
@@ -54,7 +55,7 @@ export function marketOf(r: Route, decimals: number, coinDecimals: (coin: string
   if (r.via === "v2") { const other = r.path.find((c) => low(c) !== t) ?? WETH; return { kind: "v2", at: low(r.pair), first: BigInt(t) < BigInt(other), token: decimals, coin: coinDecimals(low(other)), base: low(other) }; }
   const last = r.hops[r.hops.length - 1], base = low(across(last, r.token)), first = low(coinsOf(last)[0]) === t;
   if (last.v === 3) return { kind: "v3", at: low(last.pool), first, token: decimals, coin: coinDecimals(base), base };
-  return { kind: "v4", at: low(POOL_MANAGER), id: low(poolId(last.key)), first, token: decimals, coin: coinDecimals(base), base, ...(BigInt(last.key.hooks) ? { hook: low(last.key.hooks) } : {}) };
+  return { kind: "v4", at: low(doorsOf(r.house).manager), id: low(poolId(last.key)), first, token: decimals, coin: coinDecimals(base), base, ...(BigInt(last.key.hooks) ? { hook: low(last.key.hooks) } : {}) };
 }
 
 /** The visitor's own trade as the trade box counted it, for one that went through a pool whose trades are not read here (a

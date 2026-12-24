@@ -208,7 +208,8 @@ test("a token is played through before it can be bought: bought, and sold again 
   const blocks = seen.at(-1).blocks; assert.equal(blocks.length, 13, "twelve blocks later: some launch sites refuse both in one block"); assert.ok(blocks[0].calls.length >= 1); assert.ok(blocks.slice(1, -1).every((b) => !b.calls.length));
   assert.ok(blocks.every((b) => !b.blockOverrides), "their numbers and times are the node's own: one that fills a gap by itself refuses a time that is not later than what it filled in");
   assert.deepEqual(await tryOut(chain({ noSale: "0x" }), route, amount, fee), { route, buys: true, back: null, no: "refused" });
-  assert.equal(through(seen.at(-1).blocks), low(UNI_ROUTER), "refused: tried through Permit2 as well before it is called unsellable"); assert.equal(allowed(seen.at(-1).blocks), 2);
+  assert.equal(through(seen.at(-2).blocks), low(UNI_ROUTER), "refused: tried through Permit2 as well before it is called unsellable"); assert.equal(allowed(seen.at(-2).blocks), 2);
+  assert.equal(through(seen.at(-1).blocks), low(SWAP_PROXY), "and once with the swap before the payment: inkpad-calamari.test.mjs"); assert.equal(allowed(seen.at(-1).blocks), 1);
   // a token that does not let the one-approval contract move it is sold through Permit2, and the way says so
   const other = await tryOut(chain({ proxy: { noSale: "0x" }, paid: 9_702_000_000_000_000n }), route, amount, fee); near(other.back, 0.99); assert.deepEqual(other.route, { ...route, permit2: true });
   // one that keeps 5% of every transfer would keep them twice on the way through that contract

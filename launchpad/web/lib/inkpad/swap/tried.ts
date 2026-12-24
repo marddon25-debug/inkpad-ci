@@ -67,8 +67,16 @@ export async function tryOut(node: Ask, route: Route, amount: bigint, fee: SiteF
   // Uniswap's one-approval contract moves the tokens twice (to the router, and on to the pool), Permit2 once. A token that keeps a
   // part of every transfer would keep it twice, and a few do not let that contract move them at all: those are sold through Permit2
   if (route.via !== "uni" || route.permit2 || (one_.back !== null && !short)) return one_;
-  const { short: _, ...two } = await sell({ ...route, permit2: true });
-  return (two.back ?? 0) > (one_.back ?? 0) * 1.002 ? two : one_;
+  // When both are refused, the other order: some launch sites' tokens may only be paid into a v4 pool after the swap. (And one that
+  // is paid in after it cannot be one that arrives short as well: such a token is tried the usual way round last.)
+  const last: Route[] = route.after ? [{ ...route, after: false, taxed: true, permit2: true }] : one_.back === null && route.hops.at(-1)!.v === 4 ? [{ ...route, after: true }] : [];
+  let best: Trial = one_;
+  for (const form of [{ ...route, permit2: true }, ...last]) {
+    const { short: again, ...two } = await sell(form);
+    if ((two.back ?? 0) > (best.back ?? 0) * 1.002) best = two;
+    if (two.back !== null && !(again && route.after)) break;
+  }
+  return best;
 }
 
 /** The ways to offer to a buyer: the ones that give back about as much as the best of them, and always the deepest that does (a

@@ -9,6 +9,7 @@ import { inkChain } from "@/components/inkpad/inkChain";
 import { inkAirdropAddress } from "@/lib/inkpad/airdrop";
 import { inkPadKeepsDevShare } from "@/lib/inkpad/devShare";
 import { PERMIT2, SWAP_PROXY, UNI_ROUTER } from "@/lib/inkpad/oneStep";
+import { HOUSES } from "@/lib/inkpad/swap/houses";
 import { INKPAD } from "@/lib/inkpad/site";
 
 export const metadata: Metadata = {
@@ -29,7 +30,8 @@ export default function InkDocsPage() {
     ["Pool venue", c.router, "Opens each token's Uniswap v4 pool at launch, holds its liquidity, and trades it"],
     ["Fee router", c.padFeeRouter, "Sets the site fee, and carries a trade in any pair but ETH"],
     ["Uniswap router", c.router && UNI_ROUTER, "Uniswap's own router. A pool token paired with ETH is bought and sold through it in one transaction, with the same fees. You pay in ETH and are paid in ETH"],
-    ["Uniswap sales", c.router && SWAP_PROXY, "Uniswap's contract that takes the tokens you sell to its router. Your wallet allows it once for each token, at your first sale of it. After that a sale is one confirmation"],
+    ["Calamari router", c.router && HOUSES.calamari.router, "The router of Calamari, another exchange on Ink. A token whose pool is there is bought and sold through it, with the same site fee. You pay in ETH and are paid in ETH"],
+    ["Uniswap sales", c.router && SWAP_PROXY, "Uniswap's contract that takes the tokens you sell to the router they are sold through. Your wallet allows it once for each token, at your first sale of it. After that a sale is one confirmation"],
     ["Permit2", c.router && PERMIT2, "Uniswap's allowance contract. Only for the few tokens that cannot be sold the short way"],
     ["Creator tax", c.locker, "Keeps whom each token's creator tax is paid to, and the platform's share of it"],
     ["Platform supply", c.platformSupply, "Hands the platform its share of each new token's supply"],

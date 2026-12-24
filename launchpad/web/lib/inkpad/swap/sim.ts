@@ -4,11 +4,12 @@
 // It took sixteen questions, one after another, to learn the same, and the dry run came on top after the press.
 // Pure: it builds the question and reads the answer. Tested in scripts/inkpad-swap.test.mjs.
 import { decodeFunctionResult, encodeAbiParameters, encodeFunctionData, keccak256, maxUint256, type Abi, type Address, type Hex } from "viem";
-import { PERMIT2, PERMIT2_ABI, UNI_ROUTER, type PoolKey, type SiteFee } from "../oneStep";
-import { allowanceOf, callOf, feeOn, legsOf, preludes, restOf, WETH, type Route, type Standing } from "./route";
+import { PERMIT2, PERMIT2_ABI, type PoolKey, type SiteFee } from "../oneStep";
+import { doorsOf, UNISWAP } from "./houses";
+import { allowanceOf, callOf, feeOn, legsOf, preludes, restOf, routerOf, WETH, type Route, type Standing } from "./route";
 
-const STATE_VIEW: Address = "0x76Fd297e2D437cd7f76d50F01AfE6160f86e9990", MULTICALL: Address = "0xcA11bde05977b3631167028862bE2a173976CA11";
-export const POOL_MANAGER: Address = "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32";
+const MULTICALL: Address = "0xcA11bde05977b3631167028862bE2a173976CA11";
+export const POOL_MANAGER: Address = UNISWAP.manager;
 /** The wallet of a visitor who has not connected one. Nobody's. */
 export const NOBODY: Address = "0x00000000000000000000000000000000001ab0b0";
 const ABI = [
@@ -53,14 +54,15 @@ const read = (name: (typeof ABI)[number]["name"], args: readonly unknown[]): Hex
 const value = (name: (typeof ABI)[number]["name"], data: Hex): unknown => decodeFunctionResult({ abi: ABI, functionName: name, data } as never);
 
 /** Who has enough of a token to lend some for a test: the pool it is traded in. */
-const lender = (r: Route): Address => { if (r.via !== "uni") return r.via === "v2" ? r.pair : r.pad; const h = r.hops.at(-1)!; return h.v === 3 ? h.pool : POOL_MANAGER; };
+const lender = (r: Route): Address => { if (r.via !== "uni") return r.via === "v2" ? r.pair : r.pad; const h = r.hops.at(-1)!; return h.v === 3 ? h.pool : doorsOf(r.house).manager; };
 /** The questions that tell a pool's price, before and after: the root of its second coin per first. `deep`: how much money stands
  *  at that price (a pool with several ranges has more of it at one price than at another). */
 function prices(r: Route): { to: Address; data: Hex; root: (d: Hex) => number; deep?: Hex }[] {
   if (r.via === "curve") return [{ to: r.pad, data: `0x${GET_LAUNCH}${r.token.slice(2).toLowerCase().padStart(64, "0")}`, root: (d) => { const [eth, mine] = curveOf(d); return Math.sqrt(BigInt(WETH) < BigInt(r.token) ? mine / eth : eth / mine); } }];
   if (r.via === "v2") return [{ to: r.pair, data: read("getReserves", []), root: (d) => { const [a, b] = value("getReserves", d) as [bigint, bigint]; return Math.sqrt(Number(b) / Number(a)); } }];
+  const { view } = doorsOf(r.house);
   return r.hops.map((h) => (h.v === 4
-    ? { to: STATE_VIEW, data: read("getSlot0", [poolIdOf(h.key)]), root: (d: Hex) => Number((value("getSlot0", d) as [bigint])[0]) / 2 ** 96, deep: read("getLiquidity", [poolIdOf(h.key)]) }
+    ? { to: view, data: read("getSlot0", [poolIdOf(h.key)]), root: (d: Hex) => Number((value("getSlot0", d) as [bigint])[0]) / 2 ** 96, deep: read("getLiquidity", [poolIdOf(h.key)]) }
     : { to: h.pool, data: read("slot0", []), root: (d: Hex) => Number(BigInt(d.slice(0, 66))) / 2 ** 96, deep: read("liquidity", []) }));
 }
 
@@ -87,7 +89,7 @@ export function ask({ route, side, amount, who, fee, lend }: Question): { params
   const given = allow ? add({ to: allow.coin, data: read("allowance", [who, allow.spender]) }) : -1;
   // (a sale through the one-approval contract: whether the wallet has allowed all of the older way is asked along with it)
   const uni = route.via === "uni" && !buy ? route : null, older = uni && !uni.permit2 ? add({ to: uni.token, data: read("allowance", [who, PERMIT2]) }) : -1;
-  const second = uni ? add({ to: PERMIT2, data: encodeFunctionData({ abi: PERMIT2_ABI, functionName: "allowance", args: [who, uni.token, UNI_ROUTER] }) }) : -1;
+  const second = uni ? add({ to: PERMIT2, data: encodeFunctionData({ abi: PERMIT2_ABI, functionName: "allowance", args: [who, uni.token, routerOf(uni)] }) }) : -1;
   // (as if nothing were wrapped or allowed yet: what is there already does not disturb it)
   for (const p of preludes(route, side, amount, { token: 0n, router: 0n, until: 0, weth: 0n }, Number(SOMEDAY))) add({ to: p.to, data: p.data, ...(p.value ? { value: hex(p.value) } : {}) });
   const had = buy ? held : purse();
@@ -151,8 +153,9 @@ export function refusal(text: string, floor = false): Refused {
   if (has("af3ae003")) return new Refused(code, "soon"); // some launch sites' hooks: no second trade in the block of the first
   // SwapAmountCannotBeZero: one pool had nothing to hand to the next (a few crumbs, or a pool with nothing in it)
   if (has("be8b8507")) return new Refused(code, "nothing");
-  // NotEnoughLiquidity, a price limit that cannot be passed (twice), CurrencyNotSettled (only a part was taken), V3InvalidSwap, "INSUFFICIENT_LIQUIDITY"
-  if (has("7a5ed734", "7c9c6e8f", "9e4d7cc7", "5212cba1", "316cf0eb", "insufficient_liquidity", "494e53554646494349454e545f4c4951554944495459")) return new Refused(code, "empty");
+  // NotEnoughLiquidity, a price limit that cannot be passed (twice), CurrencyNotSettled (only a part was taken), V3InvalidSwap, "INSUFFICIENT_LIQUIDITY",
+  // and what the pools' own programs on Calamari say of the same: PartialFill, EPartialFillNotSupported
+  if (has("7a5ed734", "7c9c6e8f", "9e4d7cc7", "5212cba1", "316cf0eb", "d964f528", "d672043c", "insufficient_liquidity", "494e53554646494349454e545f4c4951554944495459")) return new Refused(code, "empty");
   return new Refused(code, "refused");
 }
 

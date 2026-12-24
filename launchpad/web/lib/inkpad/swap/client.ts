@@ -20,7 +20,7 @@ import { inkChain } from "@/components/inkpad/inkChain";
 import { wagmiConfig } from "@/lib/wagmi";
 import { heldFloor, PriceMoved } from "../liveQuote";
 import { INK_EARLY, INK_SPARE, ownNode } from "../nodes";
-import { siteFee, UNI_ROUTER, type PoolKey, type SiteFee } from "../oneStep";
+import { siteFee, type PoolKey, type SiteFee } from "../oneStep";
 import { INKPAD } from "../site";
 import { checkingSent, tellPlan, whileSwitching, type Step } from "../tradeStep";
 import { askAt, firstNode } from "./ask";
@@ -28,7 +28,7 @@ import { refusedByOwner } from "./box";
 import { covers, TooDear, weigh, type Beside, type Weighed } from "./loss";
 import { firstGood } from "./race";
 import { landed, moved, TRANSFER, TurnedBack, word } from "./receipt";
-import { callOf, feeOn, legsOf, preludes, restOf, WETH, type Call, type Route } from "./route";
+import { callOf, feeOn, legsOf, preludes, restOf, routerOf, WETH, type Call, type Route } from "./route";
 import { ask, isRefused, NOBODY, Refused, refusal, type Answer } from "./sim";
 import { tryOut, type Trial } from "./tried";
 import { inkReceipt, sentSoFar, sentUnnamed, type Mark } from "./wait";
@@ -111,8 +111,9 @@ export async function testWays(routes: readonly Route[], amount: bigint): Promis
 
 // ------------------------------------------------------------------------------------------------------------------ quote
 
-/** Wallets that have allowed a token in Permit2 before, all of it, and not in the one-approval contract (`wallet:token`): their
- *  sales go that way, so that nobody is asked for more than before. When it runs out they go over to the other. */
+/** Wallets that have allowed a token in Permit2 before, all of it, and not in the one-approval contract (`wallet:token:house`, for
+ *  Permit2 is told which router may take it): their sales go that way, so that nobody is asked for more than before. When it runs
+ *  out they go over to the other. */
 const older = new Set<string>();
 
 /** What the trade brings, by the best of the token's ways. Throws Refused when the chain says no. */
@@ -120,7 +121,7 @@ export async function quoteOf(routes: readonly Route[], d: Deal): Promise<Quote>
   if (!routes.length) throw new Error("This token cannot be traded here.");
   const now = await siteFeeNow(), who = d.who ?? NOBODY, sell = d.side === "sell";
   const one = async (way: Route, turned = false): Promise<Quote> => {
-    const mine = `${who}:${way.token}`.toLowerCase(), old = sell && way.via === "uni" && !way.permit2 && older.has(mine), route: Route = old ? { ...way, permit2: true } : way;
+    const mine = `${who}:${way.token}:${(way.via === "uni" && way.house) || ""}`.toLowerCase(), old = sell && way.via === "uni" && !way.permit2 && older.has(mine), route: Route = old ? { ...way, permit2: true } : way;
     const q = { route, side: d.side, amount: d.amount, who, fee: now };
     const full = (a: Answer, lent: boolean): Quote => ({ ...a, ...q, lent, at: Date.now() });
     if (sell && (!d.who || d.short)) return full(await play({ ...q, lend: true }), true);
@@ -214,7 +215,7 @@ function paidOut(q: Quote, receipt: TransactionReceipt, who: Address): bigint {
   const { route } = q;
   if (route.via === "curve") return moved(receipt, WETH, who).got || q.out;
   if (route.via === "v2") return unwrapped(receipt, route.router) || q.out;
-  const gross = legsOf(route, "sell").at(-1)!.to.toLowerCase() === WETH ? unwrapped(receipt, UNI_ROUTER) : 0n;
+  const gross = legsOf(route, "sell").at(-1)!.to.toLowerCase() === WETH ? unwrapped(receipt, routerOf(route)) : 0n;
   return gross - siteFee(gross, q.fee.bps) || q.out;
 }
 /** The wrapped ETH that `by` turned back into ETH in it. */
@@ -273,7 +274,7 @@ async function putThrough(p: Press, out: Step[]): Promise<Traded> {
   const back = rest.filter((c) => !isWeth(c)).map((coin) => { const known = TO_COIN.find((c) => c.coin.toLowerCase() === coin.toLowerCase()); return { coin, amount: moved(receipt, coin, who).got, symbol: known?.symbol, decimals: known?.decimals }; }).filter((b) => b.amount > 0n);
   return {
     side: p.side, wrapped, hash: s.hash, receipt, who, tokens: p.side === "buy" ? m.got || q.out : m.gave || p.amount,
-    eth: p.side === "buy" ? p.amount - (rest.some(isWeth) ? unwrapped(receipt, UNI_ROUTER) : 0n) : paidOut(q, receipt, who), back,
+    eth: p.side === "buy" ? p.amount - (rest.some(isWeth) ? unwrapped(receipt, routerOf(q.route)) : 0n) : paidOut(q, receipt, who), back,
     time: q.chainNow + Math.max(0, Number(receipt.blockNumber) - q.block), price: q.priceAfter,
   };
 }

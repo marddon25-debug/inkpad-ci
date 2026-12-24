@@ -9,7 +9,6 @@ const APP = new URL("../launchpad/web/", import.meta.url), RPC = process.env.INK
 if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(RPC)) throw new Error("only on a fork on this machine");
 register(new URL("scripts/ts-esm-hook.mjs", APP));
 const R = await import(new URL("lib/inkpad/swap/route.ts", APP)), M = await import(new URL("lib/inkpad/swap/sim.ts", APP)), C = await import(new URL("lib/inkpad/swap/receipt.ts", APP)), T = await import(new URL("lib/inkpad/swap/tried.ts", APP));
-const { UNI_ROUTER: UNI } = await import(new URL("lib/inkpad/oneStep.ts", APP));
 const E = 10n ** 18n, FEE = { bps: 30, recipient: "0xa6274c9b22C127143B201294EDdc51C344444444" };
 let id = 1, pass = 0, fail = 0;
 const ask = async (method, params) => {
@@ -26,8 +25,8 @@ const send = async (who, c, gas) => receipt(await ask("eth_sendTransaction", [{ 
 const quote = async (route, side, amount, who) => { const q = M.ask({ route, side, amount, who, fee: FEE }); return q.read(await ask("eth_simulateV1", q.params)); };
 /** what the network took: the gas, and the chain's fee for storing the transaction on Ethereum */
 const toll = (r) => BigInt(r.gasUsed) * BigInt(r.effectiveGasPrice) + BigInt(r.l1Fee ?? 0) + BigInt(r.operatorFee ?? 0);
-/** what Uniswap's router itself holds of a way's coins: a trade must leave nothing there, for anybody may take it */
-const inRouter = async (route) => { const coins = [...new Set(R.legsOf(route, "buy").flatMap((l) => [l.from, l.to]).map((c) => c.toLowerCase()))].filter((c) => !/^0x0+$/.test(c)); return (await Promise.all([purse(UNI), has(R.WETH, UNI), ...coins.map((c) => has(c, UNI))])).join(" "); };
+/** what a way's router itself holds of its coins: a trade must leave nothing there, for anybody may take it */
+const inRouter = async (route) => { const UNI = R.routerOf(route), coins = [...new Set(R.legsOf(route, "buy").flatMap((l) => [l.from, l.to]).map((c) => c.toLowerCase()))].filter((c) => !/^0x0+$/.test(c)); return (await Promise.all([purse(UNI), has(R.WETH, UNI), ...coins.map((c) => has(c, UNI))])).join(" "); };
 const near = (a, b, bps = 20n) => { const d = a > b ? a - b : b - a; return d * 10_000n <= (b > 0n ? b : -b) * bps; };
 
 const [me] = await ask("eth_accounts", []);
@@ -45,7 +44,7 @@ await ask("anvil_setCode", [me, "0x"]);
 await ask("anvil_setBalance", [me, hex(1_000n * E)]);
 const rows = JSON.parse(fs.readFileSync(new URL("inkpad-swap-ways.json", import.meta.url), "utf8")), kinds = new Set(), times = [];
 for (const { name, own, route } of rows) {
-  const kind = route.via === "uni" ? `${route.hops.map((h) => `v${h.v}`).join("+")}` : route.via, spend = E / 100n;
+  const kind = route.via === "uni" ? `${route.house ? `${route.house} ` : ""}${route.hops.map((h) => `v${h.v}`).join("+")}` : route.via, spend = E / 100n;
   let b;
   try { const t = performance.now(); b = await quote(route, "buy", spend, me); times.push(performance.now() - t); }
   catch (e) { if (own) ok(false, `${name}: no price: ${e.why ?? ""} ${e.message}`); else console.log(`SKIP ${name}: ${e.why ?? ""} ${e.code ?? ""} ${e.message.slice(0, 120)}`); continue; }
@@ -87,7 +86,7 @@ for (const { name, own, route } of rows) {
     const gas = toll(x), came = paysWeth ? (await has(R.WETH, me)) - from[1] : (await purse(me)) - from[0] + gas;
     ok(x.status === "0x1" && near(came, again.out), `${name}: sold half for ${eth(came)} ETH, ${eth(again.out)} were quoted (impact ${again.impactBps}, fees ${again.feesBps} hundredths of a percent)`);
     if (route.via === "uni") {
-      ok((await inRouter(route)) === wasThere, `${name}: nothing of it stays in Uniswap's router`);
+      ok((await inRouter(route)) === wasThere, `${name}: nothing of it stays in the router`);
       const cutS = (await purse(FEE.recipient)) - feeFrom, dueS = ((came + cutS) * 30n) / 10_000n;
       ok(cutS === dueS, `${name}: the site's fee of the sale arrives as ETH, to the last unit (${cutS} wei of ${dueS})`);
     }
