@@ -131,7 +131,7 @@ export async function quoteOf(routes: readonly Route[], d: Deal): Promise<Quote>
       return full(a, false);
     } catch (e) { if (sell && isRefused(e) && e.why === "short") return full(await play({ ...q, lend: true }), true); throw e; }
   };
-  const all = await Promise.allSettled(routes.map(one)), good = all.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const all = await Promise.allSettled(routes.map((way) => one(way))), good = all.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   if (good.length) return good.reduce((a, b) => (b.out > a.out ? b : a));
   const no = all.map((r) => (r as PromiseRejectedResult).reason);
   throw no.find((e) => !isRefused(e)) ?? no[0]; // (a way that was not asked could have been the good one: that is not a no)

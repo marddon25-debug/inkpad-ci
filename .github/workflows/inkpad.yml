@@ -94,7 +94,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: |
           # (why a build failed is printed first: it can stand far above its last lines)
-          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "error TS|Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -60 "$RUNNER_TEMP/build.log"
       - name: the built site carries no trace of the old brand name (chunks, pages, public files)
         working-directory: launchpad/web
@@ -323,7 +323,7 @@ jobs:
         working-directory: launchpad/web
         env: { NODE_OPTIONS: --max-old-space-size=6144 }
         run: |
-          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "error TS|Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -5 "$RUNNER_TEMP/build.log"
       - name: the bridge in the browser (transfers really leave one fork and arrive on the other)
         id: bridge
@@ -481,7 +481,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: |
           # (why a build failed is printed first: it can stand far above its last lines)
-          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          npx next build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE -A14 "error TS|Type error|Failed to|Build error|build failed" "$RUNNER_TEMP/build.log" | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -40 "$RUNNER_TEMP/build.log"
       - name: browser e2e on the fork (pool launch for two wallets, buy, sell, every page, wallet prompts)
         working-directory: launchpad/web
