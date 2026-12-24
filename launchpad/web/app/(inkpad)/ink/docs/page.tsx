@@ -8,7 +8,7 @@ import { InkPadFactsTable } from "@/components/inkpad/InkPadFacts";
 import { inkChain } from "@/components/inkpad/inkChain";
 import { inkAirdropAddress } from "@/lib/inkpad/airdrop";
 import { inkPadKeepsDevShare } from "@/lib/inkpad/devShare";
-import { PERMIT2, UNI_ROUTER } from "@/lib/inkpad/oneStep";
+import { PERMIT2, SWAP_PROXY, UNI_ROUTER } from "@/lib/inkpad/oneStep";
 import { INKPAD } from "@/lib/inkpad/site";
 
 export const metadata: Metadata = {
@@ -28,9 +28,9 @@ export default function InkDocsPage() {
     ["Launchpad", c.launchpad, "Creates tokens and sets their rules. The first tokens trade on it"],
     ["Pool venue", c.router, "Opens each token's Uniswap v4 pool at launch, holds its liquidity, and trades it"],
     ["Fee router", c.padFeeRouter, "Sets the site fee, and carries a trade in any pair but ETH"],
-    ["Uniswap router", c.router && UNI_ROUTER, "Uniswap's own router. A pool token paired with ETH is bought and sold through it in one transaction, with the same fees"],
-    ["Permit2", c.router && PERMIT2, "Uniswap's allowance contract. The first sell of a token asks your wallet for two allowances: the token to Permit2, and the Uniswap router in it for 30 days. After that a sell is one confirmation"],
-    ["WETH", c.weth, "Wrapped ETH, the coin an ETH-paired token trades against"],
+    ["Uniswap router", c.router && UNI_ROUTER, "Uniswap's own router. A pool token paired with ETH is bought and sold through it in one transaction, with the same fees. You pay in ETH and are paid in ETH"],
+    ["Uniswap sales", c.router && SWAP_PROXY, "Uniswap's contract that takes the tokens you sell to its router. Your wallet allows it once for each token, at your first sale of it. After that a sale is one confirmation"],
+    ["Permit2", c.router && PERMIT2, "Uniswap's allowance contract. Only for the few tokens that cannot be sold the short way"],
     ["Creator tax", c.locker, "Keeps whom each token's creator tax is paid to, and the platform's share of it"],
     ["Platform supply", c.platformSupply, "Hands the platform its share of each new token's supply"],
     ["Multisender", inkAirdropAddress(), "Sends one token to many wallets. Your wallet allows it exactly what a send needs"],

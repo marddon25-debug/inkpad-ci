@@ -94,21 +94,22 @@ function shows(query, s) {
 }
 const RULES = [];
 for (const f of SHEETS) postcss.parse(fs.readFileSync(path.join(WEB, "app/(inkpad)/ink", f), "utf8")).walkRules((r) => {
-  const on = [];
+  const on = [], card = [];
   for (let p = r.parent; p && p.type !== "root"; p = p.parent) {
     if (p.type !== "atrule" || p.name === "keyframes") return;
-    if (p.name === "media") on.push(p.params); else if (p.name !== "supports" || /-moz-/.test(p.params)) return; // (a card's own width is not looked at here)
+    if (p.name === "media") on.push(p.params); else if (p.name === "container") card.push(p.params); else if (p.name !== "supports" || /-moz-/.test(p.params)) return;
   }
   const set = [];
   r.walkDecls((d) => { set.push([d.prop, d.value, !!d.important]); });
-  for (const s of ast(r.selector).nodes) RULES.push({ sel: s, text: String(s).trim(), at: RULES.length, w: weight(s), on, set, f });
+  for (const s of ast(r.selector).nodes) RULES.push({ sel: s, text: String(s).trim(), at: RULES.length, w: weight(s), on, card, set, f });
 });
-/** The value INK's sheets give `el` for `prop` on this screen, and the rule it comes from. */
+/** The value INK's sheets give `el` for `prop` on this screen, and the rule it comes from. (rules that go by the width of the card
+ *  something stands in count where the screen says how wide that is: wide(390, { card: 338 })) */
 function won(el, prop, screen) {
   let best = null;
   for (const r of RULES) {
     const d = r.set.filter((x) => x[0] === prop).pop();
-    if (!d || !r.on.every((q) => shows(q, screen)) || (best && (d[2] !== best.d[2] ? !d[2] : r.w < best.r.w)) || !fits(el, r.sel)) continue;
+    if (!d || !r.on.every((q) => shows(q, screen)) || (r.card.length && !(screen.card && r.card.every((q) => shows(q, { ...screen, w: screen.card })))) || (best && (d[2] !== best.d[2] ? !d[2] : r.w < best.r.w)) || !fits(el, r.sel)) continue;
     best = { r, d };
   }
   return best && { value: best.d[1], by: best.r.text };
@@ -177,21 +178,47 @@ test("Trade settings on a phone on its side: one row, so that the window stays i
   assert.match(cols(wide(390)), /^repeat\(3,/);
 });
 
-const desk = page(n("div[data-ink-bundle-desk]", n("div.glass.space-y-3.p-4",
-  n("div.rounded-lg.border[data-desk-wallets]", ...["", "[state=checked]"].map((on) => n("label.flex.font-mono", n(`input[type=checkbox]${on}`), n("a"), n("span.ml-auto"), n("span.w-28")))),
-  n("div.glass.space-y-3.p-4", n("button.rounded-md.border.px-2"), n("input.w-20[type=text]")))));
+const cell = (c, ...kids) => n(`span[data-c=${c}]`, ...kids), wells = (of, k, big) => n(`dl.ink-dk-figs${of ? `[data-of=${of}]` : ""}`, ...(big ? [n("div.ink-dk-fig[data-big]")] : []), ...Array.from({ length: k }, () => n("div.ink-dk-fig", n("dt"), n("dd"))));
+const row = (tag, on, ...has) => n(`${tag}.ink-dk-row`, tag === "label" ? n(`input[type=checkbox][data-c=lead]${on}`) : cell("lead"), cell("who"), cell("has", ...has.map((c) => cell(c, n("small")))), cell("did", cell("buy"), cell("sell"), cell("entry")), cell("pl", n("b")), n("button.ink-dk-go[data-c=act]"));
+const desk = page(n("div[data-ink-bundle-desk][data-open]", n("div[data-desk-open]", n("div.glass.space-y-3.p-4",
+  n("div.ink-dk", wells("", 6, true)), n("div.ink-dk", n("label.ink-dk-sort", n("select.input")), n("div.ink-dk-head", cell("who"), cell("coin"), cell("tok")), n("div.ink-dk-rows[data-desk-wallets]", ...["", "[state=checked]"].map((on) => row("label", on, "coin", "tok")))),
+  n("div.glass.space-y-3.p-4", n("button.rounded-md.border.px-2"), n("input.w-20[type=text]"))),
+  n("div[data-ink-desk-data]", n("section.card.ink-dk", wells("market", 8)), n("section.card.ink-dk.ink-dk-part", n("div.ink-dk-row[data-desk-look-at]", cell("who"), cell("has", cell("tok", n("small")), cell("time", n("small")))), wells("holders", 12), n("ol.ink-dk-rows[data-desk-holders]", row("li", "", "tok", "time")))))));
+/** How wide the inside of the Bundler's cards is on a phone: the page's own edge, and the card's. */
+const inside = (w) => w - 24 - 28;
 
-test("the Bundler's wallets: a phone's own rows, and the picked one is violet on every screen", () => {
-  const [row, picked] = find(desk, "label");
-  assert.equal(val(row, "padding", wide(390)), "8px 14px 8px 12px", won(row, "padding", wide(390)).by);
-  assert.equal(val(row, "display", wide(390)), "grid");
-  assert.equal(val(row, "padding", wide(1440)), "7px 16px 7px 13px", won(row, "padding", wide(1440)).by);
-  for (const w of [390, 820, 1440]) assert.match(val(picked, "background", wide(w)), /^rgb\(174 134 255/, `${w} px: ${won(picked, "background", wide(w)).by}`);
+test("the Bundler's wallets: a small card each on a phone and beside the chart, one line where there is room; the picked one is violet everywhere", () => {
+  const [one, picked] = find(desk, "label.ink-dk-row");
+  for (const w of [320, 375, 390, 430]) { const s = wide(w, { card: inside(w) }); assert.equal(val(one, "display", s), "grid"); assert.equal(val(one, "grid-template", s), "\"lead who pl\" auto \"lead has act\" auto \"lead did did\" auto / auto minmax(0, 1fr) auto", `${w} px`); }
+  assert.match(val(one, "grid-template", wide(820, { card: 760 })), /^"lead who has pl act" auto "lead who did pl act" auto/); assert.match(val(one, "grid-template", wide(1440, { card: 470 })), /^"lead who pl"/, "the column beside the chart is as wide as a phone");
+  const line = wide(1200, { card: 1036 }); assert.match(val(one, "grid-template", line), /^"lead who one two buy sell entry pl act" auto/); assert.equal(val(find(one, "[data-c=\"has\"]")[0], "display", line), "contents"); assert.equal(val(find(one, "small")[0], "display", line), "none", "the names stand once, above");
+  for (const s of [wide(390, { card: 338 }), wide(820, { card: 760 }), wide(1440, { card: 470 }), line]) assert.match(val(picked, "background", s), /^rgb\(174 134 255/, `${s.w} px: ${won(picked, "background", s).by}`);
+  for (const s of [wide(390, { card: 338 }), wide(1440, { card: 470 })]) assert.equal(val(find(desk, ".ink-dk-head")[0], "display", s), "none"); assert.equal(val(find(desk, ".ink-dk-head")[0], "display", line), "grid");
+});
+test("both lists in one line: each figure stands under its own name, and no two in one place", () => {
+  const s = wide(1200, { card: 1000 }), places = (r) => find(r, "[data-c]").filter((e) => !["has", "did"].includes(e.at["data-c"])).map((e) => [e.at["data-c"], val(e, "grid-area", s)]);
+  for (const [r, one, two] of [[find(desk, "label.ink-dk-row")[0], "coin", "tok"], [find(desk, "li.ink-dk-row")[0], "tok", "time"]]) {
+    const at = Object.fromEntries(places(r)); assert.deepEqual([at[one], at[two]], ["one", "two"]); assert.deepEqual([at.lead, at.who, at.buy, at.sell, at.entry, at.pl, at.act], ["lead", "who", "buy", "sell", "entry", "pl", "act"]); assert.equal(new Set(Object.values(at)).size, 9);
+  }
+  // the wallet whose trades are shown has no names above it: it keeps its own
+  const alone = find(desk, "[data-desk-look-at]")[0]; assert.match(val(alone, "grid-template", s), /^"lead who has pl act"/); assert.equal(val(find(alone, "small")[0], "display", s), undefined);
+});
+test("the Bundler's figures: never more beside each other than fit, and no row of them with a hole", () => {
+  const [totals, market, crowd] = find(desk, ".ink-dk-figs"), cols = (e, card, w = card + 52) => Number(/repeat\((\d+)/.exec(val(e, "grid-template-columns", wide(w, { card })))[1]);
+  for (const [e, k, least] of [[totals, 6, 84], [market, 8, 112], [crowd, 12, 84]]) for (const card of [268, 323, 338, 378, 440, 470, 540, 620, 700, 860, 1000, 1040]) {
+    const c = cols(e, card), each = (card - 6 * (c - 1)) / c; assert.equal(k % c, 0, `${k} in rows of ${c} at ${card} px`); assert.ok(each >= least, `${card} px: ${c} of ${each.toFixed(0)} px`);
+  }
+  assert.equal(val(find(totals, "[data-big]")[0], "grid-column", wide(390)), "1 / -1");
+});
+test("the Bundler on a wide screen: two columns with a token open, one on everything smaller, and what a thumb presses is large enough", () => {
+  const [open, data, go, sort] = ["[data-desk-open]", "[data-ink-desk-data]", ".ink-dk-go", "select"].map((s) => find(desk, s)[0]);
+  assert.match(val(open, "grid-template", wide(1440)), /\/ minmax\(432px, 5fr\) minmax\(0, 8fr\)$/); assert.equal(val(data, "grid-area", wide(1440)), "1 / 2 / -1"); for (const w of [320, 390, 820, 1279]) { assert.equal(val(open, "display", wide(w)), undefined, `${w} px`); assert.equal(val(data, "grid-area", wide(w)), undefined); }
+  for (const b of [go, sort]) for (const w of [320, 390, 820]) assert.ok(parseFloat(val(b, "min-height", wide(w))) >= 44, `${w} px: ${val(b, "min-height", wide(w))} by ${won(b, "min-height", wide(w)).by}`); assert.equal(val(go, "min-height", wide(1440)), "32px");
 });
 test("the Bundler on a phone: the inner cards have the phone's edge, and its choices and fields are as high as a thumb", () => {
   const [, inner] = find(desk, ".glass");
   assert.equal(val(inner, "padding", wide(390)), "14px", won(inner, "padding", wide(390)).by);
-  for (const w of [390, 820]) for (const t of [find(desk, "button")[0], find(desk, "input[type=\"text\"]")[0]]) assert.equal(val(t, "min-height", wide(w)), "44px", `${w} px: ${won(t, "min-height", wide(w)).by}`);
+  for (const w of [390, 820]) for (const t of [find(desk, "button.border")[0], find(desk, "input[type=\"text\"]")[0]]) assert.equal(val(t, "min-height", wide(w)), "44px", `${w} px: ${won(t, "min-height", wide(w)).by}`);
 });
 
 test("the outer screen of a folding phone: a token's price stands under its name, and page titles are small enough for their longest word", () => {

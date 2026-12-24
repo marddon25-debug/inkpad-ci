@@ -95,7 +95,7 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
   const [side, setSide] = useState<Side>("buy"), [typed, setTyped] = useState<Typed>({ text: "" });
   const buy = side === "buy", mine = `$${symbol}`;
 
-  const curve = ways?.[0]?.via === "curve"; // (it takes wrapped ETH as well, and pays it)
+  const curve = ways?.[0]?.via === "curve"; // (the one market that takes ETH in its token form, and pays in it: a pool is paid and pays in ETH itself)
   useEffect(() => { void siteFeeNow().catch(() => {}); }, []); // (read ahead: the first figure needs it)
   useEffect(() => { if (who) nameNode(chainId); const t = window.setTimeout(warmSend, who ? 0 : 3_000); return () => window.clearTimeout(t); }, [who, chainId]); // (the first press needs both)
 
@@ -209,7 +209,7 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
       const m = moved(r, token, wallet), landed = r.status === "success", did = was === "buy" ? "bought" : "sold", press = was === "buy" ? "Buy" : "Sell", say = (kind: Said["kind"], text: string) => toast({ kind, text: alive.current ? text : `${mine}: ${text}` });
       const ok = !step && landed && (was === "buy" ? m.got > 0n : m.gave > 0n);
       if (ok) toast({ kind: "ok", text: `${was === "buy" ? "Bought" : "Sold"} ${mine} · confirmed` });
-      else if (step && landed && (r.from.toLowerCase() === wallet.toLowerCase() || carriedFor(r, wallet))) say("info", `${step === "wrap" ? "Your ETH is wrapped now." : "The step before the trade is confirmed."} Press ${press} again.`);
+      else if (step && landed && (r.from.toLowerCase() === wallet.toLowerCase() || carriedFor(r, wallet))) say("info", `${step === "wrap" ? "Your ETH is ready." : "The step before the trade is confirmed."} Press ${press} again.`);
       else say("err", `The ${step ? "step before the trade" : "trade"} was turned back on Ink. Nothing was ${did}.`);
       if (alive.current) setTold((x) => (x?.hash === hash ? null : x));
       readPurse(); bumpLiveTick();
@@ -217,7 +217,7 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
     }, () => { /* it stands under the button already */ });
   }, [token, mine, toast, readPurse]);
 
-  /** Wrapped ETH back to ETH. */
+  /** What a curve has paid, or what a buy on one has set aside, into the wallet's ETH. */
   async function toEth(wad: bigint, mineRun: { stopped: boolean }) {
     try { const r = await unwrap(wad, () => mineRun.stopped); changed({ eth: wad, weth: -wad, held: 0n, block: Number(r.blockNumber) }); }
     catch (e) {
@@ -346,10 +346,10 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
           {far.holds ? null : <button type="button" onClick={far.dismiss} aria-label="Dismiss" className="ink-told-x"><Close size={13} aria-hidden /></button>}
         </div>
       ) : null}
-      {purse && !busy && inkUnwrapAmount(purse.weth) > 0n ? (
+      {curve && purse && !busy && inkUnwrapAmount(purse.weth) > 0n ? (
         <div className="ink-wrapped" data-ink-unwrap>
-          <span className="min-w-0 text-mut">WETH in your wallet <span className="num font-semibold text-fg" data-ink-unwrap-held>{fmtWei(purse.weth, 18)}</span></span>
-          <button type="button" onClick={() => void unwrapNow()} data-ink-unwrap-go>Unwrap to ETH</button>
+          <span className="min-w-0 text-mut"><span className="num font-semibold text-fg" data-ink-unwrap-held>{fmtWei(purse.weth, 18)}</span> ETH to collect</span>
+          <button type="button" onClick={() => void unwrapNow()} data-ink-unwrap-go>Collect</button>
         </div>
       ) : null}
       {told ? <Told said={told} url={told.url ?? (told.hash ? inkTxUrl(cfg, told.hash) : "")} onClose={() => setTold(null)} /> : null}

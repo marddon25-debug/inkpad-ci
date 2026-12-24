@@ -45,7 +45,8 @@ export interface Chain {
 }
 
 const T = "/logos/tokens", CG = "https://assets.coingecko.com/coins/images", DB = "https://static.debank.com/image";
-const eth = (address: Addr = NATIVE, symbol = "ETH"): Coin => ({ symbol, address, decimals: 18, logo: `${T}/eth.svg`, usd: "ETH" });
+/** ETH, and nothing but ETH: its token form is not offered on any chain (Polygon and BNB Chain have no other, and call it ETH). */
+const eth = (address: Addr = NATIVE): Coin => ({ symbol: "ETH", address, decimals: 18, logo: `${T}/eth.svg`, usd: "ETH" });
 const usdc = (address: Addr, decimals = 6, symbol = "USDC"): Coin => ({ symbol, address, decimals, logo: `${T}/usdc.svg`, usd: 1 });
 const usdt = (address: Addr, symbol = "USDT", decimals = 6): Coin => ({ symbol, address, decimals, logo: `${T}/usdt.svg`, usd: 1 });
 const own = (symbol: string, logo: string): Coin => ({ symbol, address: NATIVE, decimals: 18, logo, usd: null });
@@ -66,7 +67,6 @@ export const INK: Chain = {
   coins: [
     eth(), usdc("0x2D270e6886d130D724215A266106e6832161EAEd"), usdt("0x0200C29006150606B650577BBE7B6248F58470c1", "USDT0"),
     { symbol: "kBTC", address: "0x73E0C0d45E048D25Fc26Fa3159b0aA04BfA4Db98", decimals: 8, logo: `${CG}/50879/small/kBTC.png`, usd: "BTC" },
-    eth(OP_WETH, "WETH"),
   ],
   across: { pool: "0xeF684C38F94F48775959ECf2012D7E864ffb9dd4", handler: HANDLER }, lifi: DIAMOND_2, relay: BOX,
 };
@@ -74,20 +74,20 @@ export const INK: Chain = {
 /** Every other chain, the most used first. */
 export const OTHERS: readonly Chain[] = [
   { id: 8453, name: "Base", gas: "ETH", explorer: "https://basescan.org", wrapped: OP_WETH, gasUnits: L2_GAS,
-    coins: [eth(), usdc("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"), usdt("0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2"), eth(OP_WETH, "WETH")],
+    coins: [eth(), usdc("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"), usdt("0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2")],
     across: { pool: "0x09aea4b2242abC8bb4BB78D537A67a245A7bEC64", handler: HANDLER }, lifi: DIAMOND, relay: BOX },
   { id: 1, name: "Ethereum", gas: "ETH", explorer: "https://etherscan.io", wrapped: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", gasUnits: L1_GAS,
     coins: [eth(), usdc("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"), usdt("0xdAC17F958D2ee523a2206206994597C13D831ec7"),
-      { symbol: "kBTC", address: "0x73E0C0d45E048D25Fc26Fa3159b0aA04BfA4Db98", decimals: 8, logo: `${CG}/50879/small/kBTC.png`, usd: "BTC" }, eth("0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", "WETH")],
+      { symbol: "kBTC", address: "0x73E0C0d45E048D25Fc26Fa3159b0aA04BfA4Db98", decimals: 8, logo: `${CG}/50879/small/kBTC.png`, usd: "BTC" }],
     across: { pool: "0x5c7BCd6E7De5423a257D81B442095A1a6ced35C5", handler: HANDLER }, lifi: DIAMOND, relay: BOX },
   { id: 42161, name: "Arbitrum", gas: "ETH", explorer: "https://arbiscan.io", wrapped: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1", gasUnits: L2_GAS,
-    coins: [eth(), usdc("0xaf88d065e77c8cC2239327C5EDb3A432268e5831"), usdt("0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", "USDT0"), eth("0x82aF49447D8a07e3bd95BD0d56f35241523fBab1", "WETH")],
+    coins: [eth(), usdc("0xaf88d065e77c8cC2239327C5EDb3A432268e5831"), usdt("0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", "USDT0")],
     across: { pool: "0xe35e9842fceaCA96570B734083f4a58e8F7C5f2A", handler: HANDLER }, lifi: DIAMOND, relay: BOX },
   { id: 10, name: "OP Mainnet", gas: "ETH", explorer: "https://optimistic.etherscan.io", wrapped: OP_WETH, gasUnits: L2_GAS,
-    coins: [eth(), usdc("0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85"), usdt("0x94b008aA00579c1307B0EF2c499aD98a8ce58e58"), eth(OP_WETH, "WETH")],
+    coins: [eth(), usdc("0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85"), usdt("0x94b008aA00579c1307B0EF2c499aD98a8ce58e58")],
     across: { pool: "0x6f26Bf09B1C792e3228e5467807a900A503c0281", handler: HANDLER }, lifi: DIAMOND, relay: BOX },
   { id: 130, name: "Unichain", gas: "ETH", explorer: "https://unichain.blockscout.com", wrapped: OP_WETH, gasUnits: L2_GAS,
-    coins: [eth(), usdc("0x078D782b760474a361dDA0AF3839290b0EF57AD6"), usdt("0x9151434b16b9763660705744891fA906F660EcC5", "USDT0"), eth(OP_WETH, "WETH")],
+    coins: [eth(), usdc("0x078D782b760474a361dDA0AF3839290b0EF57AD6"), usdt("0x9151434b16b9763660705744891fA906F660EcC5", "USDT0")],
     across: { pool: "0x09aea4b2242abC8bb4BB78D537A67a245A7bEC64", handler: HANDLER }, lifi: DIAMOND_2, relay: BOX },
   { id: 137, name: "Polygon", gas: "POL", explorer: "https://polygonscan.com", wrapped: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270", gasUnits: L2_GAS,
     coins: [eth("0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619"), usdc("0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"), usdt("0xc2132D05D31c914a87C6611C10748AEb04B58e8F", "USDT0"), own("POL", `${DB}/matic_token/logo_url/matic/6f5a6b6f0732a7a235131bd7804d357c.png`)],
@@ -96,22 +96,22 @@ export const OTHERS: readonly Chain[] = [
     coins: [own("BNB", `${CG}/825/small/binance-coin-logo.png`), usdt("0x55d398326f99059fF775485246999027B3197955", "USDT", 18), usdc("0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", 18), eth("0x2170Ed0880ac9A755fd29B2688956BD959F933F8")],
     across: { pool: "0x4e8E101924eDE233C13e2D8622DC8aED2872d505", handler: HANDLER }, lifi: DIAMOND, relay: BOX },
   { id: 4663, name: "Robinhood Chain", logo: "/logos/chains/robinhood.svg", gas: "ETH", explorer: "https://robinhoodchain.blockscout.com", wrapped: "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73", gasUnits: L2_GAS,
-    coins: [eth(), { symbol: "USDG", address: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", decimals: 6, logo: `${T}/usdg.svg`, usd: 1 }, eth("0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73", "WETH")],
+    coins: [eth(), { symbol: "USDG", address: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", decimals: 6, logo: `${T}/usdg.svg`, usd: 1 }],
     across: { pool: "0xD29C85F15DF544bA632C9E25829fd29d767d7978" }, lifi: "0xB477751B76CF82d00a686A1232f5fCD772414Af3", relay: BOX },
   { id: 43114, name: "Avalanche", gas: "AVAX", explorer: "https://snowtrace.io", wrapped: "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7", gasUnits: L2_GAS,
     coins: [usdc("0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E"), usdt("0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7"), own("AVAX", `${DB}/avax_token/logo_url/avax/0b9c84359c84d6bdd5bfda9c2d4c4a82.png`)],
     across: { pool: "0xFE9D541c92E4e90437C7152A00244886dE37a658", handler: "0x9610954AcDCA5FF7905f051A040ce33fe613c60e" }, lifi: DIAMOND, relay: BOX },
   { id: 480, name: "World Chain", gas: "ETH", explorer: "https://worldscan.org", wrapped: OP_WETH, gasUnits: L2_GAS,
-    coins: [eth(), usdc("0x79A02482A880bCE3F13e09Da970dC34db4CD24d1"), eth(OP_WETH, "WETH")],
+    coins: [eth(), usdc("0x79A02482A880bCE3F13e09Da970dC34db4CD24d1")],
     across: { pool: "0x09aea4b2242abC8bb4BB78D537A67a245A7bEC64", handler: HANDLER }, lifi: DIAMOND, relay: BOX },
   { id: 59144, name: "Linea", gas: "ETH", explorer: "https://lineascan.build", wrapped: "0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f", gasUnits: L2_GAS,
-    coins: [eth(), usdc("0x176211869cA2b568f2A7D4EE941E073a821EE1ff"), usdt("0xA219439258ca9da29E9Cc4cE5596924745e12B93"), eth("0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f", "WETH")],
+    coins: [eth(), usdc("0x176211869cA2b568f2A7D4EE941E073a821EE1ff"), usdt("0xA219439258ca9da29E9Cc4cE5596924745e12B93")],
     across: { pool: "0x7E63A5f1a8F0B4d0934B2f2327DAED3F6bb2ee75", handler: "0xdF1C940487574EEfa79989a79a4936A0F979cDa2" }, lifi: "0xDE1E598b81620773454588B85D6b5D4eEC32573e", relay: "0x59916DA825D2D2eC1BF878D71c88826F6633ecca" },
   { id: 324, name: "zkSync Era", gas: "ETH", explorer: "https://explorer.zksync.io", wrapped: "0x5AEa5775959fBC2557Cc8789bC1bf90A239D9a91", gasUnits: 1_500_000n,
-    coins: [eth(), usdt("0x493257fD37EDB34451f62EDf8D2a0C418852bA4C"), eth("0x5AEa5775959fBC2557Cc8789bC1bf90A239D9a91", "WETH")],
+    coins: [eth(), usdt("0x493257fD37EDB34451f62EDf8D2a0C418852bA4C")],
     across: { pool: "0xE0B015E54d54fc84a6cB9B666099c46adE9335FF", handler: "0x68d3806E57148D6c6793C78EbDDbc272fE605dbf" }, lifi: "0x341e94069f53234fE6DabeF707aD424830525715", relay: BOX },
   { id: 4326, name: "MegaETH", logo: "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/chains/megaeth.svg", gas: "ETH", explorer: "https://megaeth.blockscout.com", wrapped: OP_WETH, gasUnits: L2_GAS,
-    coins: [eth(), usdt("0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb", "USDT0"), eth(OP_WETH, "WETH")],
+    coins: [eth(), usdt("0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb", "USDT0")],
     across: { pool: "0x3Db06DA8F0a24A525f314eeC954fC5c6a973d40E", handler: "0xFfc1285082deAB9bf0ECA5699e4930bb310aFbE4" }, lifi: DIAMOND_3, relay: BOX },
   { id: 143, name: "Monad", gas: "MON", explorer: "https://monadscan.com", wrapped: "0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A", gasUnits: L2_GAS,
     coins: [usdc("0x754704Bc059F8C67012fEd69BC8A327a5aafb603"), usdt("0xe7cd86e13AC4309349F30B3435a9d337750fC82D", "USDT0"), own("MON", `${DB}/monad_token/logo_url/monad/9df1611d238781f78045fba9101359a3.png`)],
@@ -130,10 +130,18 @@ export const chainOf = (id: number | undefined): Chain | undefined => (id === un
 export const sameAddr = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 export const isNative = (address: string): boolean => sameAddr(address, NATIVE);
 export const coinOf = (chainId: number, address: string): Coin | undefined => chainOf(chainId)?.coins.find((c) => sameAddr(c.address, address));
+/** The coin of a transfer that is under way or was made before: one of the table, or a chain's own coin in its token form, which
+ *  some bridges hand to a contract or pay back. It is that coin to whoever gets it, and is called so. */
+export function coinSeen(chainId: number, address: string): Coin | undefined {
+  const c = chainOf(chainId), of = coinOf(chainId, address);
+  if (of || !c || !sameAddr(address, c.wrapped)) return of;
+  const own = c.coins.find((x) => isNative(x.address));
+  return { symbol: c.gas, decimals: 18, logo: own?.logo ?? "", usd: own?.usd ?? null, address: c.wrapped };
+}
 /** Not offered, but a bridge takes it and a change in front may end in it: zkSync's older USDC. (The only one: Across's list of
  *  2026-12-23, both ways.) */
 const BETWEEN: Readonly<Record<string, Pick<Coin, "decimals" | "usd">>> = { "324:0x3355df6d4c9c3035724fd0e3914de96a5a83aaf4": { decimals: 6, usd: 1 } };
-const kindOf = (id: number, coin: string | null): Pick<Coin, "decimals" | "usd"> | undefined => (coin ? coinOf(id, coin) ?? BETWEEN[`${id}:${coin.toLowerCase()}`] : undefined);
+const kindOf = (id: number, coin: string | null): Pick<Coin, "decimals" | "usd"> | undefined => (coin ? coinSeen(id, coin) ?? BETWEEN[`${id}:${coin.toLowerCase()}`] : undefined); // (a change in front brings ETH in its token form)
 /** What goes in and what comes out in one measure, where both are the same kind of coin (ETH, dollars, BTC). */
 function alike(from: number, coin: string | null, paid: bigint, to: number, get: string | null, out: bigint): { paid: bigint; out: bigint } | null {
   const x = kindOf(from, coin), y = kindOf(to, get);
@@ -154,15 +162,11 @@ export function tooGood(from: number, coin: string, paid: bigint, to: number, ge
 /** The coin a chain opens with: the first of its list above. */
 export const firstCoin = (c: Chain): Coin => c.coins[0];
 
-/** Pairs for which no bridge had a transfer that passes the checks when all of them were asked on 2026-12-22 (the other 507 had
+/** Pairs for which no bridge had a transfer that passes the checks when all of them were asked on 2026-12-22 (every other one had
  *  one, and it ran on a node of its chain). They are not offered: links.ts puts the nearest pair in their place. */
 export const NOT_CARRIED: ReadonlySet<string> = new Set([
   ...["43114:AVAX", "43114:USDT"].map((c) => `${c}>${INK_ID}:ETH`), // (only an order nobody can read)
-  ...["1:WETH", "10:USDT", "10:WETH", "56:ETH", "130:USDT0", "130:WETH", "137:ETH", "137:POL", "324:USDT", "324:WETH", "480:WETH", "4326:WETH", "4663:WETH", "8453:WETH", "42161:WETH", "43114:AVAX", "43114:USDT", "59144:USDT", "59144:WETH"].map((c) => `${c}>${INK_ID}:kBTC`),
-  ...["43114:AVAX", "43114:USDT", "324:USDT"].map((c) => `${c}>${INK_ID}:WETH`),
-  ...["324:WETH", "480:WETH", "4663:WETH"].map((c) => `${c}>${INK_ID}:USDT0`),
-  ...["324:WETH", "4326:WETH"].map((c) => `${c}>${INK_ID}:USDC`),
-  ...["1:kBTC", "137:POL", "56:BNB", "143:MON", "999:HYPE", "43114:AVAX", "43114:USDT", "324:ETH", "324:WETH", "324:USDT", "4326:WETH", "4326:USDT0", "4663:WETH", "4663:USDG"].map((c) => `${INK_ID}:WETH>${c}`),
+  ...["10:USDT", "56:ETH", "130:USDT0", "137:ETH", "137:POL", "324:USDT", "43114:AVAX", "43114:USDT", "59144:USDT"].map((c) => `${c}>${INK_ID}:kBTC`),
 ]);
 export const carried = (from: number, coin: Addr, to: number, get: Addr): boolean => !NOT_CARRIED.has(`${from}:${coinOf(from, coin)?.symbol}>${to}:${coinOf(to, get)?.symbol}`);
 export const acrossFront = (chainId: number): readonly Addr[] => (chainId === 324 ? ACROSS_FRONT_ZK : ACROSS_FRONT);

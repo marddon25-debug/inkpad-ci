@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { ArrowRight, Check, ExternalLink } from "@/components/icons";
-import { chainOf, coinOf, INK_ID, isNative } from "@/lib/inkpad/bridge/chains";
+import { chainOf, coinSeen, INK_ID, isNative } from "@/lib/inkpad/bridge/chains";
 import { follower } from "@/lib/inkpad/bridge/engine";
 import { lookUrl, txUrl } from "@/lib/inkpad/bridge/net";
 import { late, paidOut, settled, steps, type Sent } from "@/lib/inkpad/bridge/sent";
@@ -34,7 +34,7 @@ export function Arc({ s }: { s: Sent }) {
 
 export function Track({ s, onMore }: { s: Sent; onMore: () => void }) {
   const done = settled(s), now = useClock(done ? null : 1000), w = wordsOf(s, now), at = steps(s), slow = late(s, now), help = HELP[s.by];
-  const x = coinOf(s.from, s.coin), gets = brings(s), from = chainOf(s.from)?.name, to = chainOf(s.to)?.name;
+  const x = coinSeen(s.from, s.coin), gets = brings(s), from = chainOf(s.from)?.name, to = chainOf(s.to)?.name;
   // (the chain a refund landed on; Relay may take either)
   const home = s.back?.chain ?? (s.by === "relay" ? undefined : s.from);
   const [letting, setLetting] = useState(false), [over, setOver] = useState(false), gone = (s.at === "unknown" || s.at === "sent") && s.absent;
@@ -92,7 +92,7 @@ export function Rows({ list, label, onOpen, on }: { list: readonly Sent[]; label
   return (
     <ul className="ib-rows" aria-label={label}>
       {list.map((s) => {
-        const x = coinOf(s.from, s.coin), tone = s.at === "arrived" || s.at === "refunded" ? "good" : s.at === "reverted" || s.at === "dropped" ? "bad" : "go";
+        const x = coinSeen(s.from, s.coin), tone = s.at === "arrived" || s.at === "refunded" ? "good" : s.at === "reverted" || s.at === "dropped" ? "bad" : "go";
         return (
           <li key={s.id}>
             <button type="button" className="ib-line" onClick={() => onOpen(s.id)} aria-pressed={on === s.id} data-ink-bridge-row={s.at}>

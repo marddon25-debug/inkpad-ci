@@ -16,51 +16,101 @@ const LOW = "0x27a9165A216545191aE86cAaA7eB2fD9E51A3CA4", HIGH = "0x99C7A1C652Ee
 const keyOf = (t, money, fee = 0, tickSpacing = 60, hooks = HOOK) => (BigInt(t) < BigInt(money) ? { currency0: t, currency1: money, fee, tickSpacing, hooks } : { currency0: money, currency1: t, fee, tickSpacing, hooks });
 const pad = (t) => ({ via: "uni", token: t, hops: [{ v: 4, key: keyOf(t, R.WETH) }] });
 const order = (o) => ({ amount: E, minOut: 5n, fee: FEE, deadline: 1_900_000_000n, who: ME, ...o });
-const parts = (call) => { const { args } = decodeFunctionData({ abi: O.UNI_ROUTER_ABI, data: call.data }); return { codes: args[0].slice(2).match(/../g), inputs: args[1], deadline: args[2] }; };
+/** What Uniswap's router is told to do. A sale goes through the one-approval contract, which hands the tokens to it first: `gives`. */
+const parts = (call) => {
+  const { args } = decodeFunctionData({ abi: call.to === O.SWAP_PROXY ? O.SWAP_PROXY_ABI : O.UNI_ROUTER_ABI, data: call.data }), [codes, inputs, deadline] = args.slice(-3);
+  return { codes: codes.slice(2).match(/../g), inputs, deadline, gives: args.slice(0, -3) };
+};
+const list = (...types) => types.map((type) => ({ type })), AU = list("address", "uint256"), AAU = list("address", "address", "uint256"), AUB = list("address", "uint256", "bool"), read = decodeAbiParameters;
+const CALLER = "0x0000000000000000000000000000000000000001", ITSELF = "0x0000000000000000000000000000000000000002", HELD = 1n << 255n;
+const SWAP = [{ type: "tuple", components: [{ type: "tuple", components: list("address", "address", "uint24", "int24", "address") }, ...list("bool", "uint128", "uint128", "bytes")] }];
 const inside = (input) => { const [codes, inputs] = decodeAbiParameters([{ type: "bytes" }, { type: "bytes[]" }], input); return { codes: codes.slice(2).match(/../g), inputs }; };
 
-test("a pad token's trade is, to the last byte, the one that was proven before", () => {
-  for (const token of [LOW, HIGH]) for (const bps of [30, 0]) {
-    const step = { key: keyOf(token, R.WETH), token, weth: R.WETH, amount: E, minOut: 5n, fee: { ...FEE, bps }, deadline: 1_900_000_000n };
-    const buy = R.callOf(pad(token), order({ side: "buy", fee: step.fee })), sell = R.callOf(pad(token), order({ side: "sell", fee: step.fee }));
-    assert.equal(buy.data, O.buyCall(step)); assert.equal(buy.value, E); assert.equal(buy.to, O.UNI_ROUTER);
-    assert.equal(sell.data, O.sellCall(step)); assert.equal(sell.value, 0n);
+for (const token of [LOW, HIGH]) test(`a pad token (${token.slice(0, 6)}): ETH in and tokens out, tokens in and ETH out, the site's fee in ETH; what its pool is held in never leaves the router`, () => {
+  const { key } = pad(token).hops[0], money = token === HIGH; // (the pool's first coin is the one with the lower address)
+  const buy = R.callOf(pad(token), order({ side: "buy" })), b = parts(buy), into = inside(b.inputs[2]);
+  assert.equal(buy.to, O.UNI_ROUTER); assert.equal(buy.value, E); assert.equal(b.deadline, 1_900_000_000n); assert.deepEqual(b.codes, ["06", "0b", "10"]);
+  assert.deepEqual(read(AAU, b.inputs[0]), [R.ETH, FEE.recipient, 30n]); assert.deepEqual(read(AU, b.inputs[1]), [ITSELF, HELD]);
+  assert.deepEqual(into.codes, ["0b", "06", "0e"]); assert.deepEqual(read(AUB, into.inputs[0]), [R.WETH, HELD, false]);
+  assert.deepEqual(read(SWAP, into.inputs[1])[0], [Object.values(key), money, 0n, 5n, "0x"]); assert.deepEqual(read(AAU, into.inputs[2]), [token, CALLER, 0n]);
+  // one contract is allowed, once, and it is the one that is called: it takes the tokens to the router and calls it
+  const sell = R.callOf(pad(token), order({ side: "sell" })), s = parts(sell), out = inside(s.inputs[0]);
+  assert.equal(sell.to, O.SWAP_PROXY); assert.equal(sell.value, 0n); assert.deepEqual(s.gives, [O.UNI_ROUTER, token, E]); assert.equal(s.deadline, 1_900_000_000n); assert.deepEqual(s.codes, ["10", "0c", "06", "04"]);
+  assert.deepEqual(out.codes, ["0b", "06", "0e"]); assert.deepEqual(read(AUB, out.inputs[0]), [token, HELD, false]);
+  assert.deepEqual(read(SWAP, out.inputs[1])[0], [Object.values(key), !money, 0n, 0n, "0x"]); assert.deepEqual(read(AAU, out.inputs[2]), [R.WETH, ITSELF, 0n]);
+  assert.deepEqual(read(AU, s.inputs[1]), [ITSELF, 0n]); assert.deepEqual(read(AAU, s.inputs[2]), [R.ETH, FEE.recipient, 30n]); assert.deepEqual(read(AAU, s.inputs[3]), [R.ETH, ME, 5n]);
+  // no fee: its step is left out (the router refuses a fee of nothing)
+  const none = { fee: { ...FEE, bps: 0 } }; assert.deepEqual(parts(R.callOf(pad(token), order({ side: "buy", ...none }))).codes, ["0b", "10"]); assert.deepEqual(parts(R.callOf(pad(token), order({ side: "sell", ...none }))).codes, ["10", "0c", "04"]);
+});
+
+test("through Permit2 the router takes the tokens itself, out of the wallet that calls it, and pays the same", () => {
+  for (const token of [LOW, HIGH]) {
+    const sell = R.callOf({ ...pad(token), permit2: true }, order({ side: "sell" })), s = parts(sell), out = inside(s.inputs[0]);
+    assert.equal(sell.to, O.UNI_ROUTER); assert.equal(sell.value, 0n); assert.deepEqual(s.codes, ["10", "0c", "06", "04"]); assert.deepEqual(out.codes, ["06", "0b", "0e"]);
+    assert.equal(read(SWAP, out.inputs[0])[0][2], E); assert.deepEqual(read(AUB, out.inputs[1]), [token, 0n, true]); assert.deepEqual(read(AAU, s.inputs[3]), [R.ETH, CALLER, 5n]);
+    assert.equal(R.callOf({ ...pad(token), permit2: true }, order({ side: "buy" })).data, R.callOf(pad(token), order({ side: "buy" })).data, "a buy knows no difference");
+    assert.equal(R.routeId({ ...pad(token), permit2: true }), R.routeId(pad(token)));
   }
+});
+
+test("on every kind of way: nobody is ever handed wrapped ETH, every fee is ETH, nobody is paid as \"whoever called\" when that is not the wallet, and no coin is left behind", () => {
+  const v3 = (a, b, n) => ({ v: 3, pool: `0x${String(n).repeat(40)}`, a, b, fee: 500 }), v4 = (a, b) => ({ v: 4, key: keyOf(a, b, 3000) });
+  const all = [pad(LOW), pad(HIGH), ...[[v4(HIGH, R.ETH)], [v3(R.WETH, HIGH, 1)], [v3(R.WETH, W.USDC, 1), v3(W.USDC, HIGH, 2)], [v4(W.USDC, R.ETH), v4(HIGH, W.USDC)], [v4(W.USDC, R.ETH), v3(W.USDC, HIGH, 3)], [v3(R.WETH, W.USDC, 1), v4(HIGH, W.USDC)]].map((hops) => ({ via: "uni", token: HIGH, hops }))];
+  const isWeth = (c) => BigInt(c) === BigInt(R.WETH); let seen = 0;
+  for (const way of all) for (const [side, form] of [["buy", {}], ["sell", {}], ["sell", { permit2: true }], ["sell", { taxed: true }], ["sell", { taxed: true, permit2: true }]]) {
+    const route = { ...way, ...form }, call = R.callOf(route, order({ side })), p = parts(call), proxy = call.to === O.SWAP_PROXY, what = `${side} ${JSON.stringify(form)} ${R.routeId(way).slice(0, 60)}`, back = new Set(), paid = [];
+    assert.equal(proxy, side === "sell" && !form.permit2, what);
+    const to = (coin, whom) => { if (BigInt(whom) !== 2n) { assert.ok(!isWeth(coin), `${what}: wrapped ETH goes to ${whom}`); assert.ok(BigInt(whom) === BigInt(proxy ? ME : 1n), `${what}: ${coin} goes to ${whom}`); paid.push(coin.toLowerCase()); } };
+    p.codes.forEach((code, i) => {
+      const input = p.inputs[i];
+      if (code === "06") { const [coin, whom, bps] = read(AAU, input); assert.deepEqual([coin, whom, bps], [R.ETH, FEE.recipient, 30n], what); seen++; }
+      else if (code === "0b") assert.equal(read(AU, input)[0], ITSELF, what);
+      else if (code === "0c") { const [whom] = read(AU, input); to(R.ETH, whom); if (BigInt(whom) !== 2n) back.add(R.WETH.toLowerCase()); }
+      else if (code === "04") { const [coin, whom, least] = read(AAU, input); to(coin, whom); if (least === 0n) back.add(coin.toLowerCase()); }
+      else if (code === "00") { const [whom, , , path, user] = read(list("address", "uint256", "uint256", "bytes", "bool"), input); to(`0x${path.slice(-40)}`, whom); assert.equal(user, side === "sell" && !!form.permit2 && i === 0, what); }
+      else { assert.equal(code, "10", what); const { codes: acts, inputs } = inside(input); acts.forEach((a, k) => { if (a === "0e") { const [coin, whom] = read(AAU, inputs[k]); to(coin, whom); } else if (a === "0b") assert.equal(read(AUB, inputs[k])[2], side === "sell" && !!form.permit2 && i === 0, what); }); }
+    });
+    assert.ok(paid.includes(side === "buy" ? HIGH.toLowerCase() : R.ETH) || way.token === LOW, what);
+    // what a v3 pool did not take goes back to its owner, in whatever coin it is
+    for (const { coin } of R.restOf(route, side)) assert.ok(back.has(coin.toLowerCase()), `${what}: ${coin} may be left in the router`);
+  }
+  assert.equal(seen, all.length * 5, "the fee is there on every one of them, once");
 });
 
 test("a pool held in ETH itself: nothing is wrapped, and the sale sweeps the ETH to the seller with the floor on it", () => {
   const r = { via: "uni", token: HIGH, hops: [{ v: 4, key: keyOf(HIGH, R.ETH, 3000) }] };
   const buy = parts(R.callOf(r, order({ side: "buy" }))), sell = parts(R.callOf(r, order({ side: "sell" })));
   assert.deepEqual(buy.codes, ["06", "10"]); assert.deepEqual(sell.codes, ["10", "06", "04"]);
-  const AAU = [{ type: "address" }, { type: "address" }, { type: "uint256" }];
   assert.deepEqual(decodeAbiParameters(AAU, buy.inputs[0]), [R.ETH, FEE.recipient, 30n]);
   assert.deepEqual(decodeAbiParameters(AAU, sell.inputs[1]), [R.ETH, FEE.recipient, 30n]);
-  assert.deepEqual(decodeAbiParameters(AAU, sell.inputs[2]), [R.ETH, "0x0000000000000000000000000000000000000001", 5n]);
+  assert.deepEqual(decodeAbiParameters(AAU, sell.inputs[2]), [R.ETH, ME, 5n]);
 });
 
 test("a token paired with another coin: one command with every pool in it, the floor on the last pool only", () => {
   const stock = W.wayThrough(LOW, { v: 4, key: keyOf(LOW, W.WSPYX, 10_000, 200) });
   assert.equal(stock.hops.length, 4); // ETH -> USDC -> USDG -> wSPYx -> the token
   const buy = parts(R.callOf(stock, order({ side: "buy" })));
-  assert.deepEqual(buy.codes, ["0b", "06", "10"]);
+  assert.deepEqual(buy.codes, ["06", "0b", "10"]);
   const v4 = inside(buy.inputs[2]);
   assert.deepEqual(v4.codes, ["0b", "06", "06", "06", "06", "0e"]);
-  const SWAP = [{ type: "tuple", components: [{ type: "tuple", components: [{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }] }, { type: "bool" }, { type: "uint128" }, { type: "uint128" }, { type: "bytes" }] }];
   const swaps = v4.inputs.slice(1, 5).map((i) => decodeAbiParameters(SWAP, i)[0]);
   assert.deepEqual(swaps.map((s) => s[2]), [0n, 0n, 0n, 0n]); // whatever is open from the pool before
   assert.deepEqual(swaps.map((s) => s[3]), [0n, 0n, 0n, 5n]);
   const sell = parts(R.callOf(stock, order({ side: "sell" }))), out = inside(sell.inputs[0]);
-  assert.deepEqual(sell.codes, ["10", "06", "0c"]);
-  assert.deepEqual(out.codes, ["06", "06", "06", "06", "0b", "0e"]);
-  assert.equal(decodeAbiParameters(SWAP, out.inputs[0])[0][2], E);
+  assert.deepEqual(sell.codes, ["10", "0c", "06", "04"]);
+  assert.deepEqual(out.codes, ["0b", "06", "06", "06", "06", "0e"]);
+  assert.deepEqual(out.inputs.slice(1, 5).map((i) => decodeAbiParameters(SWAP, i)[0][2]), [0n, 0n, 0n, 0n]); // (all that the router was handed)
+  const older = inside(parts(R.callOf({ ...stock, permit2: true }, order({ side: "sell" }))).inputs[0]);
+  assert.deepEqual(older.codes, ["06", "06", "06", "06", "0b", "0e"]); assert.equal(decodeAbiParameters(SWAP, older.inputs[0])[0][2], E);
 });
 
 test("ETH from one pool, wrapped ETH for the next: the change is made in between, both ways", () => {
   const mixed = { via: "uni", token: LOW, hops: [{ v: 4, key: keyOf(W.USDC, R.ETH, 3000) }, { v: 4, key: keyOf(LOW, W.USDC, 3000) }] };
   assert.deepEqual(parts(R.callOf(mixed, order({ side: "buy" }))).codes, ["06", "10"]);
   const v3 = { via: "uni", token: LOW, hops: [{ v: 3, pool: HIGH, a: R.WETH, b: LOW, fee: 10_000 }] };
-  assert.deepEqual(parts(R.callOf(v3, order({ side: "buy" }))).codes, ["0b", "06", "00", "0c"]); // (what the pool does not take comes back)
-  assert.deepEqual(parts(R.callOf(v3, order({ side: "sell" }))).codes, ["00", "06", "0c"]);
+  assert.deepEqual(parts(R.callOf(v3, order({ side: "buy" }))).codes, ["06", "0b", "00", "0c"]); // (what the pool does not take comes back)
+  assert.deepEqual(parts(R.callOf(v3, order({ side: "sell" }))).codes, ["00", "0c", "06", "04", "04"]); // (of the seller's tokens as well)
+  assert.deepEqual(parts(R.callOf({ ...v3, permit2: true }, order({ side: "sell" }))).codes, ["00", "0c", "06", "04"]);
   assert.throws(() => R.legsOf({ via: "uni", token: LOW, hops: [{ v: 4, key: keyOf(HIGH, R.WETH) }] }, "buy"), /do not hand over/);
   assert.throws(() => R.legsOf({ via: "uni", token: LOW, hops: [{ v: 4, key: keyOf(LOW, HIGH) }] }, "buy"), /does not begin with ETH/);
 });
@@ -70,10 +120,10 @@ test("a token that keeps a part of every transfer: the wallet's balance is check
   const buy = parts(R.callOf(r, order({ side: "buy", holdAtLeast: 77n })));
   assert.equal(buy.codes.at(-1), "0e");
   assert.deepEqual(decodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint256" }], buy.inputs.at(-1)), [ME, LOW, 77n]);
-  assert.deepEqual(inside(parts(R.callOf(r, order({ side: "sell" }))).inputs[0]).codes, ["0b", "06", "0e"]); // paid in first
+  for (const way of [r, { ...r, permit2: true }]) assert.deepEqual(inside(parts(R.callOf(way, order({ side: "sell" }))).inputs[0]).codes, ["0b", "06", "0e"]); // paid in first
 });
 
-test("the curve goes through the site's own router, wrapped ETH in and out; a small exchange through its own", () => {
+test("the curve goes through the site's own router; a small exchange through its own", () => {
   const curve = { via: "curve", token: LOW, pad: HIGH, router: HOOK };
   const buy = R.callOf(curve, order({ side: "buy" })), d = decodeFunctionData({ abi: R.CURVE_ROUTER, data: buy.data });
   assert.equal(buy.to, HOOK); assert.equal(buy.value, 0n); assert.equal(d.functionName, "curveBuy");
@@ -102,15 +152,18 @@ test("only the steps that are missing are asked for", () => {
   const NOW = 1_800_000_000, none = { token: 0n, router: 0n, until: 0, weth: 0n }, all = { token: maxUint256, router: O.ALLOW_MAX, until: NOW + 86_400, weth: 0n };
   const steps = (r, side, s, amount = E) => R.preludes(r, side, amount, s, NOW).map((p) => [p.step, p.to, p.value]);
   assert.deepEqual(steps(pad(LOW), "buy", none), []);
-  assert.deepEqual(steps(pad(LOW), "sell", none), [["allow", LOW, 0n], ["allow", O.PERMIT2, 0n]]);
-  assert.deepEqual(steps(pad(LOW), "sell", all), []);
-  assert.deepEqual(steps(pad(LOW), "sell", { ...all, until: NOW + 60 }), [["allow", O.PERMIT2, 0n]], "about to run out");
+  assert.deepEqual(steps(pad(LOW), "sell", none), [["allow", LOW, 0n]], "one allowance, once"); assert.deepEqual(steps(pad(LOW), "sell", { ...none, token: E }), []);
+  const old = { ...pad(LOW), permit2: true };
+  assert.deepEqual(steps(old, "sell", none), [["allow", LOW, 0n], ["allow", O.PERMIT2, 0n]]);
+  assert.deepEqual(steps(old, "sell", all), []);
+  assert.deepEqual(steps(old, "sell", { ...all, until: NOW + 60 }), [["allow", O.PERMIT2, 0n]], "about to run out");
   const curve = { via: "curve", token: LOW, pad: HIGH, router: HOOK };
   assert.deepEqual(steps(curve, "buy", { ...none, weth: E / 4n }), [["wrap", R.WETH, (E * 3n) / 4n], ["allow", R.WETH, 0n]], "only what is short is wrapped");
   assert.deepEqual(steps(curve, "buy", { ...all, weth: E }), []);
   assert.deepEqual(steps(curve, "sell", none), [["allow", LOW, 0n]]);
-  // a small exchange gets the amount of this one sale, our own router and Permit2 are allowed for good
-  const amountOf = (p) => decodeFunctionData({ abi: parseAbi(["function approve(address, uint256) returns (bool)"]), data: p.data }).args[1];
+  // a small exchange gets the amount of this one sale, our own router and Uniswap's two are allowed for good
+  const given = (p) => decodeFunctionData({ abi: parseAbi(["function approve(address, uint256) returns (bool)"]), data: p.data }).args, amountOf = (p) => given(p)[1];
+  assert.deepEqual(given(R.preludes(pad(LOW), "sell", E, none, NOW)[0]), [O.SWAP_PROXY, maxUint256]); assert.deepEqual(given(R.preludes(old, "sell", E, none, NOW)[0]), [O.PERMIT2, maxUint256]);
   const v2 = { via: "v2", token: LOW, router: HOOK, pair: HIGH, path: [R.WETH, LOW] };
   assert.equal(amountOf(R.preludes(v2, "sell", E, none, NOW)[0]), E); assert.equal(amountOf(R.preludes(curve, "sell", E, none, NOW)[0]), maxUint256);
 });
@@ -120,21 +173,22 @@ const u = (...n) => encodeAbiParameters(n.map(() => ({ type: "uint256" })), n.ma
 const Q96 = 2 ** 96, root = (p) => BigInt(Math.round(Math.sqrt(p) * 2 ** 48)) << 48n;
 const slot = (p) => encodeAbiParameters([{ type: "uint160" }, { type: "int24" }, { type: "uint24" }, { type: "uint24" }], [root(p), 0, 0, 0]);
 /** Plays the node: answers every call of the question by what it asks. */
-function node(q, { price = 1e-3, priceAfter = price, out = 0n, held = 0n, sold, trade, permit = [0n, 0, 0], allowed = 0n } = {}) {
+function node(q, { price = 1e-3, priceAfter = price, out = 0n, held = 0n, sold, trade, permit = [0n, 0, 0], allowed = 0n, older } = {}) {
   const calls = q.params[0].blockStateCalls[0].calls, seen = { getSlot0: 0, balance: 0, eth: 0 };
-  const at = calls.findIndex((c) => [O.UNI_ROUTER, HOOK].includes(c.to));
+  const at = calls.findIndex((c) => [O.UNI_ROUTER, O.SWAP_PROXY, HOOK].includes(c.to));
   return [{ number: "0x64", timestamp: "0x6b49d200", calls: calls.map((c, i) => {
     const s = c.data.slice(2, 10);
     if (i === at) return trade ?? ok("0x");
     if (s === "c815641c") return ok(slot(i < at ? price : priceAfter));
     if (s === "4d2301cc") return ok(u(i < at ? 0n : out));
     if (s === "70a08231") return ok(u(i < at ? held : sold !== undefined ? held - sold : held + out));
-    if (s === "dd62ed3e") return ok(u(allowed));
+    if (s === "dd62ed3e") return ok(u(c.data.toLowerCase().endsWith(O.PERMIT2.slice(2).toLowerCase()) ? older ?? allowed : allowed));
     if (s === "927da105") return ok(encodeAbiParameters([{ type: "uint160" }, { type: "uint48" }, { type: "uint48" }], permit));
     void seen; return ok(u(1n));
   }) }];
 }
 
+const NOW = 0x6b49d200;
 test("a buy: what arrives, how far the price moved, what the fees took, the gas to send with", () => {
   const token = LOW, q = M.ask({ route: pad(token), side: "buy", amount: E, who: ME, fee: FEE });
   assert.equal(q.params[1], "latest");
@@ -155,10 +209,15 @@ test("a pool that makes its price some other way shows no impact instead of a ma
 });
 
 test("a sale: what it is allowed already comes with the answer; too few tokens is said as such", () => {
-  const q = M.ask({ route: pad(LOW), side: "sell", amount: 1000n * E, who: ME, fee: FEE });
-  const a = q.read(node(q, { price: 1e-3, out: (E * 9n) / 10n, held: 2000n * E, sold: 1000n * E, allowed: 7n, permit: [9n, 1_900_000_000, 0] }));
+  const old = { ...pad(LOW), permit2: true }, amount = 1000n * E, q = M.ask({ route: old, side: "sell", amount, who: ME, fee: FEE }), sale = { price: 1e-3, out: (E * 9n) / 10n, held: 2000n * E, sold: amount };
+  const a = q.read(node(q, { ...sale, allowed: 7n, permit: [9n, 1_900_000_000, 0] }));
   assert.equal(a.out, (E * 9n) / 10n); assert.equal(a.feesBps, 1000); assert.equal(a.impactBps, 0);
-  assert.deepEqual(a.stands, { token: 7n, router: 9n, until: 1_900_000_000, weth: 0n });
+  assert.deepEqual(a.stands, { token: 7n, router: 9n, until: 1_900_000_000, weth: 0n }); assert.equal(a.permit2, false);
+  // one allowance decides, and a wallet that has given both of Permit2's before, for as much and for long enough, is told
+  const one = M.ask({ route: pad(LOW), side: "sell", amount, who: ME, fee: FEE }), late = 1_900_000_000, all = [O.ALLOW_MAX, late, 0], says = (has) => one.read(node(one, { ...sale, ...has }));
+  assert.deepEqual(R.preludes(pad(LOW), "sell", amount, says({ allowed: amount }).stands, NOW), []); assert.equal(R.preludes(pad(LOW), "sell", amount, says({ allowed: amount - 1n }).stands, NOW).length, 1);
+  assert.equal(says({ older: maxUint256, permit: all }).permit2, true);
+  for (const has of [{ older: maxUint256, permit: all, allowed: amount }, { older: 7n, permit: all }, { older: maxUint256, permit: [7n, late, 0] }, { older: maxUint256, permit: [O.ALLOW_MAX, NOW + 60, 0] }, {}]) assert.equal(says(has).permit2, false, JSON.stringify(has, (_, v) => String(v)));
   assert.throws(() => q.read(node(q, { held: 999n * E, trade: { status: "0x0", error: { message: "execution reverted" } } })), (e) => M.isRefused(e) && e.why === "short");
 });
 

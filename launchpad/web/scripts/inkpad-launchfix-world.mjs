@@ -17,7 +17,7 @@ register(new URL("./inkpad-launchfix-hook.mjs", import.meta.url), { data: { code
   "react", "react/jsx-runtime", "next/navigation", "wagmi", "wagmi/actions", "viem/accounts", "@/lib/wagmi",
   "@/components/Toast", "@/components/ChainProvider", "@/components/wallet/WalletButton", "@/lib/client/starknetWallet", "@/lib/client/starknetBundleSeed",
   "@/lib/client/wallets/hub", "@/lib/client/referral", "@/lib/client/visibleInterval", "@/lib/starknet/v2", "@/lib/client/snMultisendPrefill", "@/lib/starknet/toolsFlag",
-  "@/lib/inkpad/logoFile", "@/components/inkpad/InkToken", "@/components/bundle/BundleMarket", "@/components/TokenChart",
+  "@/lib/inkpad/logoFile", "@/components/inkpad/InkToken", "@/components/inkpad/InkDeskData", "@/components/bundle/BundleMarket", "@/components/TokenChart",
 ] } });
 /** A module of the app ("file.tsx?real": that one itself where the others get a stand-in). */
 export const app = (file) => { const [f, how] = file.split("?"); return import(pathToFileURL(path.join(WEB, f)).href + (how ? `?${how}` : "")); };
@@ -71,9 +71,11 @@ const ERC20 = V.parseAbi(["function symbol() view returns (string)", "function n
   "function approve(address,uint256) returns (bool)", "function transfer(address,uint256) returns (bool)", "function transferFrom(address,address,uint256) returns (bool)", "function deposit() payable", "function withdraw(uint256)",
   "function platformFeeBps() view returns (uint16)", "function baseTaxBps() view returns (uint16)", "function distributor() view returns (address)", "function treasury() view returns (address)",
   "event Transfer(address indexed from, address indexed to, uint256 value)"]);
-/** Uniswap's router and Permit2 on Ink, which carry a trade on a pool in one transaction. */
-export const ROUTER = "0x112908daC86e20e7241B0927479Ea3Bf935d1fa0", PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
+/** Uniswap's router on Ink, which carries a trade on a pool in one transaction, and its two ways to a seller's tokens: the contract
+ *  that takes them there with one allowance, and Permit2. */
+export const ROUTER = "0x112908daC86e20e7241B0927479Ea3Bf935d1fa0", PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3", PROXY = "0x0000000085E102724e78eCd2F45DC9cA239Affad";
 const ROUTER_ABI = V.parseAbi(["function execute(bytes commands, bytes[] inputs, uint256 deadline) payable"]);
+const PROXY_ABI = V.parseAbi(["function execute(address router, address token, uint256 amount, bytes commands, bytes[] inputs, uint256 deadline)"]);
 const PERMIT_ABI = V.parseAbi(["function approve(address token, address spender, uint160 amount, uint48 expiration)", "function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)"]);
 const KEY_OF = V.parseAbi(["function keyOf(address) view returns ((address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks))"]);
 const VENUE_ABI = V.parseAbi(["function buy(address token, uint256 baseIn, uint256 minTokensOut, address to, uint256 deadline) returns (uint256)", "function sell(address token, uint256 tokensIn, uint256 minBaseOut, address to, uint256 deadline) returns (uint256)"]);
@@ -155,6 +157,9 @@ export async function makeInk({ blockMs = 1_000 } = {}) {
     approve: ([t, spender, n, until], x) => { x.use(25_000n); x.S.own.set(key("permit", x.from, t, spender), [n, Number(until)]); },
     allowance: ([who, t, spender], x) => [...(x.S.own.get(key("permit", who, t, spender)) ?? [0n, 0]), 0],
   });
+  C.put(PROXY, PROXY_ABI, {
+    execute: ([router, t, n, codes, inputs, deadline], x) => { x.use(12_000n); x.call(t, ERC20, "transferFrom", [x.from, router, n]); x.call(router, ROUTER_ABI, "execute", [codes, inputs, deadline]); },
+  });
   C.put(ROUTER, ROUTER_ABI, {
     execute: ([codes, inputs, deadline], x) => {
       const now = Math.floor((C.chainTime?.() ?? Date.now()) / 1000), short = () => new Revert("execution reverted", "0x8b063d73"), open = new Map();
@@ -170,7 +175,7 @@ export async function makeInk({ blockMs = 1_000 } = {}) {
           const [t, to, n] = read(["address", "address", "uint256"], input), all = holds(t);
           if (code === "04" && all < n) throw short();
           pay(t, whom(to), code === "05" ? n : code === "06" ? (all * n) / 10_000n : all);
-        } else if (code === "0b") { const [to, n] = read(["address", "uint256"], input); x.S.eth.set(low(ROUTER), holds(NONE) - n); x.S.bal.set(key(WETH, whom(to)), get(x.S.bal, WETH, whom(to)) + n); }
+        } else if (code === "0b") { const [to, said] = read(["address", "uint256"], input), n = said === HELD ? holds(NONE) : said; if (holds(NONE) < n) throw short(); x.S.eth.set(low(ROUTER), holds(NONE) - n); x.S.bal.set(key(WETH, whom(to)), get(x.S.bal, WETH, whom(to)) + n); }
         else if (code === "0c") { const [to, least] = read(["address", "uint256"], input), n = holds(WETH); if (n < least) throw short(); x.S.bal.set(key(WETH, ROUTER), 0n); x.S.eth.set(low(ROUTER), holds(NONE) + n); if (low(whom(to)) !== low(ROUTER)) pay(NONE, whom(to), n); }
         else if (code === "10") {
           const [acts, params] = V.decodeAbiParameters([{ type: "bytes" }, { type: "bytes[]" }], input);
@@ -497,7 +502,9 @@ export const chainOnPage = { cfg: null };
 export const useChain = () => chainOnPage, ChainScope = ({ children }) => children;
 /** A picture small enough to launch with. */
 export const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", inkLogoFromFile = async () => PNG, InkSpin = () => null, BundleMarket = () => null;
-export const ConnectNetworkButton = () => null, useStarknetWallet = () => ({ address: undefined, conn: null }), cachedStarknetBundleSeed = () => null, getStarknetBundleSeed = async () => { throw new Error("no"); }, getHub = () => ({ conns: {} }), fetchReferrerOf = async () => null, TokenChart = () => null, visiblePoll = (f, ms) => { if (!wallet.polls) return () => {}; const t = setInterval(f, ms); return () => clearInterval(t); }, visibleInterval = () => 0, V2 = { platformRecipient: "0x1" }, putMultisendPrefill = () => {}, STARKNET_TOOLS = false;
+/** The token's data beside the desk, and the chart: what they are given. (themselves: "InkDeskData.tsx?real") */
+export const shown = { data: null, chart: null }, InkDeskData = (p) => { shown.data = p; return null; }, TokenChart = (p) => { shown.chart = p; return null; };
+export const ConnectNetworkButton = () => null, useStarknetWallet = () => ({ address: undefined, conn: null }), cachedStarknetBundleSeed = () => null, getStarknetBundleSeed = async () => { throw new Error("no"); }, getHub = () => ({ conns: {} }), fetchReferrerOf = async () => null, visiblePoll = (f, ms) => { if (!wallet.polls) return () => {}; const t = setInterval(f, ms); return () => clearInterval(t); }, visibleInterval = () => 0, V2 = { platformRecipient: "0x1" }, putMultisendPrefill = () => {}, STARKNET_TOOLS = false;
 
 // ── React, as much of it as the pages use ───────────────────────────────────────────────────────────────────────────
 let cur = null;

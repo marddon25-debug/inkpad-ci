@@ -20,14 +20,14 @@ import { inkChain } from "@/components/inkpad/inkChain";
 import { wagmiConfig } from "@/lib/wagmi";
 import { heldFloor, PriceMoved } from "../liveQuote";
 import { INK_EARLY, INK_SPARE, ownNode } from "../nodes";
-import type { PoolKey, SiteFee } from "../oneStep";
+import { siteFee, UNI_ROUTER, type PoolKey, type SiteFee } from "../oneStep";
 import { INKPAD } from "../site";
 import { checkingSent, tellPlan, whileSwitching, type Step } from "../tradeStep";
 import { askAt, firstNode } from "./ask";
 import { refusedByOwner } from "./box";
 import { firstGood } from "./race";
 import { landed, moved, TRANSFER, TurnedBack, word } from "./receipt";
-import { callOf, feeOn, preludes, restOf, WETH, type Call, type Route } from "./route";
+import { callOf, feeOn, legsOf, preludes, restOf, WETH, type Call, type Route } from "./route";
 import { ask, isRefused, NOBODY, Refused, refusal, type Answer } from "./sim";
 import { tryOut, type Trial } from "./tried";
 import { inkReceipt, sentSoFar, sentUnnamed, type Mark } from "./wait";
@@ -110,16 +110,22 @@ export async function testWays(routes: readonly Route[], amount: bigint): Promis
 
 // ------------------------------------------------------------------------------------------------------------------ quote
 
+/** Wallets that have allowed a token in Permit2 before, all of it, and not in the one-approval contract (`wallet:token`): their
+ *  sales go that way, so that nobody is asked for more than before. When it runs out they go over to the other. */
+const older = new Set<string>();
+
 /** What the trade brings, by the best of the token's ways. Throws Refused when the chain says no. */
 export async function quoteOf(routes: readonly Route[], d: Deal): Promise<Quote> {
   if (!routes.length) throw new Error("This token cannot be traded here.");
   const now = await siteFeeNow(), who = d.who ?? NOBODY, sell = d.side === "sell";
-  const one = async (route: Route): Promise<Quote> => {
+  const one = async (way: Route, turned = false): Promise<Quote> => {
+    const mine = `${who}:${way.token}`.toLowerCase(), old = sell && way.via === "uni" && !way.permit2 && older.has(mine), route: Route = old ? { ...way, permit2: true } : way;
     const q = { route, side: d.side, amount: d.amount, who, fee: now };
     const full = (a: Answer, lent: boolean): Quote => ({ ...a, ...q, lent, at: Date.now() });
     if (sell && (!d.who || d.short)) return full(await play({ ...q, lend: true }), true);
     try {
       let a = await play(q), paid = d.amount;
+      if (!turned && (a.permit2 || (old && preludes(route, "sell", d.amount, a.stands, a.chainNow).length))) { if (old) older.delete(mine); else older.add(mine); return one(way, true); }
       // a pool whose money ends before the amount does: the figures of the part that it takes (found in a step or two)
       for (let n = 0; n < 3 && route.via === "uni" && a.used < paid; n++) { paid = a.used; a = await play({ ...q, amount: paid }); }
       return full(a, false);
@@ -198,13 +204,17 @@ async function whyTurnedBack(c: Call, who: Address, receipt: TransactionReceipt,
 }
 
 const WITHDRAWAL = "0x7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a95bf5081b65";
-/** The ETH a sale paid out. The router unwraps it for the seller and says how much; ETH that was never wrapped leaves no
- *  trace in a receipt, and there the played trade's figure stands. */
-function paidOut(route: Route, receipt: TransactionReceipt, who: Address, played: bigint): bigint {
-  if (route.via === "curve") return moved(receipt, WETH, who).got || played;
-  return unwrapped(receipt) || played;
+/** The ETH a sale paid out. A router that unwraps it says how much that was, and Uniswap's takes the site's fee off it before it
+ *  pays; ETH that was never wrapped leaves no trace in a receipt, and there the played trade's figure stands. */
+function paidOut(q: Quote, receipt: TransactionReceipt, who: Address): bigint {
+  const { route } = q;
+  if (route.via === "curve") return moved(receipt, WETH, who).got || q.out;
+  if (route.via === "v2") return unwrapped(receipt, route.router) || q.out;
+  const gross = legsOf(route, "sell").at(-1)!.to.toLowerCase() === WETH ? unwrapped(receipt, UNI_ROUTER) : 0n;
+  return gross - siteFee(gross, q.fee.bps) || q.out;
 }
-const unwrapped = (receipt: TransactionReceipt): bigint => receipt.logs.filter((l) => l.address.toLowerCase() === WETH && l.topics[0] === WITHDRAWAL).reduce((n, l) => n + BigInt(l.data.slice(0, 66)), 0n);
+/** The wrapped ETH that `by` turned back into ETH in it. */
+const unwrapped = (receipt: TransactionReceipt, by: Address): bigint => receipt.logs.filter((l) => l.address.toLowerCase() === WETH && l.topics[0] === WITHDRAWAL && l.topics[1]?.toLowerCase() === word(by)).reduce((n, l) => n + BigInt(l.data.slice(0, 66)), 0n);
 
 /** What it throws says as well what had gone out by then (`out`), and which step it speaks of when that is not the trade
  *  itself (`step`): wrapped ETH and an allowance stay when the trade does not come. */
@@ -255,17 +265,18 @@ async function putThrough(p: Press, out: Step[]): Promise<Traded> {
   const back = rest.filter((c) => !isWeth(c)).map((coin) => { const known = TO_COIN.find((c) => c.coin.toLowerCase() === coin.toLowerCase()); return { coin, amount: moved(receipt, coin, who).got, symbol: known?.symbol, decimals: known?.decimals }; }).filter((b) => b.amount > 0n);
   return {
     side: p.side, wrapped, hash: s.hash, receipt, who, tokens: p.side === "buy" ? m.got || q.out : m.gave || p.amount,
-    eth: p.side === "buy" ? p.amount - (rest.some(isWeth) ? unwrapped(receipt) : 0n) : paidOut(q.route, receipt, who, q.out), back,
+    eth: p.side === "buy" ? p.amount - (rest.some(isWeth) ? unwrapped(receipt, UNI_ROUTER) : 0n) : paidOut(q, receipt, who), back,
     time: q.chainNow + Math.max(0, Number(receipt.blockNumber) - q.block), price: q.priceAfter,
   };
 }
 
 const WITHDRAW = [{ type: "function", name: "withdraw", stateMutability: "nonpayable", inputs: [{ type: "uint256" }], outputs: [] }] as const;
-/** Wrapped ETH back to ETH: one confirmation, the coin's own `withdraw`. The last step of a sale on a curve, or by itself. */
+/** ETH that lies in its token form back to plain ETH: one confirmation, the coin's own `withdraw`. The last step of a sale on a
+ *  curve, or by itself. */
 export async function unwrap(amount: bigint, stopped: () => boolean = () => false): Promise<TransactionReceipt> {
   const { chainId } = INKPAD, guard = walletWriteGuard(chainId), who = guard.binding.account;
   if (getAccount(wagmiConfig).chainId !== chainId) await whileSwitching(() => switchChain(wagmiConfig, { chainId, connector: guard.binding.connector }));
   const s = await send(guard, bookOf(who), "unwrap", { to: WETH, data: encodeFunctionData({ abi: WITHDRAW, functionName: "withdraw", args: [amount] }), value: 0n }, { address: WETH, topics: [null, word(who)] }, undefined, stopped), receipt = await s.done;
-  landed(receipt, s.hash, who, WETH, () => true, "The unwrap was turned back on Ink. Your wrapped ETH is where it was.");
+  landed(receipt, s.hash, who, WETH, () => true, "This step was turned back on Ink. Your ETH is where it was.");
   return receipt;
 }

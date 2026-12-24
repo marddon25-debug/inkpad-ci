@@ -270,14 +270,15 @@ async function main() {
     R.status.set(id, { status: "pending", inTxHashes: [hash] });
     await pause(4_000);
     check(!(await h.go.isEnabled()) && !/Bought/.test(await h.page()) && (await coins(INK, POOL_TOKEN, WHO)) === 0n, `Paid from Base: a reload forgets nothing: it is still followed, and still no second payment ("${still.slice(0, 60)}")`);
-    const fee = await coins(INK, WETH, FEE_WALLET), t1 = Date.now();
+    const fee = await eth(INK, FEE_WALLET), tokenForm = await coins(INK, WETH, FEE_WALLET), t1 = Date.now();
     await deliver(id, hash);
     await h.hears(/Bought \S+ . confirmed/, 30_000);
     speed("paid from Base: delivered to told so", Date.now() - t1);
     const got = await coins(INK, POOL_TOKEN, WHO), want = promised(q);
     check(same(want.who, WHO) && want.least > 0n && got >= want.least, `Paid from Base: the tokens are in the wallet, no fewer than the page promised (${formatEther(got)} of at least ${formatEther(want.least)})`);
     check((await eth(INK, WHO)) === ALONG, `Paid from Base: 0.0003 ETH came along for the network's fee (${formatEther(await eth(INK, WHO))})`);
-    check((await coins(INK, WETH, FEE_WALLET)) - fee === (parseEther("0.01") * 30n) / 10_000n && want.spent === parseEther("0.01") - (parseEther("0.01") * 30n) / 10_000n, "Paid from Base: the site's fee is exactly 0.3% of what is bought for");
+    check((await eth(INK, FEE_WALLET)) - fee === (parseEther("0.01") * 30n) / 10_000n && want.spent === parseEther("0.01") - (parseEther("0.01") * 30n) / 10_000n, "Paid from Base: the site's fee is exactly 0.3% of what is bought for, in ETH");
+    check((await coins(INK, WETH, FEE_WALLET)) === tokenForm, "Paid from Base: none of the fee is wrapped");
     check(await waitFor(async () => (await h.line()) === "", 10_000, "the line to go").then(() => true, () => false), "Paid from Base: the line about the payment goes once it is bought");
     await listed(h, WHO, "Paid from Base");
     await h.shot("paid-bought");

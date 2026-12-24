@@ -2,7 +2,7 @@
 
 // INK Launcher's bundler: the shared multi-chain bundle desk (components/bundle/MultiChainBundle.tsx), fixed to Ink.
 // The desk makes its wallets in the browser from one signature of the connected wallet; no server holds a key.
-import { useCallback, useLayoutEffect } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useAccount } from "wagmi";
@@ -28,12 +28,14 @@ export function InkBundle() {
   // (a creator comes here for his own token: it stands first)
   const mine = useCallback((t: TokenSummary) => !!me && bundleable(t) && launchedBy([t], me).length > 0, [me]);
   const others = useCallback((t: TokenSummary) => bundleable(t) && !(me && launchedBy([t], me).length > 0), [me]);
+  // (with a token open the room is the desk's and its data's: one line for the title, no lists of other tokens)
+  const [open, setOpen] = useState(false), at = !!initialToken || open;
   return (
-    <div className="space-y-5" data-ink-bundle-desk>
-      <InkPageHead icon="stack" title="Many wallets," accent="one click." chips={["Up to 300 wallets", "1% on buys and sells", "Import your own"]} className="mx-auto w-full max-w-[1100px]" />
+    <div className="space-y-5" data-ink-bundle-desk data-open={at ? "" : undefined}>
+      <InkPageHead icon="stack" title="Many wallets," accent="one click." compact={at} chips={["Up to 300 wallets", "1% on buys and sells", "Import your own"]} className="mx-auto w-full max-w-[1100px]" />
       {/* (keyed by the token: the desk reads it once, when it opens) */}
-      <Desk key={initialToken ?? ""} chain={INKPAD.chainKey} initialToken={initialToken} only />
-      {initialToken ? null : <>
+      <Desk key={initialToken ?? ""} chain={INKPAD.chainKey} initialToken={initialToken} only onOpen={setOpen} />
+      {at ? null : <>
         <InkPick title="Your launches" href={inDesk} only={mine} every wide className="mx-auto w-full max-w-[1100px]" data-ink-bundle-pick="mine" />
         <InkPick title="Pick a token" href={inDesk} only={others} wide className="mx-auto w-full max-w-[1100px]" data-ink-bundle-pick="" />
       </>}

@@ -6,7 +6,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft } from "@/components/icons";
-import { coinOf, INK_ID, NATIVE, sameAddr } from "@/lib/inkpad/bridge/chains";
+import { coinSeen, INK_ID, NATIVE, sameAddr } from "@/lib/inkpad/bridge/chains";
 import { book, mine, nowOwner, open, runner } from "@/lib/inkpad/bridge/engine";
 import { FIRST_PAIR, linkOf, pairOf, withFar, type Pair } from "@/lib/inkpad/bridge/links";
 import { free, settled, type Sent } from "@/lib/inkpad/bridge/sent";
@@ -96,7 +96,7 @@ export function InkBridge() {
     const s: Sent | undefined = book.all().find((x) => x.id === id);
     if (s && free(s) && !(s.group && keep.get("who") === "many")) {
       const own = sameAddr(s.recipient, s.owner);
-      touched.current = true; keep.set("amount", plain(BigInt(s.amount), coinOf(s.from, s.coin)?.decimals ?? 18)); keep.set("who", own ? "me" : "other"); if (!own) keep.set("to", s.recipient);
+      touched.current = true; keep.set("amount", plain(BigInt(s.amount), coinSeen(s.from, s.coin)?.decimals ?? 18)); keep.set("who", own ? "me" : "other"); if (!own) keep.set("to", s.recipient);
       setPair({ from: s.from, coin: s.coin, to: s.to, get: s.get });
     }
     show(null);

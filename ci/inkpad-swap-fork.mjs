@@ -52,7 +52,7 @@ for (const { name, own, route } of rows) {
   try {
     const wasThere = route.via === "uni" ? await inRouter(route) : "";
     // ---- buy
-    const now = BigInt(b.chainNow + 1_200), feeBefore = [await purse(FEE.recipient), await has(R.WETH, FEE.recipient)], before = await has(route.token, me), ethBefore = (await purse(me)) + (await has(R.WETH, me)); // (a curve takes the wrapped ETH the wallet has first)
+    const now = BigInt(b.chainNow + 1_200), feeBefore = [await purse(FEE.recipient), await has(R.WETH, FEE.recipient)], before = await has(route.token, me), wethBefore = await has(R.WETH, me), ethBefore = (await purse(me)) + wethBefore; // (a curve takes the wrapped ETH the wallet has first)
     const steps = R.preludes(route, "buy", spend, b.stands, b.chainNow);
     let paid = 0n;
     for (const p of steps) { const r = await send(me, p, 80_000n); paid += toll(r); if (r.status !== "0x1") throw new Error(`${p.step} was turned back`); }
@@ -66,6 +66,8 @@ for (const { name, own, route } of rows) {
     ok(over === 0n, `${name}: the wallet paid 0.01 ETH and the network's fee, nothing else${over ? ` (${over} wei more; ${Object.keys(r).filter((k) => /l1|fee|operator/i.test(k)).map((k) => `${k} ${r[k]}`).join(", ")})` : ""}`);
     const cut = (await purse(FEE.recipient)) - feeBefore[0] + (await has(R.WETH, FEE.recipient)) - feeBefore[1], due = route.via === "v2" ? 0n : (spend * 30n) / 10_000n;
     ok(own ? cut >= due : cut === due, `${name}: the site's fee is ${eth(cut)} ETH (0.3% is ${eth(due)})`);
+    // (only a curve of this site and the hook of its own pools still pay in ETH's token form)
+    const plain = route.via !== "curve", tokenForm = async () => [await has(R.WETH, me), await has(R.WETH, FEE.recipient)], formWas = [wethBefore, feeBefore[1]];
     ok(BigInt(r.gasUsed) < b.gas, `${name}: ${Number(BigInt(r.gasUsed))} gas used of ${b.gas} given`);
     // ---- a floor nobody can meet turns it back
     const no = R.callOf(route, { side: "buy", amount: spend, minOut: b.out * 2n, fee: R.feeOn(route, FEE), deadline: now, who: me });
@@ -79,14 +81,17 @@ for (const { name, own, route } of rows) {
     const half = got / 2n, s = await quote(route, "sell", half, me), ahead = R.preludes(route, "sell", half, s.stands, s.chainNow);
     for (const p of ahead) { const x = await send(me, p, 120_000n); if (x.status !== "0x1") throw new Error(`the sale's ${p.step} was turned back`); }
     const again = await quote(route, "sell", half, me);
-    ok(R.preludes(route, "sell", half, again.stands, again.chainNow).length === 0, `${name}: after ${ahead.length} step(s) a sale needs nothing more`);
-    const paysWeth = route.via === "curve", from = [await purse(me), await has(R.WETH, me)];
+    ok(R.preludes(route, "sell", half, again.stands, again.chainNow).length === 0 && ahead.length <= (route.permit2 ? 2 : 1), `${name}: after ${ahead.length} step(s) a sale needs nothing more`);
+    const paysWeth = route.via === "curve", from = [await purse(me), await has(R.WETH, me)], feeFrom = await purse(FEE.recipient);
     const x = await send(me, R.callOf(route, { side: "sell", amount: half, minOut: (again.out * 99n) / 100n, fee: R.feeOn(route, FEE), deadline: now, who: me }), again.gas);
     const gas = toll(x), came = paysWeth ? (await has(R.WETH, me)) - from[1] : (await purse(me)) - from[0] + gas;
     ok(x.status === "0x1" && near(came, again.out), `${name}: sold half for ${eth(came)} ETH, ${eth(again.out)} were quoted (impact ${again.impactBps}, fees ${again.feesBps} hundredths of a percent)`);
     if (route.via === "uni") {
       ok((await inRouter(route)) === wasThere, `${name}: nothing of it stays in Uniswap's router`);
+      const cutS = (await purse(FEE.recipient)) - feeFrom, dueS = ((came + cutS) * 30n) / 10_000n;
+      ok(cutS === dueS, `${name}: the site's fee of the sale arrives as ETH, to the last unit (${cutS} wei of ${dueS})`);
     }
+    if (plain) { const now2 = await tokenForm(); ok(now2[0] === formWas[0] && (own || now2[1] === formWas[1]), `${name}: a buy and a sale leave no wrapped ETH with the wallet${own ? "" : " or with the site"}`); }
     // ---- the test trade a page plays before its box opens: a buy, and the sale of it some blocks later (played for tokens
     // launched elsewhere only: never for a curve of this site, which pays its sales in wrapped ETH)
     if (route.via === "curve") continue;

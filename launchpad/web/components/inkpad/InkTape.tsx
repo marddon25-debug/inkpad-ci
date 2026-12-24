@@ -10,7 +10,7 @@ import { inkRowFill, inkShort } from "@/lib/inkpad/chartShapes";
 import type { InkWindow } from "@/lib/inkpad/board";
 import { inkAgo, InkChange, InkChip } from "./inkBits";
 
-export interface InkTapeRow { key: string; time: number; side: "buy" | "sell"; tokens: number; base: number; trader?: string | null; txHash: string }
+export interface InkTapeRow { key: string; time: number; side: "buy" | "sell"; tokens: number; base: number; trader?: string | null; txHash: string; /** what the whole supply was worth at its price, as text (with `coin`) */ cap?: string }
 
 /** The same drop the chart draws: tip up for a buy, tip down for a sell. */
 export function InkDrop({ side, size = 16 }: { side: "buy" | "sell"; size?: number }) {
@@ -22,11 +22,13 @@ export function InkDrop({ side, size = 16 }: { side: "buy" | "sell"; size?: numb
   );
 }
 
-export function InkTape({ rows, symbol, worth, me, creator, names, since = Infinity, txUrl, whoUrl }: {
+export function InkTape({ rows, symbol, worth, coin, me, creator, names, since = Infinity, txUrl, whoUrl }: {
   rows: readonly InkTapeRow[];
   symbol: string;
   /** a trade's size in money, as text ("-" when its price did not read) */
   worth: (base: number) => string;
+  /** the same in the coin it was paid in, as text: a second line on a phone, a column beside the money (and the market cap) where there is room */
+  coin?: (base: number) => string;
   me?: string | null;
   creator?: string | null;
   /** names for some wallets (lower case), shown beside their address: the Bundler's W1, W2 */
@@ -39,25 +41,27 @@ export function InkTape({ rows, symbol, worth, me, creator, names, since = Infin
   const largest = rows.reduce((m, r) => Math.max(m, r.base), 0);
   const is = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
   return (
-    <div className="ink-tape mt-3 overflow-x-auto">
+    <div className="ink-tape mt-3 overflow-x-auto" data-more={coin ? "" : undefined}>
       <table role="table">
         <thead role="rowgroup"><tr role="row">
           <th role="columnheader" data-c="side">Trade</th><th role="columnheader" data-c="amount">{symbol}</th><th role="columnheader" data-c="value">Value</th>
+          {coin ? <><th role="columnheader" data-c="coin">ETH</th><th role="columnheader" data-c="cap">Market cap</th></> : null}
           <th role="columnheader" data-c="who">Wallet</th><th role="columnheader" data-c="time">Time</th><th role="columnheader" data-c="tx"><span className="sr-only">Transaction</span></th>
         </tr></thead>
         <tbody role="rowgroup">
           {rows.map((t) => {
             const tx = txUrl(t.txHash), who = t.trader ? whoUrl(t.trader) : null, name = names?.get((t.trader ?? "").toLowerCase()), tag = name ?? (is(t.trader, me) ? "You" : is(t.trader, creator) ? "Creator" : "");
             return (
-              <tr role="row" key={t.key} data-side={t.side} style={{ "--pour": `${inkRowFill(t.base, largest)}%` } as React.CSSProperties} className={clsx(t.time > since && (t.side === "buy" ? "lq-new-up" : "lq-new-down"))}>
-                <td role="cell" data-c="side"><span className="ink-tape-drop"><InkDrop side={t.side} /></span>{t.side === "buy" ? "Buy" : "Sell"}</td>
+              <tr role="row" key={t.key} data-side={t.side} data-named={name ? "" : undefined} style={{ "--pour": `${inkRowFill(t.base, largest)}%` } as React.CSSProperties} className={clsx(t.time > since && (t.side === "buy" ? "lq-new-up" : "lq-new-down"))}>
+                <td role="cell" data-c="side"><span className="ink-tape-drop"><InkDrop side={t.side} /></span><span className="ink-tape-side">{t.side === "buy" ? "Buy" : "Sell"}</span></td>
                 <td role="cell" data-c="amount" className="num">{t.tokens < 1 ? fmtAmount(t.tokens) : inkShort(fmtCompact(t.tokens))}<span className="ink-tape-unit"> {symbol}</span></td>
                 <td role="cell" data-c="value" className="num">{worth(t.base)}</td>
+                {coin ? <><td role="cell" data-c="coin" className="num">{coin(t.base)}<span className="ink-tape-eth"> ETH</span></td><td role="cell" data-c="cap" className="num">{t.cap ?? "-"}</td></> : null}
                 <td role="cell" data-c="who" className="num">
                   {who ? <a href={who} target="_blank" rel="noopener noreferrer" className="tap hover:text-fg">{inkAddr(t.trader)}</a> : <span>{inkAddr(t.trader) || "-"}</span>}
                   {tag ? <InkChip tone={tag === "Creator" ? "warn" : "acc"}>{tag}</InkChip> : null}
                 </td>
-                <td role="cell" data-c="time" className="num">{inkAgo(t.time)}</td>
+                <td role="cell" data-c="time" className="num">{coin ? inkAgo(t.time).replace(/ ago$/, "").replace("just now", "now") : inkAgo(t.time)}</td>
                 <td role="cell" data-c="tx">{tx ? <a href={tx} target="_blank" rel="noopener noreferrer" aria-label="View the transaction" className="tap hover:text-fg"><ExternalLink size={14} /></a> : "-"}</td>
               </tr>
             );

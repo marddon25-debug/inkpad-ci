@@ -184,6 +184,9 @@ const SITE = /\b[a-z0-9-]{2,}\.(com|net|org|xyz|io|app|site|online|top|club|live
 /** A "name" that sends people somewhere: bait. Such a token is found by its own address only. (The address of a website alone
  *  is no bait: many projects are called that, "Inkubator.Tech", and so is Amazon's stock.) */
 export const isBait = (text: string): boolean => /https?:|www\.|t\.me|claim.{0,20}(at|on|reward|airdrop)|visit /i.test(text) || (SITE.test(text) && /claim|airdrop|reward|bonus|gift|voucher|redeem/i.test(text));
+/** What the list and the search leave out: bait, ETH in its token form (it is ETH, and every trade here is paid in ETH), and whatever
+ *  else goes by ETH's own names, which can only be a copy of it. */
+export const leftOut = (t: { address: string; symbol: string; name: string }): boolean => isEth(t.address) || [t.symbol, t.name].some((s) => isBait(s) || /^(?:w?eth|(?:wrapped ?)?eth(?:er(?:eum)?)?)$/.test(typable(s)));
 
 /** The order of the list. By market cap only what has some money behind it: a price times a supply costs nothing to make. */
 export function sortMarket<T extends Pick<MarketRow, "volume" | "born" | "cap" | "depth">>(rows: readonly T[], sort: MarketSort): T[] {

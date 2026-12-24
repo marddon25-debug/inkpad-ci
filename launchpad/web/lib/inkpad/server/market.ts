@@ -7,7 +7,7 @@ import "server-only";
 // (every ten minutes), what they cost now (every half minute: one small question), everything else on demand. What DexScreener
 // says comes in behind all of them: without it the list is as long and has its prices, only its volumes are "-".
 import { getAddress, parseAbi } from "viem";
-import { pictureOf, deepOf, firstPrice, idOf, inHub, isEth, lineOf, otherOf, plainName, isBait, priceBy, rateOf, searchTokens, sortMarket, THIN, timeOfBlock, twinOf, usable, V3_FACTORY, waysTo, worthOf, type MarketRow, type PoolRow, type State, type TokenMarket, type TokenRow, type Worth } from "../market";
+import { pictureOf, deepOf, firstPrice, idOf, inHub, isEth, lineOf, otherOf, plainName, leftOut, priceBy, rateOf, searchTokens, sortMarket, THIN, timeOfBlock, twinOf, usable, V3_FACTORY, waysTo, worthOf, type MarketRow, type PoolRow, type State, type TokenMarket, type TokenRow, type Worth } from "../market";
 import { ETH, WETH } from "../swap/route";
 import { POOL_MANAGER } from "../swap/sim";
 import type { Market } from "../swap/rows";
@@ -176,7 +176,7 @@ function compose(of: Stand): Board {
   let lines: Line[] = [];
   for (const t of of.moved) {
     const token = cat.token(t), w = worth.get(t);
-    if (!token || !w || isBait(token.symbol) || isBait(token.name)) continue;
+    if (!token || !w || leftOut(token)) continue;
     const pool = w.pool;
     // (a token of today: against its first trade, and not at yesterday's price of ETH, when there was no such token yet)
     lines.push({ token, before: !pool ? null : opened.has(pool) ? firstPrice(dexOf(t), w.usd) ?? priceBy(t, worth, (p) => (p === pool ? was.get(p) : now.get(p)), dec) : priceBy(t, worth, day, dec) });
@@ -314,7 +314,7 @@ async function launchedSince(b: Board): Promise<(coin: (c: string) => number | n
     const worth = worthOf(pools, at, dec, { known, leads: b.of.leads });
     return young.flatMap((t) => {
       const token = cat.token(t), w = worth.get(t), p = w?.pool;
-      if (!token || !w || isBait(token.symbol) || isBait(token.name)) return [];
+      if (!token || !w || leftOut(token)) return [];
       const start = p?.start ? rateOf(p, { root: Number(BigInt(p.start)) / 2 ** 96, liquidity: 0 }, t, dec) * (worth.get(otherOf(p, t))?.usd ?? 0) : 0;
       return [lineOfList(token, w.usd, start || null, w)];
     });
@@ -361,7 +361,7 @@ export async function inkSearch(q: string): Promise<MarketRow[]> {
   const cat = await catalogue(), text = q.trim();
   let found = searchTokens(cat.all(), text, (t) => (board ? board.worth.get(t.address)?.depth ?? 0 : cat.rank(t.address)), 24);
   if (/^0x[0-9a-fA-F]{40}$/.test(text)) { const t = await tokenAt(text.toLowerCase()); found = t ? [t] : []; }
-  else found = found.filter((t) => !isBait(t.symbol) && !isBait(t.name));
+  else found = found.filter((t) => !leftOut(t));
   if (!found.length) return [];
   const listed = new Map((list && Date.now() - list.at < 60_000 ? list.rows : []).map((r) => [r.address, r])), rest = found.filter((t) => !listed.has(t.address));
   const x = rest.length ? await priced(cat, rest, 12).catch(() => null) : null;

@@ -32,6 +32,7 @@ export interface Answer {
    *  fees take. null: a pool that makes its price some other way */ impactBps: number | null; feesBps: number | null;
   /** ETH for the smallest unit of the token once it is done, by the pools */ priceAfter: number | null;
   /** tokens in the wallet before */ held: bigint; /** what is allowed already, and the wrapped ETH in the wallet */ stands: Standing;
+  /** a sale: the wallet has given both of Permit2's allowances already and not the one this way asks for. That way asks nothing */ permit2: boolean;
   /** a curve that is nearly sold out hands back what it cannot use of a buy, but the site's fee is taken of all of it, and a v3
    *  pool whose money ends takes only a part of what is paid: the most that is worth paying. Everywhere else `amount` */ used: bigint;
   /** the chain's clock, in seconds, and the block it was played in */ chainNow: number; block: number;
@@ -82,7 +83,9 @@ export function ask({ route, side, amount, who, fee, lend }: Question): { params
   // the rest that a v3 pool does not take comes back: that coin in the wallet (ETH for wrapped ETH), and in the pool
   const wrapped = (c: Address) => BigInt(c) === BigInt(WETH), rest = restOf(route, side), stock = () => rest.map((r) => [wrapped(r.coin) ? add({ to: MULTICALL, data: read("getEthBalance", [who]) }) : has(r.coin), add({ to: r.coin, data: read("balanceOf", [r.pool]) })]), had0 = stock();
   const given = allow ? add({ to: allow.coin, data: read("allowance", [who, allow.spender]) }) : -1;
-  const second = route.via === "uni" && !buy ? add({ to: PERMIT2, data: encodeFunctionData({ abi: PERMIT2_ABI, functionName: "allowance", args: [who, route.token, UNI_ROUTER] }) }) : -1;
+  // (a sale through the one-approval contract: whether the wallet has allowed all of the older way is asked along with it)
+  const uni = route.via === "uni" && !buy ? route : null, older = uni && !uni.permit2 ? add({ to: uni.token, data: read("allowance", [who, PERMIT2]) }) : -1;
+  const second = uni ? add({ to: PERMIT2, data: encodeFunctionData({ abi: PERMIT2_ABI, functionName: "allowance", args: [who, uni.token, UNI_ROUTER] }) }) : -1;
   // (as if nothing were wrapped or allowed yet: what is there already does not disturb it)
   for (const p of preludes(route, side, amount, { token: 0n, router: 0n, until: 0, weth: 0n }, Number(SOMEDAY))) add({ to: p.to, data: p.data, ...(p.value ? { value: hex(p.value) } : {}) });
   const had = buy ? held : purse();
@@ -112,10 +115,12 @@ export function ask({ route, side, amount, who, fee, lend }: Question): { params
       const used = took < 0.9999 ? (amount * BigInt(Math.floor(took * 998_000))) / 1_000_000n // (a hair less, so that nothing is over)
         : over * 1_000_000n <= amount ? amount : amount - (over * 10_000n) / BigInt(10_000 - fee.bps) + 1_000n; // (a hair more: the last crumb must fit)
       if (used <= 0n) throw new Refused("", "empty");
+      const chainNow = Number(BigInt(block!.timestamp ?? "0x0")), here = given < 0 ? maxUint256 : n(given), handed = { router: permit?.[0] ?? maxUint256, until: permit ? Number(permit[1]) : Number.MAX_SAFE_INTEGER };
       return {
         out, used, gas: (BigInt(t.gasUsed ?? "0x0") * 3n) / 2n + 50_000n, ...worse(route, side, used, out, before.map((i, k) => at[k].root(data(i))), after.map((i, k) => at[k].root(data(i))), deep.some((i, k) => n(i) !== n(deepAfter[k])), feeOn(route, fee).bps),
-        held: n(held), stands: { token: given < 0 ? maxUint256 : n(given), router: permit ? permit[0] : maxUint256, until: permit ? Number(permit[1]) : Number.MAX_SAFE_INTEGER, weth: weth < 0 ? 0n : n(weth) },
-        chainNow: Number(BigInt(block!.timestamp ?? "0x0")), block: Number(BigInt(block!.number ?? "0x0")),
+        held: n(held), stands: { token: here, ...(older < 0 ? handed : { router: maxUint256, until: Number.MAX_SAFE_INTEGER }), weth: weth < 0 ? 0n : n(weth) },
+        permit2: older >= 0 && here < amount && !preludes({ ...uni!, permit2: true }, "sell", amount, { token: n(older), ...handed, weth: 0n }, chainNow).length,
+        chainNow, block: Number(BigInt(block!.number ?? "0x0")),
       };
     },
   };
@@ -163,7 +168,7 @@ function onPaper(route: Extract<Route, { via: "v2" }>, amount: bigint): { params
       const net = amount * 997n, out = (net * eth) / (mine * 1000n + net);
       if (out <= 0n) throw new Refused("", "empty");
       const bps = Math.round((1 - Number(mine) / (Number(mine) + Number(amount) * 0.997)) * 10_000);
-      return { out, used: amount, gas: 0n, impactBps: bps, feesBps: 30, priceAfter: null, held: 0n, stands: { token: 0n, router: maxUint256, until: Number.MAX_SAFE_INTEGER, weth: 0n }, chainNow: Number(BigInt(block!.timestamp ?? "0x0")), block: Number(BigInt(block!.number ?? "0x0")) };
+      return { out, used: amount, gas: 0n, impactBps: bps, feesBps: 30, priceAfter: null, held: 0n, stands: { token: 0n, router: maxUint256, until: Number.MAX_SAFE_INTEGER, weth: 0n }, permit2: false, chainNow: Number(BigInt(block!.timestamp ?? "0x0")), block: Number(BigInt(block!.number ?? "0x0")) };
     },
   };
 }

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { after, afterEach, beforeEach, test } from "node:test";
-import { encodeAbiParameters, encodeFunctionResult, keccak256, multicall3Abi } from "viem";
+import { encodeFunctionResult, keccak256, multicall3Abi } from "viem";
 import * as WORLD from "./inkpad-launchfix-world.mjs";
 const { all, app, at, button, calm, code, draw, E, end, files, GEL, leave, leaveAll, makeInk, MC3, ME, pause, press, refused, say, skip, store, text, toasts, TOKEN, type, until, VENUE, wallet, WETH } = WORLD;
 
@@ -258,8 +258,9 @@ test("Bundler: the desk and its chart read the price and the trades once, not ea
   const C = await makeInk(); wallet.polls = true; C.api["/market"] = { market: { priceBase: 1e-6, priceUsd: 0.0025, quoteUsd: 2500, quoteSymbol: "WETH" } }; C.api["/trades"] = { trades: [{ time: 1_766_000_000, side: "buy", venue: "pool", trader: who(1), baseAmount: 0.4, tokenAmount: 400_000, priceBase: 1e-6, txHash: `0x${"ab".repeat(32)}` }] };
   const got = [], through = globalThis.fetch; globalThis.fetch = (u, o) => { if (String(u).startsWith("/")) got.push([String(u), Date.now()]); return through(u, o); };
   const h = await unlocked(await bundler(), 2);
-  const chart = await draw("components/bundle/BundleMarket.tsx?real", "BundleMarket", { chain: "ink-mainnet", token: TOKEN, pool: "", wallets: [who(1)], symbol: "launcher" });
-  await until(() => /W1/.test(text(chart)), () => `the chart's list has the trade: ${text(chart).slice(0, 300)}`, 10_000);
+  C.api["/holders"] = { n: 1, count: 1, born: 1, creator: who(1), rows: [[who(1), 400_000]] };
+  const chart = await draw("components/inkpad/InkDeskData.tsx?real", "InkDeskData", { token: TOKEN, symbol: "launcher", wallets: [who(1)], look: null, onLook() {} });
+  await until(() => /W1/.test(text(chart)), () => `the list beside it has the trade: ${text(chart).slice(0, 300)}`, 10_000);
   await pause(500); got.length = 0; await seconds(30);
   const n = (part) => got.filter(([u]) => u.includes(`/${part}`)).length;
   assert.ok(n("trades") >= 4 && n("trades") <= 6 && n("market") <= 6, `in half a minute: ${n("trades")} times the trades, ${n("market")} times the price`);
@@ -287,8 +288,8 @@ test("Bundler: how the answer to a wave is read: a sale that the pool takes only
   const x = JSON.parse(readFileSync(new URL("./inkpad-second-launch.json", import.meta.url), "utf8")), [{ waveAsk, waveFloor }, { wayThrough }] = await Promise.all(["lib/inkpad/bundleOrder.ts", "lib/inkpad/swap/ways.ts"].map(app));
   const legs = [1_000n * E, 900n * E, 990_000_000n].map((amount, i) => ({ who: who(i + 1), amount })), ask = waveAsk(wayThrough(x.token, { v: 4, key: x.key }), "sell", legs, { bps: 100n, to: x.feeTo });
   const word = (n) => `0x${n.toString(16).padStart(64, "0")}`, many = (list) => ({ status: "0x1", returnData: encodeFunctionResult({ abi: multicall3Abi, functionName: "aggregate3", result: list.map((returnData) => ({ success: true, returnData })) }) });
-  const none = encodeAbiParameters([{ type: "uint160" }, { type: "uint48" }, { type: "uint48" }], [0n, 0, 0]), done = { status: "0x1", returnData: "0x", gasUsed: "0x5208" };
-  const played = (after) => ask.read([{ timestamp: "0x1", calls: [many(legs.flatMap((l) => [word(E), word(0n), word(l.amount), word(0n), none]))] }, { calls: [...Array(ask.params[0].blockStateCalls[1].calls.length - 1).fill(done), many(after.flat().map(word))] }]);
+  const done = { status: "0x1", returnData: "0x", gasUsed: "0x5208" };
+  const played = (after) => ask.read([{ timestamp: "0x1", calls: [many(legs.flatMap((l) => [word(E), word(0n), word(l.amount), word(0n)]))] }, { calls: [...Array(ask.params[0].blockStateCalls[1].calls.length - 1).fill(done), many(after.flat().map(word))] }]);
   const said = played([[3n * E, 0n], [2n * E, 500n * E], [E + 1n, 0n]]); // (what each has then: ETH, tokens)
   assert.deepEqual(said.legs.map((l) => l.no?.why ?? "through"), ["through", "empty", "through"]); assert.equal(said.legs[1].no.message, "The pool does not hold enough for this amount."); assert.deepEqual(said.last, { out: 2n * E, amount: 1_000n * E });
   assert.equal(waveFloor(1_000n * E, said.last, 500, 2n * E), (19n * E) / 10n); assert.equal(waveFloor(legs[2].amount, said.last, 500, 1n), 1n, "crumbs are not held to a price that they round away");
@@ -302,7 +303,7 @@ test("Bundler: more wallets than go at once, with amounts of their own: the next
   assert.match(toasts.at(-1), /^40 landed$/); assert.deepEqual(each(C, ws, "execute"), ws.map(() => 1)); assert.ok(most <= 36, `${most} at once`);
   await sell(h, 50); await sell(h, 100);
   assert.match(toasts.at(-1), /^40 landed$/); assert.ok(ws.every((w) => C.tok(w) === 0n));
-  assert.deepEqual(each(C, ws), ws.map(() => 5), "a buy, the first sale with its two permissions, and the second sale alone");
+  assert.deepEqual(each(C, ws), ws.map(() => 4), "a buy, the first sale with its one allowance, and the second sale alone"); assert.ok(ws.every((w) => C.weth(w) === 0n));
 });
 
 /** Somebody else moves the price while one wallet's trade is under way; `back`: and it is what it was a moment after the trade. */
@@ -356,7 +357,7 @@ test("Bundler: no node answers: nothing is sent, the page says so, and the next 
   assert.match(toasts.at(-1), /^3 landed$/); assert.ok(Date.now() - from < 8_000);
 });
 
-test("Bundler: a wallet that holds less than the list says sells what it holds; one whose ETH a cut-short trade left wrapped buys with it", async () => {
+test("Bundler: a wallet that holds less than the list says sells what it holds; one whose ETH a cut-short trade set aside buys with it", async () => {
   const C = await makeInk(); C.setPool(2n * E, BILLION); const { h, ws } = await bundle(C, { n: 3, tokens: 1_000_000n * E });
   C.setTok(ws[0], 400_000n * E); C.setTok(ws[1], 0n); await sell(h);
   const row = (i) => results(h).find((r) => r.toLowerCase().includes(low(ws[i]).slice(2, 6)));
@@ -511,12 +512,12 @@ test("Launch: a first buy larger than what the wallet has: its balance stands ov
   await until(() => text(main(h)) === "Not enough USDC", () => text(main(h)), 10_000); assert.equal(main(h).props.disabled, true);
 });
 
-test("Launch: refused after its ETH was wrapped, or made with less the next time: the page shows what is still wrapped, and one press makes it ETH again", async () => {
+test("Launch: refused after its ETH was set aside, or made with less the next time: the page shows how much waits, and one press brings it back", async () => {
   const C = await makeInk(); C.setEth(ME, 10n * E); const h = await launchForm(C, { buy: "0.05" }); assert.equal(at(h, "data-ink-unwrap"), undefined);
   wallet.says = (q) => { if (q.name === "launchAt") throw refused(); };
   await press(h, LAUNCH); await until(() => alerts(h), "refused"); await until(() => at(h, "data-ink-unwrap-go"), () => text(h).slice(-400), 15_000); assert.equal(say(h, "data-ink-unwrap-held"), "0.05");
   assert.match(say(h, "data-ink-has"), /^9\.9\d* ETH$/, "it is counted among what the first buy can use");
-  await press(h, "data-ink-unwrap-go"); await until(() => C.weth(ME) === 0n && !at(h, "data-ink-unwrap"), () => text(h).slice(-300), 15_000); assert.match(text(h), /It is ETH again\./);
+  await press(h, "data-ink-unwrap-go"); await until(() => C.weth(ME) === 0n && !at(h, "data-ink-unwrap"), () => text(h).slice(-300), 15_000); assert.match(text(h), /0\.05 ETH is in your balance now\./); assert.doesNotMatch(text(h), /WETH|wrap/i);
   await press(h, LAUNCH); await until(() => C.weth(ME) > 0n && button(h, LAUNCH) && !button(h, LAUNCH).props.disabled, "refused once more", 30_000);
   wallet.says = null; await type(h, "data-ink-pool-buy", "0.02"); await press(h, LAUNCH); await until(() => live(h), () => text(h).slice(-300)); await until(() => say(h, "data-ink-unwrap-held") === "0.03", () => text(h), 15_000);
   assert.equal(C.launches().length, 1);
@@ -528,7 +529,7 @@ for (const [name, o, says, n] of [
   ["with its tax shared with holders", { tax: "2", holders: "50" }, /^Up to 6 confirmations, three of them after the launch\./, 6],
 ]) test(`Launch: buying for another wallet, ${name}: the form says how many times the wallet will ask, and so often it asks`, async () => {
   const C = await makeInk(); C.setEth(ME, 10n * E); C.setTok(ME, 100n * E, WORLD.USDC); const h = await launchForm(C, { buy: "0.05", legs: [[who(1), "0.02"]], ...o });
-  assert.match(say(h, "data-ink-bundle-steps"), says); if (!o.pair) assert.match(text(h), /Your wallet wraps and approves the ETH/);
+  assert.match(say(h, "data-ink-bundle-steps"), says); if (!o.pair) assert.match(text(h), /Your wallet first allows the ETH for the opening buys?/);
   await press(h, LAUNCH); await until(() => at(h, "data-ink-sent") && wallet.asked.length >= n, () => `${wallet.asked.map((q) => q.name)} ${text(h).slice(0, 300)}`, 60_000); await pause(1_500); assert.equal(wallet.asked.length, n);
 });
 

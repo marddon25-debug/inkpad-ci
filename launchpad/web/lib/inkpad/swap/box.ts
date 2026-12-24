@@ -45,11 +45,11 @@ export interface Said { kind: "info" | "err"; text: string; stays: boolean; hash
 
 export { refusedByOwner };
 
-const WRAPPED = "Your ETH is wrapped now. You can unwrap it in the trade box.";
+const ASIDE = "Your ETH is set aside for the next buy. You can collect it in the trade box.";
 export function saidOf(e: unknown, side: "buy" | "sell", coin = "ETH"): Said | null {
   const x = (e ?? {}) as { name?: string; out?: readonly string[]; step?: string }, out = x.out ?? [], open = isNotSeenYet(e) || x.name === "MaybeSent";
   const said = endOf(e, side, coin, out.length > 0), wrapped = out.includes("wrap") && !open && !(x.name === "TurnedBack" && x.step === "wrap");
-  if (wrapped) return { ...(said ?? { kind: "info" as const }), stays: true, sent: true, text: said ? `${said.text} ${WRAPPED}` : WRAPPED };
+  if (wrapped) return { ...(said ?? { kind: "info" as const }), stays: true, sent: true, text: said ? `${said.text} ${ASIDE}` : ASIDE };
   return said && (out.length || open) ? { ...said, sent: true } : said;
 }
 /** `part`: a step before the trade went out. */

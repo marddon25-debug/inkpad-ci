@@ -129,7 +129,7 @@ export function InkAnyToken({ address, embedded = false, row, onOpen, onSeen }: 
   const no = whyNot(trials, market?.ways.length ?? 0), back = trials ? Math.max(-1, ...trials.map((x) => x.back ?? -1)) : -1;
 
   if (!cfg) return null;
-  if (plain) return <Notice title="WETH">This is ETH in its token form.</Notice>;
+  if (plain) return <Notice title="ETH">This is what you pay with here. Look for the token you want in the terminal.</Notice>;
   if (!t) {
     if (/no token|not an address/i.test(error)) return <Notice title="There is no token at this address.">Check the address, or look for the token by its name in the terminal.</Notice>;
     return (

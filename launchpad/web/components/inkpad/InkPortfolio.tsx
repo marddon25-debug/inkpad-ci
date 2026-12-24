@@ -1,7 +1,9 @@
 "use client";
 // INK Launcher's Portfolio: the connected wallet's ETH and the tokens it holds on Ink, those launched here and all others
-// (./useInkHeld.ts; nothing signs). A read that did not answer prints "-", never 0.
+// (./useInkHeld.ts). ETH that was paid out to it and is not in its balance yet is counted, and collected with one confirmation;
+// nothing else signs here. A read that did not answer prints "-", never 0.
 import { useRef } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import clsx from "clsx";
 import { useAccount } from "wagmi";
@@ -14,7 +16,11 @@ import { InkPageHead } from "./InkPageHead";
 import { InkPick } from "./InkPick";
 import { InkScene } from "./InkStage";
 import { InkFace } from "./InkToken";
+import { part } from "@/lib/inkpad/parts";
 import { useInkHeld } from "./useInkHeld";
+
+/** (only for a wallet that has some to collect: a creator's tax, rewards) */
+const InkUnwrap = dynamic(() => part(() => import("./InkUnwrap")).then((m) => m.InkUnwrap), { ssr: false });
 
 /** The wallet as drops of ink: ETH and each token it holds, each as large as its share of the total, with its own logo. */
 function Held({ parts }: { parts: { key: string; usd: number; face: React.ReactNode }[] }) {
@@ -31,7 +37,8 @@ function Held({ parts }: { parts: { key: string; usd: number; face: React.ReactN
 
 export function InkPortfolio() {
   const { address, isConnected } = useAccount();
-  const { held: v, error, late } = useInkHeld(isConnected ? address : null);
+  const { held: v, error, late } = useInkHeld(isConnected ? address : null), collects = useRef(false);
+  if (v && v.waits >= 1e-4) collects.current = true; // (from then on it stays: its last word is that the ETH has arrived)
   const parts = [
     ...(v?.ethUsd ? [{ key: "eth", usd: v.ethUsd, face: <InkEth size={26} /> }] : []),
     ...(v?.rows ?? []).filter((h) => (h.valueUsd ?? 0) > 0).map((h) => ({ key: h.address, usd: h.valueUsd ?? 0, face: <InkFace address={h.address} symbol={h.symbol} logo={h.logo} size={36} /> })),
@@ -72,6 +79,7 @@ export function InkPortfolio() {
         <div><div className="text-[12.5px] text-mut">Tokens</div><div className="lq-num mt-1.5 text-[20px] leading-tight">{usd(v.tokensUsd)}</div><div className="num mt-0.5 text-[12px] text-mut">{v.unreadHoldings || v.unreadOthers ? "-" : `${v.rows.length} held`}</div></div>
         </div>
         {parts.length > 1 ? <Held parts={parts} /> : null}
+        {collects.current ? <div data-ink-collect><InkUnwrap held={BigInt(Math.round(v.waits * 1e18))} again={() => {}} /></div> : null}
       </div>
       <section className="card p-4 sm:p-5" aria-labelledby="ink-holdings">
         <h2 id="ink-holdings" className="lq-h3 px-1 !text-[21px]">Tokens</h2>

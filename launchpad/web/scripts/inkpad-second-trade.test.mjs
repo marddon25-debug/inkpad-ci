@@ -1,6 +1,7 @@
 // What went wrong for a person who trades on INK Launcher, found in the second look of 2026-12-23, and must not come back. The real
 // trade box, its engine and the payment from another chain run in the made-up world of inkpad-launchfix-world.mjs: no network, no
-// key, nothing signed. This file adds what a trade needs to it: Uniswap's router, two kinds of pool, a curve, Permit2, Relay.
+// key, nothing signed. This file adds what a trade needs to it: Uniswap's router, its two ways to a seller's tokens (the contract
+// that takes them with one allowance, and Permit2), two kinds of pool, a curve, Relay.
 // INK_WEB names another copy of the web folder, to see a test fail on the code from before a fix.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -39,11 +40,12 @@ let inView = true;
 globalThis.document.getElementById = (id) => (id === "trade-panel" ? { getBoundingClientRect: () => (inView ? { height: 500, top: 100, bottom: 600 } : { height: 500, top: -900, bottom: -400 }) } : null);
 
 // ── What a trade needs on Ink ───────────────────────────────────────────────────────────────────────────────────────
-const UNI = "0x112908daC86e20e7241B0927479Ea3Bf935d1fa0", P2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3", VIEW = "0x76Fd297e2D437cd7f76d50F01AfE6160f86e9990", MANAGER = "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32";
+const UNI = "0x112908daC86e20e7241B0927479Ea3Bf935d1fa0", P2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3", PROXY = "0x0000000085E102724e78eCd2F45DC9cA239Affad", VIEW = "0x76Fd297e2D437cd7f76d50F01AfE6160f86e9990", MANAGER = "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32";
 const FEE_ROUTER = "0x260c299FB916F7A68cBD82ff0F1b9aCE02828f7F", SITE = V.getAddress("0xa6274c9b22c127143b201294eddc51c344444444"), V3POOL = V.getAddress("0x00000000000000000000000000000000000003b0"), ZERO = V.zeroAddress;
 const OTHER = V.getAddress("0x99c7a1c652ee73379b0292318603de5636187744");
 const abi = (...lines) => V.parseAbi(lines), WITHDRAWN = "0x7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a95bf5081b65";
 const open = (types, d) => V.decodeAbiParameters(types.map((type) => ({ type })), d);
+const UNI_CALL = "function execute(bytes commands,bytes[] inputs,uint256 deadline) payable", PROXY_CALL = "function execute(address router,address token,uint256 amount,bytes commands,bytes[] inputs,uint256 deadline)";
 const SWAP = [{ type: "tuple", components: [{ type: "tuple", components: [{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }] }, { type: "bool" }, { type: "uint128" }, { type: "uint128" }, { type: "bytes" }] }];
 const keyOf = (t) => (BigInt(t) < BigInt(WETH) ? { currency0: t, currency1: WETH, fee: 0, tickSpacing: 60, hooks: HOOK } : { currency0: WETH, currency1: t, fee: 0, tickSpacing: 60, hooks: HOOK });
 const poolWay = (t = TOKEN) => [{ via: "uni", token: t, hops: [{ v: 4, key: keyOf(t) }] }], curveWay = (t = TOKEN) => [{ via: "curve", token: t, pad: PAD, router: FEE_ROUTER }];
@@ -72,7 +74,8 @@ async function makeTrading(o = {}) {
     allowance: ([u, t, s], x) => { const a = x.S.own.get(key("p2", u, t, s)); return a ? [a.n, Number(a.end), 0] : [0n, 0, 0]; },
   });
   const now = () => BigInt(Math.floor((C.chainTime?.() ?? Date.now()) / 1000));
-  C.put(UNI, abi("function execute(bytes commands,bytes[] inputs,uint256 deadline) payable"), { execute: ([codes, inputs, deadline], x) => {
+  C.put(PROXY, abi(PROXY_CALL), { execute: ([router, t, n, codes, inputs, deadline], x) => { x.use(12_000n); x.call(t, abi("function transferFrom(address,address,uint256) returns (bool)"), "transferFrom", [x.from, router, n]); x.call(router, abi(UNI_CALL), "execute", [codes, inputs, deadline]); } });
+  C.put(UNI, abi(UNI_CALL), { execute: ([codes, inputs, deadline], x) => {
     x.use(150_000n);
     if (deadline < now()) throw new Revert("execution reverted", "0x5bf6f916");
     const me = low(x.from), it = low(UNI), who = (a) => (BigInt(a) === 1n ? me : BigInt(a) === 2n ? it : low(a)), eth = (a, n) => x.S.eth.set(a, get(x.S.eth, a) + n), has = (t) => (t === ZERO ? get(x.S.eth, it) : get(x.S.bal, key(t, it))), all = (n, t) => (n === 1n << 255n ? has(t) : n);
@@ -101,8 +104,8 @@ async function makeTrading(o = {}) {
         give(x, b, who(to), out);
       } else if (code === "10") {
         const [acts, parts] = open(["bytes", "bytes[]"], d), a = acts.slice(2).match(/../g), s = V.decodeAbiParameters(SWAP, parts[a.indexOf("06")])[0], [, to] = open(["address", "address"], parts[a.indexOf("0e")]), [t0, t1] = s[0], [from, into] = s[1] ? [t0, t1] : [t1, t0];
-        const buy = low(from) === low(WETH), n = s[2] || has(WETH);
-        if (buy) pay(low(WETH), low(MANAGER), n); else take(from, n);
+        const buy = low(from) === low(WETH), [, paid, mine] = open(["address", "uint256", "bool"], parts[a.indexOf("0b")]), n = s[2] || (mine ? paid : has(low(from)));
+        if (mine) take(from, n); else pay(low(from), low(MANAGER), n);
         const out = buy ? buys(x, into, n) : sells(x, from, n);
         if (out < s[3]) throw few();
         give(x, into, who(to), out);
@@ -193,20 +196,24 @@ test("a pool whose money shrinks while a buy lands: the rest comes back in the s
   let trade = null; const h = await ready(C, "10", { ways: oldPoolWay(), onDone: (t) => { trade = t; } });
   wallet.says = (q, send) => { C.room = (9_990n * E) / 1000n - E / 25n; return send(); }; // (somebody else was quicker: a bit less than 10 ETH is left, the site's fee is off it)
   const had = C.eth(ME); await tap(h); await until(() => trade, () => `the end: ${told(h)}`, 30_000); await calm();
-  assert.equal(C.weth(UNI), 0n, "wrapped ETH in the router belongs to whoever calls it next"); assert.equal(C.eth(UNI), 0n);
+  assert.equal(C.weth(UNI), 0n, "what stays in the router belongs to whoever calls it next"); assert.equal(C.eth(UNI), 0n);
   const spent = had - C.eth(ME);
   assert.ok(spent < 10n * E - E / 100n, "a part came back"); assert.ok(spent - trade.eth < E / 1000n && trade.eth < 10n * E, `counted ${trade.eth}, spent ${spent}`);
 });
 
 test("every coin that a v3 pool may leave in the router is sent back to the buyer; ways without one stay as they were, to the last byte", async () => {
   const R = await app("lib/inkpad/swap/route.ts"), W = await app("lib/inkpad/swap/ways.ts");
-  const parts = (way, side) => { const { args } = V.decodeFunctionData({ abi: abi("function execute(bytes commands,bytes[] inputs,uint256 deadline) payable"), data: R.callOf(way, { side, amount: E, minOut: 5n, fee: { bps: 30, recipient: SITE }, deadline: 1_900_000_000n, who: ME }).data }); return args[0].slice(2).match(/../g).map((c, i) => [c, args[1][i]]); };
-  const back = (p) => p.map(([c, d]) => (c === "04" ? open(["address", "address", "uint256"], d) : c === "0c" ? [WETH, ...open(["address", "uint256"], d)] : null)).filter((x) => x && BigInt(x[1]) === 1n && x[2] === 0n).map((x) => low(x[0]));
+  const parts = (way, side) => {
+    const c = R.callOf(way, { side, amount: E, minOut: 5n, fee: { bps: 30, recipient: SITE }, deadline: 1_900_000_000n, who: ME }), short = c.to === PROXY, args = V.decodeFunctionData({ abi: abi(short ? PROXY_CALL : UNI_CALL), data: c.data }).args.slice(short ? 3 : 0);
+    assert.equal(short, side === "sell" && !way.permit2); return args[0].slice(2).match(/../g).map((x, i) => [x, args[1][i]]);
+  };
+  const back = (p) => p.map(([c, d]) => (c === "04" ? open(["address", "address", "uint256"], d) : c === "0c" ? [WETH, ...open(["address", "uint256"], d)] : null)).filter((x) => x && [1n, BigInt(ME)].includes(BigInt(x[1])) && x[2] === 0n).map((x) => low(x[0]));
   const v3 = (a, b, n) => ({ v: 3, pool: V.getAddress(V.pad(hx(n), { size: 20 })), a, b, fee: 500 });
   const one = { via: "uni", token: TOKEN, hops: [v3(TOKEN, WETH, 1)] }, two = { via: "uni", token: TOKEN, hops: [v3(WETH, USDC, 1), v3(USDC, TOKEN, 2)] }, mixed = W.wayThrough(TOKEN, { v: 3, pool: V3POOL, a: TOKEN, b: W.USDG, fee: 500 });
   assert.deepEqual(back(parts(one, "buy")), [low(WETH)]); assert.deepEqual(back(parts(mixed, "buy")), [low(W.USDG)]); assert.deepEqual(back(parts(two, "buy")).sort(), [low(WETH), low(USDC)].sort());
-  assert.deepEqual(back(parts(two, "sell")), [low(USDC)], "a seller's own tokens never leave his wallet, the coin in the middle does");
-  assert.deepEqual(back(parts(one, "sell")), []); assert.deepEqual(back(parts(poolWay()[0], "buy")), []); assert.deepEqual(parts(poolWay()[0], "buy").map(([c]) => c), ["0b", "06", "10"]);
+  assert.deepEqual(back(parts({ ...two, permit2: true }, "sell")), [low(USDC)], "through Permit2 a pool takes a seller's tokens out of the wallet itself, the coin in the middle can stay behind"); assert.deepEqual(back(parts({ ...one, permit2: true }, "sell")), []);
+  assert.deepEqual(back(parts(two, "sell")).sort(), [low(USDC), low(TOKEN)].sort(), "with one allowance the tokens are in the router first"); assert.deepEqual(back(parts(one, "sell")), [low(TOKEN)]);
+  assert.deepEqual(back(parts(poolWay()[0], "buy")), []); assert.deepEqual(parts(poolWay()[0], "buy").map(([c]) => c), ["06", "0b", "10"], "the site's fee leaves as ETH, before the pool");
 });
 
 test("a trade that walks out of the range where a pool's money lies: the box says what it costs and warns, and \"Fees\" are the fees", async () => {
@@ -261,21 +268,57 @@ test("Ink's first node is silent: \"Bought\" comes as soon as another one has th
   assert.match(heard(h), /Bought/); assert.ok(ms < 2_500, `${ms} ms after the wallet had sent it`); // (a block takes a second)
 });
 
+// ── Selling ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** What the wallet was asked for: what it does, and at which contract; an allowance with who may take and how much. */
+const asked = () => wallet.asked.map((q) => (q.data?.startsWith("0x095ea7b3") ? ["allow", V.getAddress(q.to), ...open(["address", "uint256"], `0x${q.data.slice(10)}`)] : [q.to === PROXY || q.to === UNI ? "sale" : "other", q.to]));
+/** The box on "sell", with so many tokens in it. */
+async function selling(C, amount, props) { const h = await box(props); await pause(500); sideButton(h, "sell").props.onClick(); await pause(20); await typing(h, amount); await priced(h); return h; }
+const MAX = (1n << 256n) - 1n, nothingLeft = (C) => { for (const a of [UNI, PROXY]) { assert.equal(C.weth(a), 0n); assert.equal(C.eth(a), 0n); assert.equal(C.tok(a), 0n); } };
+for (const [what, ways] of [["its own v4 pool", poolWay], ["a v3 pool", oldPoolWay]]) test(`the first sale on ${what}: one allowance and the sale, the next one the sale alone. It is paid in ETH, the site's fee too, and nobody ever holds it in its token form`, async () => {
+  const C = await makeTrading(); C.setTok(ME, 5_000_000n * E); let trade = null, had = C.eth(ME), fees = C.eth(SITE);
+  const h = await selling(C, "1000000", { ways: ways(), onDone: (t) => { trade = t; } });
+  for (const [n, want] of [[1, [["allow", TOKEN, PROXY, MAX], ["sale", PROXY]]], [2, [["sale", PROXY]]]]) {
+    await tap(h); await until(() => trade, () => `sale ${n}: ${heard(h)}`, 30_000); await calm();
+    assert.deepEqual(asked(), want, `sale ${n}`); assert.match(heard(h), /^Sold 1M \$PROOF · confirmed$/);
+    const got = C.eth(ME) - had, fee = C.eth(SITE) - fees, all = trade.eth + fee;
+    assert.ok(trade.eth > (E * 95n) / 100n && trade.eth - got > 0n && trade.eth - got < E / 1000n, `counted ${trade.eth}, ${got} came, only the network's fee apart`); assert.equal(trade.wrapped, false);
+    assert.ok(fee >= (all * 30n) / 10_000n - 1n && fee <= (all * 30n) / 10_000n, `the site's 0.3%: ${fee} of ${all}`);
+    assert.equal(C.weth(ME), 0n); assert.equal(C.weth(SITE), 0n); nothingLeft(C); assert.equal(C.tok(ME), (5_000_000n - BigInt(n) * 1_000_000n) * E);
+    if (n === 2) break;
+    wallet.asked.length = 0; popups.length = 0; trade = null; had = C.eth(ME); fees = C.eth(SITE); await typing(h, "1000000"); await priced(h);
+  }
+});
+
+test("a wallet that has allowed this token the old way sells with one confirmation while that lasts; once it has run out, one allowance and the sale", async () => {
+  const C = await makeTrading(); C.setTok(ME, 5_000_000n * E); C.setAllow(ME, P2, MAX); const days = (n) => C.state().own.set(key("p2", ME, TOKEN, UNI), { n: (1n << 160n) - 1n, end: BigInt(Math.floor(Date.now() / 1000) + n * 86_400) });
+  days(20); let trade = null; const h = await selling(C, "1000000", { onDone: (t) => { trade = t; } });
+  await tap(h); await until(() => trade, () => `the sale: ${heard(h)}`, 30_000); await calm(); assert.deepEqual(asked(), [["sale", UNI]]); assert.equal(C.weth(ME), 0n); nothingLeft(C);
+  days(0); wallet.asked.length = 0; trade = null; await typing(h, "1000000"); await priced(h); await pause(3_000);
+  await tap(h); await until(() => trade, () => `the sale: ${heard(h)}`, 30_000); await calm(); assert.deepEqual(asked(), [["allow", TOKEN, PROXY, MAX], ["sale", PROXY]]); assert.equal(C.weth(ME), 0n); nothingLeft(C);
+});
+
+test("the allowance is given and the sale refused: nothing was sold, and the next press asks for the sale alone", async () => {
+  const C = await makeTrading(); C.setTok(ME, 5_000_000n * E); let trade = null; const h = await selling(C, "1000000", { onDone: (t) => { trade = t; } });
+  wallet.says = () => { if (wallet.asked.length === 2) throw refused(); }; await tap(h); await ends(h);
+  assert.equal(heard(h), "Cancelled in your wallet. Nothing was sold."); assert.equal(C.tok(ME), 5_000_000n * E); assert.equal(C.allow(ME, PROXY), MAX);
+  wallet.says = null; wallet.asked.length = 0; popups.length = 0; await priced(h); await tap(h); await until(() => trade, () => `the sale: ${heard(h)}`, 30_000); assert.deepEqual(asked(), [["sale", PROXY]]);
+});
+
 // ── A curve buy asks three questions, and ends at one of them ───────────────────────────────────────────────────────
-const WRAPPED = "Your ETH is wrapped now. You can unwrap it in the trade box.";
-/** A token on its curve, 1 ETH typed. `C.setEth(ME, 2 ETH)`: nothing is wrapped yet. */
+const ASIDE = "Your ETH is set aside for the next buy. You can collect it in the trade box.";
+/** A token on its curve, 1 ETH typed. `C.setEth(ME, 2 ETH)`: nothing is set aside yet. */
 async function onCurve(props) { const C = await makeTrading(); C.setEth(ME, 2n * E); C.row.mode = 1; return { C, h: await ready(C, "1", { ways: curveWay(), ...props }) }; }
-for (const [n, sent] of [[1, "Cancelled in your wallet. Nothing was sent."], [2, `Cancelled in your wallet. Nothing was bought. ${WRAPPED}`], [3, `Cancelled in your wallet. Nothing was bought. ${WRAPPED}`]]) test(`a curve buy, refused at window ${n} of 3: what is said is what the wallet holds`, async () => {
+for (const [n, sent] of [[1, "Cancelled in your wallet. Nothing was sent."], [2, `Cancelled in your wallet. Nothing was bought. ${ASIDE}`], [3, `Cancelled in your wallet. Nothing was bought. ${ASIDE}`]]) test(`a curve buy, refused at window ${n} of 3: what is said is what the wallet holds`, async () => {
   const { C, h } = await onCurve();
   wallet.says = () => { if (wallet.asked.length === n) throw refused(); };
   await tap(h); await ends(h); assert.equal(heard(h), sent); if (n === 1) return assert.equal(C.weth(ME), 0n);
-  await pause(3_000); assert.equal(C.weth(ME), E); assert.equal(say(h, "data-ink-unwrap-held"), "1", "and there is the way back to ETH");
+  await pause(3_000); assert.equal(C.weth(ME), E); assert.equal(say(h, "data-ink-unwrap-held"), "1", "and there is the way back"); assert.doesNotMatch(words(h), /WETH|wrap/i);
 });
 
 test("a curve buy whose line breaks after the ETH was wrapped: not \"nothing was sent\"", async () => {
   const { C, h } = await onCurve(); let off = 0;
   C.line = (m) => { if (Date.now() < off && m === "eth_simulateV1") throw new TypeError("Failed to fetch"); }; wallet.says = () => { if (wallet.asked.length === 2) off = Date.now() + 8_000; };
-  await tap(h); await ends(h); assert.equal(heard(h), `Ink could not be reached just now. Nothing was bought. Try again. ${WRAPPED}`); assert.equal(C.weth(ME), E);
+  await tap(h); await ends(h); assert.equal(heard(h), `Ink could not be reached just now. Nothing was bought. Try again. ${ASIDE}`); assert.equal(C.weth(ME), E);
 });
 
 test("a curve buy whose first step nobody has seen for two minutes: when it turns up it is told as that step, not as a trade that was turned back", async () => {
@@ -283,7 +326,7 @@ test("a curve buy whose first step nobody has seen for two minutes: when it turn
   wallet.says = async (q, send) => { const x = await send(); setTimeout(() => { gone = true; }, 0); return x; }; C.line = () => (gone ? "away" : undefined);
   await tap(h); await pause(1_000); await skip(125_000); await until(() => told(h), "a word", 60_000);
   assert.match(told(h), /^The step before the trade was sent, but Ink has not confirmed it yet\. Nothing was bought\./); popups.length = 0; gone = false; wallet.says = null; C.line = null;
-  await until(() => popups.length, "it turns up", 60_000); assert.equal(heard(h), "Your ETH is wrapped now. Press Buy again."); assert.equal(C.weth(ME), E);
+  await until(() => popups.length, "it turns up", 60_000); assert.equal(heard(h), "Your ETH is ready. Press Buy again."); assert.equal(C.weth(ME), E);
 });
 
 // ── Another token is opened while a trade is under way (the terminal takes the old box away) ────────────────────────
@@ -300,11 +343,11 @@ test("another token is opened before the wallet was asked: its window does not o
   await tap(h); await pause(200); C.delay = 0; await openOther(h); await pause(6_000); assert.equal(wallet.asked.length, 0); assert.deepEqual(popups, []);
 });
 
-test("another token is opened between two windows of a curve buy: no second window, and a word about the wrapped ETH", async () => {
+test("another token is opened between two windows of a curve buy: no second window, and a word about the ETH that was set aside", async () => {
   const { C, h } = await onCurve(); wallet.takes = 600; let other = null;
   wallet.says = (q, send) => { const x = send(); if (!other) other = openOther(h); return x; };
   await tap(h); await until(() => popups.length, "a word", 40_000); await pause(2_000);
-  assert.equal(wallet.asked.length, 1); assert.equal(heard(await other), `$PROOF: ${WRAPPED}`); assert.equal(C.weth(ME), E);
+  assert.equal(wallet.asked.length, 1); assert.equal(heard(await other), `$PROOF: ${ASIDE}`); assert.equal(C.weth(ME), E);
 });
 
 // ── Waiting ─────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 // What the page says: amounts, dollars, times and the one button. Pure. Amounts are cut, never rounded up, and what was not
 // read is "-", never 0.
-import { chainOf, coinOf, isNative, sameAddr, type Chain, type Coin } from "./chains";
+import { chainOf, coinOf, coinSeen, isNative, sameAddr, type Chain, type Coin } from "./chains";
 import type { View } from "./race";
 import { late, paidOut, type Landed, type Sent } from "./sent";
 import { lessSure, type Figures } from "./sign";
@@ -105,15 +105,14 @@ export function nextStep(f: Facts): Next {
   return say(`Bridge ${amount(a.amount, coin.decimals)} ${coin.symbol}`, "go");
 }
 
-/** What landed, as a coin: of the table, or the chain's own coin in its wrapped form. */
-const coinIn = (l: Landed | null | undefined): Coin | undefined => {
-  const c = l?.coin ? chainOf(l.chain) : undefined;
-  return c && l?.coin ? coinOf(c.id, l.coin) ?? (sameAddr(l.coin, c.wrapped) ? { address: c.wrapped, symbol: `W${c.gas}`, decimals: 18, logo: "", usd: null } : undefined) : undefined;
-};
+/** What landed, as a coin. */
+const coinIn = (l: Landed | null | undefined): Coin | undefined => (l?.coin ? coinSeen(l.chain, l.coin) : undefined);
+/** Its name where the wallet will show something else than was expected: a chain's own coin may come in its token form. */
+const nameIn = (l: Landed | null | undefined): string | undefined => { const c = coinIn(l); return c && sameAddr(c.address, chainOf(l!.chain)?.wrapped) ? `${c.symbol} in its token form` : c?.symbol; };
 /** What a transfer brings: what is expected, and once it is there what came (paid out to somebody as a refund: that). Where
  *  only the least is sure, it says so. */
 export function brings(s: Sent): { text: string; least: boolean } {
-  const y = coinOf(s.to, s.get), say = (n: string, c: Coin | undefined = y) => `${amount(BigInt(n), c?.decimals ?? 18)} ${c?.symbol ?? ""}`.trim(), came = coinIn(s.came);
+  const y = coinSeen(s.to, s.get), say = (n: string, c: Coin | undefined = y) => `${amount(BigInt(n), c?.decimals ?? 18)} ${c?.symbol ?? ""}`.trim(), came = coinIn(s.came);
   const back = paidOut(s) && s.back?.units ? coinIn(s.back) : undefined;
   if (back) return { text: say(s.back!.units!, back), least: false };
   if (s.at !== "arrived") return { text: say(s.out), least: false };
@@ -123,7 +122,7 @@ export function brings(s: Sent): { text: string; least: boolean } {
 /** Where the money of a refund is, as far as the chain showed it. */
 function backLine(s: Sent, from: string, coin: string): string {
   if (!s.back) return s.by === "relay" ? "Relay paid it back." : `Your money is back on ${from}.`;
-  const chain = chainOf(s.back.chain)?.name ?? `chain ${s.back.chain}`, as = coinIn(s.back)?.symbol, tail = as ? `, as ${as}` : "";
+  const chain = chainOf(s.back.chain)?.name ?? `chain ${s.back.chain}`, as = nameIn(s.back), tail = as ? `, as ${as}` : "";
   if (s.back.chain === s.from) return s.back.coin && sameAddr(s.back.coin, s.coin) ? `Your ${coin} is back on ${chain}.` : `Your money is back on ${chain}${tail}.`;
   return sameAddr(s.recipient, s.owner) ? `Your money is on ${chain}${tail}.` : `Paid out to ${short(s.recipient)} on ${chain}${tail}.`;
 }
@@ -131,7 +130,7 @@ function backLine(s: Sent, from: string, coin: string): string {
 export interface Words { title: string; line: string; tone: "go" | "good" | "bad" }
 /** What a transfer is called while it is under way. Only what was proven is said (sent.ts). */
 export function wordsOf(s: Sent, now: number): Words {
-  const from = chainOf(s.from)?.name ?? `chain ${s.from}`, to = chainOf(s.to)?.name ?? `chain ${s.to}`, coin = coinOf(s.from, s.coin)?.symbol ?? "money";
+  const from = chainOf(s.from)?.name ?? `chain ${s.from}`, to = chainOf(s.to)?.name ?? `chain ${s.to}`, coin = coinSeen(s.from, s.coin)?.symbol ?? "money";
   const go = (title: string, line: string): Words => ({ title, line, tone: "go" }), inTime = s.endedAt && s.sentAt ? ` in ${took(s.endedAt - s.sentAt)}` : "";
   switch (s.at) {
     case "asking": return go("Confirm in your wallet", `Bridging to ${to} by ${s.via}`);
@@ -139,7 +138,7 @@ export function wordsOf(s: Sent, now: number): Words {
     case "sent": return s.absent ? go(`Not on ${from}`, `Your ${coin} is still in your wallet.`) : go("Sending", `Waiting for ${from} to confirm`);
     case "crossing": return s.by === "own" && s.odd ? go("Stopped", `The address on ${to} did not take it. ${to}'s bridge holds it.`) : s.paid ? go("Landing", `Paid out. Checking it on ${to}`) : go(late(s, now) ? "Taking longer" : "On its way", late(s, now) ? HELD[s.by] : `Usually ${about(s.seconds)}`);
     case "refunding": return go("Coming back", s.by === "relay" ? "Not filled. Relay pays it back." : `Not filled. Your money returns to you on ${from}.`);
-    case "arrived": return { title: "Arrived", line: s.odd || s.came?.coin && !sameAddr(s.came.coin, s.get) ? `On ${to}${inTime}, as ${coinIn(s.came)?.symbol ?? "another coin"}` : `On ${to}${inTime}`, tone: "good" };
+    case "arrived": return { title: "Arrived", line: s.odd || s.came?.coin && !sameAddr(s.came.coin, s.get) ? `On ${to}${inTime}, as ${nameIn(s.came) ?? "another coin"}` : `On ${to}${inTime}`, tone: "good" };
     case "refunded": return { title: "Refunded", line: backLine(s, from, coin), tone: "good" };
     case "reverted": return { title: "Failed", line: `It failed on ${from}. Your ${coin} stayed in your wallet.`, tone: "bad" };
     case "dropped": return { title: "Not sent", line: `Nothing left your wallet on ${from}.`, tone: "bad" };

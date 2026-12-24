@@ -524,6 +524,31 @@ html[data-inkpad] .ink-tape tr[data-side="buy"] td[data-c="side"] { color: #8df0
   html[data-inkpad] .ink-tape :is(td, th)[data-c="value"] { text-align: left; }
   html[data-inkpad] .ink-tape td:is([data-c="who"], [data-c="time"]) { font-size: 13px; }
 }
+/* the Bundler's: in ETH as well, and what the token was worth at each trade. On a phone the time stands under the side and the ETH
+   under the dollars; where there is room each has a column */
+html[data-inkpad] .ink-tape[data-more] tr { grid-template: "side amount value tx" auto "side who coin tx" auto / auto minmax(0, 1fr) auto 26px; }
+html[data-inkpad] .ink-tape[data-more] td[data-c="side"] { align-self: stretch; }
+html[data-inkpad] .ink-tape[data-more] .ink-tape-side { align-self: flex-start; }
+html[data-inkpad] .ink-tape[data-more] td[data-c="time"] { grid-area: side; align-self: end; margin-left: 43px; text-align: left; }
+html[data-inkpad] .ink-tape [data-c="coin"] { grid-area: coin; text-align: right; white-space: nowrap; }
+html[data-inkpad] .ink-tape :is(td, th)[data-c="cap"] { display: none; }
+html[data-inkpad] .ink-tape td:is([data-c="coin"], [data-c="cap"]) { font-size: 12.5px; line-height: 17px; color: rgb(var(--mut-rgb)); }
+/* (a wallet of the desk goes by its number where there is no room for both) */
+@container (max-width: 359px) { html[data-inkpad] .ink-tape[data-more] tr[data-named] td[data-c="who"] > :first-child { display: none; } }
+@container (max-width: 300px) { html[data-inkpad] .ink-tape[data-more] td[data-c="time"] { margin-left: 30px; } }
+@container (max-width: 250px) { html[data-inkpad] .ink-tape[data-more] td[data-c="time"] { margin-left: 0; } html[data-inkpad] .ink-tape-eth { display: none; } }
+@container (min-width: 560px) {
+  html[data-inkpad] .ink-tape[data-more] tr { column-gap: 10px; grid-template: "side amount value coin who time tx" auto / 84px minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 1.35fr) minmax(0, 0.55fr) 26px; }
+  html[data-inkpad] .ink-tape[data-more] :is(td[data-c="side"], .ink-tape-side) { align-self: center; }
+  html[data-inkpad] .ink-tape[data-more] td[data-c="time"] { grid-area: time; align-self: center; margin-left: 0; text-align: right; }
+  html[data-inkpad] .ink-tape :is(td, th)[data-c="coin"] { text-align: left; }
+  html[data-inkpad] .ink-tape td:is([data-c="coin"], [data-c="cap"]) { font-size: 13px; }
+  html[data-inkpad] .ink-tape-eth { display: none; }
+}
+@container (min-width: 700px) {
+  html[data-inkpad] .ink-tape[data-more] tr { grid-template: "side amount value coin cap who time tx" auto / 84px minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 0.85fr) minmax(0, 1.35fr) minmax(0, 0.55fr) 26px; }
+  html[data-inkpad] .ink-tape :is(td, th)[data-c="cap"] { display: block; grid-area: cap; }
+}
 /* buys against sells, one bead per look-back window */
 html[data-snpad][data-inkpad] .ink-shell .ink-win { border-radius: 24px; padding: 11px 13px 10px; }
 .ink-win-bar { display: flex; gap: 3px; height: 8px; margin-top: 9px; }
@@ -592,26 +617,96 @@ html[data-inkpad] [data-desk-archive] > div { min-height: 48px; padding: 5px 6px
   html[data-inkpad] [data-desk-archive] > div > span:nth-of-type(3) { grid-area: 2 / 1 / auto / span 2; margin-left: 0; }
   html[data-inkpad] [data-desk-archive] > div > button { grid-row: 1 / span 2; }
 }
-html[data-inkpad] [data-ink-bundle-desk] .glass > div[data-desk-wallets] { display: grid; gap: 5px; max-height: 420px; padding: 2px; border-radius: 26px; background: none; box-shadow: none; overscroll-behavior: contain; }
-html[data-inkpad] [data-desk-wallets] > label[class~="font-mono"] { gap: 4px 11px; min-height: 48px; padding: 7px 16px 7px 13px; border: 0; cursor: pointer; transition: background-color 0.18s; border-radius: 999px; background: rgb(var(--ink-night) / 0.30); box-shadow: inset 0 0 0 1px rgb(196 170 255 / 0.12); }
-html[data-inkpad] [data-desk-wallets] > label[class~="font-mono"]:has(input:checked) { background: rgb(174 134 255 / 0.26); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.40); }
+/* what is said about many wallets (components/inkpad/InkDeskWallets.tsx, InkDeskData.tsx): figures in wells, and a row for each wallet,
+   its own small card where it is narrow and one line where it is wide. Both go by the room they have, not by the screen: the
+   list stands across a tablet, on a phone, and in a column beside the chart */
+html[data-inkpad] .ink-dk { container-type: inline-size; }
+html[data-inkpad] .ink-dk-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 0; }
+html[data-inkpad] .ink-dk-fig { min-width: 0; padding: 9px 12px 10px; border-radius: 20px; background: rgb(var(--ink-night) / 0.34); box-shadow: inset 0 0 0 1px rgb(196 170 255 / 0.12); }
+html[data-inkpad] .ink-dk-fig > dt { font-size: 12px; line-height: 16px; font-weight: 600; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] .ink-dk-fig > dd { margin: 1px 0 0; font-size: 15px; line-height: 20px; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+html[data-inkpad] .ink-dk-fig > dd.ink-dk-sub { margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] .ink-dk-fig[data-tone="up"] > dd { color: #62e09e; } html[data-inkpad] .ink-dk-fig[data-tone="down"] > dd { color: #ff9090; }
+html[data-inkpad] .ink-dk-fig[data-big] { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 11px 16px 12px; border-radius: 24px; }
+html[data-inkpad] .ink-dk-fig[data-big] > dt { flex: 1 0 100%; }
+html[data-inkpad] .ink-dk-fig[data-big] > dd { font-size: 23px; line-height: 30px; font-weight: 750; font-stretch: 110%; }
+html[data-inkpad] .ink-dk-fig[data-big] > dd.ink-dk-sub { font-size: 14px; line-height: 20px; }
+html[data-inkpad] .ink-dk-fig[data-big][data-tone="up"] { background: linear-gradient(90deg, rgb(98 224 158 / 0.20), rgb(139 92 255 / 0.24)); }
+html[data-inkpad] .ink-dk-fig[data-big][data-tone="down"] { background: linear-gradient(90deg, rgb(255 144 144 / 0.20), rgb(139 92 255 / 0.22)); }
+html[data-inkpad] .ink-dk-note { margin-top: 7px; padding: 0 4px; font-size: 12.5px; line-height: 17px; color: rgb(var(--mut-rgb)); }
+@container (min-width: 310px) { html[data-inkpad] .ink-dk-figs:is([data-of="holders"], :not([data-of])) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 379px) { html[data-inkpad] .ink-dk-figs:is([data-of="holders"], :not([data-of])) .ink-dk-fig:not([data-big]) { padding-inline: 10px 8px; border-radius: 18px; } html[data-inkpad] .ink-dk-figs:is([data-of="holders"], :not([data-of])) .ink-dk-fig:not([data-big]) > dd:not(.ink-dk-sub) { font-size: 14px; } }
+@container (min-width: 480px) { html[data-inkpad] .ink-dk-figs[data-of="market"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 620px) { html[data-inkpad] .ink-dk-figs:is([data-of="holders"], :not([data-of])) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+html[data-inkpad] .ink-dk-sort { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 7px; font-size: 12.5px; font-weight: 600; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] .ink-dk-sort > select { width: auto; min-width: 124px; min-height: 40px; padding-block: 0; font-size: 13.5px; }
+html[data-inkpad] .ink-dk-rows { display: grid; gap: 5px; margin: 0; padding: 2px; list-style: none; }
+html[data-inkpad] [data-desk-wallets] { max-height: 520px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+html[data-inkpad] .ink-dk-head { display: none; }
+html[data-inkpad] .ink-dk-row { display: grid; align-items: center; gap: 3px 10px; min-width: 0; padding: 10px 14px 10px 12px; border-radius: 24px; background: rgb(var(--ink-night) / 0.30); box-shadow: inset 0 0 0 1px rgb(196 170 255 / 0.12); transition: background-color 0.18s; font-size: 13px; line-height: 18px; color: rgb(var(--mut-rgb)); grid-template: "lead who pl" auto "lead has act" auto "lead did did" auto / auto minmax(0, 1fr) auto; }
+html[data-inkpad] label.ink-dk-row { cursor: pointer; }
+html[data-inkpad] label.ink-dk-row:has(> input:checked) { background: rgb(174 134 255 / 0.26); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.40); }
+html[data-inkpad] .ink-dk-row[data-own] { box-shadow: inset 0 0 0 1.5px rgb(174 134 255 / 0.55); }
+@media (hover: hover) { html[data-inkpad] label.ink-dk-row:hover { background-color: rgb(255 255 255 / 0.08); } }
+html[data-inkpad] .ink-dk-row b { font-weight: 700; color: #fff; }
+html[data-inkpad] .ink-dk-row small { font-size: 12px; font-weight: 600; }
+html[data-inkpad] .ink-dk-row em { font-style: normal; font-weight: 600; }
+html[data-inkpad] .ink-dk-row [data-c="lead"] { grid-area: lead; }
+html[data-inkpad] .ink-dk-row span[data-c="lead"] { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 5px; border-radius: 999px; font-size: 12.5px; font-weight: 750; color: #fff; background: rgb(var(--ink-night) / 0.38); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.10); }
+html[data-inkpad] .ink-dk-row [data-c="who"] { grid-area: who; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-width: 0; color: #fff; }
+html[data-inkpad] .ink-dk-row .ink-dk-name { font-size: 14px; }
+html[data-inkpad] .ink-dk-tag { padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 650; line-height: 17px; color: rgb(var(--mut-rgb)); background: rgb(255 255 255 / 0.10); }
+html[data-inkpad] .ink-dk-row [data-c="has"] { grid-area: has; display: flex; flex-wrap: wrap; gap: 1px 14px; min-width: 0; }
+html[data-inkpad] .ink-dk-row [data-c="did"] { grid-area: did; display: flex; flex-wrap: wrap; gap: 1px 12px; min-width: 0; }
+html[data-inkpad] .ink-dk-row [data-c="amt"] { grid-area: did; display: flex; align-items: center; gap: 8px; min-width: 0; }
+html[data-inkpad] .ink-dk-row [data-c="amt"] > input { width: 116px; min-width: 0; text-align: right; }
+html[data-inkpad] .ink-dk-row [data-c="pl"] { grid-area: pl; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 8px; text-align: right; white-space: nowrap; }
+html[data-inkpad] .ink-dk-row [data-c="pl"][data-tone="up"] :is(b, em) { color: #62e09e; } html[data-inkpad] .ink-dk-row [data-c="pl"][data-tone="down"] :is(b, em) { color: #ff9090; }
+html[data-inkpad] .ink-dk-row [data-c="act"] { grid-area: act; justify-self: end; }
+html[data-inkpad] .ink-dk-go { min-height: 32px; padding: 0 13px; border-radius: 999px; font-size: 12.5px; font-weight: 650; color: #fff; background: rgb(255 255 255 / 0.11); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13); transition: background-color 0.18s; }
+/* (under a finger it is 44 px high and looks no larger: the six above and below are clear, and lie over its row's words) */
+@media (pointer: coarse) { html[data-inkpad] .ink-dk-go { min-height: 44px; margin-block: -6px; border: solid transparent; border-width: 6px 0; background-clip: padding-box; } html[data-inkpad] .ink-dk-sort > select { min-height: 44px; } }
+html[data-inkpad] .ink-dk-go[aria-pressed="true"] { color: var(--ink-letter); background: var(--ink-milk); box-shadow: var(--ink-wet-edge); }
+@media (hover: hover) { html[data-inkpad] .ink-dk-go:hover:not([aria-pressed="true"]) { background: rgb(255 255 255 / 0.22); } }
+/* (a phone: the percent goes below the gain) */
+@container (max-width: 419px) { html[data-inkpad] .ink-dk-row [data-c="pl"] { flex-direction: column; align-items: flex-end; } }
+@container (max-width: 300px) { html[data-inkpad] .ink-dk-row { column-gap: 8px; padding-inline: 10px 11px; font-size: 12.5px; } }
+@container (min-width: 620px) {
+  html[data-inkpad] .ink-dk-row { gap: 1px 14px; grid-template: "lead who has pl act" auto "lead who did pl act" auto / auto minmax(0, 0.9fr) minmax(0, 1.6fr) minmax(108px, auto) auto; }
+  html[data-inkpad] .ink-dk-row [data-c="pl"] { flex-direction: column; align-items: flex-end; }
+}
+@container (min-width: 860px) {
+  html[data-inkpad] :is(.ink-dk-rows > .ink-dk-row, .ink-dk-head) { column-gap: 12px; padding: 6px 12px; border-radius: 999px; font-size: 13px; grid-template: "lead who one two buy sell entry pl act" auto / 30px minmax(0, 1.9fr) minmax(0, 0.9fr) minmax(0, 1.5fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 2.2fr) 72px; }
+  html[data-inkpad] .ink-dk-rows > .ink-dk-row { min-height: 48px; }
+  html[data-inkpad] .ink-dk-rows > .ink-dk-row :is([data-c="has"], [data-c="did"]) { display: contents; }
+  html[data-inkpad] .ink-dk-rows > .ink-dk-row :is([data-c="has"], [data-c="did"]) small { display: none; }
+  html[data-inkpad] .ink-dk-rows > .ink-dk-row [data-c="tok"] em { margin-left: 5px; }
+  html[data-inkpad] .ink-dk-rows > .ink-dk-row [data-c="amt"] { grid-area: buy / buy / entry / entry; }
+  html[data-inkpad] .ink-dk-rows > .ink-dk-row [data-c="pl"] { flex-flow: row nowrap; align-items: baseline; justify-content: flex-start; }
+  html[data-inkpad] .ink-dk-head { display: grid; padding-block: 0 6px; font-size: 12px; font-weight: 600; color: rgb(var(--mut-rgb)); }
+  html[data-inkpad] .ink-dk-head [data-c="who"] { grid-area: who; } html[data-inkpad] .ink-dk-head [data-c="pl"] { grid-area: pl; }
+  html[data-inkpad] :is(.ink-dk-rows, .ink-dk-head) :is([data-c="coin"], [data-c="tok"]) { grid-area: one; }
+  html[data-inkpad] :is(.ink-dk-rows, .ink-dk-head) :is([data-c="coin"] + [data-c="tok"], [data-c="time"]) { grid-area: two; }
+  html[data-inkpad] :is(.ink-dk-rows, .ink-dk-head) [data-c="buy"] { grid-area: buy; } html[data-inkpad] :is(.ink-dk-rows, .ink-dk-head) [data-c="sell"] { grid-area: sell; } html[data-inkpad] :is(.ink-dk-rows, .ink-dk-head) [data-c="entry"] { grid-area: entry; }
+}
+/* the lists beside the chart: what is chosen of them */
+html[data-inkpad] [data-desk-lists] > .lq-pick-tabs { max-width: 360px; }
+html[data-inkpad] .ink-dk-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
+html[data-inkpad] .ink-dk-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+html[data-inkpad] .ink-dk-save { margin-left: auto; }
+@container (min-width: 640px) { html[data-inkpad] .ink-dk-save { order: 1; } } /* (at the end of the one line there is then) */
+html[data-inkpad] .ink-dk-one { display: inline-flex; align-items: center; gap: 9px; }
+html[data-inkpad] .ink-dk-part { scroll-margin-top: 92px; }
+/* whose drops on the chart are which: the colours it paints them in (components/PriceChart.tsx) */
+html[data-inkpad] .ink-dk-marks { display: flex; align-items: center; gap: 7px; margin: 9px 6px 3px; font-size: 12.5px; font-weight: 600; color: rgb(var(--mut-rgb)); }
+html[data-inkpad] .ink-dk-marks > i { width: 10px; height: 10px; border-radius: 50%; background: #f5b941; } html[data-inkpad] .ink-dk-marks > i[data-side="sell"] { margin-left: 9px; background: #ff2d55; }
 html[data-inkpad] [data-desk-results] { display: grid; gap: 5px; max-height: 340px !important; margin-top: 10px; overscroll-behavior: contain; }
 html[data-inkpad] [data-desk-results] > div { flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 42px; padding: 7px 16px; border-radius: 22px; font-size: 13px; background: rgb(var(--ink-night) / 0.30); box-shadow: inset 0 0 0 1px rgb(196 170 255 / 0.12); }
 html[data-inkpad] [data-desk-results] > div[data-leg="done"] { background: linear-gradient(90deg, rgb(98 224 158 / 0.16), rgb(139 92 255 / 0.20)); }
 html[data-inkpad] [data-desk-results] > div[data-leg="failed"] { background: linear-gradient(90deg, rgb(255 144 144 / 0.18), rgb(139 92 255 / 0.18)); }
 html[data-inkpad] [data-desk-results] > div > span:last-child { margin-left: auto; white-space: normal; text-align: right; }
 html[data-inkpad] [data-desk-results] a { text-decoration: none; font-weight: 650; color: #fff; }
-@media (max-width: 639px) {
-  html[data-inkpad] [data-desk-wallets] > label[class~="font-mono"] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; border-radius: 24px; padding: 8px 14px 8px 12px; }
-  /* (two lines: who and what it made, below it what it holds; with an amount to type, that stands beside the address) */
-  html[data-inkpad] [data-desk-wallets] > label > a { grid-area: 1 / 2; justify-self: start; }
-  html[data-inkpad] [data-desk-wallets] > label > input[type="checkbox"] { grid-area: 1 / 1 / 3; }
-  html[data-inkpad] [data-desk-wallets] > label > [class~="ml-auto"] { grid-area: 2 / 2 / auto / -1; margin-left: 0; }
-  html[data-inkpad] [data-desk-wallets] > label > [class~="w-28"] { grid-area: 1 / 3; width: auto; }
-  html[data-inkpad] [data-desk-wallets] > label > input:not([type="checkbox"]) { grid-area: 1 / 2 / auto / -1; justify-self: end; max-width: calc(100% - 106px); }
-  html[data-inkpad] [data-desk-wallets] > label > input:not([type="checkbox"]) ~ [class~="ml-auto"] { grid-column: 2; }
-  html[data-inkpad] [data-desk-wallets] > label > input:not([type="checkbox"]) ~ [class~="w-28"] { grid-row: 2; }
-}
 
 /* the browser's own small parts: scroll bars, marked text, filled-in fields, the typing mark */
 html[data-inkpad], html[data-inkpad] * { scrollbar-color: rgb(174 134 255 / 0.55) transparent; }
@@ -640,10 +735,18 @@ html[data-look="modern"][data-snpad][data-inkpad] .btn-danger { color: #3d0610; 
   .ink-term-list .lq-own-slim .lq-num { font-size: 14px; } .ink-term-list .ink-term-twin { display: none; }
 }
 .ink-term-top { padding-bottom: 7px; margin-bottom: 7px; border-bottom: 1px solid rgb(255 255 255 / 0.13); }
-/* the terminal uses the whole of a wide screen (its list, chart and trade box were squeezed into the page column) */
+/* the terminal uses the whole of a wide screen (its list, chart and trade box were squeezed into the page column), and so does the
+   Bundler: the wallets and what is done with them on the left, the token's figures, its chart and the lists on the right */
 @media (min-width: 1280px) {
-  html[data-inkpad] .ink-shell[data-page="terminal"] :is(.ink-header, .ink-ticker, #main-content) { max-width: 1800px; }
-  html[data-inkpad] .ink-shell[data-page="terminal"] [data-ink-footer] { max-width: 1832px; }
+  html[data-inkpad] .ink-shell:is([data-page="terminal"], [data-page="bundle"]) :is(.ink-header, .ink-ticker, #main-content) { max-width: 1800px; }
+  html[data-inkpad] .ink-shell:is([data-page="terminal"], [data-page="bundle"]) [data-ink-footer] { max-width: 1832px; }
+  html[data-inkpad] [data-ink-bundle-desk][data-open] > * { max-width: none; }
+  html[data-inkpad] [data-ink-bundle-desk] [data-desk-open] { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(432px, 5fr) minmax(0, 8fr); gap: 16px; align-items: start; }
+  html[data-inkpad] [data-ink-bundle-desk] [data-desk-open] > * { margin-block: 0; min-width: 0; }
+  html[data-inkpad] [data-ink-bundle-desk] [data-desk-open] > :is([data-ink-desk-data], .skeleton) { grid-area: 1 / 2 / -1; }
+  html[data-inkpad] [data-desk-jump] { display: none; }
+  /* (the figures, the chart and the first trades fit one screen) */
+  html[data-inkpad] [data-ink-desk-data] [class~="sm:h-[600px]"] { height: clamp(380px, calc(100svh - 440px), 580px); }
 }
 @media (prefers-reduced-transparency: reduce) {
   html[data-inkpad] :is(.ink-tabbar, .ink-dock) { background: #170b35; -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -675,13 +778,13 @@ html[data-snpad][data-inkpad] [data-ink-bundle-desk] .glass .glass { padding: 16
 html[data-inkpad] [data-ink-bundle-desk] .glass .glass [class~="font-display"][class~="text-sm"] { font-size: 17px; }
 html[data-inkpad] [data-ink-bundle-desk] .glass > div[class~="rounded-lg"][class~="border"] { border-color: transparent; border-radius: 28px; background: rgb(var(--ink-night) / 0.36); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09); }
 html[data-inkpad] [data-ink-bundle-desk] .glass > div[class~="rounded-lg"][class~="p-3"] { padding: 16px; }
+/* (under a finger its white buttons are as tall as every other: the shared desk asks for less) */
+@media (pointer: coarse) { html[data-inkpad] [data-ink-bundle-desk] .glass[class~="p-4"] button[class~="btn-primary"] { min-height: 44px !important; } }
 /* phones: the one button that opens the desk has a row of its own, never two lines of text */
 @media (max-width: 479px) {
   html[data-inkpad] [data-ink-bundle-desk] .glass[class~="p-4"] [class~="flex"]:has(> button[class~="btn-primary"][class~="ml-auto"]) { flex-wrap: wrap; }
   html[data-inkpad] [data-ink-bundle-desk] .glass[class~="p-4"] button[class~="btn-primary"][class~="ml-auto"] { flex: 1 0 100%; min-height: 48px !important; margin: 2px 0 0; font-size: 15px; }
 }
-/* its wallets (the rows themselves: [data-desk-wallets], above) */
-@media (hover: hover) { html[data-inkpad] [data-ink-bundle-desk] label[class~="font-mono"]:hover { background: rgb(255 255 255 / 0.08); } }
 /* its choices: a picked one is a white bead */
 html[data-inkpad] [data-ink-bundle-desk] .glass[class~="p-4"] button:is([class~="border"], [class~="rounded-md"], [class~="hover:underline"], [class~="hover:text-fg"]) { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; font-weight: 650; color: #fff; text-decoration: none; background: rgb(255 255 255 / 0.10); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.13); transition: background-color 0.18s, transform 0.4s cubic-bezier(0.2, 1.6, 0.35, 1); }
 @media (hover: hover) { html[data-inkpad] [data-ink-bundle-desk] .glass[class~="p-4"] button:is([class~="border"], [class~="rounded-md"], [class~="hover:underline"], [class~="hover:text-fg"]):hover:not(:disabled) { background: rgb(255 255 255 / 0.22); } }
@@ -704,9 +807,4 @@ html[data-snpad][data-inkpad] [data-ink-bundle-desk] .glass input[class~="w-24"]
   html[data-snpad][data-inkpad] [data-ink-bundle-desk] :is(.glass, .glass .glass) { padding: 14px; }
   html[data-inkpad] [data-ink-bundle-desk] input[type="range"] { flex: 1 1 120px; }
   html[data-snpad][data-inkpad] [data-ink-bundle-desk] .glass input:not([type="range"], [type="checkbox"]) { font-size: 16px; }
-}
-
-/* phones: the bundler's trades fit the screen on one line each (the last column was cut off, wallets broke in two) */
-@media (max-width: 639px) {
-  html[data-inkpad] [data-ink-bundle-desk] table :is(th, td) { padding-inline: 5px; font-size: 11px; white-space: nowrap; }
 }

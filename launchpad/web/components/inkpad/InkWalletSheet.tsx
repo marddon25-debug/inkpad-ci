@@ -191,7 +191,7 @@ function Sum({ conn }: { conn: Conn }) {
     <>
       <span className="lq-wal-who"><Face src={conn.icon || logoOf(conn.brand)} name={conn.name} size={26} />{conn.name}</span>
       {total ? <div key={total} className="lq-num lq-roll lq-wal-sum" data-ink-wallet-total>{total}</div> : <div className="skeleton my-[5px] h-[36px] w-[132px] !rounded-full" />}
-      <div className="lq-wal-eth">{held ? held.eth.replace(" (incl. wrapped)", "") : error ? "-" : "…"} on {INKPAD.chainLabel}</div>
+      <div className="lq-wal-eth">{held ? held.eth : error ? "-" : "…"} on {INKPAD.chainLabel}</div>
       <div className="lq-wal-addr">
         <button type="button" aria-label="Copy your address" title={conn.address} onClick={() => void inkCopy(conn.address).then((ok) => { if (!ok) return setWhole(true); setCopied(true); setTimeout(() => setCopied(false), 1400); })}>
           {whole ? <span className="select-all break-all text-left">{conn.address}</span> : shortAddress(conn.address)}{copied ? <Check size={15} /> : <Copy size={15} />}

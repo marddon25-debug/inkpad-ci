@@ -130,7 +130,7 @@ test("portfolio: what did not read is '-', never 0; tokens largest value first",
       { address: "0x" + "4".repeat(40), symbol: "Z", name: "Z", balance: 0 },
     ],
   });
-  assert.equal(v.eth, "2 ETH (incl. wrapped)");
+  assert.equal(v.eth, "2 ETH", "all of it is ETH to its owner"); assert.equal(v.waits, 0.5, "and the part that is still to be collected is known");
   assert.deepEqual(v.rows.map((r) => r.symbol), ["B", "A", "C"]);
   assert.equal(v.rows[2].valueUsd, null);
   assert.equal(v.more, 2);
@@ -325,7 +325,7 @@ test("orders: an Ink order opens on INK Launcher's token page, other chains keep
   assert.match(layout, /\{LIVE_ORDERS_ENABLED \? <OrderAlerts \/> : null\}/);
 });
 
-test("unwrap: all of the wrapped ETH, nothing for dust", async () => {
+test("ETH to collect: all of it, and no row for dust", async () => {
   const { inkUnwrapAmount, INK_UNWRAP_DUST } = await import("../lib/inkpad/unwrap.ts");
   assert.equal(inkUnwrapAmount(11_610_348_000_000_000n), 11_610_348_000_000_000n);
   assert.equal(inkUnwrapAmount(INK_UNWRAP_DUST), INK_UNWRAP_DUST);

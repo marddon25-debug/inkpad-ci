@@ -278,6 +278,19 @@ async function view(page, name, sel, up = 100) {
   await page.setViewportSize({ width: 1280, height: 900 });
 }
 
+/** ETH is called ETH wherever it stands. Every page that gets its picture taken here is read for the other name as well
+ *  (scripts/inkpad-eth-words.test.mjs reads the code for it). Other coins may be called "wrapped": they are. */
+const LOOKS = { n: 0, wrong: [] };
+async function ethWords(page, name) {
+  const found = await page.evaluate(() => {
+    const words = [document.body.innerText, document.title, ...[...document.querySelectorAll("[title],[aria-label],[placeholder],[alt]")].flatMap((e) => ["title", "aria-label", "placeholder", "alt"].map((a) => e.getAttribute(a) ?? ""))];
+    return words.flatMap((t) => t.match(/[^\n]{0,40}(?:\bWETH\b|\bwrapped\s+eth|\bunwrap)[^\n]{0,40}/gi) ?? []).slice(0, 3);
+  }).catch(() => null);
+  if (!found) return;
+  LOOKS.n++;
+  for (const f of found) LOOKS.wrong.push(`${name}: "${f.trim()}"`);
+}
+
 async function shot(page, name) {
   for (const [label, vp] of [["mobile", { width: 390, height: 844 }], ["desktop", { width: 1440, height: 900 }]]) {
     await page.setViewportSize(vp);
@@ -313,6 +326,12 @@ async function main() {
     await rpc("anvil_setCode", [a, "0x"]); // dev accounts carry EIP-7702 delegations on real chains; the fork clears them
   }
   const browser = await chromium.launch();
+  const opened = browser.newContext.bind(browser);
+  browser.newContext = async (how) => {
+    const c = await opened(how);
+    c.on("page", (pg) => { const real = pg.screenshot.bind(pg); pg.screenshot = async (o) => { await ethWords(pg, String(o?.path ?? "a picture").split("/").at(-1)); return real(o); }; });
+    return c;
+  };
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(SHIM, { rpc: RPC, me: ME });
   const page = await ctx.newPage();
@@ -386,7 +405,7 @@ async function main() {
 
   // A pool token paired with ETH is traded through Uniswap's own router (lib/inkpad/oneStep.ts): how often the wallet was
   // asked, and that the site's fee went to the wallet its fee router names on chain, to the last unit.
-  const WETH = "0x4200000000000000000000000000000000000006", UNI = "0x112908dac86e20e7241b0927479ea3bf935d1fa0";
+  const WETH = "0x4200000000000000000000000000000000000006", UNI = "0x112908dac86e20e7241b0927479ea3bf935d1fa0", PROXY = "0x0000000085e102724e78ecd2f45dc9ca239affad"; // (PROXY: Uniswap's own way in for a sale with one approval)
   const topic = (sig) => keccak256(new TextEncoder().encode(sig));
   const asksOf = (pg) => pg.evaluate(() => window.__inkTxN || 0), zeroAsks = (pg) => pg.evaluate(() => { window.__inkTxN = 0; });
   // What the pressed button is told while something is on its way (lib/inkpad/tradeStep.ts) and what it then says. `right`:
@@ -408,7 +427,8 @@ async function main() {
     const at = { address: manifest.PAD_INK_MAINNET_padFeeRouter, abi: parseAbi(["function appFeeBps() view returns (uint16)", "function feeRecipient() view returns (address)"]) };
     return { bps: BigInt(await pub.readContract({ ...at, functionName: "appFeeBps" })), to: (await pub.readContract({ ...at, functionName: "feeRecipient" })).toLowerCase() };
   })().catch((e) => { log(`NOTE the site fee did not read: ${String(e.message).slice(0, 160)}`); return null; });
-  /** The newest transaction this wallet sent: to whom, what the site's fee wallet got from the router, what was unwrapped. */
+  /** The newest transaction this wallet sent: to whom, what the site's fee wallet got with it (ETH, which leaves no record of its own:
+   *  what the wallet holds after that block less what it held before), and what a sale brought besides. `token`: ETH's token form for the fee wallet. */
   const lastOwn = async () => {
     const n = BigInt(await rpc("eth_blockNumber"));
     for (let b = n; b > n - 8n && b >= 0n; b--) {
@@ -416,11 +436,12 @@ async function main() {
       const x = [...blk.transactions].reverse().find((t) => t.from.toLowerCase() === ME.toLowerCase());
       if (!x) continue;
       const r = await rpc("eth_getTransactionReceipt", [x.hash]), who = (t) => "0x" + t.slice(26).toLowerCase(), weth = r.logs.filter((l) => l.address.toLowerCase() === WETH);
-      const sum = (l) => l.reduce((s, e) => s + BigInt(e.data), 0n);
+      const sum = (l) => l.reduce((s, e) => s + BigInt(e.data), 0n), purse = async (at) => BigInt(await rpc("eth_getBalance", [siteFee.to, "0x" + at.toString(16)]));
+      const all = sum(weth.filter((l) => l.topics[0] === topic("Withdrawal(address,uint256)") && who(l.topics[1]) === UNI)), fee = siteFee ? (await purse(b)) - (await purse(b - 1n)) : null;
       return {
         to: String(x.to).toLowerCase(), ok: r.status === "0x1",
-        fee: siteFee ? sum(weth.filter((l) => l.topics[0] === topic("Transfer(address,address,uint256)") && who(l.topics[1]) === UNI && who(l.topics[2]) === siteFee.to)) : null,
-        out: sum(weth.filter((l) => l.topics[0] === topic("Withdrawal(address,uint256)") && who(l.topics[1]) === UNI)),
+        fee, out: all > 0n ? all - (fee ?? 0n) : 0n,
+        token: siteFee ? sum(weth.filter((l) => l.topics[0] === topic("Transfer(address,address,uint256)") && who(l.topics[1]) === UNI && who(l.topics[2]) === siteFee.to)) : 0n,
       };
     }
     return null;
@@ -733,11 +754,11 @@ async function main() {
         const own = await lastOwn(), n = await asksOf(page), want = siteFee ? (parseEther("0.01") * siteFee.bps) / 10_000n : null;
         check(n === 1 && own?.ok && own.to === UNI, `One step: a buy asks the wallet once, for the trade itself (${n} asked, sent to ${own?.to ?? "-"})`);
         check(!!own && want !== null && own.fee === want, `One step: a buy pays the site's fee to its wallet, to the last unit (${own?.fee ?? "-"} wei of ${want ?? "-"}, to ${siteFee?.to ?? "-"})`);
-        check((await bal(WETH, ME)) === 0n, "One step: a buy leaves no wrapped ETH in the wallet");
+        check(own?.token === 0n && (await bal(WETH, ME)) === 0n, "One step: a buy leaves no wrapped ETH, neither in the wallet nor with the site");
       }
       const tTape = Date.now();
-      // sold twice: the first sale of a token also allows it (to Permit2, once; to the router there, for 30 days)
-      for (const [i, want] of [[1, 3], [2, 1]]) {
+      // sold twice: the first sale of a token also allows it, once and for all
+      for (const [i, want] of [[1, 2], [2, 1]]) {
         b0 = await bal(token, ME);
         rowsBefore = await rows();
         await listen(page, "Sell $");
@@ -748,9 +769,9 @@ async function main() {
         await page.waitForTimeout(1_500); // (long enough for a question that should not come)
         const own = await lastOwn(), h = await heard(page), n = h.n, got = own ? own.out + own.fee : 0n;
         check(h.right, `Token page: the sell button counts the wallet's questions as they come (${h.asks.join(", ")})`);
-        check(n === want && own?.ok && own.to === UNI, `One step: ${i === 1 ? "the first sale of a token asks three times (two allowances, the sale)" : "the next sale asks once"} (${n} asked, sent to ${own?.to ?? "-"})`);
+        check(n === want && own?.ok && own.to === PROXY, `One step: ${i === 1 ? "the first sale of a token asks twice (the allowance, the sale)" : "the next sale asks once"} (${n} asked, sent to ${own?.to ?? "-"})`);
         check(!!own && own.out > 0n && siteFee !== null && own.fee === (got * siteFee.bps) / 10_000n, `One step: a sale pays the site's fee to its wallet, to the last unit (${own?.fee ?? "-"} wei of ${got})`);
-        check((await bal(WETH, ME)) === 0n, "Token page: a sell pays plain ETH, no wrapped ETH is left to unwrap");
+        check(own?.token === 0n && (await bal(WETH, ME)) === 0n, "Token page: a sell pays plain ETH, to the seller and to the site");
       }
       check(true, "Token page: sell landed on chain (the token's own pool)");
       // the launch build has orders switched off: no order tabs, no orders panel, no alert button
@@ -1612,8 +1633,7 @@ async function main() {
       clickedAt = Date.now();
       await waitFor(done, 120_000, wait);
     };
-    // (the site's fee is taken in the coin the pool trades: plain or wrapped ETH, so both are counted)
-    const feePurse = async () => (siteFee ? (await pub.getBalance({ address: siteFee.to })) + (await bal(WETH, siteFee.to)) : 0n);
+    const feePurse = async () => (siteFee ? pub.getBalance({ address: siteFee.to }) : 0n), feeToken = async () => (siteFee ? bal(WETH, siteFee.to) : 0n);
     for (const [i, o] of OUT.entries()) await section(`All of Ink, ${o.q.startsWith("0x") ? "an address typed" : o.q}`, async () => {
       if (!page.url().includes("/ink/terminal")) await page.goto(`${BASE}/ink/terminal`, { waitUntil: "domcontentloaded" });
       await find.fill(o.q);
@@ -1642,7 +1662,7 @@ async function main() {
       const s4 = `${ME.slice(0, 6)}…${ME.slice(-4)}`.toLowerCase();
       const mine = async (side) => (await page.locator('[aria-labelledby="ink-tape"] tbody tr').allInnerTexts()).filter((r) => r.toLowerCase().includes(s4) && r.toLowerCase().includes(side)).length;
       let held = await bal(o.a, ME);
-      const fees = await feePurse();
+      const fees = await feePurse(), tokenForm = await feeToken();
       await zeroAsks(page);
       await trade("buy", "0.01", `buy, ${o.what}`);
       const had = held;
@@ -1667,8 +1687,9 @@ async function main() {
         const h = await heard(page), toll = await tollSince(from), got = (await pub.getBalance({ address: ME })) - eth + toll;
         check(got > 0n && toll > 0n && (await bal(WETH, ME)) === 0n, `All of Ink: ${o.what}: sale ${round} brings plain ETH (${Number(got) / 1e18} ETH, and the network took ${Number(toll) / 1e18}; wrapped ETH left: ${await bal(WETH, ME)})`);
         // (a small exchange's own router is allowed exactly what is sold, each time)
-        check(round === 1 ? h.n <= 3 && h.n >= 1 : h.n === (byUni ? 1 : 2), `All of Ink: ${o.what}: sale ${round} asks the wallet ${h.n} time(s) (${h.asks.join(", ")})`);
+        check(round === 1 ? h.n <= 2 && h.n >= 1 : h.n === (byUni ? 1 : 2), `All of Ink: ${o.what}: sale ${round} asks the wallet ${h.n} time(s) (${h.asks.join(", ")})`);
       }
+      check((await feeToken()) === tokenForm, `All of Ink: ${o.what}: the site's fee came as plain ETH, none of it wrapped`);
     });
     await section("All of Ink, from the home page's search", async () => {
       // the home page lists what was launched here: a search that finds nothing there goes on in the terminal, word and all
@@ -2304,6 +2325,7 @@ async function main() {
       const desk = page.locator("[data-ink-bundle-desk]");
       const eth = (a) => pub.getBalance({ address: a });
       const N = 20, EACH = 20_000_000_000_000_000n, BUY = 5_000_000_000_000_000n; // 0.02 ETH funded, 0.005 ETH bought, per wallet
+      const TOOK = "( · (\\d+ min )?[\\d.]+ s)?"; // (at the end of the results' line: how long the run took)
       const feeBefore = await eth(FEE_WALLET);
       const unlock = async () => {
         await desk.getByLabel("Wallets", { exact: true }).fill(String(N)).catch(() => {});
@@ -2314,7 +2336,7 @@ async function main() {
       const landed = async (what) => {
         const since = Date.now();
         await page.getByText(new RegExp(`Results · ${N} landed`)).first().waitFor({ timeout: 180_000 }).catch(() => {});
-        const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " "), whole = new RegExp(`Results · ${N} landed$`).test(r.trim());
+        const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " "), whole = new RegExp(`Results · ${N} landed${TOOK}$`).test(r.trim());
         check(whole, `Bundler ${what}: all ${N} wallets landed, none failed or left in flight (${r})`);
         if (!whole) await whyNot(page, since);
         await page.waitForTimeout(1500);
@@ -2326,7 +2348,7 @@ async function main() {
       check((await desk.locator("[data-bundle-old]").count()) === 0, "Bundler: no talk of earlier wallets in a browser that has none");
       const open = (await desk.innerText()).replace(/\s+/g, " ");
       log(`NOTE Bundler: the desk after unlocking: ${open.slice(0, 1500)}`);
-      check(/leaves about 0\.000002 ETH in the wallet/.test(open), "Bundler: the desk says what a sweep leaves behind");
+      check(/leaves about 0\.000002 ETH in each wallet/.test(open), "Bundler: the desk says what a sweep leaves behind");
       check(/Bundle fee 1% on buys and sells, no fee to fund wallets/.test(open) && !/0\.5%|\b3%/.test(open), "Bundler: the desk states its 1% bundle fee on buys and sells and no funding fee");
       check(!/Auto orders|stop-loss|take-profit/i.test(open), "Bundler: no auto-orders panel on the desk");
       await brandCheck(page, "Bundler unlocked");
@@ -2388,7 +2410,7 @@ async function main() {
         await anyway.click({ timeout: 15_000 });
         const since = Date.now();
         await page.getByText(new RegExp(`Results · ${N - 1} landed`)).first().waitFor({ timeout: 180_000 }).catch(() => {});
-        const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim(), good = new RegExp(`^Results · ${N - 1} landed · 1 (failed|sat out)$`).test(r);
+        const r = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim(), good = new RegExp(`^Results · ${N - 1} landed · 1 (failed|sat out)${TOOK}$`).test(r);
         check(good, `Bundler part-way: ${N - 1} wallets bought and the one that cannot pay is reported, not hidden (${r})`);
         if (!good) await whyNot(page, since);
         const wethOf = (a) => pub.readContract({ address: "0x4200000000000000000000000000000000000006", abi: erc20, functionName: "balanceOf", args: [a] });
@@ -2400,7 +2422,7 @@ async function main() {
         await desk.getByRole("button", { name: "Buy", exact: true }).first().click();
         const again = Date.now();
         await page.getByText(/Results · 1 landed/).first().waitFor({ timeout: 120_000 }).catch(() => {});
-        const r2 = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim(), alone = /^Results · 1 landed$/.test(r2) && (await bal(token, W3)) > 0n;
+        const r2 = (await page.getByText(/Results · /).first().innerText().catch(() => "no results shown")).replace(/\s+/g, " ").trim(), alone = new RegExp(`^Results · 1 landed${TOOK}$`).test(r2) && (await bal(token, W3)) > 0n;
         check(alone, `Bundler part-way: with its ETH back, a buy for that wallet alone lands (${r2})`);
         if (!alone) await whyNot(page, again);
         await desk.getByRole("button", { name: "None", exact: true }).click();
@@ -2415,12 +2437,82 @@ async function main() {
       const feeAfterBuy = await eth(FEE_WALLET);
       check(feeAfterBuy - feeBefore === (BUY / 100n) * BigInt(N), `Bundler buy: the fee wallet received exactly 1% of every landed buy (${formatEther(feeAfterBuy - feeBefore)} ETH for ${N} buys of 0.005 ETH)`);
       // what the desk makes of it, from the site's own list of trades: 0.005 ETH each, and a gain or a loss, never "-"
+      // (0.0₄12 is how the site writes 0.000012)
+      const plain = (s) => s.replace(/\u2212/g, "-").replace(/0([\u2080-\u2089])/g, (_, d) => "0".repeat(d.charCodeAt(0) - 0x2080)).replace(/\s+/g, " ").trim();
+      const sums = async () => { const m = /P&L ([+-]?[\d.,]+|-)(?: ETH\b)?.* Bought ([\d.,]+) ETH\b.* Sold ([\d.,]+) ETH\b.* Held worth ([\d.,]+|-)(?: ETH\b)?.* Supply ([\d.]+)%/.exec(plain(await desk.locator("[data-desk-sums]").innerText())); return m && { said: m[0], gain: m[1] === "-" ? null : Number(m[1]), paid: Number(m[2]), got: Number(m[3]), worth: m[4] === "-" ? null : Number(m[4]), share: Number(m[5]) }; };
       {
-        let pl = null; // (0.0₄12 is how the site writes 0.000012)
-        const plain = (s) => s.replace(/\u2212/g, "-").replace(/0([\u2080-\u2089])/g, (_, d) => "0".repeat(d.charCodeAt(0) - 0x2080));
-        await waitFor(async () => { pl = /Bought ([\d.,]+) ETH Sold ([\d.,]+) Held worth ([\d.,]+|-) P&L ([+-]?[\d.,]+|-)/.exec(plain((await desk.innerText()).replace(/\s+/g, " "))); return !!pl && pl[4] !== "-" && Number(pl[1]) > 0.0995; }, 60_000, "the desk's profit line").catch(() => {});
-        check(!!pl && Math.abs(Number(pl[1]) - 0.1) < 0.0005 && Math.abs(Number(pl[4])) < 0.03 && Math.abs(Number(pl[3]) - Number(pl[1]) - Number(pl[4])) < 0.001, `Bundler: the desk says what the wallets paid, what they hold is worth and the difference (${pl?.[0] ?? "no line"})`);
+        const s = await waitFor(async () => { const x = await sums(); return x && x.gain !== null && x.paid > 0.0995 ? x : null; }, 60_000, "the desk's sums").catch(sums), share = held.reduce((a, h) => a + Number(h) / 1e25, 0); // (in percent of a billion tokens)
+        check(!!s && Math.abs(s.paid - 0.1) < 0.0005 && s.gain !== null && Math.abs(s.gain) < 0.03 && Math.abs(s.worth - s.paid - s.gain) < 0.001, `Bundler: the desk says what the wallets paid, what they hold is worth and the difference (${s?.said ?? "no sums"})`);
+        check(!!s && Math.abs(s.share - share) < 0.06, `Bundler: the share of the supply it says they hold is the chain's (${s?.share}%, on the chain ${share.toFixed(3)}%)`);
       }
+      // The data on the same page (owner 2026-12-23): the token's figures, the chart with these wallets' buys on it, every trade
+      // and everybody who holds it. Each is held against the chain, or against the list it was made from. On its own, so that a
+      // miss here never stops the round.
+      try {
+        const data = desk.locator("[data-ink-desk-data]"), low = ws.map((w) => w.toLowerCase()), us = new Set([...low, ME.toLowerCase()]), tokens = (k) => Number(held[k]) / 1e18;
+        const one = (sel) => data.locator(sel).first(), tap = async (sel) => { await one(sel).click({ timeout: 15_000 }); await page.waitForTimeout(250); };
+        const figs = (of) => data.locator(`[data-of="${of}"] > div`).evaluateAll((es) => Object.fromEntries(es.map((e) => [e.querySelector("dt").textContent, [...e.querySelectorAll("dd")].map((d) => d.textContent.replace(/\s+/g, " ").trim()).join(" ")])));
+        // (a row by its cells' names: who, tok, coin, value, cap, pl ...; `way` is what a trade did, `at` the wallet its link leads to)
+        const rowsOf = (sel) => data.locator(sel).evaluateAll((es) => es.map((e) => ({ way: e.getAttribute("data-side"), at: /0x[0-9a-fA-F]{40}/.exec(e.querySelector('a[href*="/address/"]')?.getAttribute("href") ?? "")?.[0].toLowerCase() ?? "", ...Object.fromEntries([...e.querySelectorAll("[data-c]")].map((c) => [c.getAttribute("data-c"), c.textContent.replace(/\s+/g, " ").trim()])) })));
+        const tape = async () => { if (await one("[data-desk-more]").count()) await tap("[data-desk-more]"); return rowsOf("[data-desk-lists] tbody tr"); }, people = () => rowsOf("[data-desk-holders] > li");
+
+        const market = await waitFor(async () => { const f = await figs("market"), v = Object.values(f); return v.length === 8 && v.every((x) => x && x !== "-") ? f : null; }, 90_000, "the token's figures").catch(() => figs("market"));
+        check(Object.keys(market).length === 8 && Object.values(market).every((v) => v && v !== "-" && !/NaN|undefined|WETH/.test(v)), `Bundler data: the token's figures are read (${Object.entries(market).map((x) => x.join(" ")).join(", ")})`);
+        const read = await (await fetch(`${BASE}/api/ink-token/${token}/holders`)).json().catch(() => ({})), has = new Map((read.rows ?? []).map(([a, n]) => [a.toLowerCase(), n])), off = low.filter((w, k) => !(Math.abs((has.get(w) ?? 0) - tokens(k)) < 0.001));
+        const same = await waitFor(async () => Number((await figs("market")).Holders) === read.count, 40_000, "the count of the holders").catch(() => false);
+        check(off.length === 0 && same, `Bundler data: the list of holders has every wallet with the balance the chain gives, and the page counts as many (${N - off.length} of ${N} right; ${read.count} holders, the page says ${(await figs("market")).Holders})`);
+        const drawn = await waitFor(() => data.locator("#ink-desk-chart canvas").evaluateAll((es) => es.map((e) => e.getBoundingClientRect()).reduce((m, r) => (r.width > m[0] ? [Math.round(r.width), Math.round(r.height)] : m), [0, 0])).then((m) => (m[0] > 300 && m[1] > 200 ? m : null)), 60_000, "the chart drawn").catch(() => null);
+        check(!!drawn && /Your buys/.test(await one("#ink-desk-chart").innerText()), `Bundler data: the chart is drawn and names the marks of the wallets' own trades (${drawn ? drawn.join(" x ") : "not drawn"})`);
+
+        // who traded: the newest trades are these wallets' buys, by their numbers
+        await one("[data-desk-lists] tbody tr").waitFor({ timeout: 60_000 });
+        await tap('[data-desk-whose="mine"]');
+        const mine = await tape(), buys = mine.filter((r) => low.includes(r.at));
+        check(new Set(buys.map((r) => r.at)).size === N && mine.every((r) => us.has(r.at)) && buys.every((r) => r.way === "buy" && r.who.endsWith(`W${low.indexOf(r.at) + 1}`) && Math.abs(parseFloat(r.coin) - 0.005) < 0.0002 && /^\$\d/.test(r.value) && /^\$\d/.test(r.cap)), `Bundler data: "Mine" lists the ${N} buys by the wallets' numbers, each in ETH and dollars and at its market cap (${buys.length} of ${mine.length} rows, the first: ${JSON.stringify(buys[0] ?? null)})`);
+        await tap('[data-desk-side="sell"]');
+        const sells = await tape();
+        await tap('[data-desk-side="sell"]'); await tap('[data-desk-whose="others"]');
+        const others = await tape();
+        await tap('[data-desk-whose="all"]');
+        check(sells.every((r) => r.way === "sell" && r.at === ME.toLowerCase()) && others.every((r) => !us.has(r.at)), `Bundler data: "Sells" and "Others" leave out what they say (${sells.length} own sells, none of them by these wallets; ${others.length} trades of others)`);
+        await desk.locator(`[data-desk-wallets] [data-desk-look="${ws[0]}" i]`).click({ timeout: 15_000 });
+        await one("[data-desk-all]").waitFor({ timeout: 10_000 });
+        const alone = await tape(), its = plain(await one("[data-desk-look-at]").innerText()), named = plain(await one("[data-desk-all]").innerText());
+        await tap("[data-desk-all]");
+        check(alone.length === 1 && alone[0].at === low[0] && /^W1 0x/.test(its) && /^W1 0x/.test(named) && (await tape()).length > 1, `Bundler data: a press on a wallet shows its own trades with what it holds and made, another press everybody's again (${alone.length} trade; ${its.slice(0, 180)})`);
+        await view(page, "bundler-chart", "#ink-desk-chart", 90);
+
+        // who holds it
+        await tap('[data-desk-tab="holders"]');
+        await one("[data-desk-holders] > li").waitFor({ timeout: 40_000 });
+        const ranks = {};
+        for (const r of ["winners", "losers", "newest", "longest", "left", "largest"]) { await tap(`[data-desk-rank="${r}"]`); ranks[r] = await people(); }
+        const share = (r) => Number(/([\d.]+)%/.exec(r.tok ?? "")?.[1] ?? NaN), falls = ranks.largest.every((r, i, l) => !i || !(share(r) > share(l[i - 1])));
+        check(ranks.winners.every((r) => /^\+/.test(r.pl)) && ranks.losers.every((r) => /^[-\u2212]\d/.test(r.pl)) && ranks.winners.length + ranks.losers.length > 0 && ranks.left.every((r) => /^0 /.test(r.tok)) && ranks.largest.length > 0 && falls, `Bundler data: each list of holders has who belongs on it, in its order (${Object.entries(ranks).map(([k, l]) => `${k} ${l.length}`).join(", ")})`);
+        await tap('[data-desk-whose="mine"]');
+        const own = await figs("holders"), ours = await people(), I = (await bal(token, ME)) > 0n ? 1 : 0;
+        check(Number(own.Holders) === N + I && Object.values(own).every((v) => v && !/NaN|undefined|WETH/.test(v)) && ours.filter((r) => low.includes(r.at)).every((r) => Math.abs(share(r) - tokens(low.indexOf(r.at)) / 1e7) < 0.06), `Bundler data: "Mine" adds up these wallets alone, each with its share on the chain (${Object.entries(own).map((x) => x.join(" ")).join(", ")})`);
+        const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), one("[data-desk-save]").click()]), sheet = fs.readFileSync(await dl.path(), "utf8").trim().split("\n"), lines = sheet.slice(1).map((l) => l.split(","));
+        const right = low.filter((w, k) => { const l = lines.find((x) => x[0].toLowerCase() === w); return !!l && l[1] === `W${k + 1}` && Math.abs(Number(l[2]) - tokens(k)) < 0.001 && Math.abs(Number(l[6]) - 0.005) < 0.00005; }).length;
+        check(/^address,name,tokens,/.test(sheet[0]) && lines.length === N + I && right === N && !/NaN|undefined/.test(sheet.join()), `Bundler data: the downloaded list has the same wallets with their tokens and what they paid (${dl.suggestedFilename()}, ${lines.length} rows, ${right} of ${N} right)`);
+        await shot(page, "bundler-holders");
+        await tap('[data-desk-whose="all"]'); await tap('[data-desk-tab="trades"]');
+
+        // where it stands: beside the desk on a wide screen, below it on any other, and never past the edge
+        const bad = [];
+        for (const width of [1440, 1280, 1024, 820, 430, 375, 320]) {
+          await page.setViewportSize({ width, height: 900 }); await page.waitForTimeout(500);
+          const at = await page.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(), l = b("[data-desk-sums]"), r = b("#ink-desk-chart"); return { beside: r.left >= l.right, under: r.top >= l.bottom, over: document.documentElement.scrollWidth - innerWidth }; }), out = await page.evaluate(sticksOut);
+          if (at.over > 1 || out.length || !(width >= 1280 ? at.beside : at.under)) bad.push(`${width} px: ${JSON.stringify(at)} ${out.join(" | ")}`);
+        }
+        check(bad.length === 0, `Bundler data: beside the desk from 1280 px on, below it on anything smaller, nothing past the edge (${bad.join("; ") || "seen at seven widths, 1440 to 320 px"})`);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+        await desk.locator("[data-desk-jump]").click({ timeout: 10_000 });
+        const there = await waitFor(() => page.evaluate(() => { const t = document.querySelector("#ink-desk-chart").getBoundingClientRect().top; return t > -5 && t < 300 ? `${Math.round(t)} px from the top` : null; }), 8_000, "the chart in view").catch(() => "");
+        check(!!there, `Bundler data: on a phone one press leads from the wallets to the chart (${there || "not in view"})`);
+      } catch (e) { check(false, `Bundler data: the look at the figures, the chart, the trades and the holders ran to the end (${String(e?.message ?? e).split("\n")[0].slice(0, 260)})`); }
+      finally { await page.setViewportSize({ width: 1280, height: 900 }); }
       await shot(page, "bundler-bought");
 
       // The site's storage is wiped in the middle (as a phone does on its own): local and session storage, IndexedDB
@@ -2460,7 +2552,7 @@ async function main() {
       const afterSell = await Promise.all(ws.map(eth));
       check(left.every((h) => h === 0n), `Bundler sell: no wallet holds any of the token (${left.join(", ")})`);
       const sent2 = await Promise.all(ws.map(sends));
-      check(sent2.every((n, k) => n - sent1[k] <= 3), `Bundler sell: at most three transactions per wallet the first time, two of them the allowance (${sent2.map((n, k) => n - sent1[k]).join(" ")})`);
+      check(sent2.every((n, k) => n - sent1[k] <= 2), `Bundler sell: at most two transactions per wallet the first time, one of them the allowance (${sent2.map((n, k) => n - sent1[k]).join(" ")})`);
       check(afterSell.every((b, k) => b > afterBuy[k]), `Bundler sell: every wallet got ETH back (${afterSell.map((b, k) => formatEther(b - afterBuy[k])).join(", ")})`);
       const wethAbi = erc20;
       const weth = await Promise.all(ws.map((a) => pub.readContract({ address: "0x4200000000000000000000000000000000000006", abi: wethAbi, functionName: "balanceOf", args: [a] })));
@@ -2471,6 +2563,9 @@ async function main() {
         const back = afterSell.reduce((a, b, k) => a + (b - afterBuy[k]), 0n);
         const share = Number(sellFee) / Number(sellFee + back);
         check(sellFee > 0n && share > 0.008 && share < 0.012, `Bundler sell: the fee wallet received 1% of what the sales returned (${formatEther(sellFee)} ETH, ${(share * 100).toFixed(2)}% of ${formatEther(sellFee + back)} ETH)`);
+        // and the desk's own sums: nothing is held, and the gain is what came back less what was paid
+        const s = await waitFor(async () => { const x = await sums(); return x && x.worth === 0 && x.got > 0 && x.gain !== null ? x : null; }, 60_000, "the desk's sums after the sale").catch(sums);
+        check(!!s && s.worth === 0 && s.gain !== null && Math.abs(s.gain - (s.got - s.paid)) < 0.0005 && Math.abs(s.got - Number(formatEther(back))) < 0.002, `Bundler sell: the desk's gain is what came back less what was paid, and the chain says the same (${s?.said ?? "no sums"}; ${formatEther(back)} ETH came back)`);
       }
 
       // sweep back to the paying wallet
@@ -2521,6 +2616,43 @@ async function main() {
       await back.click();
       check((await unlock()).join() === ws.join(), "Bundler: a second tap brings INK Launcher's own set back");
     } catch (e) { check(false, `Bundler: the full round ran to the end (${String(e?.message ?? e).slice(0, 300)})`); }
+    // The same page in the hand of somebody without a wallet: an address typed in opens the desk on its data, every control is
+    // large enough for a finger, and the cross leads back to the lists.
+    if (token) try {
+      const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+      watchApi(c);
+      try {
+        const pg = await c.newPage(), desk = pg.locator("[data-ink-bundle-desk]"), picks = desk.locator("[data-ink-bundle-pick] a"), small = [];
+        await pg.goto(`${BASE}/ink/bundle`, { waitUntil: "networkidle" });
+        await picks.first().waitFor({ timeout: 60_000 });
+        await desk.locator("input").first().fill(token);
+        await desk.getByRole("button", { name: "Load", exact: true }).tap();
+        await desk.locator("[data-desk-lists] tbody tr").first().waitFor({ timeout: 60_000 });
+        await desk.locator("#ink-desk-chart canvas").first().waitFor({ timeout: 60_000 });
+        check((await picks.count()) === 0 && (await desk.locator("[data-desk-wallets]").count()) === 0, "Bundler on a phone: a token typed in opens on its chart and trades, without a wallet, and the lists of tokens make room");
+        // (the chart's own row of small buttons as on the token's page: 38 px; a cross with the unseen edge it carries)
+        const measure = async () => small.push(...(await desk.locator("button, select, .ink-x").evaluateAll((es) => es.filter((e) => e.offsetParent).map((e) => { const a = getComputedStyle(e, "::after"), edge = e.matches(".ink-x") ? -(parseFloat(a.top) + parseFloat(a.bottom)) || 0 : 0; return { t: (e.getAttribute("aria-label") || e.innerText || "?").replace(/\s+/g, " ").trim().slice(0, 24), h: Math.round(e.getBoundingClientRect().height + edge), least: e.closest("#ink-desk-chart") ? 38 : 44 }; }).filter((x) => x.h < x.least)))), wide = [];
+        // (a window as tall as the page: a picture of the full page would give this browser a mouse's sizes from then on)
+        const picture = async (name) => {
+          await pg.setViewportSize({ width: 390, height: await pg.evaluate(() => document.documentElement.scrollHeight) }); await pg.waitForTimeout(400);
+          await pg.screenshot({ path: `${SHOTS}/${name}.png` });
+          await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(300);
+        };
+        await measure();
+        await picture("bundler-phone-trades");
+        await desk.locator('[data-desk-tab="holders"]').tap();
+        await desk.locator("[data-desk-holders] > li").first().waitFor({ timeout: 40_000 });
+        await pg.waitForTimeout(500);
+        await measure();
+        await picture("bundler-phone-holders");
+        for (const width of [320, 375, 430]) { await pg.setViewportSize({ width, height: 844 }); await pg.waitForTimeout(400); wide.push(...(await pg.evaluate(sticksOut)).map((x) => `${width} px: ${x}`)); }
+        check(small.length === 0 && wide.length === 0, `Bundler on a phone: every control of the desk and its data is at least 44 px high and inside the screen (${[...small.map((x) => `${x.t} ${x.h} px`), ...wide].slice(0, 6).join(", ") || "all of them"})`);
+        await desk.locator('[data-desk-whose="mine"]').tap();
+        check(/No wallet is on this list yet/.test(await desk.locator("[data-desk-none]").innerText({ timeout: 10_000 }).catch(() => "")), "Bundler on a phone: without wallets of one's own \"Mine\" is an empty list that says so");
+        await desk.locator("[data-desk-close]").tap();
+        check(await picks.first().waitFor({ timeout: 60_000 }).then(() => true, () => false), "Bundler on a phone: the cross leads back to the lists of tokens");
+      } finally { await c.close(); }
+    } catch (e) { check(false, `Bundler on a phone: the look at the data ran to the end (${String(e?.message ?? e).split("\n")[0].slice(0, 260)})`); }
     // The visitor's own wallets on the desk: two keys made here for this run, none is printed. They come in, trade there beside
     // the others, are back after a reload with nothing but the wallet's signature, and leave when told to.
     if (token) try {
@@ -3169,13 +3301,13 @@ async function main() {
       check(came === all && left === 0n && asks === 1, `Creator tax: one confirmation brings all of it (${formatEther(came)} of ${formatEther(all)}, ${formatEther(left)} left, ${asks} asked)`);
       const says = await waitFor(async () => { const x = (await card.locator('[role="status"]').innerText().catch(() => "")).trim(); return /^Collected /.test(x) ? x : null; }, 20_000, "the card says so").catch(() => "");
       check(/^Collected [\d.,]+[KMB]? \$?TAXD/.test(says), `Creator tax: the card says what came ("${says || "nothing"}")`);
-      // the tax of a sale is paid in the same moment, in wrapped ETH; the trade box offers to unwrap it
+      // the tax of a sale is paid in the same moment, by the pool's hook and in ETH's token form: the page offers to collect it as ETH
       const w0 = await bal(WETH, ME), b2 = await bal(t, ME);
       await trade("sell", formatEther(b2 / 4n));
       await waitFor(async () => (await bal(t, ME)) < b2, 120_000, "sale landed");
       const tax = (await bal(WETH, ME)) - w0, own = await lastOwn();
       check(tax > 0n && !!own && near(tax, ((own.out + own.fee) * 2n) / 97n), `Creator tax: 2% of a sale is in the creator's wallet in the same moment (${formatEther(tax)} wrapped ETH, the sale paid ${own ? formatEther(own.out + own.fee) : "-"})`);
-      const offer = page.locator("[data-ink-unwrap-go]");
+      const offer = page.locator("[data-ink-unwrap-go]").first();
       await offer.waitFor({ state: "visible", timeout: 30_000 });
       await zeroAsks(page);
       await offer.click();
@@ -3226,10 +3358,26 @@ async function main() {
         check(near(paid, waits - half), `Holders' rewards: the creator's half reached him in the same transaction (${formatEther(paid)})`);
         const says = await waitFor(async () => { const x = (await card.locator('[role="status"]').innerText().catch(() => "")).trim(); return /^Claimed /.test(x) ? x : null; }, 20_000, "the card says so").catch(() => "");
         check(/^Claimed [\d.,]+[KMB]? \$?SHRD/.test(says), `Holders' rewards: the card says what came ("${says || "nothing"}")`);
+        // the tax of a sale is paid to the rewards contract in ETH's token form: the holder's part of it is in his ETH after one press
+        const held = await bal(t, ME), w0 = await bal(WETH, vault);
+        await trade("sell", formatEther(held / 2n));
+        await waitFor(async () => (await bal(t, ME)) < held, 120_000, "a holder's sale landed");
+        const pot = (await bal(WETH, vault)) - w0, due = pot / 2n;
+        const eth = await waitFor(async () => { const x = (await card.locator("[data-ink-rewards-mine]").innerText().catch(() => "")).trim(); return /ETH/.test(x) && (await card.locator("[data-ink-rewards-claim]").isEnabled()) ? x : null; }, 60_000, "his part of a sale's tax").catch(() => "");
+        check(!!eth && pot > 0n && !/WETH/.test(eth), `Holders' rewards: the tax of a sale is shown to a holder as ETH ("${eth || "nothing"}", ${formatEther(due)} on chain)`);
+        const e0 = await pub.getBalance({ address: FRIEND }), from = BigInt(await rpc("eth_blockNumber"));
+        await zeroAsks(p);
+        await card.locator("[data-ink-rewards-claim]").click();
+        const done = await waitFor(async () => { const x = (await card.locator('[role="status"]').first().innerText().catch(() => "")).trim(); return /^Claimed .*ETH/.test(x) ? x : null; }, 60_000, "claimed as ETH").catch(() => "");
+        let toll = 0n;
+        for (let b = from + 1n, n = BigInt(await rpc("eth_blockNumber")); b <= n; b++) for (const x of (await rpc("eth_getBlockByNumber", ["0x" + b.toString(16), true])).transactions) if (same(x.from, FRIEND)) { const r = await rpc("eth_getTransactionReceipt", [x.hash]); toll += BigInt(r.gasUsed) * BigInt(r.effectiveGasPrice) + BigInt(r.l1Fee ?? 0) + BigInt(r.operatorFee ?? 0); }
+        const plus = (await pub.getBalance({ address: FRIEND })) - e0 + toll;
+        check(!!done && near(plus, due) && (await bal(WETH, FRIEND)) === 0n && (await asksOf(p)) === 2, `Holders' rewards: one press brings it into his ETH, with two confirmations (${formatEther(plus)} of ${formatEther(due)} came, ${formatEther(await bal(WETH, FRIEND))} wrapped ETH left, ${await asksOf(p)} asked, "${done || "nothing"}")`);
       } finally { await c.close(); }
     });
   }
 
+  check(LOOKS.n > 20 && LOOKS.wrong.length === 0, `Words: ETH is called ETH on every page that was looked at (${LOOKS.n} looks; ${[...new Set(LOOKS.wrong)].slice(0, 6).join(" | ") || "nothing else said"})`);
   check(missed.size === 0, `Server: every address of the site's own server that a page asked for is there (${missed.size ? `missing: ${[...missed].join(", ")}` : "none missing"})`);
   await browser.close();
   log(failures ? `E2E FAILED: ${failures} check(s)` : "E2E PASS");

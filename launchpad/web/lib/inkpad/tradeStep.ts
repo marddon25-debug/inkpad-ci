@@ -45,7 +45,7 @@ export async function whileSwitching<T>(ask: () => Promise<T>): Promise<T> {
   try { return await ask(); } finally { say({ stage: "price" }); }
 }
 
-const ASK: Record<Step, string> = { wrap: "Confirm in your wallet", allow: "Allow it in your wallet", trade: "Confirm in your wallet", unwrap: "Unwrap it to ETH in your wallet" };
+const ASK: Record<Step, string> = { wrap: "Confirm in your wallet", allow: "Allow it in your wallet", trade: "Confirm in your wallet", unwrap: "Confirm in your wallet" };
 /** `ready`: the words while nothing is asked and nothing is on its way. */
 export function stepText({ at, plan, stage }: TradeStep, ready = "Getting the price…"): string {
   if (stage === "switch") return "Switch to Ink in your wallet";

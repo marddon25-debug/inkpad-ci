@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check } from "@/components/icons";
 import { openWalletSheet } from "@/lib/client/wallets/hub";
 import { recipientBlockReason } from "@/lib/recipientSafety";
-import { chainOf, coinOf, isNative, sameAddr, type Addr } from "@/lib/inkpad/bridge/chains";
+import { chainOf, coinOf, coinSeen, isNative, sameAddr, type Addr } from "@/lib/inkpad/bridge/chains";
 import { gasOf, gasUsd, leaveWallet, NOBODY, quotes, runner, visible } from "@/lib/inkpad/bridge/engine";
 import { isNo, line } from "@/lib/inkpad/bridge/errors";
 import type { Pair } from "@/lib/inkpad/bridge/links";
@@ -83,7 +83,7 @@ export function Many({ pair, each, owner, walletChain, held, gasHeld, gasNow, pr
   // (a wallet that was paid shows what was sent to it, in the coin and from the network it was sent in, whatever stands on the
   // page by now; the sum above counts what comes as the coin that stands there)
   const rows = list.rows.map((r) => {
-    const s = sentOf(all, saved.group, r), before = !!now && !run.on && paidBefore(s, plan, r, now), f = s ? null : fig(r.amount), x = (s && coinOf(s.from, s.coin)) || coin, y = s ? coinOf(s.to, s.get) : get;
+    const s = sentOf(all, saved.group, r), before = !!now && !run.on && paidBefore(s, plan, r, now), f = s ? null : fig(r.amount), x = (s && coinSeen(s.from, s.coin)) || coin, y = s ? coinSeen(s.to, s.get) : get;
     const gets = s && brings(s), comes = gets ? `${gets.text}${gets.least ? " or more" : ""}` : f && `${show(f.out, get.decimals)} ${get.symbol}`;
     const text = `${show(s ? BigInt(s.amount) : r.amount, x.decimals)} ${before && s ? `${x.symbol} on ${day(s.askedAt)}` : comes ? `${x.symbol === y?.symbol ? "" : `${x.symbol} `}to ${comes}` : x.symbol}`;
     return { r, s, before, text, out: !s ? f?.out ?? null : s.to !== pair.to || !sameAddr(s.get, pair.get) ? 0n : BigInt(s.came?.units && sameAddr(s.came.coin, s.get) ? s.came.units : s.out) };

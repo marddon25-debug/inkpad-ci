@@ -277,7 +277,7 @@ export function InkLaunchForm() {
   // wrapped ETH that is still there: a launch that was refused half way, or that bought less than was wrapped, leaves it behind
   const wrapped = purse ? inkUnwrapAmount(purse.weth) : 0n, [unwraps, setUnwraps] = useState(false);
   useEffect(() => { if (wrapped > 0n) setUnwraps(true); }, [wrapped]);
-  const unwrap = unwraps && cfg && purse && !busy && !done?.sending ? <InkUnwrap chainId={cfg.chainId} weth={cfg.contracts.weth as Address} held={purse.weth} again={readPurse} /> : null;
+  const unwrap = unwraps && cfg && purse && !busy && !done?.sending ? <InkUnwrap held={purse.weth} again={readPurse} /> : null;
   // the typed buy in dollars, beside it: only at a price that was read
   const buyUsd = pairUsd > 0 && Number(pool.buyText) > 0 ? fmtUsdCompact(Number(pool.buyText) * pairUsd) : "";
   // the tax and its split, from whichever market is picked
@@ -901,8 +901,8 @@ export function InkLaunchForm() {
           )}
           <p className="text-[11.5px] leading-relaxed text-mut">
             {isConnected && address ? <>Launching from <span className="num text-fg/90">{shortAddr(address)}</span>. </> : null}
-            {isPool ? (poolTerms && poolTerms.buyRaw > 0n ? `Your wallet ${ethPair ? "wraps and approves" : "approves"} the ${inkCoinName(poolTerms.pair.symbol)} for the opening buy if needed, then signs one launch transaction.${poolTerms.legs.length ? " Two more confirmations send the other wallets their tokens." : ""}` : "Your wallet signs one launch transaction.") + (poolTerms && poolTerms.holdersBps > 0 && poolTerms.taxBps > 0 ? " One more confirmation lets holders share the tax of buys too." : "")
-              : terms && terms.totalWei > 0n ? "Your wallet wraps and approves the ETH for the opening buys if needed, then signs one launch transaction." : "Your wallet signs one launch transaction."}
+            {isPool ? (poolTerms && poolTerms.buyRaw > 0n ? `Your wallet first allows the ${inkCoinName(poolTerms.pair.symbol)} for the opening buy where that is needed, then signs one launch transaction.${poolTerms.legs.length ? " Two more confirmations send the other wallets their tokens." : ""}` : "Your wallet signs one launch transaction.") + (poolTerms && poolTerms.holdersBps > 0 && poolTerms.taxBps > 0 ? " One more confirmation lets holders share the tax of buys too." : "")
+              : terms && terms.totalWei > 0n ? "Your wallet first allows the ETH for the opening buys where that is needed, then signs one launch transaction." : "Your wallet signs one launch transaction."}
           </p>
         </div>
       </aside>

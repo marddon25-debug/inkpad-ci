@@ -37,6 +37,15 @@ export async function inkHolders(token: string, apart: (address: string) => bool
   return { count, top, born: t.born.time };
 }
 
+/** Everybody who holds some of it, largest first and `most` of them by name. `n`: as many of its trades had been made by then;
+ *  who has the list of trades adds the later ones to these balances. */
+export async function inkHeldNow(token: string, apart: (address: string) => boolean, most: number): Promise<{ n: number; count: number; born: number; rows: [string, bigint][] } | null> {
+  const t = await inkToken(token.toLowerCase());
+  if (!t?.born) return null;
+  const rows = [...t.bal].filter(([address]) => !apart(address)).sort(([, a], [, b]) => (a === b ? 0 : a > b ? -1 : 1));
+  return { n: t.trades.length, count: rows.length, born: t.born.time, rows: rows.slice(0, most) };
+}
+
 /** When the token was launched (unix seconds), or null when it did not read. */
 export async function inkBornAt(token: string): Promise<number | null> {
   const at = (await inkToken(token, 600_000))?.born?.time ?? 0;

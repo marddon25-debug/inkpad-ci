@@ -771,11 +771,22 @@ test("turning round and changing a side: the kind of coin stays, on both sides",
   for (const c of C.OTHERS) for (const x of c.coins) for (const y of C.INK.coins) { const q = LK.pairOf(`${c.id}:${x.address}`, `57073:${y.address}`); if (C.carried(c.id, x.address, 57073, y.address)) assert.ok(C.sameAddr(q.coin, x.address) && C.sameAddr(q.get, y.address)); }
 });
 
+test("ETH is offered as ETH and in no other form, on every chain; a transfer that was made in its token form is still shown, as ETH", () => {
+  for (const c of [C.INK, ...C.OTHERS]) {
+    assert.ok(c.coins.every((x) => !/^W(ETH|BNB|POL|AVAX|MON|HYPE|XPL)$/i.test(x.symbol) && !C.sameAddr(x.address, c.wrapped)), c.name);
+    assert.ok(c.coins.filter((x) => x.symbol === "ETH").length <= 1, `${c.name} has ETH once`); assert.equal(C.coinOf(c.id, c.wrapped), undefined);
+    const seen = C.coinSeen(c.id, c.wrapped); assert.deepEqual([seen.symbol, seen.decimals, seen.address], [c.gas, 18, c.wrapped]);
+    for (const x of c.coins) assert.equal(C.coinSeen(c.id, x.address), C.coinOf(c.id, x.address));
+  }
+  assert.equal(C.coinSeen(8453, "0x00000000000000000000000000000000000000ff"), undefined); assert.equal(C.coinSeen(12345, C.INK.wrapped), undefined);
+  const l = LK.linkOf(LK.pairOf("8453:WETH", "57073:WETH")); assert.deepEqual([l.from, l.to], ["8453:ETH", "57073:ETH"], "an older link opens on ETH");
+});
+
 test("a pair nobody carries is never on the page, whatever is picked, turned or linked; a coin picked by hand stays", () => {
   const ok = (p) => C.carried(p.from, p.coin, p.to, p.get) && C.coinOf(p.from, p.coin) && C.coinOf(p.to, p.get) && (p.from === 57073) !== (p.to === 57073), t = (x) => { const l = LK.linkOf(x); return `${l.from} ${l.to}`; };
   // the list itself: every name in it is a coin of that chain, and nothing common is in it (but two coins of Avalanche into ETH, which only bridges took that keep the order to themselves)
-  assert.equal(C.NOT_CARRIED.size, 43);
-  for (const x of C.NOT_CARRIED) { const [a1, b1] = x.split(">").map((y) => y.split(":")); for (const [id, sym] of [a1, b1]) assert.ok(C.chainOf(Number(id)).coins.some((c) => c.symbol === sym), x); assert.ok(/WETH|kBTC|^43114:(AVAX|USDT)>57073:ETH$/.test(x), x); }
+  assert.equal(C.NOT_CARRIED.size, 11);
+  for (const x of C.NOT_CARRIED) { const [a1, b1] = x.split(">").map((y) => y.split(":")); for (const [id, sym] of [a1, b1]) assert.ok(C.chainOf(Number(id)).coins.some((c) => c.symbol === sym), x); assert.ok(/kBTC|^43114:(AVAX|USDT)>57073:ETH$/.test(x), x); }
   let all = 0, left = 0;
   for (const c of C.OTHERS) for (const x of c.coins) for (const y of C.INK.coins) for (const p of [{ from: c.id, coin: x.address, to: 57073, get: y.address }, { from: 57073, coin: y.address, to: c.id, get: x.address }]) {
     all++; if (!C.carried(p.from, p.coin, p.to, p.get)) left++;
@@ -785,8 +796,8 @@ test("a pair nobody carries is never on the page, whatever is picked, turned or 
     for (const z of LK.coinsOf(p.from === 57073 ? "from" : "to", 57073, c.id)) { const q = LK.withNear(p, z.address); assert.ok(ok(q)); assert.ok(C.sameAddr(p.from === 57073 ? q.coin : q.get, z.address)); }
     assert.ok(ok(LK.withNear(p, C.INK.wrapped)));
   }
-  assert.deepEqual([all, left], [550, C.NOT_CARRIED.size], "all the others are offered");
-  assert.deepEqual(LK.coinsOf("from", 57073, 324).map((x) => x.symbol), ["ETH", "USDC", "USDT0", "kBTC"], "a coin that goes nowhere there is not in the list"); assert.equal(LK.coinsOf("to", 57073, 324).length, 5); assert.equal(LK.coinsOf("from", 8453, 57073).length, 4);
+  assert.deepEqual([all, left], [360, C.NOT_CARRIED.size], "all the others are offered");
+  assert.deepEqual(LK.coinsOf("from", 57073, 324).map((x) => x.symbol), ["ETH", "USDC", "USDT0", "kBTC"]); assert.equal(LK.coinsOf("to", 57073, 324).length, 4); assert.equal(LK.coinsOf("from", 8453, 57073).length, 3);
   assert.equal(t(LK.pairOf("43114:AVAX", "57073:kBTC")), "43114:USDC 57073:kBTC"); assert.equal(t(LK.pairOf("57073:WETH", "56:BNB")), "57073:ETH 56:BNB"); assert.equal(t(LK.flip(LK.pairOf("57073:kBTC", "8453:WETH"))), "8453:ETH 57073:kBTC");
 });
 

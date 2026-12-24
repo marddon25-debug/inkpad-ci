@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import clsx from "clsx";
 import { ChainLogo } from "@/components/ChainLogo";
 import { RemoteImg } from "@/components/TokenAvatar";
-import { chainOf, coinOf, INK_ID, type Coin } from "@/lib/inkpad/bridge/chains";
+import { chainOf, coinSeen, INK_ID, type Coin } from "@/lib/inkpad/bridge/chains";
 import { INKPAD } from "@/lib/inkpad/site";
 
 export const vars = (v: Record<string, string | number>): CSSProperties => v as CSSProperties;
@@ -23,7 +23,7 @@ export function CoinMark({ coin, size = 36 }: { coin: Pick<Coin, "logo" | "symbo
 }
 /** The coin with the network it is on in its corner. */
 export function OnNet({ chainId, coin, size = 38 }: { chainId: number; coin: string; size?: number }) {
-  return <span className="ib-on" style={{ width: size, height: size }}><CoinMark coin={coinOf(chainId, coin)} size={size} /><Net id={chainId} size={Math.round(size * 0.46)} /></span>;
+  return <span className="ib-on" style={{ width: size, height: size }}><CoinMark coin={coinSeen(chainId, coin)} size={size} /><Net id={chainId} size={Math.round(size * 0.46)} /></span>;
 }
 
 /** A clock that runs back: past transfers. */

@@ -1,16 +1,18 @@
 // How a trade gets from ETH to a token and back, and the bytes for it. Three kinds of way:
 //
 //   uni    Uniswap's own router on Ink, one confirmation. Buy: ETH in, the site's fee, the pools one after another, the tokens
-//          go to the buyer. Sell: the tokens (taken through Permit2), the pools, the site's fee, ETH goes to the seller.
-//          A pad token's pool is held in wrapped ETH, most other launch sites' in ETH itself, and some tokens are only traded
-//          against another coin, so a way may have several pools.
+//          go to the buyer. Sell: the tokens, the pools, the site's fee, ETH goes to the seller. A token is allowed once, to
+//          Uniswap's one-approval contract, which takes only from whoever calls it; through Permit2 it would be allowed twice,
+//          and the second time again every 30 days. The fee is paid in ETH, and so is a seller: the wrapped ETH that some pools
+//          are held in (this pad's too) never leaves the router. Some tokens are only traded against another coin, so a way
+//          may have several pools.
 //   v2     the router of one of Ink's smaller exchanges, for tokens that live only there.
 //   curve  a pad token before its pool opens: the pad's curve, which trades wrapped ETH, through the site's fee router.
 //
 // Pure: it only encodes. Tested in scripts/inkpad-swap.test.mjs, and every kind was bought and sold on Ink by simulation
 // (nothing signed).
 import { encodeAbiParameters, encodeFunctionData, encodePacked, maxUint256, type Address, type Hex } from "viem";
-import { ALLOW_MAX, ALLOW_SECONDS, PERMIT2, PERMIT2_ABI, UNI_ROUTER, UNI_ROUTER_ABI, type PoolKey, type SiteFee } from "../oneStep";
+import { ALLOW_MAX, ALLOW_SECONDS, PERMIT2, PERMIT2_ABI, SWAP_PROXY, SWAP_PROXY_ABI, UNI_ROUTER, UNI_ROUTER_ABI, type PoolKey, type SiteFee } from "../oneStep";
 
 /** ETH itself, as Uniswap v4 names it. */
 export const ETH: Address = "0x0000000000000000000000000000000000000000";
@@ -19,7 +21,7 @@ export const WETH: Address = "0x4200000000000000000000000000000000000006";
 export type Hop = { v: 4; key: PoolKey } | { v: 3; pool: Address; a: Address; b: Address; fee: number };
 /** From ETH to the token; a sale walks it the other way. */
 export type Route =
-  | { via: "uni"; token: Address; hops: readonly Hop[]; /** some transfers of this token arrive short */ taxed?: boolean }
+  | { via: "uni"; token: Address; hops: readonly Hop[]; /** some transfers of this token arrive short */ taxed?: boolean; /** its sales go through Permit2 (two allowances): the token takes no other way, or the wallet has given both already */ permit2?: boolean }
   | { via: "v2"; token: Address; router: Address; pair: Address; path: readonly Address[] }
   | { via: "curve"; token: Address; pad: Address; router: Address };
 export interface Order {
@@ -71,9 +73,9 @@ export function legsOf(route: Extract<Route, { via: "uni" }>, side: "buy" | "sel
 
 /** The pools that may take less than the router hands them, and the coin the rest is in: a v3 pool stops where its money ends, and
  *  what it did not take would stay in the router for whoever calls it next. (A v4 pool turns such a trade back as a whole, and
- *  what a seller's first pool does not take never leaves his wallet.) */
+ *  through Permit2 what a seller's first pool does not take never leaves the wallet.) */
 export const restOf = (route: Route, side: "buy" | "sell"): { coin: Address; pool: Address }[] =>
-  route.via !== "uni" ? [] : legsOf(route, side).flatMap((l, i) => (l.hop.v === 3 && (side === "buy" || i > 0) ? [{ coin: l.from, pool: l.hop.pool }] : []));
+  route.via !== "uni" ? [] : legsOf(route, side).flatMap((l, i) => (l.hop.v === 3 && (side === "buy" || i > 0 || !route.permit2) ? [{ coin: l.from, pool: l.hop.pool }] : []));
 
 /** Neighbours that one command of the router can do: v4 pools handing over the very same coin, or v3 pools. */
 function groups(legs: readonly Leg[]): Leg[][] {
@@ -111,19 +113,19 @@ const ERC20 = [
 export const feeOn = (r: Route, fee: SiteFee): SiteFee => (r.via === "uni" ? fee : { ...fee, bps: 0 });
 /** Who has to be allowed to take the coin that is paid, and which coin that is. null: plain ETH, nobody. */
 export const allowanceOf = (r: Route, side: "buy" | "sell"): { coin: Address; spender: Address } | null =>
-  side === "sell" ? { coin: r.token, spender: r.via === "uni" ? PERMIT2 : r.router } : r.via === "curve" ? { coin: WETH, spender: r.router } : null;
+  side === "sell" ? { coin: r.token, spender: r.via !== "uni" ? r.router : r.permit2 ? PERMIT2 : SWAP_PROXY } : r.via === "curve" ? { coin: WETH, spender: r.router } : null;
 
 /** What a wallet has allowed, and the wrapped ETH in it. */
 export interface Standing { token: bigint; router: bigint; until: number; weth: bigint }
 export interface Prelude extends Call { step: "wrap" | "allow" }
-/** What has to be asked before the trade itself. Uniswap's Permit2 and our own router are allowed once and for good (the first
- *  hands on only what its owner allows for 30 days, the second takes only from its caller); a small exchange's router gets
- *  the amount of this one sale. `now`: the chain's clock. */
+/** What has to be asked before the trade itself. Uniswap's one-approval contract and our own router are allowed once and for
+ *  good (both take only from whoever calls them; Permit2 hands on only what its owner allows for 30 days); a small exchange's
+ *  router gets the amount of this one sale. `now`: the chain's clock. */
 export function preludes(r: Route, side: "buy" | "sell", amount: bigint, s: Standing, now: number): Prelude[] {
   const out: Prelude[] = [], a = allowanceOf(r, side);
   if (r.via === "curve" && side === "buy" && s.weth < amount) out.push({ step: "wrap", to: WETH, data: encodeFunctionData({ abi: ERC20, functionName: "deposit" }), value: amount - s.weth });
   if (a && s.token < amount) out.push({ step: "allow", to: a.coin, data: encodeFunctionData({ abi: ERC20, functionName: "approve", args: [a.spender, r.via === "v2" ? amount : maxUint256] }), value: 0n });
-  if (r.via === "uni" && side === "sell" && (s.router < amount || s.until < now + 1_800)) {
+  if (r.via === "uni" && r.permit2 && side === "sell" && (s.router < amount || s.until < now + 1_800)) {
     out.push({ step: "allow", to: PERMIT2, data: encodeFunctionData({ abi: PERMIT2_ABI, functionName: "approve", args: [r.token, UNI_ROUTER, ALLOW_MAX, now + ALLOW_SECONDS] }), value: 0n });
   }
   return out;
@@ -141,11 +143,15 @@ export function callOf(route: Route, o: Order): Call {
       : encodeFunctionData({ abi: V2_ROUTER, functionName: "swapExactTokensForETHSupportingFeeOnTransferTokens", args: [o.amount, o.minOut, way, o.who, o.deadline] });
     return { to: route.router, data, value };
   }
-  const buy = o.side === "buy", all = groups(legsOf(route, o.side)), parts: Part[] = [];
-  const cut = (coin: Address) => { if (o.fee.bps > 0) parts.push([PORTION, encodeAbiParameters(AAU, [coin, o.fee.recipient, BigInt(o.fee.bps)])]); };
-  if (buy) { if (same(all[0][0].from, WETH)) parts.push([WRAP, encodeAbiParameters(AU, [ITSELF, o.amount])]); cut(all[0][0].from); }
+  const buy = o.side === "buy", all = groups(legsOf(route, o.side)), parts: Part[] = [], permit2 = !buy && !!route.permit2;
+  // (called through the one-approval contract, the router's "whoever called" is that contract: the seller is named)
+  const me = buy || permit2 ? CALLER : o.who;
+  // the site's fee leaves as ETH: before the pools on a buy, after them on a sale
+  const cut = () => { if (o.fee.bps > 0) parts.push([PORTION, encodeAbiParameters(AAU, [ETH, o.fee.recipient, BigInt(o.fee.bps)])]); };
+  if (buy) { cut(); if (same(all[0][0].from, WETH)) parts.push([WRAP, encodeAbiParameters(AU, [ITSELF, HELD])]); }
   all.forEach((g, i) => {
-    const from = g[0].from, to = g.at(-1)!.to, end = i === all.length - 1, mine = !buy && i === 0, floor = buy && end ? o.minOut : 0n;
+    // `mine`: the pool takes the tokens out of the seller's wallet by itself. Else they are in the router already
+    const from = g[0].from, to = g.at(-1)!.to, end = i === all.length - 1, mine = permit2 && i === 0, floor = buy && end ? o.minOut : 0n;
     if (i > 0 && !same(all[i - 1].at(-1)!.to, from)) parts.push(same(from, WETH) ? [WRAP, encodeAbiParameters(AU, [ITSELF, HELD])] : [UNWRAP, encodeAbiParameters(AU, [ITSELF, 0n])]);
     const whom = buy && end ? CALLER : ITSELF;
     if (g[0].hop.v === 3) { parts.push([V3, encodeAbiParameters(V3_IN, [whom, mine ? o.amount : HELD, floor, path(g), mine])]); return; }
@@ -156,13 +162,16 @@ export function callOf(route: Route, o: Order): Call {
   });
   if (buy) { if (o.holdAtLeast) parts.push([HOLDS, encodeAbiParameters(AAU, [o.who, route.token, o.holdAtLeast])]); }
   else {
-    const coin = all.at(-1)!.at(-1)!.to;
-    cut(coin);
-    parts.push(same(coin, WETH) ? [UNWRAP, encodeAbiParameters(AU, [CALLER, o.minOut])] : [SWEEP, encodeAbiParameters(AAU, [ETH, CALLER, o.minOut])]);
+    if (same(all.at(-1)!.at(-1)!.to, WETH)) parts.push([UNWRAP, encodeAbiParameters(AU, [ITSELF, 0n])]);
+    cut();
+    parts.push([SWEEP, encodeAbiParameters(AAU, [ETH, me, o.minOut])]);
   }
-  for (const { coin } of restOf(route, o.side)) parts.push(same(coin, WETH) ? [UNWRAP, encodeAbiParameters(AU, [CALLER, 0n])] : [SWEEP, encodeAbiParameters(AAU, [coin, CALLER, 0n])]);
-  return { to: UNI_ROUTER, data: encodeFunctionData({ abi: UNI_ROUTER_ABI, functionName: "execute", args: [codes(parts), parts.map((p) => p[1]), o.deadline] }), value };
+  for (const { coin } of restOf(route, o.side)) parts.push(same(coin, WETH) ? [UNWRAP, encodeAbiParameters(AU, [me, 0n])] : [SWEEP, encodeAbiParameters(AAU, [coin, me, 0n])]);
+  const does = codes(parts), with_ = parts.map((p) => p[1]);
+  return buy || permit2
+    ? { to: UNI_ROUTER, data: encodeFunctionData({ abi: UNI_ROUTER_ABI, functionName: "execute", args: [does, with_, o.deadline] }), value }
+    : { to: SWAP_PROXY, data: encodeFunctionData({ abi: SWAP_PROXY_ABI, functionName: "execute", args: [UNI_ROUTER, route.token, o.amount, does, with_, o.deadline] }), value };
 }
 
-/** A name for a way, the same for the same pools. */
+/** A name for a way, the same for the same pools (and for both forms of a sale through them). */
 export const routeId = (r: Route): string => (r.via === "curve" ? `curve:${r.pad}:${r.token}` : r.via === "v2" ? `v2:${r.pair}` : r.hops.map((h) => (h.v === 3 ? `v3:${h.pool}` : `v4:${[h.key.currency0, h.key.currency1, h.key.fee, h.key.tickSpacing, h.key.hooks].join(":")}`)).join(">")).toLowerCase();

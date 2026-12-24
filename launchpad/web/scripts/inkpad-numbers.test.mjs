@@ -260,6 +260,26 @@ test("a buy during an anti-snipe tax is listed and counted with all the ETH it t
   } finally { chain.logs = had; pass(4); }
 });
 
+test("who holds a token, for the Bundler's data: every wallet with what the chain gives it, none of the platform's, and what lands a moment later is added once", async () => {
+  const { inkBooks, inkCrowd } = await import("../lib/inkpad/holderBook.ts"), had = [...chain.logs], ask = () => get(`ink-token/${TOKEN}/holders`), trades = async () => (await get(`token/${TOKEN}/trades?${Q}&limit=2000&fresh=1`)).body.trades;
+  pass(20);
+  try {
+    const [one, market, rows] = [await ask(), (await get(`token/${TOKEN}/market?${Q}`)).body.market, await trades()], bal = new Map();
+    for (const l of chain.logs) if (l.address.toLowerCase() === TOKEN && l.topics[0] === PAD_TOPIC.transfer) for (const [k, sign] of [[1, -1n], [2, 1n]]) { const a = `0x${l.topics[k].slice(26)}`.toLowerCase(); bal.set(a, (bal.get(a) ?? 0n) + sign * BigInt(l.data)); }
+    assert.deepEqual([one.status, one.body.count, one.body.rows.length, one.body.n, one.body.cut], [200, market.holders, market.holders, rows.length, undefined]);
+    for (const [a, tokens] of one.body.rows) assert.ok(Math.abs(Number(bal.get(a.toLowerCase())) / 1e18 - tokens) < 1e-6, `${a}: ${tokens}`);
+    assert.deepEqual(one.body.rows.map(([, n]) => n), one.body.rows.map(([, n]) => n).sort((a, b) => b - a), "largest first");
+    assert.ok(!one.body.rows.some(([a]) => [PLATFORM, PM, LIVE.pad, LIVE.venue].includes(a.toLowerCase())), "neither the pool nor the platform");
+    assert.ok(one.body.born > 1_766_000_000 && /^0x[0-9a-f]{40}$/.test(one.body.creator)); assert.match(one.cdn, /s-maxage|max-age/);
+    // the page holds this answer while a buy of 140M lands: it adds it to the balance, and to the next answer, which has it, not again
+    land(0x7101); pass(4);
+    const later = await trades(), held = (d) => inkCrowd(d, later, inkBooks(later, new Set()), 1e-9).find((h) => h.address === BUYER).held, two = await ask();
+    assert.deepEqual([later.length, two.body.n], [rows.length + 1, rows.length + 1]);
+    assert.ok(Math.abs(held(one.body) - 140_000_000 - (one.body.rows.find(([a]) => a.toLowerCase() === BUYER)?.[1] ?? 0)) < 1); assert.ok(Math.abs(held(one.body) - held(two.body)) < 1, `${held(one.body)} and ${held(two.body)}`);
+    const no = await get(`ink-token/${addr(0xbad7)}/holders`); assert.deepEqual([no.status, no.body.rows], [404, null]);
+  } finally { chain.logs = had; pass(4); }
+});
+
 test("a copy of an answer is gone by the time the page asks again", async () => {
   // how often a page asks (seconds) → the longest a copy between the server and it may live
   for (const [path, every] of [[`token/${TOKEN}/trades?${Q}&limit=2000`, 30], [`token/${TOKEN}?${Q}`, 30], [`token/${TOKEN}/market?${Q}`, 30], [`token/${TOKEN}/candles?${Q}&tf=60`, 15], [`tokens?${Q}&listed=1`, 30], ["ink-board", 30]]) {

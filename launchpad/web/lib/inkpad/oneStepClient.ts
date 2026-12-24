@@ -1,16 +1,17 @@
 "use client";
-// The wallet's side of a one-confirmation trade (oneStep.ts): reads, one question to the wallet, the receipt.
-// Called by lib/client/exec.ts (patches/web-zzzzzz-ink-trade.patch) for a pool token paired with ETH. null = this trade
-// cannot go this way (another coin, a wallet that holds its ETH wrapped): the pad's own route carries it, as before.
+// The wallet's side of a one-confirmation trade: reads, one question to the wallet, the receipt. The bytes are the trade box's
+// own (swap/route.ts). Called by lib/client/exec.ts (patches/web-zzzzzz-ink-trade.patch) for a pool token paired with ETH.
+// null = this trade cannot go this way (another coin, a wallet whose ETH is not all plain): the pad's own route carries it.
 import { heldFloor } from "@/lib/inkpad/liveQuote";
 import { BaseError, encodeFunctionData, formatUnits, getAddress, maxUint256, type Address, type Hex, type TransactionReceipt } from "viem";
 import { estimateGas, getBalance, getGasPrice, readContract, sendTransaction } from "wagmi/actions";
 import { netMinOut } from "@/lib/feeRouter";
 import { wagmiConfig } from "@/lib/wagmi";
 import { assertWriteReceipt, type WalletWriteGuard } from "@/lib/client/walletWriteGuard";
-import { ALLOW_MAX, ALLOW_SECONDS, allowsNeeded, buyCall, PERMIT2, PERMIT2_ABI, sellCall, siteFee, UNI_ROUTER, UNI_ROUTER_ABI, type PoolKey, type SiteFee } from "./oneStep";
+import { siteFee, UNI_ROUTER, type PoolKey, type SiteFee } from "./oneStep";
 import { INKPAD } from "./site";
 import { gasRoom } from "./spend";
+import { allowanceOf, callOf, type Call, type Route } from "./swap/route";
 import { tellPlan, type Step } from "./tradeStep";
 
 const ERC20 = [
@@ -47,9 +48,9 @@ function routerFits(chainId: number, venue: Address): Promise<boolean> {
 const SLIPPED = "Price moved past your slippage limit, so nothing was traded. Try again or raise the tolerance.";
 /** The gas to send with, which is also a last dry run of the exact call: one that would fail is never put to the wallet.
  *  A node can still be a block behind the allowance that just landed, so a refusal is asked about twice more. */
-async function dryRun(chainId: number, account: Address, data: Hex, value: bigint): Promise<bigint | undefined> {
+async function dryRun(chainId: number, account: Address, c: Call): Promise<bigint | undefined> {
   for (let tries = 1; ; tries++) {
-    try { return ((await estimateGas(wagmiConfig, { chainId, account, to: UNI_ROUTER, data, value })) * 13n) / 10n + 30_000n; }
+    try { return ((await estimateGas(wagmiConfig, { chainId, account, ...c })) * 13n) / 10n + 30_000n; }
     catch (e) {
       const text = e instanceof BaseError ? `${e.shortMessage} ${e.details} ${e.message}` : String((e as Error)?.message ?? e);
       if (!/revert|0x[0-9a-f]{8}|insufficient funds/i.test(text)) return undefined; // the node did not answer: the wallet does its own check
@@ -72,7 +73,7 @@ async function allowed(read: () => Promise<bigint>, amount: bigint): Promise<voi
 export async function inkOneStep(t: OneStepTrade): Promise<OneStepDone | null> {
   const { chainId, guard } = t, owner = guard.binding.account;
   if (chainId !== INKPAD.chainId || t.quote.toLowerCase() !== t.weth.toLowerCase() || !(await routerFits(chainId, t.venue).catch(() => false))) return null;
-  const key = (await readContract(wagmiConfig, { chainId, address: t.venue, abi: VENUE, functionName: "keyOf", args: [t.token] })) as PoolKey;
+  const key = (await readContract(wagmiConfig, { chainId, address: t.venue, abi: VENUE, functionName: "keyOf", args: [t.token] })) as PoolKey, way: Route = { via: "uni", token: t.token, hops: [{ v: 4, key }] };
   const price = (coin: Address, amountIn: bigint) => t.price(coin, amountIn).catch(() => { throw new Error("Could not price this trade, so it was not sent. Try again in a moment."); });
   const send = async (to: Address, data: Hex, value: bigint, gas: bigint | undefined, quotedAt = 0) => {
     const hash = await guard.run((bound) => {
@@ -89,33 +90,23 @@ export async function inkOneStep(t: OneStepTrade): Promise<OneStepDone | null> {
     tellPlan(["trade"]);
     const quotedAt = Date.now(), fee = siteFee(t.amount, t.fee.bps);
     const expectedOut = await price(t.weth, t.amount - fee), minOut = heldFloor(expectedOut, netMinOut(expectedOut, t.slippageBps), t.seen);
-    const data = buyCall({ key, token: t.token, weth: t.weth, amount: t.amount, minOut, fee: t.fee, deadline: t.deadline });
-    const gas = await dryRun(chainId, owner, data, t.amount);
-    return { txHash: await send(UNI_ROUTER, data, t.amount, gas, quotedAt), soldTokens: 0, expectedOut, minOut, appFee: fee };
+    const c = callOf(way, { side: "buy", amount: t.amount, minOut, fee: t.fee, deadline: t.deadline, who: owner }), gas = await dryRun(chainId, owner, c);
+    return { txHash: await send(c.to, c.data, c.value, gas, quotedAt), soldTokens: 0, expectedOut, minOut, appFee: fee };
   }
 
-  const toPermit2 = () => readContract(wagmiConfig, { chainId, address: t.token, abi: ERC20, functionName: "allowance", args: [owner, PERMIT2] });
-  const toRouter = () => readContract(wagmiConfig, { chainId, address: PERMIT2, abi: PERMIT2_ABI, functionName: "allowance", args: [owner, t.token, UNI_ROUTER] });
-  const [balance, first, second] = await Promise.all([
-    readContract(wagmiConfig, { chainId, address: t.token, abi: ERC20, functionName: "balanceOf", args: [owner] }), toPermit2(), toRouter(),
-  ]);
+  const { spender } = allowanceOf(way, "sell")!, given = () => readContract(wagmiConfig, { chainId, address: t.token, abi: ERC20, functionName: "allowance", args: [owner, spender] });
+  const [balance, has] = await Promise.all([readContract(wagmiConfig, { chainId, address: t.token, abi: ERC20, functionName: "balanceOf", args: [owner] }), given()]);
   const amount = t.amount > balance ? balance : t.amount; // ("Max" is written with fewer digits than the balance has)
   if (amount === 0n) throw new Error("nothing to sell");
-  const now = Math.floor(Date.now() / 1000), need = allowsNeeded({ toPermit2: first, toRouter: second[0], until: Number(second[1]) }, amount, now);
-  tellPlan([...(need.token ? ["allow" as const] : []), ...(need.router ? ["allow" as const] : []), "trade"]);
-  if (need.token) {
-    await send(t.token, encodeFunctionData({ abi: ERC20, functionName: "approve", args: [PERMIT2, maxUint256] }), 0n, undefined);
-    await allowed(toPermit2, amount);
-  }
-  if (need.router) {
-    await send(PERMIT2, encodeFunctionData({ abi: PERMIT2_ABI, functionName: "approve", args: [t.token, UNI_ROUTER, ALLOW_MAX, now + ALLOW_SECONDS] }), 0n, undefined);
-    await allowed(async () => (await toRouter())[0], amount);
+  tellPlan([...(has < amount ? ["allow" as const] : []), "trade"]);
+  if (has < amount) {
+    await send(t.token, encodeFunctionData({ abi: ERC20, functionName: "approve", args: [spender, maxUint256] }), 0n, undefined);
+    await allowed(given, amount);
   }
   const quotedAt = Date.now(), gross = await price(t.token, amount), fee = siteFee(gross, t.fee.bps);
   const expectedOut = gross - fee, minOut = heldFloor(expectedOut, netMinOut(expectedOut, t.slippageBps), t.seen);
-  const data = sellCall({ key, token: t.token, weth: t.weth, amount, minOut, fee: t.fee, deadline: t.deadline });
-  const gas = await dryRun(chainId, owner, data, 0n);
-  return { txHash: await send(UNI_ROUTER, data, 0n, gas, quotedAt), soldTokens: Number(formatUnits(amount, 18)), expectedOut, minOut, appFee: fee };
+  const c = callOf(way, { side: "sell", amount, minOut, fee: t.fee, deadline: t.deadline, who: owner }), gas = await dryRun(chainId, owner, c);
+  return { txHash: await send(c.to, c.data, c.value, gas, quotedAt), soldTokens: Number(formatUnits(amount, 18)), expectedOut, minOut, appFee: fee };
 }
 
 /** The pad's own route, for the button's "1 of 3": what it will ask for. Shown only; the route itself decides.

@@ -16,7 +16,7 @@ import { platformAddresses } from "../../server/padWiring";
 import { platformHolderAddresses } from "../../server/platformHolders";
 import { getToken, getTrades, tradesUnread, type TokenSummary, type Trade } from "../../server/read";
 import type { MarketData } from "../../server/marketdata";
-import { inkHolders, inkPlatformHolders, type InkHolders } from "./heldBy";
+import { inkHeldNow, inkHolders, inkPlatformHolders, type InkHolders } from "./heldBy";
 import { inkLocked } from "./launches";
 import { inkReadAhead } from "./padReader";
 
@@ -91,6 +91,15 @@ export async function inkMarket(address: string): Promise<MarketData> {
   }
   const had = whole.get(key);
   return had && Date.now() - had.at < KEEP_MS ? had.m : m;
+}
+
+/** Everybody who holds the token, for the Bundler's data (lib/inkpad/holderBook.ts): whole tokens, largest first. Null when
+ *  it is not the pad's; throws when the chain did not answer. */
+export async function inkHeldBy(t: TokenSummary, most = 2_000): Promise<{ n: number; count: number; cut?: true; born: number; creator: string; rows: [string, number][] } | null> {
+  inkReadAhead(); // (while the platform's own addresses are found out)
+  const skip = await within(plumbing(), 15_000), held = await within(inkHeldNow(t.address, inkNoHolder(skip, t), most), 15_000);
+  if (!held) return null;
+  return { n: held.n, count: held.count, ...(held.count > held.rows.length ? { cut: true as const } : {}), born: held.born, creator: t.creator.toLowerCase(), rows: held.rows.map(([a, raw]) => [a, Number(raw / 10n ** 12n) / 1e6]) };
 }
 
 /** What the board's cards show beyond the token list. A figure that did not read is null. */

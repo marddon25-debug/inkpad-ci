@@ -44,15 +44,16 @@ export function withOthers(w: InkWallet, others: readonly Held[] | null, know: (
   };
 }
 
-/** ETH as text (native + wrapped, when both read) and its value, the token rows largest value first, their total, and
- *  what did not read. A value is null while any part of it is unknown (wrapped ETH, one token's price): a sum with a hole
- *  in it is not a total. (A token from elsewhere that nobody gives a price for is no hole: there is nothing to sell it for.) */
-export function inkPortfolioRows(w: InkWallet, prices: InkPrices = { usd: {}, ethUsd: null }): { eth: string; ethUsd: number | null; tokensUsd: number | null; rows: InkHoldingRow[]; unreadHoldings: boolean; unreadOthers: boolean; more: number } {
+/** ETH as text (with what was paid out in its token form, when both read) and its value, the token rows largest value first, their
+ *  total, and what did not read. `waits`: the part that is not in the wallet's own ETH yet. A value is null while any part of it is
+ *  unknown (that part, one token's price): a sum with a hole in it is not a total. (A token from elsewhere that nobody gives a price
+ *  for is no hole: there is nothing to sell it for.) */
+export function inkPortfolioRows(w: InkWallet, prices: InkPrices = { usd: {}, ethUsd: null }): { eth: string; waits: number; ethUsd: number | null; tokensUsd: number | null; rows: InkHoldingRow[]; unreadHoldings: boolean; unreadOthers: boolean; more: number } {
   const unread = new Set(w.unread ?? []);
   const native = unread.has("native") || !fin(w.ethBalance) ? null : w.ethBalance;
   const wrapped = unread.has("base") || !fin(w.wethBalance) ? null : w.wethBalance;
   const ethNum = native === null ? null : native + (wrapped ?? 0);
-  const eth = ethNum === null ? "-" : `${ethNum.toLocaleString("en-US", { maximumFractionDigits: 6 })} ETH${wrapped !== null && wrapped > 0 ? " (incl. wrapped)" : ""}`;
+  const eth = ethNum === null ? "-" : `${ethNum.toLocaleString("en-US", { maximumFractionDigits: 6 })} ETH`;
   const valueOf = (h: { address: string; balance: number; priceUsd?: number | null }): number | null => {
     const p = fin(h.priceUsd) && h.priceUsd > 0 ? h.priceUsd : prices.usd[h.address.toLowerCase()];
     return fin(p) && p > 0 ? p * h.balance : null;
@@ -63,5 +64,5 @@ export function inkPortfolioRows(w: InkWallet, prices: InkPrices = { usd: {}, et
     .sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1) || b.balance - a.balance || a.address.localeCompare(b.address));
   const priceless = new Set((w.holdings ?? []).filter((h) => h.external).map((h) => h.address)), known = rows.every((r) => r.valueUsd !== null || priceless.has(r.address));
   const tokensUsd = unread.has("holdings") || unread.has("others") || !known ? null : rows.reduce((t, r) => t + (r.valueUsd ?? 0), 0);
-  return { eth, ethUsd: ethNum !== null && wrapped !== null && prices.ethUsd !== null ? ethNum * prices.ethUsd : null, tokensUsd, rows, unreadHoldings: unread.has("holdings"), unreadOthers: unread.has("others"), more: fin(w.more) && w.more > 0 ? w.more : 0 };
+  return { eth, waits: wrapped ?? 0, ethUsd: ethNum !== null && wrapped !== null && prices.ethUsd !== null ? ethNum * prices.ethUsd : null, tokensUsd, rows, unreadHoldings: unread.has("holdings"), unreadOthers: unread.has("others"), more: fin(w.more) && w.more > 0 ? w.more : 0 };
 }

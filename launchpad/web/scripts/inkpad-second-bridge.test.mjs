@@ -63,7 +63,7 @@ test("Across: the money left behind in a shared contract on the other chain, whe
   assert.equal(say([hand(ZERO), unwrap(0n, all)]), false, "handed over before it was unwrapped");
   assert.equal(say([hand(ink.wrapped)]), false, "the wrapped coin where ETH was asked for");
   assert.equal(say([unwrap(0n, all), hand(ZERO)]), true); assert.equal(say([unwrap(0n, all), hand(ZERO), hand(ink.wrapped)]), true);
-  assert.equal(say([hand(ink.wrapped)], ink.wrapped), true, "asked for as WETH, it is handed over as it is");
+  assert.equal(say([hand(ink.wrapped)], ink.wrapped), true, "asked for in its token form, it is handed over as it is");
 });
 
 const BLOCK = "struct BridgeData { bytes32 transactionId; string bridge; string integrator; address referrer; address sendingAssetId; address receiver; uint256 minAmount; uint256 destinationChainId; bool hasSourceSwaps; bool hasDestinationCall; }";
@@ -467,8 +467,8 @@ const card = (s) => { const u = mount(Track, { s, onMore() {} }), all = { text: 
 
 test("Not filled and paid back: the page names the coin and the chain where the money really is", async () => {
   const usdc = of(8453, "USDC"), s = made({ at: "crossing", coin: usdc, get: ZERO, hash: h(1), sentAt: T0, minedAt: T0, amount: "50000000" }), said = (x) => ({ status: "refunded", depositTxnRef: h(1), originChainId: 8453, destinationChainId: 57073, depositRefundTxnRef: x });
-  // Across changes the USDC to WETH before it crosses: that is what comes back
-  assert.match(card(await after(s, said(h(2)), { [`8453:${h(2)}`]: good(moved(usdc, FRIEND, 7n), moved(base.wrapped, ME, 10n ** 16n)) })).text, /Refunded ?Your money is back on Base, as WETH\./);
+  // Across changes the USDC to ETH before it crosses, in its token form: that is what comes back
+  assert.match(card(await after(s, said(h(2)), { [`8453:${h(2)}`]: good(moved(usdc, FRIEND, 7n), moved(base.wrapped, ME, 10n ** 16n)) })).text, /Refunded ?Your money is back on Base, as ETH in its token form\./);
   assert.match(card(await after(s, said(h(2)), { [`8453:${h(2)}`]: good(moved(usdc, ME, 50_000_000n)) })).text, /Your USDC is back on Base\./);
   const wait = await after(s, said(h(2)), {}); assert.equal(wait.at, "refunding", "not before it stands on the chain"); assert.match(card(wait).text, /Coming back/);
   // Relay may pay back on the other chain, to the recipient
@@ -483,7 +483,7 @@ test("\"Arrived\" shows what came, not the figure of the quote", async () => {
   // Across, a real payment: it writes down how much it gave
   const w = (i) => pay.data.slice(2 + i * 64, 2 + (i + 1) * 64), eth = { ...s, get: ZERO, from: 1, recipient: `0x${w(9).slice(24)}`, mark: `0x00000000${w(5).slice(-8)}`, out: "1", least: "1" }, filled = { status: "filled", depositTxnRef: h(1), originChainId: 1, destinationChainId: 57073, fillTxnRef: h(2) };
   assert.equal(SH.brings(await after(eth, filled, { [`57073:${h(2)}`]: good(pay) })).text, `${SH.amount(BigInt(`0x${w(3)}`), 18)} ETH`);
-  assert.match(card(await after(eth, filled, { [`57073:${h(2)}`]: good(moved(ink.wrapped, eth.recipient, BigInt(`0x${w(3)}`)), pay) })).text, /WETH.*On Ink in .*, as WETH/, "a wallet that is a contract is given the wrapped coin");
+  assert.match(card(await after(eth, filled, { [`57073:${h(2)}`]: good(moved(ink.wrapped, eth.recipient, BigInt(`0x${w(3)}`)), pay) })).text, /ETH ?Ink.*On Ink in .*, as ETH in its token form/, "a wallet that is a contract is given that, and the page says so");
   // Relay's payment is the transaction itself; where nothing tells it, only the least is said
   const relay = { ...s, by: "relay", via: "Relay", ref: h(7), get: ZERO, out: String(ETH), least: String(ETH * 98n / 100n) }, done = { status: "success", inTxHashes: [h(1)], txHashes: [h(2)] };
   assert.match(card(await after(relay, done, { [`57073:${h(2)}`]: good() }, { paid: async () => ({ to: FRIEND, value: ETH * 99n / 100n }) })).text, /0\.99 ETH ?Ink/); assert.match(card(await after(relay, done, { [`57073:${h(2)}`]: good() })).text, /0\.98 ETH ?or more, on Ink/);

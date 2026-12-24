@@ -92,6 +92,10 @@ test("names somebody else chose: no turned text, no pictures, no bait, and not a
   assert.equal(M.plainName("  HKT\u202egnp.exe \n ok", 40), "HKTgnp.exe ok"); assert.equal(M.plainName("\u{1F680}MOON\u{1F1FA}\u{1F1F8}", 40), "MOON"); assert.equal(M.plainName("x".repeat(50), 10), `${"x".repeat(9)}…`); assert.equal(M.plainName(null, 9), "");
   for (const s of ["Visit claim-ink.xyz", "https://a.b", "Claim your airdrop", "www.free", "t.me/ink"]) assert.ok(M.isBait(s), s);
   for (const s of ["Inku the Cat", "USD₮0", "Kraken Wrapped Bitcoin", "INKAT", "Mr. Drip"]) assert.ok(!M.isBait(s), s);
+  // ETH's token form is no token to trade here, and a token that goes by ETH's names is a copy
+  const t = (symbol, name, address = "0x00000000000000000000000000000000000000ab") => ({ symbol, name, address });
+  assert.ok(M.leftOut(t("COIN", "Some coin", WETH))); for (const [s, n] of [["WETH", "x"], ["weth", "x"], ["x", "Wrapped Ether"], ["x", "Wrapped ETH"], ["ETH", "x"], ["x", "Ethereum"], ["x", "Visit claim-ink.xyz"]]) assert.ok(M.leftOut(t(s, n)), `${s} ${n}`);
+  for (const [s, n] of [["iETH", "Ink Staked ETH"], ["ultraETH", "Ultra Staked Ether"], ["arjoon", "Arjoon Sethy"], ["kBTC", "Kraken Wrapped Bitcoin"], ["wAMZNx", "Wrapped Amazon.com xStock"], ["METH", "Meth"]]) assert.ok(!M.leftOut(t(s, n)), `${s} ${n}`);
 });
 
 test("the search: a whole ticker first, the one with money behind it before its hundred copies, and addresses also out of a link", () => {
@@ -171,22 +175,41 @@ test("every pool ever opened: the events are the exchanges' own, and the packed 
 test("a token is played through before it can be bought: bought, and sold again a few blocks later", async () => {
   const { tryOut, worthUsing } = await import("../lib/inkpad/swap/tried.ts"), word = (n) => `0x${n.toString(16).padStart(64, "0")}`, fee = { bps: 30, recipient: addr("8") };
   const route = { via: "uni", token: A, hops: [{ v: 4, key: { currency0: A, currency1: WETH, fee: 3000, tickSpacing: 60, hooks: addr("0") } }] };
+  const { SWAP_PROXY, UNI_ROUTER, PERMIT2 } = await import("../lib/inkpad/oneStep.ts"), low = (a) => a.toLowerCase();
+  // plays the node: a buy, or a buy and its sale some blocks later. `proxy`: what the sale through the one-approval contract does,
+  // `paid`/`noSale`: any sale; `keeps`: the part of every transfer that the token keeps
   const seen = [], chain = (o) => async (method, [q, at]) => {
     seen.push({ method, at, blocks: q.blockStateCalls });
     if (o.dead) return null;
-    return q.blockStateCalls.map((b, i) => ({ number: "0x64", timestamp: "0x3e8", calls: b.calls.map((_, k, all) => {
-      const last = all.length - 1 - k;
-      if (q.blockStateCalls.length === 1) return last === 0 ? { status: "0x1", returnData: word(o.got ?? 1000n) } : last === 1 && o.noBuy ? { status: "0x0", returnData: o.noBuy } : { status: "0x1", returnData: "0x" };
-      if (i === 0) return { status: "0x1", returnData: "0x" };
-      return last === 2 ? { status: "0x1", returnData: word(5n * 10n ** 18n) } : last === 0 ? { status: "0x1", returnData: word(5n * 10n ** 18n + (o.paid ?? 0n)) } : last === 1 && o.noSale ? { status: "0x0", returnData: o.noSale } : { status: "0x1", returnData: "0x" };
+    let eth = 5n * 10n ** 18n, nowhere = 0n;
+    return q.blockStateCalls.map((b, i) => ({ number: "0x64", timestamp: "0x3e8", calls: b.calls.map((c) => {
+      const f = c.data.slice(0, 10), to = low(c.to), yes = (returnData = "0x") => ({ status: "0x1", returnData }), no = (returnData) => ({ status: "0x0", returnData });
+      if (f === "0x4d2301cc") return yes(word(eth));
+      if (f === "0x70a08231") return yes(word(c.from ? 0n : BigInt(`0x${c.data.slice(34)}`) === 0x1ab0b1n ? nowhere : o.got ?? 1000n));
+      if (f === "0xa9059cbb") { if (o.still) return no("0x"); const n = BigInt(`0x${c.data.slice(-64)}`); nowhere += (n * BigInt(100 - (o.keeps ?? 0))) / 100n; return yes(word(1n)); }
+      if (to !== low(UNI_ROUTER) && to !== low(SWAP_PROXY)) return yes(word(1n)); // (an allowance)
+      if (c.value) return o.noBuy ? no(o.noBuy) : yes();
+      assert.equal(i, 12, "the sale is played some blocks later");
+      const said = to === low(SWAP_PROXY) ? o.proxy ?? o : o; if (said.noSale) return no(said.noSale);
+      eth += said.paid ?? 0n; return yes();
     }) }));
   };
+  const through = (blocks) => blocks.at(-1).calls.map((c) => low(c.to)).find((a) => a === low(UNI_ROUTER) || a === low(SWAP_PROXY)), allowed = (blocks) => blocks.at(-1).calls.filter((c) => /^0x(095ea7b3|87517c45)/.test(c.data)).length;
   const amount = 10n ** 16n, good = await tryOut(chain({ paid: 9_702_000_000_000_000n }), route, amount, fee);
-  assert.equal(good.buys, true); near(good.back, 0.99); assert.equal(good.no, ""); // (98% of what came was sold for 0.9702 of the money)
+  assert.equal(good.buys, true); near(good.back, 0.99); assert.equal(good.no, ""); assert.equal(good.route, route); // (98% of what came was sold for 0.9702 of the money)
+  assert.equal(seen.length, 2, "one question for the buy, one for the sale"); assert.equal(through(seen.at(-1).blocks), low(SWAP_PROXY)); assert.equal(allowed(seen.at(-1).blocks), 1);
   assert.ok(seen.every((s) => s.method === "eth_simulateV1" && s.at === "latest"), "a question to the chain, nothing sent");
   const blocks = seen.at(-1).blocks; assert.equal(blocks.length, 13, "twelve blocks later: some launch sites refuse both in one block"); assert.ok(blocks[0].calls.length >= 1); assert.ok(blocks.slice(1, -1).every((b) => !b.calls.length));
   assert.ok(blocks.every((b) => !b.blockOverrides), "their numbers and times are the node's own: one that fills a gap by itself refuses a time that is not later than what it filled in");
   assert.deepEqual(await tryOut(chain({ noSale: "0x" }), route, amount, fee), { route, buys: true, back: null, no: "refused" });
+  assert.equal(through(seen.at(-1).blocks), low(UNI_ROUTER), "refused: tried through Permit2 as well before it is called unsellable"); assert.equal(allowed(seen.at(-1).blocks), 2);
+  // a token that does not let the one-approval contract move it is sold through Permit2, and the way says so
+  const other = await tryOut(chain({ proxy: { noSale: "0x" }, paid: 9_702_000_000_000_000n }), route, amount, fee); near(other.back, 0.99); assert.deepEqual(other.route, { ...route, permit2: true });
+  // one that keeps 5% of every transfer would keep them twice on the way through that contract
+  const taxed = await tryOut(chain({ keeps: 5, proxy: { paid: 8_700_000_000_000_000n }, paid: 9_200_000_000_000_000n }), route, amount, fee); assert.equal(taxed.route.permit2, true); near(taxed.back, 0.92 / 0.98);
+  // ... but where Permit2 gives no more, one allowance is enough; and a way that asks for Permit2 already is played as it is
+  assert.equal((await tryOut(chain({ keeps: 5, proxy: { paid: 9_200_000_000_000_000n }, paid: 9_200_000_000_000_000n }), route, amount, fee)).route, route); assert.equal((await tryOut(chain({ still: true, paid: 9n * 10n ** 15n }), route, amount, fee)).route, route);
+  const n = seen.length, asked = { ...route, permit2: true }; assert.equal((await tryOut(chain({ paid: 9n * 10n ** 15n }), asked, amount, fee)).route, asked); assert.equal(seen.length - n, 2); assert.equal(through(seen.at(-1).blocks), low(UNI_ROUTER));
   assert.equal((await tryOut(chain({ noBuy: toFunctionSelector("NotRouter()") }), route, amount, fee)).no, "elsewhere"); assert.equal((await tryOut(chain({ got: 0n }), route, amount, fee)).buys, false);
   assert.equal((await tryOut(chain({ paid: 0n }), route, amount, fee)).back, null, "a sale that pays nothing is no sale");
   await assert.rejects(tryOut(chain({ dead: true }), route, amount, fee), /did not play/, "no answer is no verdict");

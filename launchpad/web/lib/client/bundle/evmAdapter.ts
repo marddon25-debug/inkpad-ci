@@ -470,7 +470,7 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
     const approveTx = (b: Prepped): SendTx => ({ to: t, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [b.r.spender, maxUint256] }), value: 0n, gas: 80_000n });
     const first = prepped.filter((b) => !failed(b.x) && (b.needApprove || b.r.pre?.length)).map((b) => ({ b, txs: [...(b.needApprove ? [approveTx(b)] : []), ...(b.r.pre ?? [])] }));
     if (first.length) {
-      for (const f of first) states[f.b.x.i] = { address: f.b.x.who, phase: "sent", note: side === "buy" ? "wrapping" : "approving" };
+      for (const f of first) states[f.b.x.i] = { address: f.b.x.who, phase: "sent", note: side === "buy" ? (INK ? "getting ready" : "wrapping") : "approving" };
       emit();
       const res = await burstLand(first.map((f) => ({ w: f.b.x.l.wallet, txs: f.txs })));
       res.forEach((r, k) => { if ("error" in r) fail(first[k].b.x, r.error); else addGas(first[k].b, r.gas, false); });

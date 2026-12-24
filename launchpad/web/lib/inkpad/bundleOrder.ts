@@ -3,16 +3,16 @@
 //   buy    ETH in: the bundle's 1% goes on as ETH, the rest through the pool, the tokens to the wallet.
 //   sell   the tokens in (allowed once by the wallet), the pool, 1% of the ETH it pays goes on, the rest to the wallet.
 //
-// It took five transactions and three, for the same tokens and the same ETH to the last unit (both played on Ink, 2026-12-23).
+// The bytes are the trade box's own (swap/route.ts), with the bundle's fee in the place of the site's: a buy is one
+// transaction, a wallet's first sale two, every later one a single one. It took five and three.
 //
 // The wallets of a bundle move the price for each other, and nobody knows in which order the chain takes them. So the whole wave
 // is played at once, the smallest amount last: what that one gets for its money is the least that the wave itself leaves any of
 // them, and every wallet's floor comes from there. While each asked for itself, 6 of 20 bought on a pool that had just opened.
 //
 // Pure: it builds the question and reads the answer. Tested in scripts/inkpad-second-launch.test.mjs.
-import { decodeFunctionData, decodeFunctionResult, encodeAbiParameters, encodeFunctionData, erc20Abi, parseAbi, type Address, type Hex } from "viem";
-import { PERMIT2, PERMIT2_ABI, UNI_ROUTER, UNI_ROUTER_ABI } from "./oneStep";
-import { callOf, ETH, preludes, WETH, type Call, type Route, type Standing } from "./swap/route";
+import { decodeFunctionResult, encodeFunctionData, erc20Abi, maxUint256, parseAbi, type Address, type Hex } from "viem";
+import { allowanceOf, callOf, preludes, WETH, type Call, type Route, type Standing } from "./swap/route";
 import { refusal, Refused } from "./swap/sim";
 
 export type PoolWay = Extract<Route, { via: "uni" }>;
@@ -21,30 +21,12 @@ export interface BundleFee { bps: bigint; to: Address }
 /** `amount`: the ETH a buy spends, the fee in it, or the tokens a sale gives. */
 export interface WaveLeg { who: Address; amount: bigint }
 
-// the router's commands, and its own word for "itself" and "whoever called"
-const SWEEP = "04", TRANSFER = "05", PORTION = "06", UNWRAP = "0c";
-const CALLER: Address = "0x0000000000000000000000000000000000000001", ITSELF: Address = "0x0000000000000000000000000000000000000002";
-const AAU = [{ type: "address" }, { type: "address" }, { type: "uint256" }] as const, AU = [{ type: "address" }, { type: "uint256" }] as const;
-
 /** What of a wallet's amount goes through the pool. The fee on a buy is taken off first, and rounded down. */
 export const throughPool = (side: Side, amount: bigint, fee: BundleFee): bigint => (side === "buy" ? amount - (amount * fee.bps) / 10_000n : amount);
 
 /** A wallet's whole trade, the bundle's fee in it. `minOut`: what must reach the wallet, after every fee. */
-export function bundleCall(way: PoolWay, side: Side, leg: WaveLeg, minOut: bigint, fee: BundleFee, deadline: bigint): Call {
-  const net = throughPool(side, leg.amount, fee), c = callOf(way, { side, amount: net, minOut, fee: { bps: 0, recipient: fee.to }, deadline, who: leg.who });
-  const { args: [codes, inputs] } = decodeFunctionData({ abi: UNI_ROUTER_ABI, data: c.data }) as unknown as { args: readonly [Hex, readonly Hex[], bigint] };
-  let does = codes.slice(2), with_ = [...inputs];
-  if (side === "buy") {
-    if (leg.amount > net) { does = TRANSFER + does; with_ = [encodeAbiParameters(AAU, [ETH, fee.to, leg.amount - net]), ...with_]; }
-  } else {
-    // (the last command pays the seller: the ETH is unwrapped to the router first, and the fee taken off there)
-    if (does.endsWith(UNWRAP)) with_[with_.length - 1] = encodeAbiParameters(AU, [ITSELF, 0n]);
-    else { does = does.slice(0, -2); with_.pop(); }
-    does += PORTION + SWEEP;
-    with_.push(encodeAbiParameters(AAU, [ETH, fee.to, fee.bps]), encodeAbiParameters(AAU, [ETH, CALLER, minOut]));
-  }
-  return { to: UNI_ROUTER, data: encodeFunctionData({ abi: UNI_ROUTER_ABI, functionName: "execute", args: [`0x${does}`, with_, deadline] }), value: side === "buy" ? leg.amount : 0n };
-}
+export const bundleCall = (way: PoolWay, side: Side, leg: WaveLeg, minOut: bigint, fee: BundleFee, deadline: bigint): Call =>
+  callOf(way, { side, amount: leg.amount, minOut, fee: { bps: Number(fee.bps), recipient: fee.to }, deadline, who: leg.who });
 
 const MC3: Address = "0xcA11bde05977b3631167028862bE2a173976CA11";
 const MANY = parseAbi(["function aggregate3((address target, bool allowFailure, bytes callData)[] calls) payable returns ((bool success, bytes returnData)[])", "function getEthBalance(address) view returns (uint256)"]);
@@ -66,9 +48,8 @@ interface Reply { returnData?: Hex; status?: string; gasUsed?: Hex; error?: { me
 /** The question to a node (eth_simulateV1): in one block what the wallets have, in the next all their trades one after another. */
 export function waveAsk(way: PoolWay, side: Side, legs: readonly WaveLeg[], fee: BundleFee): { params: unknown[]; read: (raw: unknown) => Wave } {
   const buy = side === "buy", order = legs.map((_, i) => i).sort((a, b) => (legs[a].amount > legs[b].amount ? -1 : legs[a].amount < legs[b].amount ? 1 : 0));
-  const per = buy ? 3 : 5, has = read(legs.flatMap((l) => [eth(l.who), coin(WETH, l.who), coin(way.token, l.who), ...(buy ? [] : [
-    { target: way.token, callData: encodeFunctionData({ abi: erc20Abi, functionName: "allowance", args: [l.who, PERMIT2] }) },
-    { target: PERMIT2, callData: encodeFunctionData({ abi: PERMIT2_ABI, functionName: "allowance", args: [l.who, way.token, UNI_ROUTER] }) }])]));
+  const given = allowanceOf(way, side), per = given ? 4 : 3;
+  const has = read(legs.flatMap((l) => [eth(l.who), coin(WETH, l.who), coin(way.token, l.who), ...(given ? [{ target: given.coin, callData: encodeFunctionData({ abi: erc20Abi, functionName: "allowance", args: [l.who, given.spender] }) }] : [])]));
   const calls: { from?: Address; to: Address; data: Hex; value?: Hex }[] = [], at = new Map<number, number>();
   for (const i of order) {
     const { who, amount } = legs[i];
@@ -91,9 +72,8 @@ export function waveAsk(way: PoolWay, side: Side, legs: readonly WaveLeg[], fee:
         const w = was.slice(i * per, (i + 1) * per), [e, wrapped, tokens] = w.map((x) => BigInt(x.slice(0, 66))), r = said[at.get(i)!], ok = r.status === "0x1";
         // (a pool whose ETH ends takes only a part of the tokens: that is not the sale that was asked for)
         const part = ok && !buy && (tokens - BigInt(is[i * each + 1].slice(0, 66))) * 1_000n < legs[i].amount * 999n;
-        const permit = buy ? null : (decodeFunctionResult({ abi: PERMIT2_ABI, functionName: "allowance", data: w[4] }) as readonly [bigint, number, number]);
         return {
-          eth: e, weth: wrapped, tokens, stands: { token: buy ? 0n : BigInt(w[3]), router: permit?.[0] ?? 0n, until: Number(permit?.[1] ?? 0), weth: wrapped },
+          eth: e, weth: wrapped, tokens, stands: { token: buy ? 0n : BigInt(w[3]), router: maxUint256, until: Number.MAX_SAFE_INTEGER, weth: wrapped },
           no: part ? new Refused("", "empty") : ok ? null : refusal(`${r.error?.data ?? ""} ${r.returnData ?? ""} ${r.error?.message ?? ""}`), out: ok ? BigInt(is[i * each]) - (buy ? tokens : e) : 0n, gas: (BigInt(r.gasUsed ?? "0x0") * 3n) / 2n + 50_000n,
         };
       });

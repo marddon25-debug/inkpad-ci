@@ -15,11 +15,14 @@ const E = 10n ** 18n, SOMEDAY = 1n << 40n, MULTICALL: Address = "0xcA11bde05977b
 const ABI = [
   { type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "uint256" }] },
   { type: "function", name: "getEthBalance", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "transfer", stateMutability: "nonpayable", inputs: [{ type: "address" }, { type: "uint256" }], outputs: [{ type: "bool" }] },
 ] as const;
+/** Somewhere nobody is: what arrives there of a small amount tells whether the token keeps a part of every transfer. */
+const NOWHERE: Address = "0x00000000000000000000000000000000001ab0b1";
 const hex = (n: bigint): Hex => `0x${n.toString(16)}`;
 
 export interface Trial {
-  route: Route;
+  /** the way, in the form its sale works best in */ route: Route;
   /** the buy went through */ buys: boolean;
   /** what a buy and a sale right after it leave of the money, 0 to 1. null: the sale was refused */ back: number | null;
   /** why not */ no: Refused["why"] | "";
@@ -32,7 +35,7 @@ export async function tryOut(node: Ask, route: Route, amount: bigint, fee: SiteF
   const who = NOBODY, purse = { [who]: { balance: hex(amount * 2n + E) } }, as = (c: Call) => ({ from: who, to: c.to, data: c.data, ...(c.value ? { value: hex(c.value) } : {}) });
   const nothing = { token: 0n, router: 0n, until: 0, weth: 0n }, order = { minOut: 1n, fee: feeOn(route, fee), deadline: SOMEDAY, who };
   const buy = [...preludes(route, "buy", amount, nothing, Number(SOMEDAY)), callOf(route, { ...order, side: "buy", amount })].map(as);
-  const has = { to: route.token, data: encodeFunctionData({ abi: ABI, functionName: "balanceOf", args: [who] }) }, eth = { to: MULTICALL, data: encodeFunctionData({ abi: ABI, functionName: "getEthBalance", args: [who] }) };
+  const holds = (at: Address) => ({ to: route.token, data: encodeFunctionData({ abi: ABI, functionName: "balanceOf", args: [at] }) }), has = holds(who), eth = { to: MULTICALL, data: encodeFunctionData({ abi: ABI, functionName: "getEthBalance", args: [who] }) };
   const play = async (blockStateCalls: unknown[]): Promise<Block[]> => {
     const r = (await node("eth_simulateV1", [{ blockStateCalls, validation: false }, "latest"])) as Block[] | null;
     if (!Array.isArray(r) || r.length < blockStateCalls.length || r.some((b) => !b.calls)) throw new Error("The node did not play the trade.");
@@ -46,15 +49,26 @@ export async function tryOut(node: Ask, route: Route, amount: bigint, fee: SiteF
   const got = n(one.calls!.at(-1));
   if (got <= 0n) return { route, buys: false, back: null, no: "nothing" };
   // (a hair less than arrived: somebody else's trade in between must not make the sale one of more than there is)
-  const part = got - got / 50n || got, sale = [...preludes(route, "sell", part, nothing, Number(SOMEDAY)), callOf(route, { ...order, side: "sell", amount: part })].map(as);
+  const part = got - got / 50n || got, crumb = (got - part) / 2n;
   // (the blocks in between say neither their number nor their time: a node that fills a gap by itself gives those blocks times of
   // its own, and refuses ours after them)
   const between = Array.from({ length: LATER - 1 }, () => ({ calls: [] }));
-  const later = await play([{ stateOverrides: purse, calls: buy }, ...between, { calls: [...sale.slice(0, -1), eth, ...sale.slice(-1), eth] }]);
-  const all = later.at(-1)!.calls!, sold = all.at(-2)!;
-  if (sold.status !== "0x1") return { route, buys: true, back: null, no: why(sold) };
-  const paid = Number(n(all.at(-1)) - n(all.at(-3))), back = (paid / Number(amount)) * (Number(got) / Number(part));
-  return back > 0 ? { route, buys: true, back: Math.min(1, back), no: "" } : { route, buys: true, back: null, no: "nothing" };
+  const move = [holds(NOWHERE), { from: who, to: route.token, data: encodeFunctionData({ abi: ABI, functionName: "transfer", args: [NOWHERE, crumb] }) }, holds(NOWHERE)];
+  const sell = async (way: Route): Promise<Trial & { /** a plain transfer of it arrives short */ short: boolean }> => {
+    const sale = [...preludes(way, "sell", part, nothing, Number(SOMEDAY)), callOf(way, { ...order, side: "sell", amount: part })].map(as);
+    const later = await play([{ stateOverrides: purse, calls: buy }, ...between, { calls: [...sale.slice(0, -1), eth, ...sale.slice(-1), eth, ...move] }]);
+    const all = later.at(-1)!.calls!, [before, sold, after, was, moved, is] = all.slice(-6);
+    const short = moved.status !== "0x1" || n(is) - n(was) < crumb;
+    if (sold.status !== "0x1") return { route: way, buys: true, back: null, no: why(sold), short };
+    const paid = Number(n(after) - n(before)), back = (paid / Number(amount)) * (Number(got) / Number(part));
+    return back > 0 ? { route: way, buys: true, back: Math.min(1, back), no: "", short } : { route: way, buys: true, back: null, no: "nothing", short };
+  };
+  const { short, ...one_ } = await sell(route);
+  // Uniswap's one-approval contract moves the tokens twice (to the router, and on to the pool), Permit2 once. A token that keeps a
+  // part of every transfer would keep it twice, and a few do not let that contract move them at all: those are sold through Permit2
+  if (route.via !== "uni" || route.permit2 || (one_.back !== null && !short)) return one_;
+  const { short: _, ...two } = await sell({ ...route, permit2: true });
+  return (two.back ?? 0) > (one_.back ?? 0) * 1.002 ? two : one_;
 }
 
 /** The ways to offer: the ones that give back about as much as the best of them, and always the deepest that does (a large

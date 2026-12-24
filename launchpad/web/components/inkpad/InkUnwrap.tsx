@@ -1,34 +1,50 @@
 "use client";
-// Wrapped ETH back to ETH, for the launch page. A launch wraps what it buys with. When the wallet refuses a later step, or the
-// next launch buys less, the rest stays wrapped, and a wallet app does not count that as ETH. The trade box has the same row.
-import { parseAbi, type Address } from "viem";
+// ETH that is the wallet's and not in its balance yet: what a launch set aside and did not use, a creator's tax, rewards
+// (lib/inkpad/bringEth.ts). How much, and one button. To the person it is ETH, and that is what it is called.
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Address } from "viem";
 import { fmtWei } from "@/lib/format";
-import { askWrite } from "@/lib/inkpad/askWallet";
-import { inkSend } from "@/lib/inkpad/sent";
+import { visiblePoll } from "@/lib/client/visibleInterval";
+import { inkBringEth, inkEthLeft } from "@/lib/inkpad/bringEth";
 import { inkUnwrapAmount } from "@/lib/inkpad/unwrap";
-import { wagmiConfig } from "@/lib/wagmi";
 import { InkPressNote } from "./InkPressNote";
 import { useInkPress } from "./useInkPress";
 
-const WETH_ABI = parseAbi(["function withdraw(uint256 wad)"]);
-
-/** `held`: the wrapped ETH in the wallet. `again`: read it once more. */
-export function InkUnwrap({ chainId, weth, held, again }: { chainId: number; weth: Address; held: bigint; again: () => void }) {
-  const p = useInkPress(), amount = inkUnwrapAmount(held);
+/** `held`: how much of it the wallet has. `again`: read it once more. */
+export function InkUnwrap({ held, again }: { held: bigint; again: () => void }) {
+  const p = useInkPress(), [gone, setGone] = useState<bigint | null>(null), last = useRef(held);
+  last.current = held;
+  const amount = held === gone ? 0n : inkUnwrapAmount(held); // (`gone`: collected; a page that reads it now and then still shows the old amount for a while)
   const go = async () => {
     await p.press("unwrap", async (me, tell) => {
-      const { hash } = await inkSend(me, weth, () => askWrite(wagmiConfig, { chainId, account: me, address: weth, abi: WETH_ABI, functionName: "withdraw", args: [amount] }), tell);
-      return { hash, text: "It is ETH again." };
+      const now = await inkEthLeft(me); // (what the page showed may be spent by now: a launch that has just landed took it)
+      if (now <= 0n) throw new Error("Nothing is waiting any more.");
+      const { hash } = await inkBringEth(me, now, tell);
+      setGone(last.current);
+      return { hash, text: `${fmtWei(now, 18)} ETH is in your balance now.` };
     });
     again();
   };
   return (<>
     {amount > 0n ? (
       <div className="ink-wrapped" data-ink-unwrap>
-        <span className="min-w-0 text-left text-mut">WETH in your wallet <span className="num font-semibold text-fg" data-ink-unwrap-held>{fmtWei(amount, 18)}</span></span>
-        <button type="button" disabled={p.busy !== ""} onClick={() => void go()} data-ink-unwrap-go>{p.busy ? p.says : "Unwrap to ETH"}</button>
+        <span className="min-w-0 text-left text-mut"><span className="num font-semibold text-fg" data-ink-unwrap-held>{fmtWei(amount, 18)}</span> ETH to collect</span>
+        <button type="button" disabled={p.busy !== ""} onClick={() => void go()} data-ink-unwrap-go>{p.busy ? p.says : "Collect"}</button>
       </div>
     ) : null}
     <InkPressNote p={p} />
   </>);
+}
+
+/** How much of it `who` has, for a page that does not read it anyway. `look`: any number that changes when something was paid out. */
+export function useInkEthLeft(who: Address | undefined, look = 0): { left: bigint; again: () => void } {
+  const [has, setHas] = useState<{ of: string; left: bigint } | null>(null), turn = useRef(0), now = useRef(who);
+  now.current = who; // (a press asks for it at its end, with the page of its beginning in hand: whose it is may be known only since then)
+  const read = useCallback(async () => {
+    const of = now.current, n = ++turn.current;
+    if (!of) return;
+    try { const left = await inkEthLeft(of); if (n === turn.current) setHas({ of, left }); } catch { /* no node answered: what was there stays */ }
+  }, []);
+  useEffect(() => { void read(); const stop = visiblePoll(read, 20_000); return () => { stop(); turn.current++; }; }, [read, who, look]);
+  return { left: has && has.of === who ? has.left : 0n, again: () => void read() };
 }

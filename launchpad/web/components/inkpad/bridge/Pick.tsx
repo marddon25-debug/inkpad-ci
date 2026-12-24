@@ -15,7 +15,7 @@ import { useHeld, usePrices } from "./hooks";
 import { CoinMark, Net, OnNet } from "./parts";
 
 const ALL = CHAINS.map((c) => c.id);
-const NAME: Record<string, string> = { ETH: "Ether", WETH: "Wrapped ETH", USDC: "USD Coin", USDT: "Tether dollar", USDT0: "Tether dollar", USDG: "Global Dollar", kBTC: "Kraken Bitcoin", POL: "Polygon", BNB: "BNB", AVAX: "Avalanche", MON: "Monad", HYPE: "Hyperliquid" };
+const NAME: Record<string, string> = { ETH: "Ether", USDC: "USD Coin", USDT: "Tether dollar", USDT0: "Tether dollar", USDG: "Global Dollar", kBTC: "Kraken Bitcoin", POL: "Polygon", BNB: "BNB", AVAX: "Avalanche", MON: "Monad", HYPE: "Hyperliquid" };
 /** Dust is not offered: a tenth of a cent. */
 const LEAST = 0.001;
 

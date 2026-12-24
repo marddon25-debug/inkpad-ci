@@ -294,6 +294,9 @@ test("a project whose name is its web address is on the list and found by its na
   const s = await server(); await s.inkMarket(); await settled(); await skip(30_000); const l = await s.inkMarket();
   assert.ok(row(l, real) && row(l, stock)); assert.ok(!bait.some((t) => row(l, t)));
   assert.equal((await s.inkSearch("inkubator"))[0]?.address, real); assert.equal((await s.inkSearch("amazon"))[0]?.address, stock); assert.deepEqual(await s.inkSearch("ink-airdrop"), []);
+  // nor is ETH's token form offered as a token, or a copy of it that somebody has made
+  const copy = token(addr(0x95), "WETH", { name: "Wrapped Ether" }); pool({ token: copy, usd: 2_000 }); said(copy); await skip(700_000); await s.inkMarket(); await settled(); await skip(30_000); const later = await s.inkMarket();
+  assert.ok(row(later, real) && !row(later, copy) && !row(later, WETH)); for (const q of ["weth", "wrapped", "ether"]) assert.ok(!(await s.inkSearch(q)).some((r) => [copy, WETH].includes(r.address)), q); assert.deepEqual(await s.inkSearch(WETH), []); assert.equal((await s.inkSearch("wrapped"))[0]?.address, stock);
 });
 
 test("the market cap follows the number of tokens there are", async () => {
@@ -547,7 +550,7 @@ test("one visitor who asks without end is told to wait, on every one of the thre
 
 test("the page of WETH says what it is", async () => {
   ink(); const h = await X.draw("components/inkpad/InkAnyToken.tsx", "InkAnyToken", { address: WETH }); await pause(3_000);
-  assert.match(X.text(h), /This is ETH in its token form\./); assert.ok(!/no token/i.test(X.text(h))); assert.deepEqual(I.asked.map((q) => `${q.host}${q.path} ${q.method ?? ""}`), []); X.leave(h);
+  assert.match(X.text(h), /ETHThis is what you pay with here\./); assert.ok(!/weth|wrap/i.test(X.text(h))); assert.ok(!/no token/i.test(X.text(h))); assert.deepEqual(I.asked.map((q) => `${q.host}${q.path} ${q.method ?? ""}`), []); X.leave(h);
 });
 
 test("small amounts stand in the list of trades as they are, not as 0", async () => {

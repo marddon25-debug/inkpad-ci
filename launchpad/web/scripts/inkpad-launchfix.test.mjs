@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, test } from "node:test";
 import { encodeFunctionData, erc20Abi, parseAbi } from "viem";
-import { AIR, all, app, at, button, calm, chainOnPage, draw, E, end, files, GEL, HOOK, leave, leaveAll, makeInk, ME, PAD, pause, press, refused, ROUTER, say, setAccount, skip, store, text, toasts, TOKEN, type, until, USDC, VAULT, VENUE, wallet, WETH } from "./inkpad-launchfix-world.mjs";
+import { AIR, all, app, at, button, calm, chainOnPage, draw, E, end, files, GEL, HOOK, leave, leaveAll, makeInk, ME, PAD, pause, press, PROXY, refused, ROUTER, say, setAccount, skip, store, text, toasts, TOKEN, type, until, USDC, VAULT, VENUE, wallet, WETH } from "./inkpad-launchfix-world.mjs";
 
 afterEach(async () => { await calm(); leaveAll(); });
 after(end);
@@ -363,7 +363,7 @@ async function sweep(h) { await press(h, "Sweep", 200); await free(h); }
 const results = (h) => all(h).filter((e) => e.props?.["data-leg"] !== undefined).map(text);
 const did = (C, name, to = VENUE) => C.log.filter((l) => l.name === name && l.to === low(to) && l.ok);
 /** A bundle's trades that landed: one transaction each, through Uniswap's router. */
-const orders = (C) => did(C, "execute", ROUTER);
+const orders = (C) => [...did(C, "execute", ROUTER), ...did(C, "execute", PROXY)]; // (a sale goes in through the contract that takes the tokens there)
 const PUT_AWAY = /^Archive \d* ?selected$/;
 const signs = (c, end = "1b") => `0x${c.repeat(128)}${end}`;
 
@@ -410,7 +410,7 @@ test("Bundler: another account in the wallet: the page forgets the bundle wallet
 test("Bundler: a node takes a transaction and its answer is lost: it is sold, bought and swept once (LAUNCH-1)", async () => {
   const C = await makeInk(), { h, ws } = await bundle(C, { tokens: 1_000_000n * E });
   const once = (to, value = () => true) => { let left = 1; C.lose = (tx) => low(tx.to) === low(to) && value(tx) && left-- > 0; };
-  once(ROUTER); await sell(h, 25);
+  once(PROXY); await sell(h, 25);
   assert.deepEqual(ws.map((w) => C.tok(w) / E), ws.map(() => 750_000n), "a quarter is sold, not two");
   await fill(C, h, ws, { eth: E / 2n, tokens: 0n });
   C.log.length = 0; once(ROUTER); await buy(h, "0.1");
@@ -420,7 +420,7 @@ test("Bundler: a node takes a transaction and its answer is lost: it is sold, bo
   assert.deepEqual(ws.map((w) => C.weth(w)), ws.map(() => 0n), "nothing is wrapped twice and left behind");
 });
 
-test("Bundler: ETH that a cut-short trade left wrapped is counted as ETH, and comes home with a sweep (LAUNCH-3)", async () => {
+test("Bundler: ETH that a cut-short trade set aside is counted as ETH, and comes home with a sweep (LAUNCH-3)", async () => {
   const C = await makeInk(), { h, ws } = await bundle(C, { n: 2, eth: E / 100n });
   C.setTok(ws[0], E / 2n, WETH); await press(h, "Refresh"); await pause(300); await free(h);
   assert.match(text(h), /2 wallets · 0\.52 ETH/, "it is not hidden");
@@ -772,24 +772,42 @@ const CREATOR = who(7), MARKETING = who(8), HOLDER = who(5);
 const taxCard = (o = {}) => draw("components/inkpad/InkCreatorTax.tsx", "InkCreatorTax", { token: TOKEN, symbol: "launcher", quoteSymbol: "ETH", ...o });
 const waits = (h) => all(h).filter((e) => e.props?.["data-ink-creator-tax-waiting"] !== undefined).map(text);
 
-test("Creator tax: what the pool keeps of the tax of buys is shown, and collected with one confirmation (CONTRACTS-2)", async () => {
+test("Creator tax: what the pool keeps of the tax of buys is shown and collected; the part in ETH ends up as ETH, with a second confirmation in the same press (CONTRACTS-2)", async () => {
   for (const [token, coin, says] of [[50n * M, 0n, ["50M launcher"]], [50n * M, E / 100n, ["50M launcher", "0.01 ETH"]]]) {
     const C = await makeInk(); C.setEth(ME, E); C.keep(ME, token); C.keep(ME, coin, WETH);
     let again = 0;
     const h = await taxCard({ onDone: () => again++ });
     await until(() => at(h, "data-ink-creator-tax"), "what waits is shown");
     assert.deepEqual(waits(h), says); assert.match(text(h), /For you/);
-    await press(h, "Collect");
+    const had = C.eth(ME); await press(h, "Collect");
     await until(() => /^Collected /.test(all(h).filter((e) => e.props?.role === "status").map(text).join("")), () => `it is collected: ${text(h)}`);
     assert.match(text(h), new RegExp(`Collected ${says.join(" and ")}\\. View transaction`));
-    assert.equal(C.tok(ME), token); assert.equal(C.weth(ME), coin); assert.equal(C.kept(ME), 0n); assert.equal(wallet.asked.length, 1);
-    assert.deepEqual(waits(h), []); await until(() => again === 1, "the page is told");
+    assert.equal(C.tok(ME), token); assert.equal(C.weth(ME), 0n); assert.ok(C.eth(ME) - had > coin - E / 1000n && C.eth(ME) - had <= coin, `${C.eth(ME) - had} of ${coin}`); assert.equal(C.kept(ME), 0n); assert.equal(wallet.asked.length, coin ? 2 : 1);
+    assert.deepEqual(waits(h), []); await until(() => again === 1, "the page is told"); await pause(1_000); assert.equal(at(h, "data-ink-unwrap"), undefined); assert.doesNotMatch(text(h), /WETH|wrap/i);
     leave(h);
   }
   // nothing waits: nothing is there
   await makeInk();
   const h = await taxCard(); await pause(2_000);
   assert.equal(at(h, "data-ink-creator-tax"), undefined);
+});
+
+test("Creator tax: the second confirmation is refused: the page says so and shows what waits; its button brings it, and nothing that the wallet had before is touched by the payout", async () => {
+  const C = await makeInk(); C.setEth(ME, E); C.keep(ME, E / 100n, WETH); C.setTok(ME, E / 2n, WETH); // (half an ETH lay there already: a curve paid it)
+  const h = await taxCard(); await until(() => at(h, "data-ink-creator-tax"), "what waits is shown"); assert.equal(at(h, "data-ink-unwrap"), undefined, "somebody who has collected nothing here is not told of other money");
+  wallet.says = () => { if (wallet.asked.length === 2) throw refused(); }; await press(h, "Collect"); await until(() => /Collected/.test(text(h)), () => text(h));
+  assert.match(text(h), /Collected 0\.01 ETH\. It waits below: one more confirmation brings it into your ETH\. View transaction/); assert.equal(wallet.asked[1].args[0], E / 100n, "it asked for what this payout brought");
+  await until(() => at(h, "data-ink-unwrap"), "the row"); assert.equal(say(h, "data-ink-unwrap-held"), "0.51"); assert.match(say(h, "data-ink-unwrap"), /^0\.51 ETH to collect ?Collect$/);
+  wallet.says = null; const had = C.eth(ME); await press(h, "data-ink-unwrap-go"); await until(() => /0\.51 ETH is in your balance now\./.test(text(h)), () => text(h));
+  assert.equal(C.weth(ME), 0n); assert.ok(C.eth(ME) - had > E / 2n); assert.equal(at(h, "data-ink-unwrap"), undefined); assert.doesNotMatch(text(h), /WETH|wrap/i);
+  leave(h);
+});
+
+test("Creator tax: the tax of sales goes to the creator with every sale, so what of it is not in the wallet's ETH yet is shown on the token's page, to the creator alone", async () => {
+  const C = await makeInk(); C.setEth(ME, E); C.setTok(ME, E / 20n, WETH);
+  const other = await taxCard(); await pause(2_000); assert.equal(at(other, "data-ink-creator-tax"), undefined); leave(other);
+  const h = await taxCard({ own: true }); await until(() => at(h, "data-ink-unwrap"), () => `the row: ${text(h)}`); assert.equal(say(h, "data-ink-unwrap-held"), "0.05"); assert.doesNotMatch(text(h), /Nothing is waiting/);
+  await press(h, "data-ink-unwrap-go"); await until(() => C.weth(ME) === 0n && /0\.05 ETH is in your balance now/.test(text(h)), () => text(h)); assert.equal(wallet.asked.length, 1); leave(h);
 });
 
 test("Creator tax: somebody else sees whom it is for, and can only pay it out to him (CONTRACTS-2)", async () => {
@@ -846,16 +864,16 @@ async function rewards(C, o = {}, me = ME) {
 }
 const BOTH = { rewardToken: TOKEN, rewardAsset: TOKEN, taxTokenToHolders: true };
 
-test("Rewards: a holder sees and claims his part before anybody has shared it out, of buys and of sales, with one confirmation (CONTRACTS-2, 9, 11)", async () => {
+test("Rewards: a holder sees and claims his part before anybody has shared it out, of buys and of sales, in one press, and his ETH arrives as ETH (CONTRACTS-2, 9, 11)", async () => {
   const C = await makeInk(); let again = 0;
   const h = await rewards(C, { terms: BOTH, onDone: () => again++ });
   await until(() => /launcher/.test(say(h, "data-ink-rewards-mine")), () => `his part: ${text(h)}`);
   assert.equal(say(h, "data-ink-rewards-mine"), "0.45 ETH45M launcher"); // (60% of 1 ETH and of 100M, three quarters of it)
   assert.equal(say(h, "data-ink-rewards-waiting"), "1 ETH100M launcher");
-  await press(h, "Claim");
+  const had = C.eth(ME); await press(h, "Claim");
   await until(() => /Claimed/.test(text(h)), () => text(h));
   assert.match(text(h), /Claimed 0\.45 ETH and 45M launcher\. View transaction/);
-  assert.equal(C.weth(ME), (E * 45n) / 100n); assert.equal(C.tok(ME), 45n * M); assert.equal(wallet.asked.length, 1);
+  assert.equal(C.weth(ME), 0n); assert.ok(C.eth(ME) - had > (E * 449n) / 1000n && C.eth(ME) - had < (E * 45n) / 100n, `${C.eth(ME) - had}`); assert.equal(C.tok(ME), 45n * M); assert.equal(wallet.asked.length, 2);
   assert.equal(C.tok(CREATOR), 30n * M); assert.equal(C.tok(MARKETING), 10n * M); assert.equal(C.weth(CREATOR), (E * 3n) / 10n); assert.equal(C.weth(MARKETING), E / 10n);
   assert.equal(say(h, "data-ink-rewards-mine"), "0 ETH"); assert.equal(at(h, "data-ink-rewards-claim").props.disabled, true); await until(() => again === 1, "the page is told");
   // the other holder's part is there for him, and nobody else can take it
@@ -864,7 +882,7 @@ test("Rewards: a holder sees and claims his part before anybody has shared it ou
   await until(() => at(o, "data-ink-rewards-claim") && !at(o, "data-ink-rewards-claim").props.disabled, "his claim");
   assert.equal(say(o, "data-ink-rewards-mine"), "0.15 ETH15M launcher");
   await press(o, "Claim"); await until(() => /Claimed/.test(text(o)), () => text(o));
-  assert.equal(C.weth(HOLDER), (E * 15n) / 100n); assert.equal(C.tok(HOLDER), 15n * M); assert.equal(C.tok(VAULT), 0n); assert.equal(C.weth(VAULT), 0n);
+  assert.equal(C.weth(HOLDER), 0n); assert.ok(C.eth(HOLDER) > E + (E * 149n) / 1000n); assert.equal(C.tok(HOLDER), 15n * M); assert.equal(C.tok(VAULT), 0n); assert.equal(C.weth(VAULT), 0n);
 });
 
 test("Rewards: Distribute collects the tax of buys first, and pays everybody his part (CONTRACTS-2)", async () => {
@@ -873,7 +891,7 @@ test("Rewards: Distribute collects the tax of buys first, and pays everybody his
   await until(() => at(h, "data-ink-rewards-share-out"), "the button");
   await press(h, "Distribute");
   await until(() => /Shared out\./.test(text(h)), () => text(h));
-  assert.equal(wallet.asked.length, 1); assert.equal(C.kept(VAULT), 0n);
+  assert.equal(wallet.asked.length, 2); assert.equal(C.kept(VAULT), 0n); assert.equal(C.weth(CREATOR), 0n, "his own 30% of the ETH came with it, and is ETH now"); assert.ok(C.eth(CREATOR) > E + (E * 299n) / 1000n);
   assert.equal(C.tok(CREATOR), 90n * M, "holders have no part in the tax of buys yet"); assert.equal(C.tok(MARKETING), 10n * M);
   assert.equal(C.vault().q[ME.toLowerCase()], (E * 45n) / 100n);
   assert.equal(say(h, "data-ink-rewards-waiting"), "0 ETH"); assert.equal(at(h, "data-ink-rewards-share-out").props.disabled, true);
@@ -887,7 +905,7 @@ test("Rewards: the creator, who has no part as a holder, sees and takes his own 
     assert.equal(say(h, "data-ink-rewards-mine"), says);
     await press(h, "Claim"); await until(() => /Claimed/.test(text(h)), () => text(h));
     assert.match(text(h), new RegExp(`Claimed 0\\.3 ETH and ${tok}M launcher\\. View transaction`));
-    assert.equal(C.tok(CREATOR), tok * M); assert.equal(C.weth(CREATOR), (E * 3n) / 10n); assert.equal(C.tok(MARKETING), 10n * M); assert.equal(wallet.asked.length, 1);
+    assert.equal(C.tok(CREATOR), tok * M); assert.equal(C.weth(CREATOR), 0n); assert.ok(C.eth(CREATOR) > E + (E * 299n) / 1000n); assert.equal(C.tok(MARKETING), 10n * M); assert.equal(wallet.asked.length, 2);
     assert.equal(say(h, "data-ink-rewards-mine"), "0 ETH"); leave(h);
   }
   // somebody who holds nothing is told so, and is not asked to claim
