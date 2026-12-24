@@ -927,6 +927,7 @@ test("errors: a clear no, what never left, and everything else; a silent node is
     [{ name: "SwitchChainError", shortMessage: "An error occurred when attempting to switch chain.", details: "Request of type 'wallet_switchEthereumChain' already pending for origin https://x.y. Please wait." }, "Your wallet has another question open. Answer that one first."],
     [{ name: "SwitchChainError", shortMessage: "An error occurred when attempting to switch chain." }, "Your wallet did not change its network. Nothing was sent."],
     [{ name: "InsufficientFundsError", shortMessage: "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account." }, "Not enough in your wallet, gas included. Nothing was sent."],
+    [{ name: "WaitForTransactionReceiptTimeoutError", shortMessage: `Timed out while waiting for transaction with hash "0x${"ab".repeat(32)}" to be confirmed.` }, "Your approval is still on its way. Press again when it has arrived."],
     [new Error("The approval failed. Nothing was sent."), "The approval failed. Nothing was sent."], [{ code: -32603 }, "Your wallet gave an error. Nothing was sent."], [null, "Your wallet gave an error. Nothing was sent."],
   ]) assert.equal(ERR.line(e), said);
   for (const e of [new Error("Request timed out"), { code: -32603 }, { code: 4900 }, undefined, null, "", new Error("already known"), new Error("nonce too low"), new Error("The user's node is out")]) { assert.equal(ERR.isNo(e), false, String(e)); assert.equal(ERR.notSent(e), false, String(e)); }

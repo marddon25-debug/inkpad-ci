@@ -6,6 +6,8 @@
 const FAR: Readonly<Record<string, number>> = { ETH: 100, WETH: 100, kBTC: 3 };
 const few = (n: number): string => n.toLocaleString("en-US", { maximumFractionDigits: 6 });
 
+/** A share of the supply, in percent, as the form says it: an estimate, and never "0.00%" for something. */
+export const inkShareWords = (pct: number): string => (pct > 0 && pct < 0.01 ? "Less than 0.01%" : `About ${pct.toFixed(pct < 10 ? 2 : 1)}%`);
 /** In words, or "": nothing. The same words come out for the same numbers: they are what the second press agrees to. */
 export function inkOpeningDoubt(o: { cap: number; symbol: string; /** dollars for one of the coin, 0 = not known */ usd: number; /** the opening buy, in the coin */ buy: number; /** what it gets of the supply, in percent; null = not known */ share: number | null }): string {
   const all: string[] = [];

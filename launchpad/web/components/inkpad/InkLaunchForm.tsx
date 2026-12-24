@@ -37,7 +37,7 @@ import { INK_GROUP_NOTICE } from "@/lib/inkpad/groupBuy";
 import { INK_POOL_DRAFT, INK_POOL_WALLETS_MAX, INK_SHARES_GONE, inkBuyForShare, inkShareOfBuy, inkTidyAmount, inkPoolLaunchArgs, inkPoolPreview, inkPoolProblem, type InkPair, type InkPoolDraft } from "@/lib/inkpad/pool";
 import { INK_DEV_SHARE_BPS, inkDevShareBps } from "@/lib/inkpad/devShare";
 import { dollars } from "@/lib/inkpad/dollars";
-import { inkOpeningDoubt } from "@/lib/inkpad/opening";
+import { inkOpeningDoubt, inkShareWords } from "@/lib/inkpad/opening";
 import { InkLate } from "./InkLate";
 import { InkPairWith } from "./InkPairWith";
 import type { InkShares } from "./inkDistribute";
@@ -676,7 +676,7 @@ export function InkLaunchForm() {
             </label>
             {pair ? (
               <div data-ink-share>
-                <p className="flex items-baseline justify-between gap-3"><span className={LABEL}>Share of the supply</span>{sharePct !== null ? <span className="num text-[12.5px] font-semibold text-fg">About {sharePct.toFixed(sharePct < 10 ? 2 : 1)}%</span> : null}</p>
+                <p className="flex items-baseline justify-between gap-3"><span className={LABEL}>Share of the supply</span>{sharePct !== null ? <span className="num text-[12.5px] font-semibold text-fg">{inkShareWords(sharePct)}</span> : null}</p>
                 <div className="ink-picks mt-1" role="group" aria-label="Share of the supply">
                   <Picks label="Share of the supply" items={SHARE_PICKS} on={!pool.buyText ? "" : share.filled && shareText ? shareText : "-"} off={!canShare} pick={(v) => pickShare(v, false)} />
                   <label className="relative block"><span className="sr-only">Another share of the supply (%)</span>
@@ -866,7 +866,7 @@ export function InkLaunchForm() {
               <Row k="Pair" v={pair ? inkCoinName(pair.symbol) : "-"} />
               <Row k="Opens at" v={poolTerms ? (pairUsd > 0 ? `${fmtUsdCompact((Number(poolTerms.capRaw) / 10 ** poolTerms.pair.decimals) * pairUsd)} (${formatCap(poolTerms.capRaw, poolTerms.pair)})` : formatCap(poolTerms.capRaw, poolTerms.pair)) : "-"} title="Market cap at the first trade: the amount of the pair coin the pool opens at, and its dollar value at the price read now" />
               <Row k="Your first buy" v={poolTerms ? (poolTerms.ownRaw > 0n ? `${formatCap(poolTerms.ownRaw, poolTerms.pair)}${inDollars(poolTerms.ownRaw)}` : "None") : "-"} />
-              {sharePct !== null ? <Row k="Supply the opening buy gets" v={`About ${sharePct.toFixed(sharePct < 10 ? 2 : 1)}%`} title="An estimate from the pool's formula, for the whole opening buy (yours and the other wallets'). The real amount is read from the chain after the launch lands" /> : null}
+              {sharePct !== null ? <Row k="Supply the opening buy gets" v={inkShareWords(sharePct)} title="An estimate from the pool's formula, for the whole opening buy (yours and the other wallets'). The real amount is read from the chain after the launch lands" /> : null}
               {poolTerms && poolTerms.legs.length > 0 && <Row k={`For ${poolTerms.legs.length} other ${poolTerms.legs.length === 1 ? "wallet" : "wallets"}`} v={`${formatCap(poolTerms.buyRaw - poolTerms.ownRaw, poolTerms.pair)}${inDollars(poolTerms.buyRaw - poolTerms.ownRaw)}`} />}
             </>) : (<>
             <Row k="Opens at" v={terms ? withUsd(terms.virtualBase) : "-"} title="Market cap at the first trade" />

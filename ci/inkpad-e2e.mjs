@@ -2444,6 +2444,21 @@ async function main() {
         if (!whole) await whyNot(page, since);
         await page.waitForTimeout(1500);
       };
+      /** Halfway through a run the menu's own "Bundler", and "Back" to the page before, would close the desk inside this page, and its wallets would go
+       *  on sending where nobody sees it. The first of either is answered with a word, and the desk stays. `press` starts the run, `way` is done while
+       *  it goes. (Every sending is held up for three seconds, so that there is a halfway. What comes back ends that. And a second press agrees for
+       *  eight seconds: the next check waits for the end of them) */
+      let word0 = 0;
+      const halfway = async (press, way, what) => {
+        await page.waitForTimeout(Math.max(0, word0 + 9_500 - Date.now()));
+        const node = (u) => u.href.startsWith(RPC), slow = async (route) => { if (/eth_sendRawTransaction/.test(route.request().postData() ?? "")) await new Promise((r) => setTimeout(r, 3_000)); await route.fallback().catch(() => {}); };
+        await page.route(node, slow); await press();
+        const on = await page.locator("[data-desk-sending]").waitFor({ state: "attached", timeout: 60_000 }).then(() => true, () => false), did = on ? await page.evaluate(way).catch((e) => String(e?.message ?? e).slice(0, 120)) : "nothing was being sent";
+        const word = await page.getByText("Your transactions are still being sent. Press again to leave.").first().waitFor({ timeout: 8_000 }).then(() => true, () => false);
+        word0 = Date.now(); await page.waitForTimeout(400);
+        check(did === "done" && word && page.url().includes(`token=${token}`) && (await page.locator("[data-desk-open]").count()) === 1, `Bundler: ${what} while wallets are sending is answered with a word first, and the desk stays (${did}${word ? "" : ", no word"}, ${page.url().replace(BASE, "")})`);
+        return () => page.unroute(node, slow);
+      };
       const ws = await unlock();
       check(ws.length === N && ws.every((a) => /^0x[0-9a-fA-F]{40}$/.test(a)) && new Set(ws).size === N, `Bundler: unlocking shows ${N} bundle wallets (${ws.join(", ")})`);
       const signed = (await page.evaluate(() => window.__inkAsked || [])).map((m) => (/^0x[0-9a-f]*$/i.test(m) ? Buffer.from(m.slice(2), "hex").toString("utf8") : m));
@@ -2685,13 +2700,14 @@ async function main() {
       }
       // sell everything
       await desk.getByRole("button", { name: "100%", exact: true }).first().click();
-      await desk.getByRole("button", { name: "Sell", exact: true }).first().click();
-      {
+      const sold = await halfway(async () => {
+        await desk.getByRole("button", { name: "Sell", exact: true }).first().click();
         // (a sale that loses a lot is asked about too, and goes on the next press)
         const sure = desk.getByRole("button", { name: /^Sell anyway/ });
-        if (await sure.waitFor({ timeout: 5_000 }).then(() => true, () => false)) { log(`NOTE Bundler sell: ${(await sure.innerText()).trim()}`); await page.waitForTimeout(900); await sure.click(); }
-      }
-      await landed("sell");
+        await Promise.race([sure.waitFor({ timeout: 60_000 }), page.locator("[data-desk-sending]").waitFor({ state: "attached", timeout: 60_000 })]).catch(() => {});
+        if (await sure.isVisible().catch(() => false)) { log(`NOTE Bundler sell: ${(await sure.innerText()).trim()}`); await page.waitForTimeout(900); await sure.click(); }
+      }, () => { const a = [...document.querySelectorAll("a[href]")].find((x) => x.offsetParent !== null && x.origin === location.origin && x.pathname === location.pathname && !x.search && !x.hash); if (!a) return "no link"; a.click(); return "done"; }, "a tap on the menu's own \"Bundler\"");
+      await landed("sell"); await sold();
       const left = await Promise.all(ws.map((a) => bal(token, a)));
       const afterSell = await Promise.all(ws.map(eth));
       check(left.every((h) => h === 0n), `Bundler sell: no wallet holds any of the token (${left.join(", ")})`);
@@ -2734,9 +2750,11 @@ async function main() {
         await page.waitForTimeout(900); // (the second half of a double tap sends nothing)
         check(says.includes(DEST) && /cannot be undone/.test(says) && (await Promise.all(ws.map(eth))).every((b, k) => b === afterSell[k]), `Bundler sweep: an address that is not the connected wallet's is shown in full first, and nothing moves ("${says}")`);
         await shot(page, "bundler-sweep-there");
-        await desk.getByRole("button", { name: "Sweep there", exact: true }).first().click();
       }
-      await landed("sweep");
+      // (the Bundler's first page lies before the desk of a token when that was picked from its list)
+      await page.evaluate(() => { const at = location.href; history.replaceState(history.state, "", location.pathname); history.pushState(history.state, "", at); });
+      const swept = await halfway(() => desk.getByRole("button", { name: "Sweep there", exact: true }).first().click(), () => { history.back(); return "done"; }, "\"Back\"");
+      await landed("sweep"); await swept();
       const end = await Promise.all(ws.map(eth));
       const got = (await eth(DEST)) - meBeforeSweep;
       const sumBefore = afterSell.reduce((a, b) => a + b, 0n), sumEnd = end.reduce((a, b) => a + b, 0n);

@@ -6,7 +6,7 @@ import { test } from "node:test";
 register(new URL("./ts-esm-hook.mjs", import.meta.url));
 // (no node answers here: what can be told without one is told)
 globalThis.fetch = async () => { throw new Error("no line"); };
-const { inkDoubts, inkWithout } = await import("../lib/inkpad/receivers.ts"), { inkOpeningDoubt } = await import("../lib/inkpad/opening.ts"), { HOUSES, UNISWAP } = await import("../lib/inkpad/swap/houses.ts");
+const { inkDoubts, inkWithout } = await import("../lib/inkpad/receivers.ts"), { inkOpeningDoubt, inkShareWords } = await import("../lib/inkpad/opening.ts"), { HOUSES, UNISWAP } = await import("../lib/inkpad/swap/houses.ts");
 const W = (n) => `0x5eed${n.toString(16).padStart(36, "0")}`, TOKEN = { address: "0x17057D3237Fb4848aF4b5822300b90eb253f7beF", symbol: "INKLAUNCH" };
 const rows = (...of) => of.map((wallet, i) => ({ wallet, amount: 1n, line: i + 1 }));
 
@@ -31,4 +31,5 @@ test("an opening in the coin that was meant in dollars, and a first buy that get
   assert.equal(o({ cap: 5_000, usd: 1_528, buy: 0.1, share: 0.0019 }), "The opening buy of 0.1 ETH gets about 0.002% of the supply: the market cap is far too high for it.");
   assert.equal(o({ usd: 1_528, buy: 0.0001, share: 0.003 }), "", "a buy that is small itself"); assert.equal(o({ usd: 1_528, buy: 0.1, share: 2 }), "");
   assert.match(o({ cap: 5_000, buy: 0.1, share: 0.0019 }), /not in dollars\. The opening buy of 0\.1 ETH gets about 0\.002%/);
+  assert.deepEqual([0, 0.0019, 0.01, 0.1, 9.994, 12.34].map(inkShareWords), ["About 0.00%", "Less than 0.01%", "About 0.01%", "About 0.10%", "About 9.99%", "About 12.3%"]);
 });

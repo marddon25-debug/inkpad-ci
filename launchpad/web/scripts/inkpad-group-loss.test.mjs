@@ -57,6 +57,13 @@ test("a group's buy that would lose half or more of the money is not sent, howev
   await pause(900); await tap(h, "Buy anyway"); assert.match(toasts.at(-1), /^5 landed$/); assert.equal(sent(C), 5);
 });
 
+test("a desk that is closed while its buy is still being worked out sends nothing; one that stays open sends it", async () => {
+  const { C, h } = await bundle(5, { price: 2e-9 });
+  await amount(h, "0.01"); await tap(h, "Buy"); assert.match(group(h), /Checkers such as Codex/); await pause(900); assert.equal(C.log.length, 0);
+  await press(h, "Buy anyway", 0); WORLD.leave(h); await skip(60_000, 3_000); assert.equal(C.log.length, 0, "a wallet signed after the desk was gone");
+  const two = await bundle(5, { price: 2e-9 }); await amount(two.h, "0.01"); await tap(two.h, "Buy"); await pause(900); await press(two.h, "Buy anyway", 0); await skip(60_000, 3_000); assert.equal(sent(two.C), 5);
+});
+
 test("a group's buy that loses a lot: what it loses stands there, and it goes on the next press, not on a double tap", async () => {
   const { C, h, ws } = await bundle(5, { price: 2e-9 });
   await amount(h, "0.2"); await tap(h, "Buy"); // (1 ETH into 2)

@@ -83,6 +83,32 @@ test("the Bundler is opened as a document of its own, and left as one", async ()
   delete L.pathname; delete L.assign; delete document.querySelector;
 });
 
+test("while wallets still send, the menu's own \"Bundler\" and \"Back\" take the desk away on the second press only, and cut it off then", async () => {
+  const WAIT = "Your transactions are still being sent. Press again to leave.", SITE = "https://inklauncher.fun", at = "/launchpad/ink/bundle", L = window.location, was = { ...L }, did = [];
+  const go = (search) => { L.pathname = at; L.search = search; L.href = `${SITE}${at}${search}`; }, A = (search) => ({ tagName: "A", origin: SITE, pathname: at, search, href: `${SITE}${at}${search}`, target: "", hasAttribute: () => false, closest(s) { return s === "a[href]" ? this : null; } });
+  let going = null; const send = () => (going = { removeAttribute() { did.push("cut"); going = null; } }); document.querySelector = (s) => (s === "[data-desk-sending]" ? going : null);
+  L.assign = (to) => did.push(`to ${to}`); L.reload = () => did.push("reload"); const state = { __NA: true, n: 7 }, H = globalThis.window.history; globalThis.window.history = { state, pushState: (s, _, to) => { did.push(`push ${to}`); assert.equal(s, state, "the desk's own place in the history"); L.href = to; L.search = new URL(to).search; } };
+  const later = Date.now, clock = (ms) => { Date.now = () => later() + ms; }; toasts.length = 0; go(`?token=${TOKEN}`);
+  const h = await draw("components/inkpad/InkKeyGuard.tsx", "InkKeyGuard"), page = { tagName: "BUTTON", closest: () => null };
+  /** the browser has gone back already when the page hears of it */
+  const back = (to) => { const e = new Event("popstate"); let heard = false; const hear = () => { heard = true; }; window.addEventListener("popstate", hear); go(to); window.dispatchEvent(e); window.removeEventListener("popstate", hear); return heard; };
+  try {
+    // nothing is being sent: the page's own business
+    happen("click", page); assert.ok(!happen("click", A("")).refused); assert.ok(back(""), "Next hears of it"); assert.deepEqual([did, toasts], [[], []]);
+    // the menu's "Bundler"
+    go(`?token=${TOKEN}`); send(); happen("click", page);
+    assert.ok(!happen("click", A(`?token=${TOKEN}`)).refused, "a link to the very desk that is open closes nothing");
+    assert.deepEqual(happen("click", A("")), { stopped: true, refused: true }); assert.deepEqual(did, []); assert.deepEqual(toasts.splice(0), [WAIT]);
+    assert.ok(happen("click", A("")).refused); assert.deepEqual(did.splice(0), ["cut", `to ${SITE}${at}`]);
+    // "Back": the desk stays, and its address is back; a second one a moment later leaves
+    clock(60_000); send(); happen("click", page); assert.ok(!back(""), "nobody else hears of it: the desk is not taken away"); assert.deepEqual(did.splice(0), [`push ${SITE}${at}?token=${TOKEN}`]); assert.equal(L.search, `?token=${TOKEN}`); assert.deepEqual(toasts.splice(0), [WAIT]);
+    assert.ok(!back("")); assert.deepEqual(did.splice(0), ["cut", "reload"]); assert.deepEqual(toasts, []);
+    // a jump inside the page ("Skip to content") is no leaving; and with the page the guard goes
+    clock(120_000); go(`?token=${TOKEN}`); send(); happen("click", page); assert.ok(back(`?token=${TOKEN}`)); assert.deepEqual([did, toasts], [[], []]);
+    leave(h); assert.ok(back("")); assert.deepEqual([did, toasts], [[], []]);
+  } finally { Date.now = later; delete document.querySelector; if (H === undefined) delete globalThis.window.history; else globalThis.window.history = H; for (const k of Object.keys(L)) if (!(k in was)) delete L[k]; Object.assign(L, was); }
+});
+
 // ── The Bundler ─────────────────────────────────────────────────────────────────────────────────────────────────────
 async function forget() { (await app("lib/client/bundleDerive.ts")).clearBundleSeed(); (await app("lib/inkpad/bundleSeed.ts")).forgetInkSeeds(); (await app("lib/inkpad/ownWallets.ts")).forgetOwnWallets(); }
 const free = (h, ms = 60_000) => until(() => button(h, "Refresh") && !button(h, "Refresh").props.disabled, () => `the desk is free again: ${text(h).slice(0, 900)}`, ms);

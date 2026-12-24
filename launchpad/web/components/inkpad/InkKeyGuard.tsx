@@ -2,7 +2,8 @@
 // On every page of INK Launcher, for the wallets' keys:
 //   - a private key or a recovery phrase that lands in any field but the Bundler's import box does not stay there. A search asks
 //     the server while one types, a launch writes its text on the chain for good, and some fields are kept in the browser;
-//   - the Bundler is opened and left as a document of its own (lib/inkpad/ownPage.ts).
+//   - the Bundler is opened and left as a document of its own (lib/inkpad/ownPage.ts), and while its wallets still send, neither a
+//     link nor "Back" takes its desk away on the first press.
 // Tested in scripts/inkpad-secrets.test.mjs.
 import { useLayoutEffect } from "react";
 import { useToast } from "@/components/Toast";
@@ -26,7 +27,7 @@ export function InkKeyGuard() {
   const toast = useToast();
   // (before the page hands on what was typed into it while it loaded: InkTouch)
   useLayoutEffect(() => {
-    let sure = 0, half: { el: Field; was: string } | null = null;
+    let sure = 0, half: { el: Field; was: string } | null = null, here = { href: "", state: null as unknown };
     const say = (t: string) => toast({ kind: "info", text: t }); // (not an error: those are reported)
     const brought = (e: Event) => {
       const t = ((e as ClipboardEvent).clipboardData ?? (e as DragEvent).dataTransfer)?.getData("text/plain") ?? "";
@@ -50,23 +51,38 @@ export function InkKeyGuard() {
       if (!el || box(e) || (was === undefined && !inkHasKey(el.value))) return;
       write(el, was ?? inkWithoutKeys(el.value)); say(KEY);
     };
+    /** Leaving cuts off what is being sent: only on a second press. */
+    const sending = () => document.querySelector("[data-desk-sending]");
+    const agreed = (): boolean => { if (Date.now() <= sure) return true; sure = Date.now() + 8_000; say(SENDING); return false; };
     const link = (e: MouseEvent) => {
+      const L = window.location; here = { href: L.href, state: window.history?.state }; // (whatever is sent began with a press on this page)
       const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
       if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if (a.origin !== window.location.origin || (a.target && a.target !== "_self") || a.hasAttribute("download") || !inkWhole(window.location.pathname, a.pathname)) return;
+      if (a.origin !== L.origin || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      // (the menu's "Bundler" over the desk of a token stays in this document: the desk would be gone, and go on sending where nobody sees it)
+      const going = sending(), closes = !!going && a.pathname === L.pathname && a.search !== L.search;
+      if (!closes && !inkWhole(L.pathname, a.pathname)) return;
       e.preventDefault();
-      // (leaving cuts off what is being sent: only on a second press)
-      const going = document.querySelector("[data-desk-sending]");
-      if (going && Date.now() > sure) { sure = Date.now() + 8_000; e.stopImmediatePropagation(); say(SENDING); return; }
+      if (going && !agreed()) { e.stopImmediatePropagation(); return; }
       going?.removeAttribute("data-desk-sending"); // (asked and answered: the browser does not ask once more)
-      window.location.assign(a.href);
+      L.assign(a.href);
+    };
+    // "Back" from the desk of a token to the Bundler's first page does the same. The address has changed by the time it is heard of
+    const back = (e: Event) => {
+      const L = window.location, going = sending(), was = here.href ? new URL(here.href) : null;
+      if (!going || !was || (was.pathname === L.pathname && was.search === L.search)) return; // (a jump inside the page)
+      e.stopImmediatePropagation();
+      if (!agreed()) { window.history.pushState(here.state, "", here.href); return; }
+      going.removeAttribute("data-desk-sending"); L.reload();
     };
     document.addEventListener("paste", brought, FIRST);
     document.addEventListener("drop", brought, FIRST);
     document.addEventListener("beforeinput", coming, FIRST);
     document.addEventListener("input", typed, FIRST);
     document.addEventListener("click", link, FIRST);
+    window.addEventListener("popstate", back, FIRST);
     return () => {
+      window.removeEventListener("popstate", back, FIRST);
       document.removeEventListener("paste", brought, FIRST);
       document.removeEventListener("drop", brought, FIRST);
       document.removeEventListener("beforeinput", coming, FIRST);

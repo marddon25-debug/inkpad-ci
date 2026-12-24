@@ -388,7 +388,8 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
   /** (`only`) Funding whose end this page has not seen is looked for, and its rows say what became of it. Whatever is run next
    *  has the rows for itself. */
   const runs = useRef(0);
-  useEffect(() => () => { runs.current++; }, []);
+  // (`only`: a desk that is closed while a trade is still being worked out does not send it any more)
+  useEffect(() => () => { runs.current++; if (only) listNow.current = "closed"; }, [only]);
   const fundLeft = async (list: BundleWallet[]) => {
     const n = runs.current, live = () => runs.current === n && listNow.current === skey;
     if (!evmOwner) return;
@@ -648,6 +649,7 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
       } else if (what === "sweep") {
         if (!sweepTo || !ad.detect(sweepTo)) { toast({ kind: "err", text: `Enter a ${ad.label} address to sweep to.` }); return; }
         const why = await noSweep();
+        if (only && listNow.current !== at) return;
         if (why) { toast({ kind: "err", text: why }); return; }
         res = await ad.sweep({ token: token.token, to: sweepTo, wallets: picked, onLeg });
       } else {

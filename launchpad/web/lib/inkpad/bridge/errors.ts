@@ -25,6 +25,8 @@ const PLAIN: readonly (readonly [RegExp, string])[] = [
   [/connector (not connected|not found|"[^"]*" unavailable)|connect a wallet first|not been authorized by the user/i, "Your wallet is not connected any more. Nothing was sent."],
   [/already pending|resource not available/i, "Your wallet has another question open. Answer that one first."],
   [/attempting to switch chain/i, "Your wallet did not change its network. Nothing was sent."],
+  // (only an approval is waited for here, three minutes long: a busy network can take more)
+  [/timed out while waiting for transaction/i, "Your approval is still on its way. Press again when it has arrived."],
   [/total cost .*exceeds the balance|insufficient (funds|balance)|out ?of ?funds/i, "Not enough in your wallet, gas included. Nothing was sent."],
 ];
 /** One short line of it for the page. */
