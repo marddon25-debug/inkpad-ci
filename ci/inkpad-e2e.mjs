@@ -2395,7 +2395,9 @@ async function main() {
       const open = (await desk.innerText()).replace(/\s+/g, " ");
       log(`NOTE Bundler: the desk after unlocking: ${open.slice(0, 1500)}`);
       check(/leaves about 0\.000002 ETH in each wallet/.test(open), "Bundler: the desk says what a sweep leaves behind");
-      check(/Bundle fee 1% on buys and sells, no fee to fund wallets/.test(open) && !/0\.5%|\b3%/.test(open), "Bundler: the desk states its 1% bundle fee on buys and sells and no funding fee");
+      // (what it says of a fee, wherever it does; the token's own figures beside it have percentages of their own)
+      const fees = open.match(/\bfee \d[\d.]*%[^.]*/gi) ?? [];
+      check(fees.length === 1 && /^fee 1% on buys and sells, no fee to fund wallets$/i.test(fees[0]), `Bundler: the desk states its 1% bundle fee on buys and sells and no funding fee (${fees.join(" | ") || "nothing"})`);
       check(!/Auto orders|stop-loss|take-profit/i.test(open), "Bundler: no auto-orders panel on the desk");
       await brandCheck(page, "Bundler unlocked");
       await shot(page, "bundler-unlocked");
@@ -2637,7 +2639,7 @@ async function main() {
         check(sellFee > 0n && share > 0.008 && share < 0.012, `Bundler sell: the fee wallet received 1% of what the sales returned (${formatEther(sellFee)} ETH, ${(share * 100).toFixed(2)}% of ${formatEther(sellFee + back)} ETH)`);
         // and the desk's own sums: nothing is held, and the gain is what came back less what was paid
         const s = await waitFor(async () => { const x = await sums(); return x && x.worth === 0 && x.got > 0 && x.gain !== null ? x : null; }, 60_000, "the desk's sums after the sale").catch(sums);
-        check(!!s && s.worth === 0 && s.gain !== null && Math.abs(s.gain - (s.got - s.paid)) < 0.0005 && Math.abs(s.got - Number(formatEther(back))) < 0.002, `Bundler sell: the desk's gain is what came back less what was paid, and the chain says the same (${s?.said ?? "no sums"}; ${formatEther(back)} ETH came back)`);
+        check(!!s && s.worth === 0 && s.gain !== null && Math.abs(s.gain - (s.got - s.paid)) < 0.0005 && Math.abs(s.got - 99 * Number(formatEther(sellFee))) < 0.0003 && s.got > Number(formatEther(back)), `Bundler sell: the desk's gain is what the sales paid less what was paid, and the chain says the same (${s?.said ?? "no sums"}; by the 1% that the fee wallet got the sales paid ${(99 * Number(formatEther(sellFee))).toFixed(5)} ETH, and ${formatEther(back)} of it is left after the wallets' network fees)`);
       }
 
       // sweep back to the paying wallet

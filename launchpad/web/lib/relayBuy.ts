@@ -115,7 +115,7 @@ export const RELAY_ORIGINS: readonly RelayOrigin[] = [
   evmUsdc(2020, "Ronin", "0x0B7007c13325C48911F73A2daD5FA5dCBf808aDc"),
   evmUsdc(747, "Flow", "0xF1815bd50389c46847f0Bda824eC8da914045D14"),
   evmUsdc(4217, "Tempo", "0x20C000000000000000000000b9537d11c60E8b50"),
-  { chainId: 1088, chain: "Metis", vm: "evm", currency: "0x420000000000000000000000000000000000000a", symbol: "WETH", decimals: 18 },
+  { chainId: 1088, chain: "Metis", vm: "evm", currency: "0x420000000000000000000000000000000000000a", symbol: "ETH", decimals: 18 },
   evmNative(5031, "Somnia", "SOMI"),
   // ── Solana (SVM) ──
   { chainId: RELAY_SOLANA, chain: "Solana", vm: "svm", currency: SOL_NATIVE, symbol: "SOL", decimals: 9 },
@@ -179,6 +179,8 @@ export interface BuyPlan {
    *  null for NO fee: always null on the curve (the pad's own curve takes the protocol fee
    *  in-contract), and null when the fee wallet could not be read (fail closed). */
   feeTo?: Address | null;
+  /** The fee goes out as the chain's own coin, before the rest is wrapped (INK Launcher: nobody is paid in a wrapped coin). */
+  feeNative?: boolean;
   /** Native coin handed to the recipient beside the tokens: a buyer who has none there could not sell again. */
   gas?: bigint;
 }
@@ -196,6 +198,7 @@ export interface RelayTx { to: string; value: string; data: Hex }
  * paid to `msg.sender` would land with Relay.
  *   curve  -> bundler.bundleBuyCurveMin{value}([user]) (needs native quote: the bundler wraps)
  *   router -> [wrap] + [fee transfer] + approve(router) + router.buy(…, to = user)
+ *             (`feeNative`: the fee as the chain's own coin, then the wrap of the rest)
  *   pair   -> [wrap] + [fee transfer] + approve(v2Router) + swap…SupportingFeeOnTransferTokens(…, to = user)
  * The app fee (relayAppFee) is paid IN the same fill, before the buy, out of the delivered amount:
  * the venue is approved for and trades `amountIn - fee`, and `minOut` (priced by the browser on
@@ -221,8 +224,10 @@ export function encodeBuyTxs(p: BuyPlan): { txs: RelayTx[]; destCurrency: string
   const net = p.amountIn - fee;
   if (net <= 0n) throw new Error("amount too small to cover the app fee");
   const txs: RelayTx[] = [];
-  if (p.quoteIsWrappedNative) txs.push({ to: getAddress(p.quote), value: p.amountIn.toString(), data: enc("deposit", []) });
-  if (fee > 0n) txs.push({ to: getAddress(p.quote), value: "0", data: enc("transfer", [getAddress(p.feeTo!), fee]) });
+  const plain = fee > 0n && !!p.feeNative && p.quoteIsWrappedNative;
+  if (plain) txs.push({ to: getAddress(p.feeTo!), value: fee.toString(), data: "0x" });
+  if (p.quoteIsWrappedNative) txs.push({ to: getAddress(p.quote), value: (plain ? net : p.amountIn).toString(), data: enc("deposit", []) });
+  if (fee > 0n && !plain) txs.push({ to: getAddress(p.quote), value: "0", data: enc("transfer", [getAddress(p.feeTo!), fee]) });
   txs.push({ to: getAddress(p.quote), value: "0", data: enc("approve", [getAddress(p.target), net]) });
   txs.push({
     to: getAddress(p.target),

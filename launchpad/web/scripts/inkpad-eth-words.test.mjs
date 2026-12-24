@@ -20,7 +20,6 @@ const UNSEEN = {
   "lib/chains.ts": ["WETH", "wrap.testnet", "wrap.near"],
   "lib/server/prices.ts": ["WETH"], // (whose price is Ethereum's)
   "lib/client/launchGuard.ts": ["WETH"], // (the name of a function of a router)
-  "lib/relayBuy.ts": ["WETH"], // (Metis' coin: INK_ORIGINS has ETH and USDC alone)
   // for the console of the browser, and why an answer of a bridge is not used
   "lib/client/bundle/evmAdapter.ts": ["[bundle] unwrap failed:", "wrapping"], // ("wrapping": the other networks. Ink has "getting ready")
   "lib/inkpad/bridge/across.ts": ["arrives unwrapped", "not all of it is unwrapped"],

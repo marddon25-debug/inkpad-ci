@@ -132,9 +132,9 @@ async function planBuy(cfg: LaunchpadChain, token: Address, amountIn: bigint, mi
   if (st.gradV2 === true) {
     const v2 = (cfg.contracts.v2Router ?? "") as string;
     if (!isAddress(v2)) throw notRelayable("No v2 router is configured for this graduated pair.");
-    return { ...base, venue: "pair", target: getAddress(v2), feeTo };
+    return { ...base, venue: "pair", target: getAddress(v2), feeTo, feeNative: INKPAD_SITE };
   }
-  return { ...base, venue: "router", target: getAddress(found.wiring.router), feeTo };
+  return { ...base, venue: "router", target: getAddress(found.wiring.router), feeTo, feeNative: INKPAD_SITE };
 }
 
 /**
@@ -178,9 +178,9 @@ export async function planRelayBuy(chainKey: string, token: string, amountIn: bi
   return { ...plan, ...encodeBuyTxs(plan) };
 }
 
-/** The contracts a planned buy may call on its chain: the venue, and the quote token (wrap/approve/fee transfer). */
+/** The contracts a planned buy may call on its chain: the venue, and the quote token (wrap/approve/fee transfer); INK Launcher's fee goes to its wallet as plain ETH. */
 function destinationAllowed(p: BuyPlan): Set<string> {
-  return new Set([p.target, p.quote, ...(p.gas ? [p.recipient] : [])].map((a) => a.toLowerCase()));
+  return new Set([p.target, p.quote, ...(p.gas ? [p.recipient] : []), ...(p.feeNative && p.feeTo ? [p.feeTo] : [])].map((a) => a.toLowerCase()));
 }
 
 // ── Relay HTTP ───────────────────────────────────────────────────────────────────────────

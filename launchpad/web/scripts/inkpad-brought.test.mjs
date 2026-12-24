@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 register(new URL("./ts-esm-hook.mjs", import.meta.url));
 const { ended, KEEP_MS, LATE_MS, nextLook, paidFor, paidLine, paidList } = await import("../lib/inkpad/brought.ts");
-const { checkDestinationCalls, encodeBuyTxs, GAS_TOPUP, NATIVE_EVM } = await import("../lib/relayBuy.ts");
+const { checkDestinationCalls, encodeBuyTxs, GAS_TOPUP, NATIVE_EVM, RELAY_ORIGINS } = await import("../lib/relayBuy.ts");
 
 const NOW = 1_800_000_000_000, T = "0x27a9165A216545191aE86cAaA7eB2fD9E51A3CA4", WHO = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
 const paid = (o = {}) => ({ request: "0x" + "ab".repeat(32), hash: "0x" + "cd".repeat(32), chain: "Base", chainId: 8453, coin: "ETH", token: T, symbol: "launcher", who: WHO, at: NOW, ...o });
@@ -47,4 +47,21 @@ test("a buyer with no ETH on Ink gets a little along with the tokens, paid on to
     checkDestinationCalls({ calls: along.txs.map(orderCall) }, along.txs);
     assert.throws(() => checkDestinationCalls({ calls: along.txs.map((t, i) => orderCall(i === along.txs.length - 1 ? { ...t, to: T } : t)) }, along.txs), /destination call/);
   }
+});
+
+test("the site's fee of such a purchase goes out as ETH before the rest is wrapped: nobody is paid in ETH's token form", () => {
+  const gas = GAS_TOPUP[57073], p = plan("router", gas), [before, now] = [encodeBuyTxs(p), encodeBuyTxs({ ...p, feeNative: true })], fee = 3n * 10n ** 13n;
+  assert.deepEqual([now.amount, now.destCurrency], [before.amount, NATIVE_EVM], "it costs the buyer the same");
+  assert.deepEqual(now.txs.map((t) => [t.to, BigInt(t.value)]), [[p.feeTo, fee], [p.quote, p.amountIn - fee], [p.quote, 0n], [p.target, 0n], [WHO, gas]]);
+  assert.equal(now.txs[0].data, "0x");
+  assert.equal(now.txs.reduce((n, t) => n + BigInt(t.value), 0n), now.amount, "what is delivered is what the calls spend");
+  assert.deepEqual(now.txs.slice(2), before.txs.slice(-3), "allowance, buy and the ETH that comes along are the same calls");
+  assert.equal(now.txs.some((t) => t.data.startsWith("0xa9059cbb")), false, "no transfer of a token to anybody");
+  // on a curve the pad takes its own part, and without a wallet for the fee there is none
+  assert.deepEqual(encodeBuyTxs({ ...plan("curve", gas), feeNative: true }), encodeBuyTxs(plan("curve", gas)));
+  assert.deepEqual(encodeBuyTxs({ ...p, feeTo: null, feeNative: true }), encodeBuyTxs({ ...p, feeTo: null }));
+});
+
+test("ETH on another network is called ETH in the list of what can be paid with", () => {
+  assert.deepEqual(RELAY_ORIGINS.filter((o) => /^w/i.test(o.symbol)).map((o) => `${o.symbol} on ${o.chain}`), []);
 });
