@@ -251,8 +251,10 @@ test("tokens that trade in a copy of Uniswap's manager, or were asleep when the 
   const s = await server(); await s.inkMarket();
   const l = await until(async () => { await settled(); await skip(30_000); const r = await s.inkMarket(); return [squid, slept, later].every((t) => row(r, t)) ? r : null; }, async () => "missing", 400_000).catch(async () => s.inkMarket());
   assert.ok(row(l, squid), "the one in the copy"); assert.ok(row(l, slept), "the one that was empty when the site was built"); assert.ok(row(l, later), "the one that nobody traded on its second day");
-  const { markets } = await s.inkTokenMarket(squid);
+  const { markets, ways } = await s.inkTokenMarket(squid);
   assert.deepEqual(markets.map((m) => [m.kind, m.at]), [["v4", COPY]], "where its trades are written down");
+  // (that copy is Calamari, which has a router of its own: lib/inkpad/swap/houses.ts)
+  assert.deepEqual(ways, [{ via: "uni", token: squid, hops: [{ v: 4, key: { currency0: ETH, currency1: squid, fee: 3_000, tickSpacing: 60, hooks: addr(0xabc) } }], house: "calamari", after: true }], "and how it is bought and sold");
 });
 
 test("the trades of a token on Velodrome are read: its page is told where they are written down", async () => {

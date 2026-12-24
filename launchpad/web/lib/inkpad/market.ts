@@ -3,10 +3,11 @@
 //
 // Pure. Tested in scripts/inkpad-market.test.mjs. The pools and their state are read in lib/inkpad/server/market.ts.
 import { keccak256, type Address } from "viem";
+import { houseAt, type House } from "./swap/houses";
 import { ETH, WETH, type Hop, type Route } from "./swap/route";
 import type { Market } from "./swap/rows";
 import { POOL_MANAGER } from "./swap/sim";
-import { TO_COIN, USDC, wayThrough, wayToCoin, type Pool } from "./swap/ways";
+import { houseOf, TO_COIN, USDC, wayBy, wayThrough, wayToCoin, type Pool } from "./swap/ways";
 
 export type PoolKind = "v4" | "v3" | "v2" | "solid" | "slip";
 /** A pool as the catalogue has it. Addresses in small letters; ETH itself is ETH. */
@@ -40,7 +41,10 @@ export function idOf(p: PoolRow): string {
 /** As the trade engine wants it; null when none of its routers serves this pool. */
 export function usable(p: PoolRow): Pool | null {
   const a = p.a as Address, b = p.b as Address;
-  if (p.kind === "v4") return p.maker === MANAGER ? { v: 4, key: { currency0: a, currency1: b, fee: p.fee, tickSpacing: p.spacing, hooks: p.hooks as Address } } : null;
+  if (p.kind === "v4") {
+    const house = p.maker === MANAGER ? undefined : houseAt(p.maker);
+    return p.maker === MANAGER || house ? { v: 4, key: { currency0: a, currency1: b, fee: p.fee, tickSpacing: p.spacing, hooks: p.hooks as Address }, ...(house ? { house } : {}) } : null;
+  }
   if (p.kind === "v3") return p.maker === V3_FACTORY ? { v: 3, pool: p.at as Address, a, b, fee: p.fee } : null;
   return p.kind === "v2" ? { v: 2, pair: p.at as Address, a, b, factory: p.maker as Address } : null;
 }
@@ -119,15 +123,16 @@ export function priceBy(token: string, worth: ReadonlyMap<string, Worth>, state:
   return c === null ? null : r * c;
 }
 
-/** From ETH to a coin that tokens are paired with: the known ways first, else through the pool that prices it. */
-export function hopsTo(coin: string, worth: ReadonlyMap<string, Worth>, left = 2): readonly Hop[] | null {
+/** From ETH to a coin that tokens are paired with: the known ways first (Uniswap's), else through the pool that prices it. Every
+ *  pool of it is of the one `house`: a router goes through no other. */
+export function hopsTo(coin: string, worth: ReadonlyMap<string, Worth>, left = 2, house?: House): readonly Hop[] | null {
   if (isEth(coin)) return [];
-  const known = wayToCoin(coin as Address);
+  const known = house ? null : wayToCoin(coin as Address);
   if (known && known.via === "uni") return known.hops;
   const p = worth.get(coin)?.pool, use = p && usable(p);
-  if (!p || !use || use.v === 2 || left <= 0) return null;
-  const before = hopsTo(otherOf(p, coin), worth, left - 1);
-  return before && !before.some((h) => coinsIn(h).includes(coin)) ? [...before, use] : null;
+  if (!p || !use || use.v === 2 || left <= 0 || houseOf(use) !== house) return null;
+  const before = hopsTo(otherOf(p, coin), worth, left - 1, house);
+  return before && !before.some((h) => coinsIn(h).includes(coin)) ? [...before, use.v === 4 ? { v: 4, key: use.key } : use] : null;
 }
 const coinsIn = (h: Hop): string[] => (h.v === 4 ? [h.key.currency0, h.key.currency1] : [h.a, h.b]).map((c) => c.toLowerCase());
 
@@ -143,7 +148,7 @@ export function waysTo(token: string, pools: readonly PoolRow[], state: (p: Pool
     const depth = deepOf(p, s, c, worth, decimals);
     if (!(depth > 0)) continue;
     let way = wayThrough(t as Address, use);
-    if (!way && use.v !== 2) { const lead = hopsTo(c, worth); if (lead?.length && !lead.some((h) => coinsIn(h).includes(t))) way = { via: "uni", token: t as Address, hops: [...lead, use] }; }
+    if (!way && use.v !== 2) { const lead = hopsTo(c, worth, 2, houseOf(use)); if (lead?.length && !lead.some((h) => coinsIn(h).includes(t))) way = wayBy(t as Address, lead, use); }
     // (a coin that is itself one of the steps: its own way is known, and no pool of it says it better)
     if (way && !coin) out.push({ way, pool: p, depth });
   }

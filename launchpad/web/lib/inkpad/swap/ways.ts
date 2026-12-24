@@ -2,6 +2,7 @@
 // buys AND sells is played through on the chain afterwards (lib/inkpad/server/market.ts), never taken from its price.
 // Pure. Tested in scripts/inkpad-swap.test.mjs.
 import type { Address } from "viem";
+import type { House } from "./houses";
 import { across, coinsOf, ETH, WETH, type Hop, type Route } from "./route";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -23,7 +24,15 @@ export const V2_ROUTERS: readonly { factory: Address; router: Address; name: str
 ];
 
 /** A pool as the token list keeps it. */
-export type Pool = { v: 4; key: Extract<Hop, { v: 4 }>["key"] } | { v: 3; pool: Address; a: Address; b: Address; fee: number } | { v: 2; pair: Address; a: Address; b: Address; factory: Address };
+export type Pool = { v: 4; key: Extract<Hop, { v: 4 }>["key"]; /** not one of Uniswap's own */ house?: House } | { v: 3; pool: Address; a: Address; b: Address; fee: number } | { v: 2; pair: Address; a: Address; b: Address; factory: Address };
+
+export const houseOf = (p: Pool): House | undefined => (p.v === 4 ? p.house : undefined);
+/** A way through these pools of one house, this one last. (In another house than Uniswap a sale pays after the swap: every token
+ *  of the 12 tried there took it, and 9 of them take nothing else.) */
+export const wayBy = (token: Address, lead: readonly Hop[], p: Exclude<Pool, { v: 2 }>): Route => {
+  const house = houseOf(p);
+  return { via: "uni", token, hops: [...lead, p.v === 4 ? { v: 4, key: p.key } : p], ...(house ? { house, after: true } : {}) };
+};
 
 /** The way through this pool, or null when no way from ETH reaches its other coin. */
 export function wayThrough(token: Address, p: Pool): Route | null {
@@ -33,11 +42,12 @@ export function wayThrough(token: Address, p: Pool): Route | null {
   }
   if (!coinsOf(p).some((c) => same(c, token))) return null;
   const other = across(p, token);
-  if (same(other, ETH) || same(other, WETH)) return { via: "uni", token, hops: [p] };
-  const lead = TO_COIN.find((c) => same(c.coin, other));
+  if (same(other, ETH) || same(other, WETH)) return wayBy(token, [], p);
+  // (the known ways to the other coins are Uniswap's, and no router goes through two houses)
+  const lead = houseOf(p) ? undefined : TO_COIN.find((c) => same(c.coin, other));
   // (a way that would use the very same pool twice is none: the token is one of the coins on the way)
   if (!lead || lead.hops.some((h) => coinsOf(h).some((c) => same(c, token)))) return null;
-  return { via: "uni", token, hops: [...lead.hops, p] };
+  return wayBy(token, lead.hops, p);
 }
 /** The way to one of those coins itself. */
 export const wayToCoin = (coin: Address): Route | null => { const c = TO_COIN.find((x) => same(x.coin, coin)); return c ? { via: "uni", token: c.coin, hops: c.hops } : null; };

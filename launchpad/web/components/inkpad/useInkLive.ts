@@ -11,6 +11,7 @@ import { askAt, firstNode } from "@/lib/inkpad/swap/ask";
 import { readBack } from "@/lib/inkpad/swap/history";
 import type { Route } from "@/lib/inkpad/swap/route";
 import { askFor, rowsIn, type Log, type Market, type Row } from "@/lib/inkpad/swap/rows";
+import { HOUSES } from "@/lib/inkpad/swap/houses";
 import { UNI_ROUTER } from "@/lib/inkpad/oneStep";
 import { inkChain } from "./inkChain";
 
@@ -23,7 +24,7 @@ interface Receipt { status: string; from: string; logs: Log[] }
 /** The contracts that only pass tokens on, so that a trade is written to the wallet behind them. */
 export function ours(): Set<string> {
   const c = inkChain()?.contracts as Record<string, unknown> | undefined;
-  return new Set([UNI_ROUTER, ...Object.values(c ?? {}).filter((a): a is string => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a))].map((a) => a.toLowerCase()));
+  return new Set([UNI_ROUTER, ...Object.values(HOUSES).map((h) => h.router), ...Object.values(c ?? {}).filter((a): a is string => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a))].map((a) => a.toLowerCase()));
 }
 
 interface Seen { of: string | null; rows: readonly Row[]; begins: number }
