@@ -541,6 +541,12 @@ test("the ETH for a sale's network fee, from Base, while Relay is busy: it is wa
   S.tired = true; gas(h).props.onClick(); await until(() => words(gas(h)) === "Relay is busy. Asking again…", () => words(gas(h)), 20_000); S.tired = false; await until(() => S.payments(), "the payment", 30_000); assert.equal(S.payments(), 1); assert.equal(heard(h), "");
 });
 
+test("the ETH for a sale's network fee, when bringing it over costs more than it is worth: nothing is sent, and it says what it would cost", async () => {
+  const S = await onBase(), gas = (h) => all(h).find((e) => e.props?.["data-ink-bring-gas"] !== undefined), h = await draw("components/inkpad/InkGetEth.tsx", "InkNeedGas", { from: S.from, who: ME, onArrived: () => {} });
+  S.fee = 1.4; gas(h).props.onClick(); await until(() => heard(h), "a word", 20_000); assert.equal(heard(h), "Bringing 0.0003 ETH from Base would cost about $1.40 just now, so nothing was sent. The bridge has other networks."); assert.equal(S.payments(), 0);
+  await until(() => !gas(h).props.disabled, "the button again", 20_000); S.fee = 0.2; gas(h).props.onClick(); await until(() => S.payments(), "the payment", 30_000); assert.equal(S.payments(), 1);
+});
+
 const closed = () => new Error("The connection to the wallet was closed."), paidWords = (h) => words(all(h).find((e) => e.props?.["data-ink-paid"] !== undefined));
 
 test("the wallet pays on Base and answers with an error: the payment is looked for and found, and until then no second one is offered", async () => {

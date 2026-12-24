@@ -4,6 +4,7 @@
 // inkpad-launchfix-world.mjs, whose pool is moved by every trade.
 import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, test } from "node:test";
+import { parseAbi } from "viem";
 import * as WORLD from "./inkpad-launchfix-world.mjs";
 const { all, app, at, button, calm, draw, E, end, leaveAll, makeInk, ME, pause, press, say, skip, text, toasts, TOKEN, type, until } = WORLD;
 
@@ -14,15 +15,29 @@ const BILLION = 10n ** 27n, low = (a) => String(a).toLowerCase();
 const free = (h, ms = 120_000) => until(() => button(h, "Refresh") && !button(h, "Refresh").props.disabled, () => `the desk is free again: ${text(h).slice(0, 900)}`, ms);
 const listOf = (h) => all(at(h, "data-desk-wallets")).filter((e) => e.type === "a").map((e) => e.props.href.split("/").at(-1));
 const results = (h) => all(h).filter((e) => e.props?.["data-leg"] !== undefined).map(text);
+/** A token that is still on its curve, which stands in the pad: the pad names what the curve holds, has the tokens that nobody has bought
+ *  yet, and is traded through the site's own router. */
+function bends(C, T) {
+  const was = C.pad.getLaunch, ROUTER = "0x260c299FB916F7A68cBD82ff0F1b9aCE02828f7F", trade = (x, buy, n) => { const [e, t] = x.S.own.get("pool"), out = buy ? (t * n) / (e + n) : (e * n) / (t + n); x.S.own.set("pool", buy ? [e + n, t - out] : [e - out, t + n]); return out; };
+  C.token(T, { symbol: "bend" }); C.setTok(WORLD.PAD, 3n * BILLION, T); C.setTok(WORLD.PAD, 1_000n * E, WORLD.WETH);
+  C.pad.getLaunch = ([t], x) => { if (low(t) !== low(T)) return was([t], x); const [e, n] = x.S.own.get("pool"); return { ...C.row, mode: 1, virtualBase: e, virtualToken: n }; };
+  const paid = (x, coin, out, least, to) => { if (out < least) throw new WORLD.Revert("execution reverted", "0x7dd37f70"); C.move(x, coin, WORLD.PAD, to, out); return out; };
+  C.put(ROUTER, parseAbi(["function appFeeBps() view returns (uint16)", "function feeRecipient() view returns (address)", "function curveBuy(address,address,uint256,uint256,address,uint256) returns (uint256)", "function curveSell(address,address,uint256,uint256,address,uint256) returns (uint256)"]), {
+    appFeeBps: () => 30, feeRecipient: () => "0xa6274c9b22c127143b201294eddc51c344444444",
+    curveBuy: ([, t, n, least, to], x) => { x.use(260_000n); x.pull(WORLD.WETH, n); return paid(x, t, trade(x, true, (n * 9_970n) / 10_000n), least, to); },
+    curveSell: ([, t, n, least, to], x) => { x.use(260_000n); x.pull(t, n); return paid(x, WORLD.WETH, (trade(x, false, n) * 9_970n) / 10_000n, least, to); },
+  });
+}
 /** The Bundler with `n` open wallets on a pool with 2 ETH and a billion tokens in it: a buy of 1 ETH loses a third. */
-async function bundle(n, { eth = 5n * E, tokens = 0n, pool = [2n * E, BILLION], price = 0 } = {}) {
-  const C = await makeInk(); C.setPool(...pool);
+async function bundle(n, { eth = 5n * E, tokens = 0n, pool = [2n * E, BILLION], price = 0, curve = "" } = {}) {
+  const C = await makeInk(), T = curve || TOKEN; C.setPool(...pool);
+  if (curve) bends(C, T);
   if (price) C.api["/market"] = { market: { priceBase: price, priceUsd: price * 2_500, quoteUsd: 2_500, quoteSymbol: "WETH" } };
   (await app("lib/client/bundleDerive.ts")).clearBundleSeed(); (await app("lib/inkpad/bundleSeed.ts")).forgetInkSeeds();
-  const h = await draw("components/bundle/MultiChainBundle.tsx", "MultiChainBundle", { chain: "ink-mainnet", initialToken: TOKEN, only: true });
+  const h = await draw("components/bundle/MultiChainBundle.tsx", "MultiChainBundle", { chain: "ink-mainnet", initialToken: T, only: true });
   await until(() => button(h, "Unlock bundle wallets"), () => `the token is loaded: ${text(h).slice(0, 600)}`, 20_000);
   await type(h, "Wallets", String(n)); await press(h, "Unlock bundle wallets"); await free(h, 60_000);
-  const ws = listOf(h); for (const w of ws) { C.setEth(w, eth); C.setTok(w, tokens); }
+  const ws = listOf(h); for (const w of ws) { C.setEth(w, eth); C.setTok(w, tokens, T); }
   await press(h, "Refresh"); await pause(300); await free(h);
   return { C, h, ws };
 }
@@ -97,6 +112,16 @@ test("a sale is asked about and never refused: whoever holds a token must be abl
   await type(h, "Sell portion", "50"); assert.equal(sellButton(h), "Sell", "another part is worked out again"); await tap(h, "Sell"); await pause(900); await tap(h, /^Sell anyway, lose about 51%$/);
   assert.match(toasts.at(-1), /^4 landed$/); assert.ok(ws.every((w) => C.tok(w) === BILLION / 4n));
   assert.equal(loss(h), undefined); assert.equal(sellButton(h), "Sell");
+});
+
+test("a token that is still on its curve is judged the same way: a sale that brings almost nothing is asked about, a buy that would lose half is not sent", async () => {
+  const T = `0x5eed${"c5".padStart(36, "0")}`, { C, h, ws } = await bundle(4, { price: 2e-9, tokens: BILLION / 2n, curve: T }), n = () => C.log.length;
+  await type(h, "Sell portion", "100"); await tap(h, "Sell"); assert.equal(loss(h), "ask", `${toasts.at(-1)} | ${results(h).join(" / ")}`); assert.match(line(h), /^You give about \$10,000\.00 worth of \$bend and get \$3,[\d,.]+\. An amount this large moves the price against you\. Sell \d+% instead$/); assert.match(sellButton(h), /^Sell anyway, lose about 6\d%$/); assert.equal(n(), 0);
+  await amount(h, "0.6"); await tap(h, "Buy"); assert.equal(loss(h), "stop", line(h)); assert.match(line(h), /^This buy is blocked: you would pay \$6,000\.00/); assert.equal(n(), 0);
+  // next to nothing left in it (two sales on 2026-12-23 brought not one cent for nine dollars each), then nothing at all: what a sale
+  // brings cannot be told there, and that is not taken for "nothing is lost"
+  C.setPool(E / 10_000n, BILLION); await type(h, "Sell portion", "10"); await tap(h, "Sell"); assert.equal(loss(h), "ask"); assert.match(sellButton(h), /^Sell anyway, lose more than 99%$/); assert.equal(n(), 0);
+  C.setPool(0n, 0n); await type(h, "Sell portion", "50"); await tap(h, "Sell"); assert.equal(loss(h), "ask"); assert.equal(line(h), "The price of this trade could not be checked. You may get far less than it is worth."); assert.equal(n(), 0); assert.ok(ws.every((w) => C.tok(w, T) === BILLION / 2n));
 });
 
 test("the pool's price is far from the one on the page, which may be some seconds behind: that is asked about, however small the buy, and never refused", async () => {

@@ -653,6 +653,17 @@ async function main() {
       check(await waitFor(async () => { await look(); return (await btn.count()) === 1 && btn.isEnabled(); }, 30_000, "the launch is offered again").then(() => true, () => false), "Launch: and it is offered again once the wallet holds enough");
       check(/cannot be changed after the launch/.test(await page.locator("[data-ink-lp-line]").innerText()), "Launch: the form says before the launch what cannot be changed after it");
     }
+    if (capUnit === "usd") {
+      // a market cap at which the opening buy gets next to nothing: the first press says so, and nothing is asked of the wallet
+      const cap = page.locator("[data-ink-cap]"), was = await cap.inputValue(), note = page.locator("[data-ink-opening]"), anyway = page.getByRole("button", { name: /^Launch it anyway$/ });
+      await cap.fill("20000000"); await waitFor(async () => (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the launch at another cap"); await btn.click();
+      const said = await note.waitFor({ timeout: 15_000 }).then(async () => (await note.innerText()).replace(/\s+/g, " ").trim(), () => "nothing"), second = await anyway.count();
+      await page.waitForTimeout(1_000);
+      check(/^The opening buy of 0\.07 ETH gets about 0\.\d+% of the supply: the market cap is far too high for it\.$/.test(said) && second === 1 && (await asksOf(page)) === 0, `Launch: opening at $20,000,000 with a buy of 0.07 ETH is asked about before the wallet is ("${said}")`);
+      await view(page, "launch-opening", "[data-ink-opening]", 420);
+      await cap.fill(was);
+      check(await waitFor(async () => (await note.count()) === 0 && (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the note is gone").then(() => true, () => false), "Launch: and with the cap from before, the button launches again");
+    }
     const blockBefore = BigInt(await rpc("eth_blockNumber"));
     // somebody else has the home page open meanwhile: the launch has to turn up there by itself
     const other = await browser.newContext({ viewport: { width: 1280, height: 900 } }), theirs = await other.newPage();
@@ -833,8 +844,8 @@ async function main() {
     await section("Larger trades", async () => {
       if (!page.url().includes(`/token/${token}`)) await page.goto(`${BASE}/ink/token/${token}`, { waitUntil: "networkidle" });
       let b0 = await bal(token, ME);
-      // What a trade loses is said before anything is sent: from 15% on it takes a second press, and a buy that would lose half
-      // or more has no press at all
+      // What a trade loses is said before anything is sent: from 10% on, or where its size alone moves the price by 3% and that costs fifty
+      // dollars, it takes a second press, with the amount beside it that takes none; a buy that would lose half or more has no press at all
       {
         const go = page.locator("button[data-ink-trade-go]").last(), note = page.locator("[data-ink-loss]"), n0 = await asksOf(page);
         const says = async () => ((await note.count()) ? (await note.first().innerText()).replace(/\s+/g, " ").trim() : ""), kind = async () => ((await note.count()) ? await note.first().getAttribute("data-ink-loss") : "fine");
@@ -842,14 +853,25 @@ async function main() {
         const at = async (v) => { await amount().fill(v); await page.waitForTimeout(150); await waitFor(async () => (await page.locator("#trade-panel").getAttribute("data-priced")) === "yes", 30_000, `a figure for ${v} ETH`); await page.waitForTimeout(100); return kind(); };
         let ask = "";
         for (const v of ["0.2", "0.4", "0.7", "1", "1.5", "2", "3", "5"]) if ((await at(v)) !== "fine") { ask = v; break; }
-        const first = await says(), was = await kind(), label = (await go.innerText()).trim();
+        const first = await says(), was = await kind(), label = (await go.innerText()).trim(), less = page.locator("[data-ink-less]");
         await go.dblclick(); await page.waitForTimeout(1_500);
         const button = (await go.innerText()).trim();
-        check(was === "ask" && /^You pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\.$/.test(first) && /^Buy anyway, lose about \d+%$/.test(button) && (await asksOf(page)) === n0, `Larger trades: a buy of ${ask || "?"} ETH that loses 15% or more says so, and a double tap does not send it ("${first}", "${label}" then "${button}")`);
+        check(was === "ask" && /^You pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\. Buy [\d.]+ ETH instead$/.test(first) && /^Buy anyway, lose about \d+%$/.test(button) && (await asksOf(page)) === n0, `Larger trades: a buy of ${ask || "?"} ETH that loses much for its size says so, and a double tap does not send it ("${first}", "${label}" then "${button}")`);
         await shot(page, "trade-loses");
-        const stop = await at("60"), said = await says(), shut = (await go.innerText()).trim();
-        check(stop === "stop" && /^This buy is blocked: you would pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\. Buy less\.$/.test(said) && shut === "This buy is blocked" && !(await go.isEnabled()) && (await asksOf(page)) === n0, `Larger trades: a buy that would lose more than half is blocked ("${said}", button "${shut}")`);
+        /** One tap takes the amount beside it: that one needs no second press. */
+        const tapped = async (from) => {
+          if (!(await less.count())) return check(false, `Larger trades: beside ${from} ETH stands a smaller amount`);
+          await less.click(); await page.waitForTimeout(200);
+          await waitFor(async () => (await page.locator("#trade-panel").getAttribute("data-priced")) === "yes", 30_000, "a figure for the smaller amount"); await page.waitForTimeout(100);
+          const v = await amount().inputValue(), now = await kind(), word = (await go.innerText()).trim();
+          check(Number(v) > 0 && Number(v) < Number(from) && now === "fine" && /^Buy \$/.test(word) && (await asksOf(page)) === n0, `Larger trades: one tap takes the amount beside it, and that goes out on one press (${from} ETH, then ${v} ETH: ${now}, button "${word}")`);
+        };
+        await tapped(ask);
+        const stop = await at("12"), said = await says(), shut = (await go.innerText()).trim();
+        check(stop === "stop" && /^This buy is blocked: you would pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\. Buy [\d.]+ ETH instead$/.test(said) && shut === "This buy is blocked" && !(await go.isEnabled()) && (await asksOf(page)) === n0, `Larger trades: a buy that would lose more than half is blocked ("${said}", button "${shut}")`);
         await shot(page, "trade-blocked");
+        await tapped("12");
+        check((await at("60")) === "stop" && !(await go.isEnabled()), "Larger trades: 60 ETH are blocked too");
         await amount().fill("");
       }
       await trade("buy", "1");
@@ -1654,7 +1676,8 @@ async function main() {
       { a: "0xcf010ba185fd6ee6027b141e2c32614d673f8258", q: "hookit", what: "through a dollar coin" },
       { a: "0x3d4acf666c0f6b4a2d1cc1b3e63375ab4bc52138", q: "0x3d4acf666c0f6b4a2d1cc1b3e63375ab4bc52138", what: "through another token" },
       { a: "0xd642b49d10cc6e1bc1c6945725667c35e0875f22", q: "purple", what: "a pair on InkySwap" },
-    ];
+      { a: "0x33fff28d963ecd1af7bfcffd271b688a137d46b8", q: "sentry", what: "a pool on Calamari" },
+    ], CALAMARI = "0x88b60d8d91457c297d50f3739481db10c9097e5c"; // (its router: a second house with Uniswap v4's program, lib/inkpad/swap/houses.ts)
     // (the test presses a few hundredths of a second after typing. A trade that moves the price a lot is not sent then, before the
     // page had a figure for it: it is shown, and goes out on the next press)
     const through = async (side, done, what, wait) => {
@@ -1707,7 +1730,8 @@ async function main() {
       const own = await lastOwn(), asked = await asksOf(page);
       check(asked === 1 && !!own?.ok, `All of Ink: ${o.what}: a buy asks the wallet once (${asked} asked, sent to ${own?.to ?? "-"})`);
       // (the small exchanges' own routers have no place for a site's fee)
-      const byUni = own?.to === UNI, due = byUni && siteFee ? (parseEther("0.01") * siteFee.bps) / 10_000n : 0n, paid = (await feePurse()) - fees;
+      const byUni = own?.to === UNI || own?.to === CALAMARI, due = byUni && siteFee ? (parseEther("0.01") * siteFee.bps) / 10_000n : 0n, paid = (await feePurse()) - fees;
+      check(o.what !== "a pool on Calamari" || own?.to === CALAMARI, `All of Ink: ${o.what}: the buy goes to ${o.what === "a pool on Calamari" ? "that house's own router" : "the router of its pool"} (${own?.to ?? "-"})`);
       check(!!own && paid === due, `All of Ink: ${o.what}: ${byUni ? "the site's fee goes to its wallet, to the last unit" : "no site fee is taken"} (${paid} wei of ${due})`);
       for (const round of [1, 2]) {
         held = await bal(o.a, ME);
@@ -1742,17 +1766,41 @@ async function main() {
       const said = await waitFor(async () => { const l = page.locator("[data-ink-no-trade], [data-ink-closed]"); return (await l.count()) ? (await l.first().innerText()).replace(/\s+/g, " ") : null; }, 90_000, "the word that it cannot be traded").catch(() => "");
       check(/only takes trades from its own launch site|cannot be (bought|traded)/.test(said), `All of Ink: a token whose pool refuses other sites says so and offers no buy ("${said.slice(0, 120)}")`);
       await shot(page, "terminal-no-trade");
-      // A token whose only pools here keep most of every trade as their fee (one took 94% of a buy on 2026-12-24): its price is
-      // shown, and it cannot be bought. Should the world have changed, and it has a pool like any other, that is said instead.
-      const TRAP = "0x9e46c3be1376edf31ddc2a4141b264731c2f6683", facts = await page.request.get(`${BASE}/api/ink-market/${TRAP}`, { timeout: 60_000 }).then((r) => r.json(), () => null);
-      const keeps = (w) => Math.max(0, ...(w.hops ?? []).map((h) => (h.key?.fee > 1_000_000 ? 0 : h.key?.fee ?? 0))) / 10_000, ways = facts?.ways ?? [];
-      if (!ways.length || ways.some((w) => keeps(w) < 50)) log(`NOTE All of Ink: the token with the pools that keep the money has other ways now (${ways.map((w) => `${keeps(w)}%`).join(", ") || "none"}): not looked at`);
-      else {
-        await page.goto(`${BASE}/ink/token/${TRAP}`, { waitUntil: "domcontentloaded" });
+      // Two tokens that led the list by volume on 2026-12-24 and pay back a thousandth of what is paid for them: they stand at its end,
+      // say so, and cannot be bought. (The server tries the forty that are traded most: should neither of them be among those any more,
+      // that is said instead)
+      const TRAPS = ["0x93bee34ba77eae7fec44c12d22691a3a3fb1f3b6", "0x5b478f809ffc541c6709baaa54bc71586fd3d540"]; let list = [];
+      const marks = async () => { list = (await page.request.get(`${BASE}/api/ink-market`, { timeout: 60_000 }).then((r) => r.json(), () => null))?.rows ?? list; return TRAPS.filter((a) => typeof list.find((r) => r[0].toLowerCase() === a)?.[11] === "number"); };
+      const known = await waitFor(async () => { const l = await marks(); if (!l.length) await page.waitForTimeout(5_000); return l.length ? l : null; }, 200_000, "the server's own test trades").catch(() => []);
+      const busiest = [...list].sort((a, b) => (b[5] ?? -1) - (a[5] ?? -1)).slice(0, 40).map((r) => r[0].toLowerCase()), due = TRAPS.filter((a) => busiest.includes(a)).length;
+      if (!due) log(`NOTE All of Ink: neither of the two tokens that cannot be sold again is among the forty busiest now (${known.length} marked): not looked for`);
+      else check(known.length >= 1, `All of Ink: the server's own test trades find the tokens that cannot be sold again (${known.length} marked, ${due} of ${TRAPS.length} among the forty busiest)`);
+      if (known.length) {
+        await page.goto(`${BASE}/ink/terminal`, { waitUntil: "domcontentloaded" });
+        await waitFor(drawn, 60_000, "the drawn list");
+        const top = await page.locator("[data-ink-term-row]").evaluateAll((l) => l.slice(0, 40).filter((e) => e.querySelector("[data-ink-trap]")).length);
+        await find.fill(known[0]); await row(known[0]).waitFor({ state: "visible", timeout: 60_000 });
+        const mark = (await row(known[0]).locator("[data-ink-trap]").first().innerText({ timeout: 15_000 }).catch(() => "no mark")).trim();
+        check(top === 0 && /^Sells for (nothing|[\d.]+%)$/.test(mark), `All of Ink: none of them stands among the first forty, and the list says what a sale brings ("${mark}", ${top} at the top)`);
+        await shot(page, "terminal-trap");
+        await page.goto(`${BASE}/ink/token/${known[0]}`, { waitUntil: "domcontentloaded" });
         const why = await waitFor(async () => { const l = page.locator("[data-ink-closed], [data-ink-no-trade]"); return (await l.count()) ? (await l.first().innerText()).replace(/\s+/g, " ").trim() : null; }, 90_000, "the word that it cannot be bought").catch(() => "");
         const go = page.locator("button[data-ink-trade-go]").last(), open = (await go.count()) > 0 && (await go.isEnabled()), says = (await go.count()) ? (await go.innerText()).trim() : "no button";
-        check(why.length > 20 && !open, `All of Ink: a token whose pools keep ${ways.map((w) => `${keeps(w)}%`).join(" and ")} of every trade cannot be bought ("${why.slice(0, 200)}", button "${says}")`);
+        check(why.length > 20 && !open, `All of Ink: such a token cannot be bought ("${why.slice(0, 200)}", button "${says}")`);
         await shot(page, "token-trap");
+      }
+      // The token of 2026-12-24, whose only pools at Uniswap keep 85 and 89% of every trade: it is traded in its real pool now, and by
+      // none of those two
+      {
+        const IINK = "0x9e46c3be1376edf31ddc2a4141b264731c2f6683", keeps = (w) => Math.max(0, ...(w.hops ?? []).map((h) => (h.key?.fee > 1_000_000 ? 0 : h.key?.fee ?? 0))) / 10_000;
+        const ways = (await page.request.get(`${BASE}/api/ink-market/${IINK}`, { timeout: 60_000 }).then((r) => r.json(), () => null))?.ways ?? [];
+        if (!ways.some((w) => w.house === "calamari")) log(`NOTE All of Ink: $IINK has no pool on Calamari any more (${ways.map((w) => `${keeps(w)}%`).join(", ") || "no way at all"}): not looked at`);
+        else {
+          await page.goto(`${BASE}/ink/token/${IINK}`, { waitUntil: "domcontentloaded" });
+          const came = await waitFor(async () => { const t = await page.locator('section[aria-label="Market"]').innerText(); return (/([\d.]+)% came back/.exec(t) || /(Refused)/.exec(t) || [])[1] ?? null; }, 90_000, "the test trade").catch(() => "-");
+          check(Number(came) > 80 && (await page.locator("[data-ink-closed]").count()) === 0, `All of Ink: the token with the two pools that keep the money is traded in its real one (${came}% came back; its ways keep ${ways.map((w) => `${keeps(w)}%`).join(", ")})`);
+          await shot(page, "token-real-pool");
+        }
       }
       // an address that is no token at all
       const none = `0x${"12".repeat(20)}`;
@@ -2438,8 +2486,8 @@ async function main() {
       }
 
       const sends = (a) => pub.getTransactionCount({ address: a }), sent0 = await Promise.all(ws.map(sends));
-      // What the group's buy does to the price is worked out for all of them together before the first one signs: from 15% on it is
-      // asked about, and one that would lose half or more is not sent (each wallet has 2 ETH for this, and what it had again after)
+      // What the group's buy does to the price is worked out for all of them together before the first one signs: where that costs much it
+      // is asked about, and one that would lose half or more is not sent (each wallet has 2 ETH for this, and what it had again after)
       {
         const deal = async (v) => { await desk.getByLabel("Buy per wallet").fill(v); await desk.getByRole("button", { name: "Buy", exact: true }).first().click(); const l = desk.locator("[data-desk-loss], [data-desk-group]"); await l.first().waitFor({ timeout: 60_000 }).catch(() => {}); const n = desk.locator("[data-desk-loss]"); return (await n.count()) ? [await n.first().getAttribute("data-desk-loss"), (await n.first().innerText()).replace(/\s+/g, " ").trim()] : ["fine", ""]; };
         const refresh = async () => { await desk.getByRole("button", { name: "Refresh", exact: true }).click(); await page.waitForTimeout(2_500); };
@@ -2447,13 +2495,17 @@ async function main() {
         await desk.getByRole("button", { name: "Same amount", exact: true }).first().click();
         const [stop, blocked] = await deal("1.5");
         await page.waitForTimeout(900); await desk.getByRole("button", { name: "Buy", exact: true }).first().click(); await page.waitForTimeout(4_000);
-        check(stop === "stop" && /^This buy is blocked: you would pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\. Buy less\.$/.test(blocked) && (await Promise.all(ws.map(sends))).every((n, k) => n === sent0[k]), `Bundler: ${N} wallets with 1.5 ETH each: a group's buy that would lose more than half is not sent, however often it is pressed ("${blocked || stop}")`);
+        check(stop === "stop" && /^This buy is blocked: you would pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\. (Buy less\.|Buy [\d.]+ ETH each instead)$/.test(blocked) && (await Promise.all(ws.map(sends))).every((n, k) => n === sent0[k]), `Bundler: ${N} wallets with 1.5 ETH each: a group's buy that would lose more than half is not sent, however often it is pressed ("${blocked || stop}")`);
         await shot(page, "bundler-blocked");
         let ask = ["fine", ""], each = "";
         for (each of ["0.03", "0.05", "0.08", "0.12", "0.2", "0.3", "0.45"]) { ask = await deal(each); if (ask[0] !== "fine") break; }
         const button = (await desk.getByRole("button", { name: /^Buy( anyway.*)?$/ }).first().innerText()).trim();
-        check(ask[0] === "ask" && /^You pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\.$/.test(ask[1]) && /^Buy anyway, lose about \d+%$/.test(button) && (await Promise.all(ws.map(sends))).every((n, k) => n === sent0[k]), `Bundler: ${each} ETH each: what the group loses together stands there before anything is sent, and the button says it ("${ask[1] || ask[0]}", "${button}")`);
+        check(ask[0] === "ask" && /^You pay \$[\d,.]+ and get about \$[\d,.]+ worth of \$\S+\. An amount this large moves the price against you\. Buy [\d.]+ ETH each instead$/.test(ask[1]) && /^Buy anyway, lose about \d+%$/.test(button) && (await Promise.all(ws.map(sends))).every((n, k) => n === sent0[k]), `Bundler: ${each} ETH each: what the group loses together stands there before anything is sent, and the button says it ("${ask[1] || ask[0]}", "${button}")`);
         await shot(page, "bundler-loses");
+        const less = desk.locator("[data-desk-less]");
+        if (await less.count()) await less.first().click();
+        const small = await desk.getByLabel("Buy per wallet").inputValue(), [then] = await deal(small);
+        check(Number(small) > 0 && Number(small) < Number(each) && then === "fine" && (await Promise.all(ws.map(sends))).every((n, k) => n === sent0[k]), `Bundler: one tap takes the amount beside it, and nothing is said against that one (${each} ETH each, then ${small}: ${then})`);
         await desk.getByLabel("Buy per wallet").fill("0.005");
         check((await desk.locator("[data-desk-loss]").count()) === 0 && (await desk.getByRole("button", { name: "Buy", exact: true }).count()) >= 1, "Bundler: another amount: what was said about the one before is gone");
         await Promise.all(ws.map((w, k) => rpc("anvil_setBalance", [w, "0x" + funded[k].toString(16)]))); await refresh();
@@ -2613,6 +2665,15 @@ async function main() {
         check(e2.every((b, k) => b === afterBuy[k]) && t2.every((h, k) => h === held[k]), "Bundler: those wallets still hold exactly the ETH and tokens they had before the wipe");
       }
 
+      // nobody has said how much yet, and every wallet is in it: one press would sell half of everything. It is said first, in dollars
+      {
+        await waitFor(async () => { const x = await sums(); return x && x.worth > 0; }, 60_000, "what the wallets hold is worth").catch(() => {});
+        await desk.getByRole("button", { name: "Sell", exact: true }).first().click();
+        const whole = desk.locator("[data-desk-whole]"), says = await whole.first().waitFor({ timeout: 60_000 }).then(async () => (await whole.first().innerText()).replace(/\s+/g, " ").trim(), () => "nothing");
+        const button = await desk.getByRole("button", { name: `Sell from all ${N}`, exact: true }).count(), now = await Promise.all(again.map((a) => bal(token, a)));
+        check(new RegExp(`^All ${N} wallets sell 50% of what they hold, about \\$[\\d,.]+\\.$`).test(says) && button >= 1 && now.every((h, k) => h === held[k]), `Bundler: a sale from all ${N} wallets with nothing chosen is said first, and sells nothing yet ("${says}")`);
+        await shot(page, "bundler-whole");
+      }
       // sell everything
       await desk.getByRole("button", { name: "100%", exact: true }).first().click();
       await desk.getByRole("button", { name: "Sell", exact: true }).first().click();
@@ -2659,6 +2720,13 @@ async function main() {
       const meBeforeSweep = await eth(DEST);
       await desk.getByLabel("Sweep destination").fill(DEST);
       await desk.getByRole("button", { name: "Sweep", exact: true }).first().click();
+      {
+        const note = desk.locator("[data-desk-there]"), says = await note.waitFor({ timeout: 60_000 }).then(async () => (await note.innerText()).replace(/\s+/g, " ").trim(), () => "nothing");
+        await page.waitForTimeout(900); // (the second half of a double tap sends nothing)
+        check(says.includes(DEST) && /cannot be undone/.test(says) && (await Promise.all(ws.map(eth))).every((b, k) => b === afterSell[k]), `Bundler sweep: an address that is not the connected wallet's is shown in full first, and nothing moves ("${says}")`);
+        await shot(page, "bundler-sweep-there");
+        await desk.getByRole("button", { name: "Sweep there", exact: true }).first().click();
+      }
       await landed("sweep");
       const end = await Promise.all(ws.map(eth));
       const got = (await eth(DEST)) - meBeforeSweep;
@@ -2808,6 +2876,7 @@ async function main() {
       const DEST = A.privateKeyToAccount(A.generatePrivateKey()).address;
       await desk.getByLabel("Sweep destination").fill(DEST);
       await press("Imported"); await press("Sweep");
+      await desk.locator("[data-desk-there]").waitFor({ timeout: 60_000 }); await page.waitForTimeout(900); await press("Sweep there");
       const end = await each(eth, (b) => b < 3n * 10n ** 13n, "the imported wallets swept");
       check(end.every((b) => b < 3n * 10n ** 13n) && (await eth(DEST)) > 0n, `Bundler import: they are swept like the others (${end.map((b) => formatEther(b)).join(", ")} ETH left)`);
       // and forgotten, after a second press
@@ -3017,6 +3086,19 @@ async function main() {
     await waitFor(async () => (await page.locator("[data-ink-airdrop-problem]").count()) > 0, 20_000, "the list's problem is shown");
     const problem = await page.locator("[data-ink-airdrop-problem]").innerText();
     check(/already on the list/i.test(problem) && await page.locator("[data-ink-airdrop-send]").isDisabled(), `Airdrop: a repeated wallet is refused in words and cannot be sent ("${problem.trim().slice(0, 60)}")`);
+    // receivers that are no wallets, the token itself and a burn address: named before the wallet is asked for anything, and one tap
+    // leaves them out
+    {
+      const list = page.locator("[data-ink-airdrop-list]"), send = page.locator("[data-ink-airdrop-send]"), doubt = page.locator("[data-ink-airdrop-doubt]");
+      await list.fill(`${W1} 1\n${token} 2\n0x000000000000000000000000000000000000dEaD 3`);
+      await waitFor(async () => !(await send.isDisabled()), 30_000, "the send button is ready"); await zeroAsks(page); await send.click();
+      const said = await doubt.waitFor({ timeout: 60_000 }).then(async () => (await doubt.innerText()).replace(/\s+/g, " ").trim(), () => "nothing"), label = (await send.innerText()).trim();
+      await page.waitForTimeout(1_000);
+      check(/^2 receivers are no wallets:/.test(said) && /Line 2:/.test(said) && /Line 3:/.test(said) && label === "Send to all of them anyway" && (await asksOf(page)) === 0, `Airdrop: receivers that are no wallets are named before anything is sent ("${said.slice(0, 220)}", button "${label}")`);
+      await shot(page, "airdrop-doubt");
+      await page.locator("[data-ink-airdrop-without]").click({ timeout: 10_000 }).catch(() => {});
+      check((await list.inputValue()).trim() === `${W1} 1` && (await doubt.count()) === 0, `Airdrop: one tap leaves them out (the list now: "${(await list.inputValue()).trim()}")`);
+    }
     await page.locator("[data-ink-airdrop-list]").fill(`${W1} 1\n${W2} 2.5`);
     await waitFor(async () => !(await page.locator("[data-ink-airdrop-send]").isDisabled()), 30_000, "the send button is ready");
     const count = (await page.locator("[data-ink-airdrop-count]").innerText().catch(() => "")).trim(), total = (await page.locator("[data-ink-airdrop-total]").innerText().catch(() => "")).trim();

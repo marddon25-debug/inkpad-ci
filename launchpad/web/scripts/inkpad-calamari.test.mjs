@@ -130,6 +130,10 @@ test("two houses can hold a pool of the very same make: their names differ, a sa
   const uni = { via: "uni", token: IINK, hops: [iink] };
   assert.notEqual(R.routeId(one), R.routeId(uni)); assert.match(R.routeId(one), /^calamari:v4:/); assert.match(R.routeId(uni), /^v4:/);
   for (const f of FORMS) assert.equal(R.routeId({ ...one, ...f }), R.routeId(one));
+  // the pool's number is worked out from its make alone, so it is the same at both: which of them a way leads to takes the house as well
+  const id = S.poolOf(one), at = (r, p) => S.inPool(r, p); assert.equal(S.poolOf(uni), id);
+  assert.ok(at(one, { pool: id, at: CAL.manager })); assert.ok(at(one, { pool: id.toUpperCase().replace("0X", "0x"), at: low(CAL.manager) })); assert.ok(!at(uni, { pool: id, at: CAL.manager }), "Uniswap's pool taken for Calamari's");
+  assert.ok(at(uni, { pool: id, at: S.POOL_MANAGER })); assert.ok(!at(one, { pool: id, at: S.POOL_MANAGER })); assert.ok(at(one, { pool: id }), "where it stands is not known"); assert.ok(!at(two, { pool: id, at: CAL.manager }));
 });
 
 test("what has to be allowed: the one-approval contract as for every other token, and Permit2 is told of Calamari's router", () => {

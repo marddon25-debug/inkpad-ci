@@ -12,6 +12,7 @@ import { wagmiConfig } from "@/lib/wagmi";
 import { fmtBase, fmtCompact, fmtWei, unitsToInput } from "@/lib/format";
 import { gasRoom, tooMuch, unitsOf } from "@/lib/inkpad/spend";
 import { LAP_MS, STUCK_MS, afterFailedReading, isPriceMoved, widestStep, type Step } from "@/lib/inkpad/liveQuote";
+import { lossPress, olderWord } from "@/lib/inkpad/swap/loss";
 import { newTrade } from "@/lib/inkpad/tradeStep";
 import { useTradeStep } from "@/components/inkpad/useTradeStep";
 import { InkGetEth } from "@/components/inkpad/InkGetEth";
@@ -503,6 +504,9 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
       : null; // an older amount's quote never stands in for this one: the box shows its loading state
   const minReceive = quote ? (snipeNet(quote.receiveOut) * BigInt(10000 - slippageBps)) / 10000n : 0n;
   const highImpact = !!quote && quote.impactBps > HIGH_IMPACT_BPS;
+  // INK: what loses a tenth or more goes out on a second press, and a buy that loses half does not go out at all
+  const [agreed, setAgreed] = useState({ key: "", at: 0 });
+  const dear = ink && quote && quoteIsCurrent ? olderWord(quote.impactBps, side === "buy") : "", dearKey = `${side}|${amount}`;
 
   // The one "Fees" line: the same rates the quote priced with (lib/client/exec.ts priceIt). The
   // token levy is the creator tax on the curve / a v3 sell, and tax plus the token-level platform
@@ -529,6 +533,13 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
     if (!isConnected && needsWallet) {
       toast({ kind: "err", text: `Connect a wallet to trade on ${cfg.label}.` });
       return;
+    }
+    if (ink) {
+      if (!quote || !quoteIsCurrent) { toast({ kind: "info", text: "The price is still being read. Press again in a moment." }); return; }
+      if (dear === "stop") { toast({ kind: "err", text: "This buy would lose half of the money or more, so nothing was sent. Buy less." }); return; }
+      if (dear && agreed.key !== dearKey) { setAgreed({ key: dearKey, at: Date.now() }); return; }
+      if (dear && Date.now() - agreed.at < 700) return; // (a double press is one press)
+      setAgreed({ key: "", at: 0 });
     }
     setOpt({ stage: "pending", side, symbol, amount: amount.trim() || undefined });
     newTrade();
@@ -781,6 +792,8 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
           </span>
         ) : lacks ? (
           `Not enough ${inSymbol}`
+        ) : dear === "ask" && agreed.key === dearKey ? (
+          lossPress({ bps: quote?.impactBps ?? null }, side)
         ) : side === "buy" ? (
           `Buy $${symbol}`
         ) : (

@@ -2,7 +2,7 @@
 // than nine tenths in a pool that keeps 85% of every trade.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { carried, covers, instead, lossLine, lossPress, partOf, plainly, TooDear, weigh } from "../lib/inkpad/swap/loss.ts";
+import { carried, covers, instead, lossLine, lossPress, olderWord, partOf, plainly, TooDear, weigh } from "../lib/inkpad/swap/loss.ts";
 
 const E = 10n ** 18n, money = (n) => `$${n.toFixed(2)}`;
 /** A trade by its two figures, in hundredths of a percent: what arrives is of no account unless a price stands beside it. */
@@ -155,6 +155,12 @@ test("what the way over takes: both ends in the carrier's own dollars, else its 
 test("what was agreed to covers the same trade a moment later, not one that has become much worse", () => {
   assert.equal(covers(undefined, { bps: 100 }), false, "nobody was asked"); assert.equal(covers(2_000, { bps: 1_600 }), true); assert.equal(covers(2_000, { bps: 2_300 }), true); assert.equal(covers(2_000, { bps: 2_301 }), false);
   assert.equal(covers(null, { bps: null }), true); assert.equal(covers(null, { bps: 4_000 }), false, "a loss that nobody could tell, and now it is known to be large"); assert.equal(covers(2_000, { bps: null }), false);
+});
+
+test("the older box, for a token that ETH does not lead to: from a tenth on it asks, a buy that loses half is not sent, a sale always can be", () => {
+  assert.deepEqual([999, 1_000, 4_999, 5_000, 9_990].map((bps) => olderWord(bps, true)), ["", "ask", "ask", "stop", "stop"]);
+  assert.deepEqual([999, 1_000, 5_000, 9_990].map((bps) => olderWord(bps, false)), ["", "ask", "ask", "ask"]);
+  assert.deepEqual([olderWord(null, true), olderWord(undefined, false), olderWord(NaN, true)], ["ask", "ask", "ask"], "a figure that nobody knows is asked about");
 });
 
 test("the words without a dollar price, and for the largest losses", () => {

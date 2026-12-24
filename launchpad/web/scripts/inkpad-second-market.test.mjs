@@ -485,6 +485,16 @@ test("the first test trade fails while the visitor is in another app for half a 
   await until(() => now(), "still testing", 20_000); assert.equal(now()[0].back, 0.98); end();
 });
 
+test("each way is tried with a trade that fits the pool it leads to: a hundredth of what stands in it, from about a dollar to fifteen", async () => {
+  ink(); await skip(3_600_000); const t = addr(0xec), ps = [40_000, 1_000, 30].map((depth, i) => pool({ token: i ? t : token(t, "SIZES"), depth, fee: 3_000 + i })), m = pageOf(...ps), asked = new Map();
+  const way = (p) => ({ via: "uni", token: t, hops: [{ v: 4, key: { currency0: p.a, currency1: p.b, fee: p.fee, tickSpacing: p.spacing, hooks: p.hooks } }] });
+  m.markets.forEach((x, i) => { x.depth = [40_000, 1_000, 30][i]; }); m.ways = [...ps.map(way), { ...way(ps[0]), house: "calamari" }]; m.eth = 2_500;
+  globalThis.__testWays = async (routes, amount) => { for (const r of routes) asked.set(`${r.house ?? ""}${r.hops[0].key.fee}`, Number(amount(r)) / 1e18); return routes.map((route) => ({ route, buys: true, back: 0.98, no: "" })); };
+  const { now, end } = await hook("useInkMarket", (M) => M.useInkTrials(m)); await until(() => now(), "the test trades", 20_000); end();
+  // (the last one is a pool of the same number at another house, of which nothing is known: next to nothing is tried there)
+  assert.deepEqual([...asked], [["3000", 0.01], ["3001", 0.004], ["3002", 0.0005], ["calamari3000", 0.0005]]);
+});
+
 test("a way that no node played is asked for again at once: a worse one is not offered in its place for a minute, and no is not said too early", async () => {
   const way = (n) => ({ via: "v2", token: addr(0xe1), router: addr(9), pair: addr(n), path: [WETH, addr(0xe1)] }), ways = [way(1), way(2), way(3)];
   // `back`: what each way brings back, by its place; null: refused. `silent`: which of them no node plays, turn by turn

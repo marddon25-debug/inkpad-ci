@@ -107,6 +107,11 @@ export function carriedUsd(q: Carried): number | null {
 /** The same as a part of what is paid, in hundredths of a percent. 0: it does not say. */
 export const carried = (q: Carried): number => { const gave = q.in.usd ?? 0, cost = carriedUsd(q); return gave > 0 && cost !== null ? Math.round(Math.min(1, Math.max(0, cost / gave)) * 10_000) : 0; };
 
+/** The older box (components/TradePanel.tsx), which a token gets that ETH does not lead to: it knows one figure, how far the trade ends
+ *  below the price with every fee in it. */
+export const olderWord = (lostBps: number | null | undefined, buy: boolean): "" | "ask" | "stop" =>
+  (typeof lostBps !== "number" || !Number.isFinite(lostBps) ? "ask" : buy && lostBps >= LOSS_STOP ? "stop" : lostBps >= LOSS_ASK ? "ask" : "");
+
 /** Whether what somebody agreed to lose covers what it is now. undefined: nobody was asked. null: a loss that nobody could tell. */
 export const covers = (agreed: number | null | undefined, w: Pick<Weighed, "bps">): boolean =>
   agreed !== undefined && (w.bps === null || agreed === null ? agreed === w.bps : w.bps <= agreed + DRIFT);

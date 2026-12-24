@@ -284,7 +284,7 @@ export function InkAirdrop() {
       <section className="card space-y-3 p-5" aria-label="Summary">
         <dl className="space-y-2 text-[13.5px]">
           <div className="flex items-baseline justify-between gap-3"><dt className="text-mut">Wallets</dt><dd className="font-semibold text-fg" data-ink-airdrop-count>{!list.problem ? list.rows.length.toLocaleString("en-US") : "-"}</dd></div>
-          <div className="flex items-baseline justify-between gap-3"><dt className="text-mut">Total to send</dt><dd className="font-semibold text-fg" data-ink-airdrop-total>{tok && !list.problem ? `${show(list.total, tok.decimals)} ${tok.symbol}${usd > 0 ? ` (about ${dollars(Number(formatUnits(list.total, tok.decimals)) * usd)})` : ""}` : "-"}</dd></div>
+          <div className="flex items-baseline justify-between gap-3"><dt className="text-mut">Total to send</dt><dd className="font-semibold text-fg" data-ink-airdrop-total>{tok && !list.problem ? `${show(list.total, tok.decimals)} ${tok.symbol}${Number(formatUnits(list.total, tok.decimals)) * usd >= 0.01 ? ` (about ${dollars(Number(formatUnits(list.total, tok.decimals)) * usd)})` : ""}` : "-"}</dd></div>
           <div className="flex items-baseline justify-between gap-3"><dt className="text-mut">Fee</dt><dd className="font-semibold text-fg">None, only network gas</dd></div>
         </dl>
         {typed && blocker ? <p className="text-[12.5px] text-down" role="alert" data-ink-airdrop-problem>{blocker}</p> : null}

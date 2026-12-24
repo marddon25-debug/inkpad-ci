@@ -9,7 +9,6 @@
 import type { InkAirdropRow } from "./airdrop";
 import { inkFaultOf, inkUnpaid } from "./payable";
 import { doorsOf, UNISWAP } from "./swap/houses";
-import { recipientBlockReason } from "../recipientSafety";
 
 /** `why` goes on after "Line 3: ". */
 export interface InkDoubt { line: number; wallet: string; why: string }
@@ -19,8 +18,11 @@ const CONTRACT = "a contract, not a wallet. Tokens sent there are usually lost."
  *  houses that hold the pools' money, and the ones that trades go through. */
 const PLACES = new Set(["0x4200000000000000000000000000000000000006", "0x000000000022d473030f116ddee9f6b43ac78ba3", "0x0000000085e102724e78ecd2f45dc9ca239affad", ...[UNISWAP, doorsOf("calamari")].flatMap((d) => [d.manager, d.router])].map((a) => a.toLowerCase()));
 
-/** What speaks against each receiver, by its line in the list. Nothing where no node answers: a list is not held up for that. */
+/** What speaks against each receiver, by its line in the list. Nothing where no node answers: a list is not held up for that. (The
+ *  wallets whose key everybody has are a long list: it is fetched now and not with the page. When it does not come, that is said, as it
+ *  is for the code that sends: client/tradeConsts.ts execNow.) */
 export async function inkDoubts(rows: readonly InkAirdropRow[], token: { address: string; symbol: string }): Promise<InkDoubt[]> {
+  const { recipientBlockReason } = await import("../recipientSafety").catch(() => { throw new Error("The page could not load what this needs. Check your connection, then press again."); });
   const self = token.address.toLowerCase();
   const said = (wallet: string): string => {
     const w = wallet.toLowerCase(), no = recipientBlockReason(w);
