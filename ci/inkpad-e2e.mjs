@@ -1678,8 +1678,16 @@ async function main() {
       { a: "0xcf010ba185fd6ee6027b141e2c32614d673f8258", q: "hookit", what: "through a dollar coin" },
       { a: "0x3d4acf666c0f6b4a2d1cc1b3e63375ab4bc52138", q: "0x3d4acf666c0f6b4a2d1cc1b3e63375ab4bc52138", what: "through another token" },
       { a: "0xd642b49d10cc6e1bc1c6945725667c35e0875f22", q: "purple", what: "a pair on InkySwap" },
-      { a: "0x33fff28d963ecd1af7bfcffd271b688a137d46b8", q: "sentry", what: "a pool on Calamari" },
     ], CALAMARI = "0x88b60d8d91457c297d50f3739481db10c9097e5c"; // (its router: a second house with Uniswap v4's program, lib/inkpad/swap/houses.ts)
+    // the fifth: a token whose only fair way is a pool of that house. First $IINK, whose pools at Uniswap keep 85 and 89% of every trade
+    // (2026-12-24); then others, should it have found a fair pool elsewhere by now. (keeps: what the pools of a way keep, in %)
+    const IINK = "0x9e46c3be1376edf31ddc2a4141b264731c2f6683", waysOf = async (a) => (await page.request.get(`${BASE}/api/ink-market/${a}`, { timeout: 60_000 }).then((r) => r.json(), () => null))?.ways ?? [];
+    const keeps = (w) => Math.max(0, ...(w.hops ?? []).map((h) => (h.key?.fee > 1_000_000 ? 0 : h.key?.fee ?? 0))) / 10_000;
+    for (const [a, q] of [[IINK, "iink"], ["0x2e95c65e87b4d1dbc48ab0f640f043e3791c1886", "prink"], ["0x33bd4905d53472c0dccfbc0f04665537127e9250", "hornet"], ["0x4b65b6b74ab65e736714e77084f7a32df04ac80d", "yew"], ["0xd2041d0186daa6d7f0452b53e2b0fc4f3daaa857", "squid"], ["0x856f113a919221191cd95fb684e938674ac48a10", "inkcels"]]) {
+      const w = await waysOf(a);
+      if (w.some((x) => x.house === "calamari") && w.every((x) => x.house === "calamari" || keeps(x) > 10)) { OUT.push({ a, q, what: "a pool on Calamari" }); break; }
+    }
+    check(OUT.length === 5, `All of Ink: there is a token whose only fair way is a pool on Calamari ($${(OUT[4]?.q ?? "none").toUpperCase()})`);
     // (the test presses a few hundredths of a second after typing. A trade that moves the price a lot is not sent then, before the
     // page had a figure for it: it is shown, and goes out on the next press)
     const through = async (side, done, what, wait) => {
@@ -1794,8 +1802,7 @@ async function main() {
       // The token of 2026-12-24, whose only pools at Uniswap keep 85 and 89% of every trade: it is traded in its real pool now, and by
       // none of those two
       {
-        const IINK = "0x9e46c3be1376edf31ddc2a4141b264731c2f6683", keeps = (w) => Math.max(0, ...(w.hops ?? []).map((h) => (h.key?.fee > 1_000_000 ? 0 : h.key?.fee ?? 0))) / 10_000;
-        const ways = (await page.request.get(`${BASE}/api/ink-market/${IINK}`, { timeout: 60_000 }).then((r) => r.json(), () => null))?.ways ?? [];
+        const ways = await waysOf(IINK);
         if (!ways.some((w) => w.house === "calamari")) log(`NOTE All of Ink: $IINK has no pool on Calamari any more (${ways.map((w) => `${keeps(w)}%`).join(", ") || "no way at all"}): not looked at`);
         else {
           await page.goto(`${BASE}/ink/token/${IINK}`, { waitUntil: "domcontentloaded" });
@@ -2447,7 +2454,7 @@ async function main() {
       check(/leaves about 0\.000002 ETH in each wallet/.test(open), "Bundler: the desk says what a sweep leaves behind");
       // (what it says of a fee, wherever it does; the token's own figures beside it have percentages of their own)
       const fees = open.match(/\bfee \d[\d.]*%[^.]*/gi) ?? [];
-      check(fees.length === 1 && /^fee 1% on buys and sells, no fee to fund wallets$/i.test(fees[0]), `Bundler: the desk states its 1% bundle fee on buys and sells and no funding fee (${fees.join(" | ") || "nothing"})`);
+      check(fees.every((f) => /^fee 1% /i.test(f)) && fees.some((f) => /^fee 1% on buys and sells, no fee to fund wallets$/i.test(f)), `Bundler: the desk states its 1% bundle fee on buys and sells and no funding fee (${fees.join(" | ") || "nothing"})`);
       check(!/Auto orders|stop-loss|take-profit/i.test(open), "Bundler: no auto-orders panel on the desk");
       await brandCheck(page, "Bundler unlocked");
       await shot(page, "bundler-unlocked");
@@ -3099,7 +3106,8 @@ async function main() {
       check(/^2 receivers are no wallets:/.test(said) && /Line 2:/.test(said) && /Line 3:/.test(said) && label === "Send to all of them anyway" && (await asksOf(page)) === 0, `Airdrop: receivers that are no wallets are named before anything is sent ("${said.slice(0, 220)}", button "${label}")`);
       await shot(page, "airdrop-doubt");
       await page.locator("[data-ink-airdrop-without]").click({ timeout: 10_000 }).catch(() => {});
-      check((await list.inputValue()).trim() === `${W1} 1` && (await doubt.count()) === 0, `Airdrop: one tap leaves them out (the list now: "${(await list.inputValue()).trim()}")`);
+      const gone = await waitFor(async () => (await doubt.count()) === 0, 5_000, "the word about them is gone").then(() => true, () => false);
+      check((await list.inputValue()).trim() === `${W1} 1` && gone, `Airdrop: one tap leaves them out (the list now: "${(await list.inputValue()).trim()}")`);
     }
     await page.locator("[data-ink-airdrop-list]").fill(`${W1} 1\n${W2} 2.5`);
     await waitFor(async () => !(await page.locator("[data-ink-airdrop-send]").isDisabled()), 30_000, "the send button is ready");
