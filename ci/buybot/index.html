@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>buy clip</title><style>body{margin:0;background:#160636}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+window.ready = (async () => { const C = await import("./engine.js"), S = await import("./scenes.js"); C.init(); const all = {}; window.at = (n) => (all[n] ??= (() => { const s = S.scene(n); s.box = s.box(C.W, C.H); return s; })()); window.C = C; return true; })();
+window.ready.catch((e) => { window.failed = String((e && e.stack) || e); });
+/** draws the pictures of `list` ([look, time, face?]) and hands each one over as raw dots, the lowest row first */
+window.shoot = async (list) => { const { C } = window, gl = C.gl; for (const [n, t, face] of list) { C.render(window.at(n), t, !!face); const px = new Uint8Array(C.W * C.H * 4); gl.readPixels(0, 0, C.W, C.H, gl.RGBA, gl.UNSIGNED_BYTE, px); const r = await fetch("/frame", { method: "POST", body: px }); if (!r.ok) throw new Error("save " + r.status); } };
+</script>

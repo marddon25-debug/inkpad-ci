@@ -1,0 +1,51 @@
+name: film-buybot
+# Draws the scenes of INK Launcher's buy clips: small sheets of pictures, or whole pieces, as ci/buybot/job.json says.
+# Nothing is published: the pictures are kept for one day as this run's files. Runs only on the side branch "film-buybot".
+on:
+  push: { branches: [film-buybot] }
+concurrency: { group: "${{ github.ref_name }}", cancel-in-progress: true }
+permissions: { contents: read }
+defaults:
+  run:
+    shell: bash
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { jobs: "${{ steps.p.outputs.jobs }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "jobs=$(tr -d '\n' < ci/buybot/job.json)" >> "$GITHUB_OUTPUT"
+      # the packages are fetched once and kept: Ubuntu's server is slow for one machine in ten
+      - { id: kept, uses: actions/cache@v4, with: { path: ~/debs, key: "buybot-debs-1-${{ runner.os }}-24.04" } }
+      - if: ${{ steps.kept.outputs.cache-hit != 'true' }}
+        run: |
+          mkdir -p ~/debs/partial; A="-o Acquire::http::Timeout=10 -o Acquire::Retries=4"
+          for n in 1 2 3 4 5 6; do timeout 90 sudo apt-get update -q $A -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- >/dev/null; timeout 150 sudo apt-get install -yq --download-only --no-install-recommends $A -o Dir::Cache::archives="$HOME/debs" libegl1 libgl1-mesa-dri libegl-mesa0 ffmpeg >/dev/null && break; done
+          sudo rm -rf ~/debs/partial ~/debs/lock; sudo chown -R "$USER" ~/debs; ls ~/debs | wc -l; du -sh ~/debs
+  draw:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix: { job: "${{ fromJSON(needs.plan.outputs.jobs) }}" }
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - { uses: actions/cache/restore@v4, with: { path: ~/debs, key: "buybot-debs-1-${{ runner.os }}-24.04", fail-on-cache-miss: true } }
+      - name: the browser and the encoder
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-audit --no-fund --loglevel=error playwright@1
+          for n in 1 2 3; do sudo DEBIAN_FRONTEND=noninteractive dpkg -i ~/debs/*.deb >/dev/null && break; sleep 5; done
+          google-chrome --version; ffmpeg -version | head -1
+      - name: draw
+        env: { LIBGL_ALWAYS_SOFTWARE: "1", CHROME: chrome, ANGLE: gl-egl, PW: "${{ runner.temp }}/pw", OUT: "${{ runner.temp }}/out", CMDS: "${{ matrix.job.run }}" }
+        run: |
+          mkdir -p "$OUT"; while IFS= read -r l; do [ -n "$l" ] && { echo "== $l"; node ci/buybot/draw.mjs $l; }; done <<< "$CMDS"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with: { name: "buybot-${{ matrix.job.name }}", path: "${{ runner.temp }}/out", retention-days: 1 }

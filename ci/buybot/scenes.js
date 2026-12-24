@@ -1,0 +1,48 @@
+// scenes.js: what happens in a clip. A drop of ink falls into the well, a crown stands up round it, and the drop comes back with
+// the token's logo in its front. It hangs there while the figures can be read, then jumps, and is the drop that falls again.
+// Three sizes (s, m, l); "-new" = a small drop joins the big one: the buyer is a new holder.
+import { clamp, lerp, seg, ease, track, turn, seen, LOOP, FPS, FACE, WIN } from "./math.js";
+const PI2 = Math.PI * 2, HIT = 0.40, JUMP = 4.2, G = 16; // (s; a drop weighs a little more than on earth: the splash is quick, the logo is back soon)
+const rnd = (i, k = 0) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+const swell = (u, k) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u ** k) ** 2); // (comes and goes more gently)
+const bump = (u, k = 0.62) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u ** k) ** 1.15);
+/** Drops that fly off at time t0 and fall back: [x, y, z, r, how pale] */
+const splash = (t0, n, r0, v, r, seed, pale = 0.25) => Array.from({ length: n }, (_, i) => { const a = (i / n) * PI2 + rnd(i, seed) * 0.8, out = v * (0.20 + 0.26 * rnd(i, seed + 1)), up = v * (0.70 + 0.55 * rnd(i, seed + 2)), s = r * (0.40 + 0.85 * rnd(i, seed + 3)), m = rnd(i, seed + 5) < pale ? 0.85 : 11; return (t) => { const q = t - t0; if (q < 0) return null; const y = 0.1 + up * q - 0.5 * 11 * q * q; return y < -s ? null : [Math.cos(a) * (r0 + out * q), y, Math.sin(a) * (r0 + out * q), s * Math.min(1, 0.4 + q * 5), m]; }; });
+
+const SIZE = {
+  s: { R: 0.86, up: 2.12, crown: 0.62, fingers: 11, bead: 0.075, second: 0, foot: 0.40, halo: 0.72, drops: [[HIT + 0.05, 9, 0.6, 3.3, 0.075, 3]], ring: 0.45, shake: 0 },
+  m: { R: 1.0, up: 2.28, crown: 1.08, fingers: 13, bead: 0.10, second: 0.42, foot: 0.55, halo: 1.0, drops: [[HIT + 0.05, 14, 0.8, 4.4, 0.10, 3], [0.94, 7, 0.7, 3.2, 0.075, 9]], ring: 0.7, shake: 0.018 },
+  l: { R: 1.10, up: 2.27, crown: 1.62, fingers: 17, bead: 0.125, second: 0.85, foot: 0.74, halo: 1.3, drops: [[HIT + 0.05, 17, 0.9, 5.6, 0.13, 3, 0.4], [0.94, 10, 0.9, 4.4, 0.10, 9, 0.4]], ring: 1.0, shake: 0.05, fan: 1, orbit: 13, stays: 1 },
+};
+export const NAMES = ["s", "m", "l", "s-new", "m-new", "l-new"];
+export const scene = (name) => {
+  const [size, more] = name.split("-"), o = SIZE[size], R = o.R, neu = more === "new", v0 = R * 0.95 - o.up + G / 2, fly = (q) => o.up + v0 * q - 0.5 * G * q * q, wet = o.drops.flatMap((d) => splash(...d));
+  const T1 = neu ? 1.95 : 9, T2 = T1 + 0.58; // (the small drop leaves the well, and reaches the big one)
+  const way = track([[HIT - 0.06, fly(LOOP - JUMP + HIT - 0.06)], [HIT, R * 0.95], [0.49, 0.05], [0.60, -1.45 * R], [0.72, -1.95 * R], [0.84, -1.35 * R], [0.98, 0.75], [1.12, o.up * 0.95], [1.28, o.up + 0.20], [1.52, o.up - 0.05], [1.85, o.up + 0.025], [2.5, o.up - 0.02], [3.2, o.up + 0.03], [3.85, o.up], [4.09, o.up - 0.13], [JUMP, o.up], [JUMP + 0.05, fly(0.05)]]);
+  const drop = (t) => { const u = ((t % LOOP) + LOOP) % LOOP, y = u < HIT ? fly(u + LOOP - JUMP) : u > JUMP ? fly(u - JUMP) : way(u), a = u - 1.08, air = u < HIT ? u + LOOP - JUMP : u > JUMP ? u - JUMP : -1;
+    let e = 1; if (a > 0 && u < JUMP) e += 0.17 * Math.exp(-a * 3.4) * Math.cos(a * 15); if (u > T2) e += 0.075 * Math.exp(-(u - T2) * 3.6) * Math.sin((u - T2) * 17); e -= 0.13 * Math.exp(-(((u - 4.09) / 0.055) ** 2)); if (air >= 0) e += 0.13 * Math.exp(-(((air - 0.10) / 0.10) ** 2)) + 0.05 * ease.io(seg(air, 0.55, 0.95));
+    const calm = ease.io(seg(u, 1.5, 2.1)) * (1 - ease.io(seg(u, 3.7, 4.15))), yaw = (u > 0.70 && u < 2.2 ? -PI2 * (1 - ease.out(seg(u, 0.78, 1.72))) : 0) + 0.23 * Math.sin(((u - 1.5) / 2.65) * PI2) * calm, grow = 1 + 0.035 * ease.io(seg(u, T2, T2 + 0.3)) * (1 - ease.io(seg(u, 4.3, 4.7)));
+    return { at: [0, y, 0], R: R * grow, e, yaw, pitch: 0.035 + 0.035 * Math.sin((u / LOOP) * PI2 * 2) * calm, roll: 0.03 * Math.sin((u / LOOP) * PI2 + 0.6) * calm, u, air }; };
+  const cam = (t) => { const u = ((t % LOOP) + LOOP) % LOOP, a = (u / LOOP) * PI2, k = o.shake * (u > HIT ? Math.exp(-(u - HIT) * 7) : 0); return { ro: [0.32 * Math.sin(a) + k * Math.sin(u * 71), 1.72 + 0.05 * Math.cos(a) + k * Math.sin(u * 57 + 1), 8.8 - 0.12 * Math.cos(a)], to: [0, 1.05 + k * 0.6 * Math.sin(u * 64), 0], fov: 37, foc: 8.35, ap: 0.032 }; };
+  /** The four corners of the logo's square (top left, top right, bottom right, bottom left), or null when its front looks away. */
+  const corners = (t) => { const d = drop(t), c = cam(t), M = turn(d.yaw, d.pitch, d.roll), P = (x, y, z) => d.at.map((v, j) => v + d.R * (M[j * 3] * x + M[j * 3 + 1] * y + M[j * 3 + 2] * z)), mid = P(0, 0, FACE), n = [M[2], M[5], M[8]]; if (n.reduce((s, v, i) => s + v * (c.ro[i] - mid[i]), 0) < 0.4 || d.at[1] < -R * 0.8) return null;
+    const x = WIN / d.e, y = WIN * d.e; return [[-x, y], [x, y], [x, -y], [-x, -y]].map(([a, b]) => seen(c, P(a, b, FACE))); };
+  const set = (t) => { const d = drop(t), u = d.u, q = u - HIT - 0.02, q2 = u - 0.93, y = d.at[1];
+    // the column under the drop: it carries the drop up, thins and lets go; under a large buy it stays and turns
+    const go = 1.56, free = u > go && !o.stays, on = u > 0.76 && u < (o.stays ? JUMP + 0.45 : go + 0.42), end = o.stays ? ease.in2(seg(u, JUMP - 0.02, JUMP + 0.42)) : ease.in2(seg(u, go, go + 0.40)), top0 = (o.stays && u > JUMP ? o.up : free ? way(go) : y) - 0.86 * R;
+    const jet = !on ? [0, 0, 0, 0] : [o.foot * ease.out(seg(u, 0.74, 0.95)) * (o.stays ? lerp(1, 0.72, ease.io(seg(u, 1.3, 2.0))) * (1 - 0.8 * end) : lerp(1, 0.25, ease.io(seg(u, 1.1, go + 0.40)))), o.stays ? lerp(0.30, 0.135, ease.io(seg(u, 0.95, 1.7))) * (1 - 0.4 * end) : free ? 0.055 : lerp(0.30 * R, 0.035, ease.io(seg(u, 0.98, go))), Math.max(0, top0 * (1 - end)), o.stays ? 0.34 * ease.io(seg(u, 1.0, 1.7)) : 0];
+    const c1 = q / 0.98, c2 = q2 / 0.82, cr = [[0.55 * R + 1.05 * R * (1 - Math.exp(-2.7 * Math.max(0, q))), o.crown * bump(c1), 0.085 * R, 0.3], [o.fingers, 0.42, o.bead * clamp(c1 * 4), 0.22 + 0.80 * clamp(c1)], [0.75 * R + 0.95 * (1 - Math.exp(-2.6 * Math.max(0, q2))), o.second * bump(c2), 0.075 * R, 1.1], [Math.round(o.fingers * 0.7), 0.40, o.bead * 0.8 * clamp(c2 * 4), 0.20 + 0.55 * clamp(c2)]];
+    const f1 = (u - 0.70) / 1.15, f2 = (u - 2.55) / 1.1, fan = !o.fan ? [0, 0, 1, 0] : f1 < 1 ? [2.30 + 0.25 * clamp(f1), 1.75 * (f1 < 0.4 ? bump(f1) : Math.min(bump(f1), 1.25 * swell(f1, 0.62))), 9, 0.35] : [2.45 + 0.25 * clamp(f2), 1.05 * swell(f2, 0.80), 11, 0.9];
+    const w = seg(u, T1, T2), into = seg(u, T2 - 0.02, T2 + 0.26), join = !neu || u < T1 || into >= 1 ? [0, -9, 0, 0] : [lerp(lerp(2.15, 0.98 * R, w), 0.35 * R, ease.io(into)), lerp(-0.35, o.up + 0.10, w) + 1.25 * 4 * w * (1 - w) * 0.8, lerp(0.75, 0.10, w), 0.235 * (1 - 0.9 * ease.io(into))];
+    const balls = wet.map((f) => f(u)).filter(Boolean); if (neu) for (const f of joinWet) { const b = f(u); if (b) balls.push(b); }
+    if (!o.stays && u > go && u < go + 0.75) { const z = u - go, b = lerp(way(go) - 1.3 * R, 0, 0) - 0.5 * 11 * z * z + 0.4 * z; if (b > -0.1) balls.push([0.0, b, 0.02, 0.075 * R, 11]); }
+    if (o.orbit) { const k = ease.io(seg(u, 1.35, 2.0)) * (1 - ease.io(seg(u, 3.95, 4.25))); if (k > 0.01) for (let i = 0; i < o.orbit; i++) { const a = (i / o.orbit) * PI2 + u * 1.15, r = 1.62 * R * lerp(0.7, 1, k), x = Math.cos(a) * r, z = Math.sin(a) * r, l = 0.52; balls.push([x, y - 0.12 * R - z * Math.sin(l) * 0.95 + 0.10 * x, z * Math.cos(l), (0.040 + 0.075 * rnd(i, 21)) * k, rnd(i, 22) < 0.42 ? 0.9 : 11]); } }
+    const RINGS = [[HIT + 0.02, 0, 0, 0.040 * R], [0.62, 0, 0, 0.026], [0.93, 0, 0, 0.032 * R], [1.42, 0, 0, 0.018], [o.stays ? 2.6 : go + 0.40, 0, 0, 0.022], ...(neu ? [[T1, 2.15, 0.75, 0.022]] : []), [3.05, 0, 0, 0.011], [JUMP + (o.stays ? 0.4 : 0.05), 0, 0, o.stays ? 0.024 : 0.010]], rip = RINGS.flatMap(([at, x, z, k]) => [[x, z, u - at, k], [x, z, u + LOOP - at, k]]).filter((r) => r[2] > 0 && r[2] < 4.4).map((r) => [r[0], r[1], r[2], r[3] * (1 - ease.io(seg(r[2], 3.0, 4.4)))]).sort((a, b) => b[3] * Math.exp(-b[2] * 0.5) - a[3] * Math.exp(-a[2] * 0.5)).slice(0, 8);
+    const after = (at, k) => (u > at ? Math.exp(-(u - at) * k) : 0), glow = (u > 1.2 && u < JUMP + 0.3 ? ease.io(seg(u, 1.25, 1.7)) * (1 - ease.io(seg(u, JUMP, JUMP + 0.25))) : 0) * o.ring * (0.86 + 0.14 * Math.sin((u - 1.5) * 4.2)) + (neu ? 0.9 * after(T2 + 0.03, 3.2) : 0);
+    return { uDrop: [...d.at, d.R], uTurn: turn(d.yaw, d.pitch, d.roll), uForm: [d.e, 1.46 + 0.10 * (d.e - 1) * 6, Math.min(1.35, glow), u * 5.2], uCr: cr, uJet: jet, uFan: fan, uJoin: join, uRip: rip, balls, uHalo: o.halo * (0.86 + 0.42 * after(HIT + 0.02, 5) + 0.34 * after(1.0, 2.2) + (neu ? 0.30 * after(T2, 3) : 0)), uDim: 1 + 0.10 * o.halo * after(HIT + 0.02, 6) }; };
+  const joinWet = splash(T1 + 0.02, 6, 0.1, 2.6, 0.06, 31).map((f) => (t) => { const b = f(t); return b && [b[0] + 2.15, b[1], b[2] + 0.75, b[3], b[4]]; });
+  const rush = (t) => { const u = ((t % LOOP) + LOOP) % LOOP; return u < 1.35 || u > 4.05 ? 1.5 : 1; };
+  /** The part of the picture that the logo's place can take while the shutter is open, for the graphics chip: [x, y, w, h] from the bottom left. */
+  const box = (W, H) => (t) => { const l = [-0.5, 0, 0.5].map((k) => corners(t + k / FPS)).filter(Boolean).flat(); if (!l.length) return null; const x = l.map((p) => p[0] * W), y = l.map((p) => (1 - p[1]) * H), x0 = clamp(Math.floor(Math.min(...x)) - 8, 0, W), x1 = clamp(Math.ceil(Math.max(...x)) + 8, 0, W), y0 = clamp(Math.floor(Math.min(...y)) - 8, 0, H), y1 = clamp(Math.ceil(Math.max(...y)) + 8, 0, H); return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null; };
+  return { cam, set, rush, corners, box };
+};
