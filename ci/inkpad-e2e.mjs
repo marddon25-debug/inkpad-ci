@@ -654,12 +654,14 @@ async function main() {
       check(/cannot be changed after the launch/.test(await page.locator("[data-ink-lp-line]").innerText()), "Launch: the form says before the launch what cannot be changed after it");
     }
     if (capUnit === "usd") {
-      // a market cap at which the opening buy gets next to nothing: the first press says so, and nothing is asked of the wallet
+      // a market cap at which the opening buy gets next to nothing: the first press says so, and nothing is asked of the wallet. (The form
+      // takes up to 5,000 ETH. And nothing here may keep the launch below from happening: everything after it needs the token)
       const cap = page.locator("[data-ink-cap]"), was = await cap.inputValue(), note = page.locator("[data-ink-opening]"), anyway = page.getByRole("button", { name: /^Launch it anyway$/ });
-      await cap.fill("20000000"); await waitFor(async () => (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the launch at another cap"); await btn.click();
-      const said = await note.waitFor({ timeout: 15_000 }).then(async () => (await note.innerText()).replace(/\s+/g, " ").trim(), () => "nothing"), second = await anyway.count();
+      await cap.fill("3000000");
+      const open = await waitFor(async () => (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the launch at another cap").then(() => btn.click()).then(() => true, () => false);
+      const said = !open ? "the button stayed off" : await note.waitFor({ timeout: 15_000 }).then(async () => (await note.innerText()).replace(/\s+/g, " ").trim(), () => "nothing"), second = await anyway.count();
       await page.waitForTimeout(1_000);
-      check(/^The opening buy of 0\.07 ETH gets about 0\.\d+% of the supply: the market cap is far too high for it\.$/.test(said) && second === 1 && (await asksOf(page)) === 0, `Launch: opening at $20,000,000 with a buy of 0.07 ETH is asked about before the wallet is ("${said}")`);
+      check(/^The opening buy of 0\.07 ETH gets about 0\.\d+% of the supply: the market cap is far too high for it\.$/.test(said) && second === 1 && (await asksOf(page)) === 0, `Launch: opening at $3,000,000 with a buy of 0.07 ETH is asked about before the wallet is ("${said}")`);
       await view(page, "launch-opening", "[data-ink-opening]", 420);
       await cap.fill(was);
       check(await waitFor(async () => (await note.count()) === 0 && (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the note is gone").then(() => true, () => false), "Launch: and with the cap from before, the button launches again");

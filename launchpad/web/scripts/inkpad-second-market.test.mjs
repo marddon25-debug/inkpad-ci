@@ -710,7 +710,8 @@ test("while a token's history cannot be read, its page lists the trades it knows
   const old = [{ time: Math.floor(Date.now() / 1000) - 5_000, side: "sell", priceBase: 1e-6, baseAmount: 0.001, tokenAmount: 1_234, trader: addr(0x33), txHash: `0x${word(9)}`, venue: "pool" }];
   routes({ "/trades": () => (deaf ? json({ error: "Ink did not answer." }, 503) : json({ trades: old, total: 1 })), "/market": () => json({ market: { quoteUsd: ETH_USD, volume24hUsd: 100, volume24hBase: 0.1, liquidityUsd: 9_000, liquidityBase: 6, holders: 12, topHolders: [], buys24h: 3, sells24h: 0 } }), [`/api/token/${t}`]: () => json({ token: ownToken(t) }) });
   const h = await X.draw("components/inkpad/InkTokenPage.tsx", "InkTokenPage", { address: t }), box = () => X.all(h).find((e) => e.props?.onDone && e.props.ways !== undefined);
-  await until(() => box() && /history could not be read just now/.test(X.text(h)), () => X.text(h).slice(-400), 30_000); assert.doesNotMatch(X.text(h), /Reading history/);
+  // (its pools are known: before that nobody can trade here)
+  await until(() => box()?.props.ways?.length && /history could not be read just now/.test(X.text(h)), () => X.text(h).slice(-400), 30_000); assert.doesNotMatch(X.text(h), /Reading history/);
   const hash = bought(p, headNow(), { who: X.ME, tokens: 77 }); box().props.onDone({ hash, who: X.ME, time: Math.floor(Date.now() / 1000), receipt: { to: addr(0x99), logs: I.trades.filter((l) => l.transactionHash === hash) } }); await pause(100);
   assert.match(X.text(h), /77 OWN/); assert.match(X.text(h), /Reading history/); assert.doesNotMatch(X.text(h), /could not be read just now|No trade has landed/);
   deaf = false; await until(() => /1\.23K OWN|1,234 OWN/.test(X.text(h)), () => X.text(h).slice(-500), 60_000); assert.match(X.text(h), /77 OWN/); assert.doesNotMatch(X.text(h), /Reading history/); X.leave(h);
