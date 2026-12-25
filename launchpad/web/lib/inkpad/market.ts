@@ -186,6 +186,15 @@ export function waysTo(token: string, pools: readonly PoolRow[], state: (p: Pool
   const first = [out.find((x) => x.main), out.find((x) => !x.main && plainPool(x.pool))], kept = [...first.filter((x) => !!x), ...out.filter((x) => !first.includes(x))].slice(0, most);
   return out.filter((x) => kept.includes(x));
 }
+/** The same ways, with a mark on those into a pool that holds less than a tenth of what the token's own one does. Where the own pool keeps most of a trade
+ *  they are bait: a copy of $I/ACC, second on the list by volume on 2026-12-25, paid a thousandth back out of its own pool with $54,000 in it, and 83% out of
+ *  one with a few dollars and a fee of 10%. What is bought there can be sold nowhere else. (No marks where the own pool has a fixed fee that keeps nearly
+ *  everything, nor on a pool that was there before it, or may have been, as all that came with this site: anybody can open a dear pool for any token later,
+ *  put money in and trade there with himself until it is named as the one the token is traded in. That says nothing about the token.) */
+export function slightOnes(ways: ReturnType<typeof waysTo>): ReturnType<typeof waysTo> {
+  const own = ways.find((x) => x.main && !greedy(x.pool));
+  return ways.map((x) => (own && x !== own && x.way.via === "uni" && x.depth * 10 < own.depth && (x.pool.born ?? -1) >= (own.pool.born ?? 0) ? { ...x, way: { ...x.way, slight: true } } : x));
+}
 
 // ------------------------------------------------------------------------------------------------------------- the list
 

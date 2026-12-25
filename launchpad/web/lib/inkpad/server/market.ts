@@ -10,7 +10,7 @@ import "server-only";
 // all there is to know of those that are less than a day old, each of them reads itself.
 import { createHash } from "node:crypto";
 import { getAddress, parseAbi } from "viem";
-import { CRUMBS, greedy, pictureOf, deepOf, firstPrice, idOf, inHub, isEth, lineOf, otherOf, plainName, leftOut, priceBy, rateOf, searchTokens, sortMarket, THIN, timeOfBlock, twinOf, usable, V3_FACTORY, waysTo, worthOf, type MarketRow, type PoolRow, type State, type TokenMarket, type TokenRow, type Worth } from "../market";
+import { CRUMBS, greedy, pictureOf, deepOf, firstPrice, idOf, inHub, isEth, lineOf, otherOf, plainName, leftOut, priceBy, rateOf, searchTokens, slightOnes, sortMarket, THIN, timeOfBlock, twinOf, usable, V3_FACTORY, waysTo, worthOf, type MarketRow, type PoolRow, type State, type TokenMarket, type TokenRow, type Worth } from "../market";
 import { ETH, WETH } from "../swap/route";
 import { POOL_MANAGER } from "../swap/sim";
 import type { Market } from "../swap/rows";
@@ -467,7 +467,7 @@ function tradedIn(t: string, worth: ReadonlyMap<string, Worth>, b?: Board): bool
   return left === undefined ? (d.liquidity ?? 0) < THIN : left < THIN && b!.of.now.has(named);
 }
 const waysIn = (cat: Catalogue, t: string, at: (p: PoolRow) => State | undefined, worth: ReadonlyMap<string, Worth>): ReturnType<ToProve["ways"]> =>
-  waysTo(t, cat.poolsOf(t).filter((p) => !!usable(p)), at, worth, decimalsBy(cat)).filter((x) => x.depth > 0).map((x) => ({ way: x.way, usd: x.depth, main: x.main }));
+  slightOnes(waysTo(t, cat.poolsOf(t).filter((p) => !!usable(p)), at, worth, decimalsBy(cat))).filter((x) => x.depth > 0).map((x) => ({ way: x.way, usd: x.depth, main: x.main }));
 /** The first tokens of the list, by what is said to be traded in them, and those that something is known against, with the ways to each. (Not the coins that others are paid with.)
  *  Each is judged by the pool that it is traded in, or not yet: before that is known the deepest one can be a stranger's, opened for it with
  *  a fee that keeps nearly everything ($WSTRAT, 2026-12-25). No ways yet: it is looked at a minute later. */
@@ -625,7 +625,8 @@ export async function inkTokenMarket(address: string): Promise<TokenMarket | nul
   const before = late ? null : (w?.pool && by.of.opened.has(w.pool) ? firstTrade(a, w) : null) ?? by.lines.find((l) => l.token.address === a)?.before;
   const row: MarketRow = { ...rowOf(t, w, here), line: line.of.get(a) ?? "" };
   if (before && row.price !== null) row.change = (row.price / before - 1) * 100;
-  const ways = waysTo(a, own.filter((p) => !!usable(p)), at, worth, dec), offered = new Set(ways.map((x) => idOf(x.pool))), bare = new Set(ways.filter((x) => !(x.depth > 0)).map((x) => x.pool));
+  // (which of them lead into next to nothing beside its own pool is said once it is known that it is really traded in that one)
+  const found = waysTo(a, own.filter((p) => !!usable(p)), at, worth, dec), ways = tradedIn(a, worth, by) ? slightOnes(found) : found, offered = new Set(ways.map((x) => idOf(x.pool))), bare = new Set(ways.filter((x) => !(x.depth > 0)).map((x) => x.pool));
   const markets = own.flatMap((p) => {
     const c = otherOf(p, a), s = at(p), usd = worth.get(c)?.usd ?? 0;
     if (!s || !eth || !usd || (!by.worth.has(a) && !isEth(c) && !by.of.leads(c, worth.get(c)!))) return []; // (nor, for a token without a price, against a coin that nobody trades)

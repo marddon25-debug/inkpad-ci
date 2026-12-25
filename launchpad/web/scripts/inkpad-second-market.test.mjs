@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
-import { X, skip, until, addr, ETH, WETH, USDC, HUB, COPY, V2, VELO, SLIP, BORN, headNow, I, ink, token, pool, said, cold, server, timed, row, near, busy, settled, shown, questions, listOnce, inOrder, trapWords, up } from "./inkpad-second-market-world.mjs";
+import { X, skip, until, word, addr, ETH, WETH, USDC, HUB, COPY, V2, VELO, SLIP, BORN, headNow, I, ink, token, pool, said, cold, server, timed, row, near, busy, settled, shown, questions, listOnce, inOrder, trapWords, up } from "./inkpad-second-market-world.mjs";
 
 test("DexScreener gives no answer: a token's page and the whole list are there within seconds, with their prices", async () => {
   ink(); const all = busy(150); I.dex = "silent";
@@ -359,6 +359,29 @@ test("a token that shows the most trades of the day and pays next to nothing bac
   // an hour later the good ones are left alone; the others are looked at again, and what has changed counts
   await settled(); const before = questions(); I.back.set(trap, 0.9); await skip(3_650_000);
   const later = await listOnce(s, (l) => row(l, trap) && row(l, trap).back === undefined); assert.equal(inOrder(later.rows, "volume")[0].address, trap); await settled(); assert.ok(questions() - before <= 40, `${questions() - before} questions for three tokens`);
+});
+
+test("a token whose own pool keeps nearly everything stands marked at the end, also when small pools beside it give most of a test trade back; one with a second market worth the name does not, nor one for which a stranger's later pool is named", async () => {
+  ink(); busy(12).forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 }));
+  // `own`, `side`: what the pool that is named as its own and the others beside it leave of the money (null: the sale is refused; "away": no node plays it).
+  // `others`: the dollars in those, which are opened a few minutes later (`later`: or that much)
+  const made = (a, symbol, volume, own, side, others, { later = 100, ...o } = {}) => {
+    const t = token(addr(a), symbol), opened = I.snapshot + 900, p = pool({ token: t, usd: up(0.001), depth: 54_000, opened, ...(o.fee ? { spacing: 200 } : { hooks: addr(0xab560000 + a) }), ...o }), mark = o.fee ? word(o.fee) : p.hooks.slice(2);
+    others.forEach((depth, i) => pool({ token: t, fee: 100_000 - i, spacing: 200, usd: up(0.001), depth, opened: opened + later + i })); said(t, { volume, pool: p.id });
+    const says = { own }; I.back.set(t, (_, data) => (data.includes(mark) ? says.own : side)); return [t, says];
+  };
+  // (a copy of $I/ACC, 2026-12-25: second on the list by volume. A thousandth came back from its own pool with $54,000 in it, 83% from one with a few dollars and a fee of 10%)
+  const [bait] = made(0xbd1, "BAIT", 1_350_000, 0.001, 0.83, [400, 300]), [two] = made(0xbd2, "TWO", 900_000, 0.001, 0.97, [15_000]), [named] = made(0xbd3, "NAMED", 800_000, 0.02, 0.97, [900], { fee: 850_000 }), [shut] = made(0xbd4, "SHUT", 700_000, null, 0.9, [400]);
+  // (its first pool is an honest small one; the one with the money, which keeps nearly everything, somebody opened later)
+  const [first] = made(0xbd6, "FIRST", 650_000, 0.001, 0.97, [900], { later: -500 });
+  // (nobody plays its own pool for a while: what a small one gives back proves nothing until then)
+  const [late, says] = made(0xbd5, "LATER", 600_000, "away", 0.83, [400]);
+  const s = await server(), l = await listOnce(s, (l) => row(l, bait)?.back !== undefined); near(row(l, bait).back, 0.001, 0.02); assert.equal(trapWords(row(l, bait).back).short, "Sells for 0.1%");
+  for (const [name, t] of Object.entries({ two, named, shut, first, late })) assert.equal(row(l, t).back, undefined, `${name} is marked`); assert.equal(inOrder(l.rows, "volume").at(-1).address, bait);
+  says.own = 0.001; const from = Date.now(); await until(async () => { await settled(); await skip(56_000); return row(await s.inkMarket(), late)?.back !== undefined; }, "it stands there as a good one", 1_500_000); assert.ok(Date.now() - from < 900_000, `after ${((Date.now() - from) / 60_000).toFixed(1)} minutes`);
+  // its own page is told which of the ways lead into next to nothing
+  const ways = async (t) => (await s.inkTokenMarket(t)).ways.map((w) => (w.slight ? "slight" : "-")).join(" ");
+  assert.equal(await ways(bait), "- slight slight"); assert.equal(await ways(shut), "- slight"); assert.equal(await ways(two), "- -"); assert.equal(await ways(named), "- -"); assert.equal(await ways(first), "- -");
 });
 
 test("a server that has just started knows from the first list on what the one before it found out, and asks nothing for it", async () => {

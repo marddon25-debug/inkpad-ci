@@ -23,7 +23,7 @@ export const WETH: Address = "0x4200000000000000000000000000000000000006";
 export type Hop = { v: 4; key: PoolKey } | { v: 3; pool: Address; a: Address; b: Address; fee: number };
 /** From ETH to the token; a sale walks it the other way. */
 export type Route =
-  | { via: "uni"; token: Address; hops: readonly Hop[]; /** whose pools they are, all of them; none named = Uniswap's */ house?: House; /** its sales swap first and pay the pool afterwards, as its pools ask for */ after?: boolean; /** it ends in the token's own pool, the one whose price the page shows */ main?: boolean; /** some transfers of this token arrive short */ taxed?: boolean; /** its sales go through Permit2 (two allowances): the token takes no other way, or the wallet has given both already */ permit2?: boolean }
+  | { via: "uni"; token: Address; hops: readonly Hop[]; /** whose pools they are, all of them; none named = Uniswap's */ house?: House; /** its sales swap first and pay the pool afterwards, as its pools ask for */ after?: boolean; /** it ends in the token's own pool, the one whose price the page shows */ main?: boolean; /** next to nothing stands in its pool beside the token's own one (market.ts slightOnes) */ slight?: boolean; /** some transfers of this token arrive short */ taxed?: boolean; /** its sales go through Permit2 (two allowances): the token takes no other way, or the wallet has given both already */ permit2?: boolean }
   | { via: "v2"; token: Address; router: Address; pair: Address; path: readonly Address[] }
   | { via: "curve"; token: Address; pad: Address; router: Address };
 export interface Order {

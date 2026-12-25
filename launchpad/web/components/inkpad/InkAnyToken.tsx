@@ -26,7 +26,7 @@ import { INKPAD } from "@/lib/inkpad/site";
 import { routeId, WETH, type Route } from "@/lib/inkpad/swap/route";
 import { ownRow, rowsIn, widestJump } from "@/lib/inkpad/swap/rows";
 import { inPool } from "@/lib/inkpad/swap/sim";
-import { worthUsing, type Trial } from "@/lib/inkpad/swap/tried";
+import { withoutBait, worthUsing, type Trial } from "@/lib/inkpad/swap/tried";
 import { DEAR, fair } from "@/lib/inkpad/swap/works";
 import type { Traded } from "@/lib/inkpad/swap/client";
 import { ageOf, anyWindows, mainPriced } from "@/lib/inkpad/terminal";
@@ -132,10 +132,14 @@ export function InkAnyToken({ address, embedded = false, row, onOpen, onSeen }: 
   const opened = useRef(0);
   if (!opened.current && rows.length) opened.current = rows[rows.length - 1].time;
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- which pool is the main one counts, not the answer that says so again
-  const offered = useMemo(() => { if (!trials) return null; const good = worthUsing(trials, main); return good.length ? good : trials.map((x) => x.route); }, [trials, main?.pool]);
+  // (which pools they are counts, not the answer that says so again)
+  const beside = market?.ways.map((w) => (w.via === "uni" && w.slight ? routeId(w) : "")).join("|") ?? "";
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
+  const tried = useMemo(() => trials && withoutBait(trials, market?.ways ?? [], main), [trials, main?.pool, beside]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
+  const offered = useMemo(() => { if (!trials || !tried) return null; const good = worthUsing(tried, main); return good.length ? good : trials.map((x) => x.route); }, [trials, tried, main?.pool]);
   const backOf = useCallback((way: Route) => trials?.find((x) => routeId(x.route) === routeId(way))?.back ?? null, [trials]);
-  const no = whyNot(trials, market?.ways.length ?? 0, main), back = trials ? Math.max(-1, ...trials.map((x) => x.back ?? -1)) : -1;
+  const no = whyNot(tried, market?.ways.length ?? 0, main), back = tried ? Math.max(-1, ...tried.map((x) => x.back ?? -1)) : -1;
 
   // What a trade is charged in its main pool, as the test paid it: half of what the buy and the sale right after it lost, without this
   // site's own part. Many pools state 0% here, and their own program takes 2 or 3% all the same, or the token does.

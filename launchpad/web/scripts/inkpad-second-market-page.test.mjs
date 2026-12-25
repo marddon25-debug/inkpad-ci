@@ -82,9 +82,9 @@ test("each way is tried with a trade that fits the pool it leads to: a hundredth
 });
 
 test("a way that no node played is asked for again at once: a worse one is not offered in its place for a minute, and no is not said too early", async () => {
-  const way = (n) => ({ via: "v2", token: addr(0xe1), router: addr(9), pair: addr(n), path: [WETH, addr(0xe1)] }), ways = [way(1), way(2), way(3)];
+  const way = (n) => ({ via: "v2", token: addr(0xe1), router: addr(9), pair: addr(n), path: [WETH, addr(0xe1)] }), all = [way(1), way(2), way(3)];
   // `back`: what each way brings back, by its place; null: refused. `silent`: which of them no node plays, turn by turn
-  const run = async (back, silent, ms = 40_000) => {
+  const run = async (back, silent, ms = 40_000, ways = all) => {
     ink(); const turns = [], seen = [], when = []; // (`when`: after how many turns each of `seen` was offered)
     globalThis.__testWays = async (routes) => {
       const n = turns.length, at = routes.map((r) => ways.findIndex((w) => w.pair === r.pair)), heard = at.filter((i) => !silent(n, i));
@@ -105,6 +105,9 @@ test("a way that no node played is asked for again at once: a worse one is not o
   // times, then once a minute
   r = await run([0.9, 0.85, 0.4], (n, i) => i === 0, 50_000);
   assert.deepEqual(r.seen, ["12"]); assert.deepEqual(r.when, [2]); assert.ok(r.turns.length >= 5 && r.turns.length <= 7, `${r.turns.length} turns`); assert.deepEqual(r.turns.slice(1), r.turns.slice(1).map(() => "0"));
+  // that other one leads into next to nothing beside it: it may be bait, and is not offered before the deepest was asked for in vain six times
+  r = await run([0.9, 0.85, 0.4], (n, i) => i === 0, 50_000, [way(1), { via: "uni", token: addr(0xe1), pair: addr(2), hops: [{ v: 3, pool: addr(2), a: WETH, b: addr(0xe1), fee: 10_000 }], slight: true }, way(3)]);
+  assert.deepEqual(r.seen, ["12"]); assert.deepEqual(r.when, [6], "a small pool was offered while nobody knew what the token's own one keeps");
   // it never answers, and the others keep half of the money: they are not offered before it was asked for in vain six times
   r = await run([0.9, 0.5, 0.4], (n, i) => i === 0, 50_000);
   assert.deepEqual(r.seen, ["12"]); assert.deepEqual(r.when, [6], "a way that keeps half of the money was offered while the good one was still awaited");
@@ -221,6 +224,28 @@ test("a token whose pools here keep most of every trade: buying is off, with wha
   r = await drawn(addr(0xe9), [0.0223, 0.97], false); assert.equal(r.off, ""); assert.deepEqual(r.fees, [1]);
   // (the pool states 0.3%: right where the test paid about that, and not the whole of it where its program or the token takes more)
   r = await drawn(addr(0xea), [0.985], true); assert.match(r.said, /Pool fee0\.3%/); r = await drawn(addr(0xeb), [0.94], true, true); assert.match(r.said, /Fees per tradeAbout 2\.7%/); assert.match(r.said, /Pool programCan be replaced/);
+});
+
+test("a token whose own pool keeps nearly everything, and small pools beside it that give most back: buying is off all the same, and who holds it can sell in any of them", async () => {
+  // `back`: what each way leaves of the money, its own pool's first; `slight`: whether next to nothing stands in the others
+  // `later`: the marks come half a minute after the page was opened (the server had not heard where it is traded)
+  const drawn = async (t, back, slight = true, later = false) => {
+    ink(); await skip(3_600_000); const mine = back.map((_, i) => pool({ token: i ? t : token(t, "BAIT"), fee: i ? 100_000 - i : 100, spacing: i ? 200 : 1, depth: i ? 40 : 54_000 }));
+    const way = (p, i) => ({ via: "uni", token: t, hops: [{ v: 4, key: { currency0: p.a, currency1: p.b, fee: p.fee, tickSpacing: p.spacing, hooks: p.hooks } }], ...(i && slight && !late ? { slight: true } : {}) }), m = pageOf(mine[0]); let late = later; m.markets[0].fee = 100;
+    routes({ [t]: () => json({ ...m, ways: mine.map(way), at: Date.now(), row: packed(listed(t))[0] }) });
+    globalThis.__testWays = async (all) => all.map((route) => { const b = back[mine.findIndex((p) => p.fee === route.hops[0].key.fee)]; return { route, buys: true, back: b, no: b === null ? "refused" : "" }; });
+    const h = await X.draw("components/inkpad/InkAnyToken.tsx", "InkAnyToken", { address: t }), box = () => X.all(h).find((e) => e.props?.ways !== undefined && e.props?.stirBps !== undefined)?.props;
+    await until(() => box()?.ways, () => `the test trades: ${X.text(h).slice(0, 200)}`, 30_000);
+    if (later) { assert.equal(box().closed, "", "(nothing is known against it yet)"); late = false; await until(() => box().closed, "buying is still on", 45_000); }
+    const b = box(), said = X.text(h); X.leave(h); return { off: b.closed, fees: b.ways.map((w) => w.hops[0].key.fee), said };
+  };
+  let r = await drawn(addr(0xed1), [0.001, 0.8, 0.83]);
+  assert.equal(r.off, "A test buy and the sale right after it lost more than 99% of the money, so buying is off here."); assert.deepEqual(r.fees, [100, 99_999, 99_998], "the way out stays, for a sale"); assert.match(r.said, /Test trade0\.1% came back/);
+  r = await drawn(addr(0xed5), [0.001, 0.8, 0.83], true, true); assert.match(r.off, /lost more than 99% of the money/); assert.deepEqual(r.fees, [100, 99_999, 99_998]);
+  // the others hold real money: they are what it is traded in here
+  r = await drawn(addr(0xed2), [0.001, 0.97, 0.96], false); assert.equal(r.off, ""); assert.deepEqual(r.fees, [99_999, 99_998]); assert.match(r.said, /Test trade97(\.0)?% came back/);
+  // its own pool is fine, or says nothing certain: a small one beside it is a way like any other
+  r = await drawn(addr(0xed3), [0.97, 0.99]); assert.equal(r.off, ""); assert.deepEqual(r.fees, [100, 99_999]); r = await drawn(addr(0xed4), [null, 0.9]); assert.equal(r.off, ""); assert.deepEqual(r.fees, [99_999]);
 });
 
 test("nothing stands in any pool that this page can use: a launch that nobody has bought yet can be bought, an emptied token says so, and one that is traded elsewhere says where", async () => {

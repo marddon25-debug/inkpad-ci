@@ -154,9 +154,10 @@ export function useInkTrials(m: TokenMarket | null): readonly Trial[] | null {
       // What no node played is asked for again soon, and after a few turns once a minute, with the others. Until then a no is
       // not told: the way that is missing may be the one that works. And while the deepest pool is missing, which is mostly the
       // good one, there is a second look before another way is offered, and a dear one waits for all of those turns. (A token
-      // that is paired with another token has one good way and a few that keep half of the money.)
-      const enough = !due.length || (heard.length > 0 && missed >= 5);
-      if (enough || heard.some((x) => fair(x) && (!due.includes(routes[0]) || (missed > 0 && x.back! >= DEAR)))) setGot({ id, trials: heard });
+      // that is paired with another token has one good way and a few that keep half of the money.) So does one into next to
+      // nothing beside the token's own pool: it may be bait.
+      const enough = !due.length || (heard.length > 0 && missed >= 5), slight = new Set(now.current!.ways.filter((w) => w.via === "uni" && w.slight).map(routeId));
+      if (enough || heard.some((x) => fair(x) && (!due.includes(routes[0]) || (missed > 0 && x.back! >= DEAR && !slight.has(routeId(x.route)))))) setGot({ id, trials: heard });
       missed = enough ? 0 : missed + 1;
       if (enough) due = routes;
       timer = window.setTimeout(() => void turn(), enough ? AGAIN_MS : Math.min(15_000, 600 * 2 ** missed));

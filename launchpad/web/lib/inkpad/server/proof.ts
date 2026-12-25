@@ -8,7 +8,7 @@ import "server-only";
 //
 // A node plays both trades and forgets them: nothing is signed and nothing is sent. Only what is certain counts against a token: its
 // buy went through, its sale went through, in the very pool that it is traded in, and by the best of its ways less than half of the
-// money came back. One that no node played, or that this site cannot trade, is left where it stands. So is one whose own pool this
+// money came back (a small pool beside that one is no way to go by: slightOnes in ../market.ts). One that no node played, or that this site cannot trade, is left where it stands. So is one whose own pool this
 // site cannot use: anybody can open another one for any token, with a fee that keeps nearly everything, and that says nothing
 // about the token.
 //
@@ -46,21 +46,25 @@ export function lostIn(token: string): number | undefined {
 const isDue = ({ token, young }: ToProve): boolean => { const p = known.get(token); return !p || Date.now() - p.at > (p.back === null ? OTHER_MS : p.back >= LEAST_BACK ? GOOD_MS : young ? YOUNG_MS : TRAP_MS); };
 
 const ask: Ask = (method, params) => (node().request as (q: { method: string; params: unknown }) => Promise<unknown>)({ method, params });
-/** The best of its ways. One good way is enough; a token is called a trap only when all of them are, its own pool among them.
+/** The best of its ways. One good way is enough; a token is called a trap only when all of them are, its own pool among them. A pool with next to nothing in
+ *  it beside its own one is no good way while that one keeps most of the money, or nobody has played it: strangers open such small ones beside a trap.
  *  "later": the board that the ways come from does not know its pools yet (it is some minutes old, and the token is younger).
  *  "silent": a way that nobody played may be the good one: that is no answer yet. */
 async function look(t: ToProve, eth: number): Promise<Proven | "later" | "silent"> {
-  let best: number | null = null, played = 0, own = false;
+  let best: number | null = null, played = 0, own = false, doubt = false;
   const ways = t.ways();
   if (!ways.length) return "later";
   for (const { way, usd, main } of ways) {
     // (nobody here knows whether some of its transfers arrive short: it is traded as if they did, like on its page)
     const route: Route = way.via === "uni" ? { ...way, taxed: true } : way;
     const trial = await within(playFitting((amount) => tryOut(ask, route, amount, FEE), fitsPool(usd, eth)), ONE_MS).catch(() => null);
-    if (!trial) continue;
+    if (!trial) { doubt ||= main; continue; }
     played++;
-    if (trial.buys && trial.back !== null) { best = Math.max(best ?? 0, trial.back); own ||= main; }
-    if (best !== null && best >= LEAST_BACK) return { at: Date.now(), back: best };
+    const back = trial.buys ? trial.back : null;
+    if (back === null) continue;
+    own ||= main;
+    if (back < LEAST_BACK) { best = Math.max(best ?? 0, back); doubt ||= main; }
+    else if (!(doubt && route.via === "uni" && route.slight)) return { at: Date.now(), back };
   }
   if (played < ways.length) return "silent";
   // (one that was found to be a trap and then refuses the test is no better for that)
