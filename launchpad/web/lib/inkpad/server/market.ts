@@ -10,7 +10,7 @@ import "server-only";
 // all there is to know of those that are less than a day old, each of them reads itself.
 import { createHash } from "node:crypto";
 import { getAddress, parseAbi } from "viem";
-import { pictureOf, deepOf, firstPrice, idOf, inHub, isEth, lineOf, otherOf, plainName, leftOut, priceBy, rateOf, searchTokens, sortMarket, THIN, timeOfBlock, twinOf, usable, V3_FACTORY, waysTo, worthOf, type MarketRow, type PoolRow, type State, type TokenMarket, type TokenRow, type Worth } from "../market";
+import { greedy, pictureOf, deepOf, firstPrice, idOf, inHub, isEth, lineOf, otherOf, plainName, leftOut, priceBy, rateOf, searchTokens, sortMarket, THIN, timeOfBlock, twinOf, usable, V3_FACTORY, waysTo, worthOf, type MarketRow, type PoolRow, type State, type TokenMarket, type TokenRow, type Worth } from "../market";
 import { ETH, WETH } from "../swap/route";
 import { POOL_MANAGER } from "../swap/sim";
 import type { Market } from "../swap/rows";
@@ -211,6 +211,13 @@ async function standOf(most: number, quick = false): Promise<Stand | null> {
   // (with a reading these are a handful, and the list does not wait for a node that knows yesterday; without one they are all there is)
   const few = <T,>(read: Promise<T[]>): Promise<T[]> => (from ? read.catch(() => []) : read);
   const [own, price, dayRoots, dayOld] = await Promise.all([statesOf(rest), statesOf(quick ? [] : [...older.keys()], true), few(rootsAt(v4, dayAgo)), few(olderAt(old, dayAgo, true))]);
+  // (Where the price of an older one has moved since the reading somebody was there, and may have taken the money out: with what it held then it
+  // would show billions. Those are asked for both. Whoever waits for a first list waits only for those that cost four times or a quarter of
+  // what they did: one or two)
+  const stirred = [...older].filter(([p, i]) => {
+    const n = price.get(p), { then } = rowAt(from!.rows, i);
+    return !!n && "root" in n && "root" in then && (most > HALF_HOUR ? !(n.root < then.root * 2 && n.root > then.root / 2) : movedSince(then, rounded(n)));
+  }).map(([p]) => p), fresh = stirred.length ? await statesOf(stirred).catch(() => new Map<PoolRow, State>()) : new Map<PoolRow, State>();
   const day = new Map<PoolRow, State | null>(), now = new Map<PoolRow, State>(), was = new Map<PoolRow, State>(), opened = new Set<PoolRow>(), traded = new Set<PoolRow>();
   v4.forEach((p, i) => day.set(p, dayRoots[i] > 0 ? { root: dayRoots[i], liquidity: 0 } : null));
   old.forEach((p, i) => day.set(p, dayOld[i] ?? null));
@@ -226,7 +233,7 @@ async function standOf(most: number, quick = false): Promise<Stand | null> {
   for (const [p, i] of older) {
     const r = rowAt(from!.rows, i), n = price.get(p);
     if (!n && late && !quick) continue; // (nobody says what it costs now, and what it cost hours ago is no answer)
-    now.set(p, !n ? r.then : "root" in n && "root" in r.then ? { root: n.root, liquidity: r.then.liquidity } : n);
+    now.set(p, fresh.get(p) ?? (!n ? r.then : "root" in n && "root" in r.then ? { root: n.root, liquidity: r.then.liquidity } : n));
     if (r.was) was.set(p, r.was);
     if (r.opened && !late) opened.add(p);
     if (r.traded || (n && movedSince(r.then, rounded(n)))) traded.add(p);
@@ -315,12 +322,13 @@ const listen = oneOf(90_000, async (): Promise<void> => {
 });
 /** A new board. The first list does not wait for DexScreener; later ones do, since the old one stands meanwhile. */
 async function newBoard(most: number): Promise<Board> {
+  const had = board?.of;
   let of = (await standOf(most))!;
   if (!of.moved.length && of.read < of.at) of = (await standOf(0))!; // (nothing is traded, or nobody knows what ETH costs: this server looks for itself)
   const first = !list, asked = first ? [] : await listenFor(of.moved);
   // (another one has been made since, while this one went on or was given up: the one stays whose pools were read last, and of the same reading
-  // the one with the newer prices)
-  if (board && !board.of.quick && (board.of.read > of.read || (board.of.read === of.read && board.at > of.at))) return board;
+  // the one with the newer prices. The one that stood when this one was begun does not stay: it may have holes)
+  if (board && board.of !== had && !board.of.quick && (board.of.read > of.read || (board.of.read === of.read && board.at > of.at))) return board;
   board = compose(of);
   behind((first ? listen() : listenOn(asked)).catch((e) => console.warn("[ink] volumes unread:", (e as Error)?.message)));
   return board;
@@ -411,10 +419,12 @@ const makeList = oneOf(40_000, async (): Promise<List> => {
   return made;
 });
 /** Whether it is known where this token is traded: the pool that it is priced by is the one that DexScreener names, or that one is known to be
- *  all but empty (its maker has taken the money out), and the token's market is what is left. */
+ *  all but empty (its maker has taken the money out), and the token's market is what is left. (While DexScreener refuses this server, for a token
+ *  that nothing was heard of: a pool will do that runs nobody's program and takes a usual fee. What the token keeps there it keeps everywhere.) */
 function tradedIn(t: string, worth: ReadonlyMap<string, Worth>, b?: Board): boolean {
   const p = worth.get(t)?.pool, d = dexOf(t);
-  if (!p || !d) return false;
+  if (!p) return false;
+  if (!d) return Date.now() < deaf && !heard.has(t) && !greedy(p) && (p.kind !== "v4" || BigInt(p.hooks || "0x0") === 0n);
   if (d.pool === idOf(p)) return true;
   const named = b?.of.cat.whole ? b.of.cat.poolsOf(t).find((x) => idOf(x) === d.pool) : undefined, left = named && b!.deep.get(named);
   if (!named) return false;
@@ -492,7 +502,11 @@ export async function inkMarket(): Promise<{ at: number; eth: number | null; row
 
 /** These tokens' pools as they stand now, and what the coins on their other side are worth. */
 async function priced(cat: Catalogue, tokens: readonly TokenRow[], perToken: number): Promise<{ worth: Map<string, Worth>; state: Map<PoolRow, State>; pools: Map<string, PoolRow[]>; dec: (c: string) => number; board: Board }> {
-  const b = await theBoard(), dec = decimalsBy(cat), pools = new Map<string, PoolRow[]>(), wanted = new Set(tokens.map((t) => t.address));
+  let b = await theBoard();
+  // (a quick board does not know what was launched after its reading. Seldom is a token paid with such a coin: then all pools are looked at first)
+  const news = (c: string) => !isEth(c) && !b.worth.has(c) && (cat.token(c)?.born ?? 0) > b.of.read / 1_000 - timeOfBlock(3_600);
+  if (b.of.quick && tokens.some((t) => cat.poolsOf(t.address).some((p) => news(otherOf(p, t.address))))) b = await theBoard(true).catch(() => b);
+  const dec = decimalsBy(cat), pools = new Map<string, PoolRow[]>(), wanted = new Set(tokens.map((t) => t.address));
   // (a famous token has hundreds of pools: those opened since the board was made, the first ones first, and then the ones with money in
   // them. The new ones take half of the places at most: anybody can open sixty)
   const deep = (p: PoolRow) => b.deep.get(p) ?? 0, known = b.of.quick ? b.of.read / 1_000 - timeOfBlock(3_600) : b.of.cat.head;

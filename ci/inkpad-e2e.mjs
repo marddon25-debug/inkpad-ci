@@ -1833,11 +1833,15 @@ async function main() {
       check(there && (await find.inputValue()) === OUT[1].q, `All of Ink: a search that finds nothing on the home page goes on in the terminal ("${await find.inputValue()}", ${there ? "found" : "not found"})`);
     });
     await section("All of Ink, what cannot be traded", async () => {
-      // its pool takes trades only from its own launch site: shown with its price, and no Buy button that would fail
-      const G = "0x78babf93be6bcc08112d5de69e115c877837b360";
-      await page.goto(`${BASE}/ink/terminal?t=${G}`, { waitUntil: "domcontentloaded" });
-      await page.locator(`[data-ink-terminal="${G}"] [data-ink-any]`).waitFor({ timeout: 60_000 });
-      const said = await waitFor(async () => { const l = page.locator("[data-ink-no-trade], [data-ink-closed]"); return (await l.count()) ? (await l.first().innerText()).replace(/\s+/g, " ") : null; }, 90_000, "the word that it cannot be traded").catch(() => "");
+      // Their pools take trades only from their own launch site: shown with the price, and no Buy button that would fail. (Anybody can open an
+      // ordinary pool for such a token, and then it can be traded here, as $GLUMBO since 2026-12-25: so there are several to try)
+      const THERE = ["0x00f12def20382852fb7b7cc15966e07b99fc438c", "0xbc5a98efaf45ee2b77670837a01ab89a466be76b", "0xcfad0ebdb103e5f828ad4827d91731bc959e72ef", "0x60e4ff120994500e03472da36c23d1463ee7f71f"]; let said = "";
+      for (const G of THERE) {
+        await page.goto(`${BASE}/ink/terminal?t=${G}`, { waitUntil: "domcontentloaded" });
+        await page.locator(`[data-ink-terminal="${G}"] [data-ink-any]`).waitFor({ timeout: 60_000 });
+        said = await waitFor(async () => { const l = page.locator("[data-ink-no-trade], [data-ink-closed]"); return (await l.count()) ? (await l.first().innerText()).replace(/\s+/g, " ") : (await page.getByText(/[\d.]+% came back/).count()) ? "it can be traded here now" : null; }, 90_000, "the word that it cannot be traded").catch(() => "");
+        if (said !== "it can be traded here now") break;
+      }
       check(/only takes trades from its own launch site|cannot be (bought|traded)/.test(said), `All of Ink: a token whose pool refuses other sites says so and offers no buy ("${said.slice(0, 120)}")`);
       await shot(page, "terminal-no-trade");
       // Tokens that led the list by volume on 2026-12-24 and 25 and pay back a thousandth of what is paid for them: they stand at its end,
