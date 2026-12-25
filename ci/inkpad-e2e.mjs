@@ -635,6 +635,8 @@ async function main() {
     {
       const m = await page.locator(".lq-mint .lq-h3").evaluate((e) => ({ text: (e.textContent || "").trim(), wide: e.scrollWidth - e.clientWidth, tall: e.scrollHeight - e.clientHeight })).catch(() => null);
       check(m && m.text.length > 3 && m.wide <= 1 && m.tall <= 3, `Launch: the summary shows the whole name (${JSON.stringify(m)})`);
+      const cut = await page.evaluate(() => { const l = [...document.querySelectorAll("dd")].filter((e) => e.offsetWidth); return { n: l.length, short: l.filter((e) => e.scrollWidth - e.clientWidth > 1 || getComputedStyle(e).textOverflow === "ellipsis").map((e) => e.textContent.trim().slice(0, 60)) }; });
+      check(cut.n >= 8 && !cut.short.length, `Launch: and every figure whole (${cut.n} rows; ${cut.short.join(" | ") || "none cut off"})`);
     }
     check(!/Kept in your wallet/.test(await page.locator("main").innerText()), "Launch: no kept share is offered to a wallet that is not the dev's");
     await shot(page, "launch-filled");
@@ -2158,10 +2160,11 @@ async function main() {
   });
 
   // Nothing on INK's pages is smaller than 40 px to a finger: its own height, or with the unseen area a small link carries
-  // (`.tap`). Links inside a sentence, the running prices and the chart library's own mark are not counted.
+  // (`.tap`). Links inside a sentence, the running prices and the chart library's own mark are not counted. A field for a file is
+  // pressed by the button that is its label, and that one is measured.
   const thin = () => [...document.querySelectorAll("button, a[href], input:not([type=hidden]), select, summary, [role=button]")].flatMap((e) => {
     if (!e.offsetWidth || e.closest("p, li p, [data-ink-ticker], [aria-hidden=true]") || /tradingview/.test(e.href || "")) return [];
-    const a = getComputedStyle(e, "::after"), more = e.classList.contains("tap") ? Math.max(0, -parseFloat(a.top) || 0) + Math.max(0, -parseFloat(a.bottom) || 0) : 0, high = e.offsetHeight + more;
+    const a = getComputedStyle(e, "::after"), more = e.classList.contains("tap") ? Math.max(0, -parseFloat(a.top) || 0) + Math.max(0, -parseFloat(a.bottom) || 0) : 0, high = ((e.type === "file" && e.closest("label")) || e).offsetHeight + more;
     return high >= 39.5 ? [] : [`${e.tagName.toLowerCase()} "${(e.getAttribute("aria-label") || e.textContent || e.type || "").trim().replace(/\s+/g, " ").slice(0, 24)}" ${Math.round(high)} px`];
   });
   await section("Finger sizes", async () => {

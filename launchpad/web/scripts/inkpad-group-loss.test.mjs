@@ -64,6 +64,15 @@ test("a desk that is closed while its buy is still being worked out sends nothin
   const two = await bundle(5, { price: 2e-9 }); await amount(two.h, "0.01"); await tap(two.h, "Buy"); await pause(900); await press(two.h, "Buy anyway", 0); await skip(60_000, 3_000); assert.equal(sent(two.C), 5);
 });
 
+test("while the wallets trade no other token is looked up over them on the desk; afterwards it is", async () => {
+  const { C, h } = await bundle(5, { price: 2e-9 }), OTHER = `0x${"5e".repeat(20)}`; C.token(OTHER, { symbol: "other" });
+  const field = () => all(h).find((e) => e.type === "input" && /^Token address/.test(e.props.placeholder ?? "")), enter = async () => { field().props.onKeyDown({ key: "Enter" }); await pause(400); };
+  field().props.onChange({ target: { value: OTHER } }); await pause(50); await amount(h, "0.01"); await tap(h, "Buy"); await pause(900);
+  await press(h, "Buy anyway", 0); await until(() => button(h, "Load").props.disabled, () => "the trade runs", 5_000);
+  await enter(); await free(h); assert.equal(sent(C), 5); assert.equal(results(h).length, 5); assert.doesNotMatch(text(h), /\$other/, "another token was looked up over the run");
+  assert.ok(!button(h, "Load").props.disabled); await enter(); await until(() => /\$other was not launched here/.test(text(h)), () => text(h).slice(0, 300), 20_000); assert.equal(results(h).length, 5, "and a token that cannot be traded here takes nothing away");
+});
+
 test("a group's buy that loses a lot: what it loses stands there, and it goes on the next press, not on a double tap", async () => {
   const { C, h, ws } = await bundle(5, { price: 2e-9 });
   await amount(h, "0.2"); await tap(h, "Buy"); // (1 ETH into 2)

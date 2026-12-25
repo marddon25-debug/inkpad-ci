@@ -871,9 +871,9 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
       <div className="glass space-y-3 p-4">
         {only ? null : <ChainPicker chain={chain} token={token?.token} />}
         <div className="flex gap-2">
-          <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void load(input); }} placeholder={`Token address on ${ad.label}`}
+          <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !(only && busy)) void load(input); }} placeholder={`Token address on ${ad.label}`}
             className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-[12px] text-fg outline-none focus:border-acc/50" />
-          <button onClick={() => void load(input)} className="btn btn-primary !min-h-9 px-4 text-[13px]">Load</button>
+          <button onClick={() => void load(input)} disabled={only && busy} className="btn btn-primary !min-h-9 px-4 text-[13px]">Load</button>
           {/* (INK: back to its lists of tokens, loaded whole: nothing this desk knew stays behind) */}
           {only && (token || initialToken) && <a href={withBase("/ink/bundle")} aria-label="Other tokens" title="Other tokens" data-desk-close className="ink-x self-center"><Close size={14} /></a>}
         </div>

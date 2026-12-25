@@ -119,7 +119,7 @@ function Row({ k, v, title }: { k: string; v: React.ReactNode; title?: string })
   return (
     <div className="flex items-baseline justify-between gap-3 text-[13px]" title={title}>
       <dt className="min-w-0 text-mut">{k}</dt>
-      <dd className="num max-w-[75%] shrink-0 truncate text-right font-semibold text-fg">{v}</dd>
+      <dd className="num max-w-[75%] shrink-0 text-right font-semibold text-fg [overflow-wrap:anywhere]">{v}</dd>
     </div>
   );
 }
