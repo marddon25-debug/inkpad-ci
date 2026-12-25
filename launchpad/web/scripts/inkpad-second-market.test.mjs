@@ -247,6 +247,19 @@ test("a read that never ends and does not hear its time limit (Node before 22.23
   }
 });
 
+test("for a minute no node ever answers, nor hears its time limit: the reads of later do not wait with those, and the list goes on", async () => {
+  ink(); const all = busy(20); all.forEach((t) => said(t, { volume: 7_000 }));
+  const s = await server(); let n = 0;
+  await s.inkMarket(); await skip(30_000); await s.inkMarket();
+  for (const method of ["eth_blockNumber", "eth_getLogs", "eth_call"]) {
+    await skip(620_000); let met = 0; I.stuck = (_, q) => q?.method === method && ++met > 0;
+    for (let i = 0; i < 3; i++) { await s.inkMarket(); await skip(20_000); }
+    assert.ok(met > 1, `${method} was not asked of a second node`); I.stuck = null;
+    const fresh = token(addr(0xf8 + n), `LATER${n++}`); pool({ token: fresh, opened: headNow(), usd: (b) => 0.002 * (1 + b / 1e10) });
+    await until(async () => { await skip(20_000); return row(await s.inkMarket(), fresh)?.price > 0; }, `${method}: no node answered for a minute, and the list stands still`, 600_000);
+  }
+});
+
 test("a coin that only a trap has a price for shows none: no gold at 200,000 dollars, in the search and on its page", async () => {
   ink(); const all = busy(5); all.forEach((t) => said(t));
   const trap = token(addr(0x2a), "ZORC"), gold = token(addr(0x60), "XAUt0", { name: "Tether Gold", supply: 300 }), real = token(addr(0x61), "KRAKT"), pal = token(addr(0x62), "PAL");

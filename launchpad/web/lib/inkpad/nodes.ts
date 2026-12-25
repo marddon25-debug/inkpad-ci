@@ -7,7 +7,7 @@
 // node at a time, and what a node says about the transaction itself is final: only a node that is out is passed over.
 // Used by the browser's reads (lib/wagmi.ts), the Bundler's (lib/client/bundle/evmAdapter.ts) and the server's
 // (lib/server/client.ts). Tested in scripts/inkpad-nodes.test.mjs.
-import { createTransport, http, keccak256, shouldThrow, type Hex, type Transport } from "viem";
+import { createTransport, http, keccak256, shouldThrow, TimeoutError, type Hex, type Transport } from "viem";
 
 export const INK_CHAIN_ID = 57073;
 /** Ink's first block stands at second 1,733,498,412, and there has been one a second ever since. */
@@ -64,6 +64,12 @@ const KNOWN = /already known|known transaction|already imported/i;
 const USED = /nonce too low|nonce is too low|nonce has already been used/i;
 const words = (e: unknown) => `${(e as { details?: string }).details} ${(e as Error).message}`;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** A fetch can miss its own time limit and stay open for ever (Node before 22.23.4, in the middle of a compressed answer). viem lets
+ *  everybody who wants the newest block wait for one read, so all later ones would wait with it: a second after its time it is over. */
+const ended = <T>(read: Promise<T>, ms: number, late: () => Error): Promise<T> => new Promise((yes, no) => {
+  const t = setTimeout(() => no(late()), ms);
+  void read.then(yes, no).finally(() => clearTimeout(t));
+});
 /** Everybody refused: twice more, after these pauses. */
 const AGAIN_MS = [300, 900];
 
@@ -86,7 +92,7 @@ export function nodesOf(urls: readonly string[], o: NodesOptions = {}): Transpor
         const mine = next++, node = order[mine];
         silent.add(node.url);
         if (next < order.length && !sending) timer = setTimeout(ask, moveOnMs);
-        node.ask.request(asOfNow(node.url, args) as never, options as never).then(
+        ended<unknown>(node.ask.request(asOfNow(node.url, args) as never, options as never), timeout + 1_000, () => new TimeoutError({ body: args, url: node.url })).then(
           (answer) => {
             silent.delete(node.url);
             if (over) return;

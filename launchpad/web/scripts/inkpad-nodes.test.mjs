@@ -13,6 +13,7 @@ const NODES = ["https://one.test", "https://two.test", "https://three.test"];
 let world = {};
 let asked = [], open = 0; // open: questions a node has not answered yet, nor been given up on
 globalThis.fetch = async (input, init) => { open++; try { return await answer(input, init); } finally { open--; } };
+const deaf = async (work) => { const was = globalThis.fetch; globalThis.fetch = (input, init) => { asked.push(`${new URL(String(input)).host.split(".")[0]}:${JSON.parse(String(init.body)).method}`); return new Promise(() => {}); }; try { return await work(); } finally { globalThis.fetch = was; } }; // (no node ever ends, nor hears its time limit)
 const answer = async (input, init) => {
   const host = new URL(String(input)).host.split(".")[0], q = JSON.parse(String(init.body)), does = world[host];
   asked.push(`${host}:${q.method}`);
@@ -120,6 +121,14 @@ test("everybody is silent: an error after one round, not three", async () => {
   await assert.rejects(height(client()));
   assert.equal(who().length, 3);
   assert.ok(Date.now() - t < 400, `${Date.now() - t} ms`);
+});
+
+test("no node ever ends, nor hears its time limit: the read is over all the same, and whoever asks for the newest block later does not wait with it", async () => {
+  const c = client(), t = Date.now(), late = (read, ms) => Promise.race([read.then((n) => n, (e) => e.name), new Promise((r) => setTimeout(() => r("still waiting"), ms))]);
+  assert.equal(await deaf(() => late(height(c), 3_000)), "TimeoutError"); assert.ok(Date.now() - t < 2_000, `${Date.now() - t} ms`); assert.deepEqual(who(), ["one", "two", "three"]);
+  world = { one: 11, two: 22, three: 33 }; assert.ok([11n, 22n, 33n].includes(await late(height(c), 3_000)), "the next one waits for ever");
+  // (and what is signed goes to the next one: the first may have it, and says so)
+  asked = []; wakeAll(); world = { one: 11, two: 22, three: 33 }; const sent = deaf(() => late(c.request({ method: "eth_sendRawTransaction", params: ["0x02"] }), 6_000)); assert.equal(await sent, "TimeoutError"); assert.deepEqual(who(), ["one", "two", "three"]);
 });
 
 test("a signed transaction goes to one node at a time, and to the next when that one is out", async () => {
