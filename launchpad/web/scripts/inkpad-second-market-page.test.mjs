@@ -223,6 +223,20 @@ test("a token whose pools here keep most of every trade: buying is off, with wha
   r = await drawn(addr(0xea), [0.985], true); assert.match(r.said, /Pool fee0\.3%/); r = await drawn(addr(0xeb), [0.94], true, true); assert.match(r.said, /Fees per tradeAbout 2\.7%/); assert.match(r.said, /Pool programCan be replaced/);
 });
 
+test("nothing stands in any pool that this page can use: a launch that nobody has bought yet can be bought, an emptied token says so, and one that is traded elsewhere says where", async () => {
+  const drawn = async (t, trial, place = "") => {
+    ink(); await skip(3_600_000); const mine = pool({ token: token(t, "BARE"), depth: 0 }), far = pool({ token: t, kind: "slip" }), m = pageOf(place ? far : mine);
+    Object.assign(m.markets[0], { place: place || "Uniswap v4", depth: 0 }); m.ways = [{ via: "uni", token: t, hops: [{ v: 4, key: { currency0: mine.a, currency1: mine.b, fee: mine.fee, tickSpacing: mine.spacing, hooks: mine.hooks } }] }];
+    routes({ [t]: () => json({ ...m, at: Date.now(), row: packed(listed(t, { price: null, change: null, volume: null, cap: null, depth: null }))[0] }) }); globalThis.__testWays = async (all) => all.map((route) => ({ route, ...trial }));
+    const h = await X.draw("components/inkpad/InkAnyToken.tsx", "InkAnyToken", { address: t }), box = () => X.all(h).find((e) => e.props?.ways !== undefined && e.props?.stirBps !== undefined)?.props;
+    await until(() => box()?.ways || /cannot be traded here/.test(X.text(h)), () => `the test trade: ${X.text(h).slice(0, 200)}`, 30_000); const b = box(), text = X.text(h); X.leave(h); return { b, text };
+  };
+  let r = await drawn(addr(0x7f1), { buys: true, back: 0.93, no: "" }); assert.equal(r.b.closed, ""); assert.equal(r.b.price, 0); assert.equal(r.b.ways.length, 1); assert.match(r.text, /93(\.0)?% came back/);
+  r = await drawn(addr(0x7f2), { buys: false, back: null, no: "empty" }); assert.equal(r.b.closed, "Its pool is empty, so it cannot be bought here right now.");
+  r = await drawn(addr(0x7f3), { buys: false, back: null, no: "empty" }, "Aero"); assert.equal(r.b, undefined, "a trade box for a token that no way leads to"); assert.match(r.text, /cannot be traded here\s*It is traded on Aero, which this page cannot reach\./);
+  r = await drawn(addr(0x7f4), { buys: false, back: null, no: "refused" }); assert.equal(r.b.closed, "A test buy of this token was refused, so it cannot be bought here right now.");
+});
+
 test("small amounts stand in the list of trades as they are, not as 0", async () => {
   const row = (tokens) => ({ key: String(tokens), time: 1, side: "buy", tokens, base: 0.1, trader: addr(1), txHash: "0x1" }), h = await X.draw("components/inkpad/InkTape.tsx", "InkTape", { rows: [0.004442, 0.0000071, 3.14159, 1_234_567].map(row), symbol: "kBTC", worth: () => "$300", txUrl: () => null, whoUrl: () => null });
   assert.deepEqual(X.all(h).filter((e) => e.type === "td" && e.props["data-c"] === "amount").map((e) => X.text(e)), ["0.004442 kBTC", "0.0\u208571 kBTC", "3.14 kBTC", "1.23M kBTC"]); X.leave(h);

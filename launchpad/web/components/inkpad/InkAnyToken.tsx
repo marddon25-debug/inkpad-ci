@@ -53,6 +53,8 @@ function whyNot(trials: readonly Trial[] | null, ways: number, main: { pool: str
   if (!trials || trials.some(fair)) return { off: "", none: "" };
   if (!ways) return { off: "", none: "No exchange that this page trades on has a pool for it." };
   if (trials.length && trials.every((t) => t.no === "elsewhere")) return { off: "", none: "Its pool only takes trades from its own launch site." };
+  // Nothing stands in any pool that this page can use: it is traded somewhere else, or somebody has taken the money out
+  if (trials.length && trials.every((t) => !t.buys && t.no === "empty")) return main && !trials.some((t) => inPool(t.route, main)) ? { off: "", none: `It is traded on ${main.place}, which this page cannot reach.` } : { off: "Its pool is empty, so it cannot be bought here right now.", none: "" };
   // It buys and sells, and more than half of the money is gone after that: a pool that keeps most of every trade. Anybody can open one
   // for any token, and that is where a buy from here would end
   const left = Math.max(-1, ...trials.map((t) => (t.buys && t.back !== null ? t.back : -1)));
