@@ -1759,7 +1759,7 @@ async function main() {
       speed(`${o.what}: a token picked to its test trade played through`, Date.now() - t0);
       check(Number(tested) > 50, `All of Ink: ${o.what}: a small buy and its sale were tested before anything is offered (${tested}% came back)`);
       const head = (await page.locator("[data-ink-token]").first().innerText()).replace(/\s+/g, " ");
-      check(/Launched elsewhere/.test(head) && /\$[\d.]/.test(head) === !o.fresh, `All of Ink: ${o.what}: ${o.fresh ? "no price is shown that nobody has paid" : "its price is shown"}, and that it was launched elsewhere ("${head.slice(0, 90)}")`);
+      check(/Launched elsewhere/.test(head) && /\$[\d.]/.test(head.split("Market cap")[0]) === !o.fresh, `All of Ink: ${o.what}: ${o.fresh ? "no price is shown that nobody has paid" : "its price is shown"}, and that it was launched elsewhere ("${head.slice(0, 90)}")`);
       if (i === 0) { // (up to six buttons: address, explorer, wallet, website, X, Telegram)
         const was = page.viewportSize(), seen = [];
         for (const width of [640, 768, 820, 1024, 1180, 1280, 1366, 1440, 1536, 1920]) {

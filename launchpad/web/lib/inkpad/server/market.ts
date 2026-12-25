@@ -54,22 +54,25 @@ const supplyOf = (t: TokenRow): number | null => supplies.get(t.address)?.n ?? t
 
 // ------------------------------------------------------------------------------------------------- volumes and pictures
 
-interface Dex { /** the pool it takes for the token's own */ pool: string; price: number | null; /** what was traded there today */ volume: number | null; /** and in all its pools, where that was asked */ all?: number; liquidity: number | null; /** of the fullest of all its pools */ most?: number; change: number | null; image: string | null }
+interface Dex { /** the pool it takes for the token's own */ pool: string; price: number | null; /** what was traded there today */ volume: number | null; /** and in all its pools, where that was asked */ all?: number; /** when it was */ whole?: number; liquidity: number | null; /** of the fullest of all its pools */ most?: number; change: number | null; image: string | null }
 interface DexPair { pairAddress?: string; priceUsd?: string; baseToken?: { address?: string }; volume?: { h24?: number }; liquidity?: { usd?: number }; priceChange?: { h24?: number }; info?: { imageUrl?: string } }
 const DEX_MS = 600_000, dexKept = keepFor("volumes"), num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 /** What it said of each token, and when. null = it knows none of that address. */
 const heard = new Map<string, { at: number; d: Dex | null }>();
 /** Until then it is left alone: it has just not answered. */
 let deaf = 0;
-const dexOf = (t: string): Dex | null => { const h = heard.get(t); return h?.d && Date.now() - h.at < 5_400_000 + DEX_MS ? h.d : null; };
+/** How long it is told. */
+const TOLD_MS = 5_400_000 + DEX_MS;
+const dexOf = (t: string): Dex | null => { const h = heard.get(t); return h?.d && Date.now() - h.at < TOLD_MS ? h.d : null; };
 /** A coin that others are traded against (a dollar, bitcoin) is named with a small pool on the side: until all its pools were heard
  *  of, nothing is known of what is traded in it and stands in it. */
 const aside = (t: string, d: Dex, of = board?.of): boolean => d.all === undefined && !!of?.hub.has(t);
 const volumeOf = (t: string): number | null => { const d = dexOf(t); return d && !aside(t, d) ? Math.max(d.all ?? 0, d.volume ?? 0) : null; };
 /** What it says stands in the pools of a token with this price. Not where next to nothing can be got out of the pool it means
- *  and the price comes from another one, or it names what millions of a worthless token in there would be worth. */
-const liquidityOf = (t: string, w: Worth | undefined): number | null => {
-  const d = dexOf(t), said = d?.liquidity ?? 0, left = d ? board?.thin.get(d.pool) : undefined;
+ *  and the price comes from another one, or it names what millions of a worthless token in there would be worth. (`here`: what
+ *  can be got out of pools that were read just now, by their number: the lists know nothing of one that sleeps.) */
+const liquidityOf = (t: string, w: Worth | undefined, here?: ReadonlyMap<string, number>): number | null => {
+  const d = dexOf(t), said = d?.liquidity ?? 0, read = d ? here?.get(d.pool) : undefined, left = read === undefined ? (d ? board?.thin.get(d.pool) : undefined) : read < THIN ? read : undefined;
   if (d && aside(t, d)) return null;
   return Math.max(d?.most ?? 0, left === undefined || (w?.pool && idOf(w.pool) === d?.pool && said <= 10_000 * left) ? said : 0) || null;
 };
@@ -78,14 +81,25 @@ const askedOf = async (path: string): Promise<DexPair[] | null> => {
   const ask = async (): Promise<unknown> => { const r = await fetch(`https://api.dexscreener.com/${path}`, { cache: "no-store", signal: AbortSignal.timeout(5_000) }); return r.ok ? r.json() : null; };
   try { const said = await within(ask(), 6_000); return Array.isArray(said) ? (said as DexPair[]) : null; } catch { return null; }
 };
-function hear(tokens: readonly string[], said: readonly DexPair[]): void {
-  const at = Date.now(), of = new Map<string, Dex>();
+/** Of each token among these the pool that the most was traded in today. */
+function busiest(said: readonly DexPair[]): Map<string, Dex> {
+  const of = new Map<string, Dex>();
   for (const p of said) {
     const t = p.baseToken?.address?.toLowerCase(), volume = num(p.volume?.h24) ?? 0;
     if (t && p.pairAddress && !((of.get(t)?.volume ?? -1) >= volume)) of.set(t, { pool: p.pairAddress.toLowerCase(), price: num(Number(p.priceUsd || NaN)), volume, liquidity: num(p.liquidity?.usd), change: num(p.priceChange?.h24), image: pictureOf(p.info?.imageUrl) });
   }
+  return of;
+}
+function hear(tokens: readonly string[], said: readonly DexPair[]): void {
+  const at = Date.now(), of = busiest(said);
   if (heard.size > 6_000) for (const [t, h] of heard) if (at - h.at > 3_600_000) heard.delete(t);
-  for (const t of tokens) { const d = of.get(t) ?? null, was = heard.get(t)?.d; heard.set(t, { at, d: d && was?.all !== undefined ? { ...d, all: was.all, most: was.most } : d }); }
+  for (const t of tokens) {
+    const d = of.get(t) ?? null, h = heard.get(t), was = h?.d, whole = was?.all === undefined ? 0 : was.whole ?? h!.at, full = was && at - whole < TOLD_MS ? was : null;
+    // (What all its pools came to is told as long as anything else, and then no more: a token with one pool left is not asked about that way again, and
+    // would show the trades of its best day for ever. Until then it also keeps the pool that the most is traded in: this answer names one of them, and
+    // now and then a stranger's on the side)
+    heard.set(t, { at, d: d && full ? { ...(d.pool !== full.pool && (d.volume ?? 0) < (full.volume ?? 0) ? full : d), all: full.all, most: full.most, whole } : d });
+  }
 }
 /** Asks about these tokens, thirty at a time, the first ones first. What is refused (it is over its limit for a moment) is
  *  asked once more, and when four in a row get no answer nobody else is asked. False = something stayed unheard. */
@@ -110,7 +124,7 @@ async function askAll(tokens: readonly string[]): Promise<void> {
   await mapLimited([...tokens], 4, async (t) => {
     const said = no < 4 ? await askedOf(`token-pairs/v1/ink/${t}`) : null, h = heard.get(t);
     if (!said) no++;
-    else if (h?.d) h.d = { ...h.d, all: said.reduce((sum, p) => sum + (num(p.volume?.h24) ?? 0), 0), most: said.reduce((most, p) => (board?.thin.has(p.pairAddress?.toLowerCase() ?? "") ? most : Math.max(most, num(p.liquidity?.usd) ?? 0)), 0) };
+    else if (h?.d) { const top = busiest(said).get(t); h.d = { ...h.d, ...(top && { ...top, image: top.image ?? h.d.image }), whole: Date.now(), all: said.reduce((sum, p) => sum + (num(p.volume?.h24) ?? 0), 0), most: said.reduce((most, p) => (board?.thin.has(p.pairAddress?.toLowerCase() ?? "") ? most : Math.max(most, num(p.liquidity?.usd) ?? 0)), 0) }; }
   });
 }
 
@@ -144,7 +158,7 @@ const LIST = 900, NEW = 200, BOARD_MS = 600_000, PRICE_MS = 25_000;
 /** What the chain alone says of every pool that holds something, now and a day ago. */
 interface Stand { cat: Catalogue; now: Map<PoolRow, State>; was: Map<PoolRow, State>; /** within the day: its first price stands for yesterday's */ opened: Set<PoolRow>; traded: Set<PoolRow>; /** every token traded or launched today, the deepest first */ moved: string[]; /** the coins of the hub's own pools */ hub: ReadonlySet<string>; leads: (coin: string, w: Worth) => boolean }
 interface Line { token: TokenRow; before: number | null }
-interface Board { at: number; of: Stand; worth: Map<string, Worth>; lines: Line[]; /** the pools their prices hang on */ hot: PoolRow[]; /** the money in every living pool, in dollars */ deep: Map<PoolRow, number>; /** those with next to none, by their number */ thin: Map<string, number>; /** tokens that are traded in several pools */ several: string[]; /** how many DexScreener has not been heard about */ unheard: number }
+interface Board { at: number; of: Stand; worth: Map<string, Worth>; lines: Line[]; /** the pools their prices hang on */ hot: PoolRow[]; /** the money in every living pool, in dollars */ deep: Map<PoolRow, number>; /** those with next to none, by their number */ thin: Map<string, number>; /** those that are asked about in all their pools */ several: string[]; /** how many DexScreener has not been heard about */ unheard: number }
 let board: Board | null = null;
 const decimalsBy = (cat: Catalogue) => (c: string): number => (c === ETH ? 18 : cat.token(c)?.decimals ?? 18);
 
@@ -191,9 +205,21 @@ function compose(of: Stand): Board {
     for (const r of [...sortMarket(rows, "new").slice(0, NEW), ...sortMarket(rows, "top").slice(0, 60), ...sortMarket(rows, "volume")]) if (chosen.size < LIST) chosen.add(r.l);
     lines = lines.filter((l) => chosen.has(l));
   }
-  const pools = new Map<string, number>();
-  for (const [p, d] of deep) if (d >= 2_000) for (const c of [p.a, p.b]) pools.set(c, (pools.get(c) ?? 0) + 1);
-  return { at: Date.now(), of, worth, lines, deep, thin: new Map([...deep].filter(([, d]) => d < THIN).map(([p, d]) => [idOf(p), d])), hot: [...pricedBy(worth, lines.map((l) => l.token.address))], several: lines.map((l) => l.token.address).filter((t) => hub.has(t) || (pools.get(t) ?? 0) > 1).sort((x, y) => Number(hub.has(y)) - Number(hub.has(x))).slice(0, 30), unheard: of.moved.filter((t) => { const h = heard.get(t); return !h || (!!h.d && aside(t, h.d, of)); }).length };
+  return { at: Date.now(), of, worth, lines, deep, thin: new Map([...deep].filter(([, d]) => d < THIN).map(([p, d]) => [idOf(p), d])), hot: [...pricedBy(worth, lines.map((l) => l.token.address))], several: inSeveral(of, deep), unheard: of.moved.filter((t) => { const h = heard.get(t); return !h || (!!h.d && aside(t, h.d, of)); }).length };
+}
+/** Those of the day's tokens that an ordinary answer tells too little of: the coins that others are paid with, what has money in two pools or more, and
+ *  what was named with a pool on the side, which holds less than half of the token's deepest one. Each is a question of its own, so there is a limit:
+ *  those come first that were never asked about, then those that were longest ago. (With the coins always in front and thirty places, they took half
+ *  of them on 2026-12-25, and two of the busiest tokens stood on the list with half of their trades.) */
+function inSeveral(of: Stand, deep: ReadonlyMap<PoolRow, number>): string[] {
+  const holds = new Map<string, number>(), full = new Map<string, number>(), own = new Map<string, { id: string; d: number }>();
+  for (const [p, d] of deep) {
+    const id = idOf(p);
+    holds.set(id, d);
+    for (const c of [p.a, p.b]) { if (d >= 2_000) full.set(c, (full.get(c) ?? 0) + 1); if (d >= 500 && d > (own.get(c)?.d ?? 0)) own.set(c, { id, d }); }
+  }
+  const beside = (t: string): boolean => { const d = dexOf(t), o = own.get(t); return !!d && !!o && d.pool !== o.id && (holds.get(d.pool) ?? 0) < o.d / 2; }, last = (t: string): number => dexOf(t)?.whole ?? 0;
+  return of.moved.filter((t) => of.hub.has(t) || (full.get(t) ?? 0) > 1 || beside(t)).sort((x, y) => last(x) - last(y) || Number(of.hub.has(y)) - Number(of.hub.has(x))).slice(0, 80);
 }
 /** The pools these tokens' prices hang on, down to ETH's own. */
 function pricedBy(worth: ReadonlyMap<string, Worth>, tokens: Iterable<string>): Set<PoolRow> {
@@ -214,7 +240,12 @@ async function listenFor(moved: readonly string[]): Promise<string[]> {
 async function listenOn(asked: readonly string[]): Promise<void> {
   const b = board, slot = slotNow();
   if (!b || !asked.length) return;
-  if (Date.now() > deaf) await askAll(b.several.filter((t) => asked.includes(t)));
+  if (Date.now() > deaf) {
+    const ask = b.several.filter((t) => asked.includes(t)), on = new Set(b.lines.map((l) => l.token.address)), first = ask.filter((t) => dexOf(t)?.whole === undefined && (b.of.hub.has(t) || !on.has(t)));
+    await askAll(ask);
+    // (named with a pool on the side, where nobody trades, a token had no place on the list. And that nothing is missing any more is said at once)
+    if (board === b && first.some((t) => dexOf(t)?.whole !== undefined && (b.of.hub.has(t) || (volumeOf(t) ?? 0) >= 1_000))) board = { ...compose(b.of), at: b.at };
+  }
   if (keptIn.dex === slot || b.unheard * 10 > b.of.moved.length) return;
   keptIn.dex = slot;
   await dexKept.put(`${slot}`, JSON.stringify({ at: Date.now(), of: b.of.moved.flatMap((t) => { const d = dexOf(t); return d ? [[t, d] as const] : []; }) }));
@@ -356,7 +387,7 @@ export async function inkMarket(): Promise<{ at: number; eth: number | null; row
 // ------------------------------------------------------------------------------------------------- one token, or a search
 
 /** These tokens' pools as they stand now, and what the coins on their other side are worth. */
-async function priced(cat: Catalogue, tokens: readonly TokenRow[], perToken: number): Promise<{ worth: Map<string, Worth>; state: Map<PoolRow, State>; pools: Map<string, PoolRow[]>; dec: (c: string) => number; board: Board }> {
+async function priced(cat: Catalogue, tokens: readonly TokenRow[], perToken: number): Promise<{ worth: Map<string, Worth>; here: Map<string, number>; state: Map<PoolRow, State>; pools: Map<string, PoolRow[]>; dec: (c: string) => number; board: Board }> {
   const b = await theBoard(), dec = decimalsBy(cat), pools = new Map<string, PoolRow[]>(), wanted = new Set(tokens.map((t) => t.address));
   // (a famous token has hundreds of pools: the ones with money in them, and those opened since the board was made)
   const seen = (p: PoolRow) => b.deep.get(p) ?? ((p.born ?? 0) > b.of.cat.head ? 1e9 : 0);
@@ -368,7 +399,8 @@ async function priced(cat: Catalogue, tokens: readonly TokenRow[], perToken: num
   for (const c of others) { const w = b.worth.get(c), usd = w && (w.pool && state.has(w.pool) ? priceBy(c, b.worth, at, dec) : w.usd); if (w && usd) coins.set(c, { ...w, usd }); }
   const { main, told } = toldBy(new Map([...wanted].flatMap((t) => { const d = dexOf(t); return d ? [[t, d] as const] : []; })), all, at);
   for (const [t, w] of told) coins.set(t, w);
-  return { worth: worthOf(all, at, dec, { known: coins, least: 1, main, traded: b.of.traded, leads: b.of.leads }), state, pools, dec, board: b };
+  const worth = worthOf(all, at, dec, { known: coins, least: 1, main, traded: b.of.traded, leads: b.of.leads });
+  return { worth, here: new Map(all.flatMap((p) => { const s = at(p); return s ? [[idOf(p), Math.max(deepOf(p, s, p.a, worth, dec), deepOf(p, s, p.b, worth, dec))] as const] : []; })), state, pools, dec, board: b };
 }
 
 /** What is typed into the search, over every token there is. */
@@ -381,12 +413,12 @@ export async function inkSearch(q: string): Promise<MarketRow[]> {
   if (!found.length) return [];
   const listed = new Map((list && Date.now() - list.at < 60_000 ? list.rows : []).map((r) => [r.address, r])), rest = found.filter((t) => !listed.has(t.address));
   const x = rest.length ? await priced(cat, rest, 12).catch(() => null) : null;
-  return found.map((t) => listed.get(t.address) ?? rowOf(t, x?.worth.get(t.address)));
+  return found.map((t) => listed.get(t.address) ?? rowOf(t, x?.worth.get(t.address), x?.here));
 }
 /** (A price that nobody trades at, set in a pool of a few dollars, makes a token of billions out of nothing: not shown.) */
-function rowOf(t: TokenRow, w: Worth | undefined): MarketRow {
+function rowOf(t: TokenRow, w: Worth | undefined, here?: ReadonlyMap<string, number>): MarketRow {
   const d = dexOf(t.address), supply = supplyOf(t), cap = w && supply !== null ? w.usd * supply : null, price = w && (cap === null || (d?.volume ?? 0) > 0 || cap <= 10_000 * w.depth) ? w.usd : null;
-  const depth = liquidityOf(t.address, w) ?? (w && Number.isFinite(w.depth) ? w.depth * 2 : null);
+  const depth = liquidityOf(t.address, w, here) ?? (w && Number.isFinite(w.depth) ? w.depth * 2 : null);
   return { address: t.address, ...plain(t), price, change: d?.change ?? null, volume: volumeOf(t.address), cap: w ? capOf(price, supply, w, depth) : null, depth, born: t.born > 0 ? timeOfBlock(t.born) : null, image: d?.image ?? null, line: "", ...against(t.address) };
 }
 /** A token by its address: also one whose first pool was opened a few seconds ago, and one that no pool was ever opened for. */
@@ -404,9 +436,9 @@ const WRITES = { v4: "v4", v3: "v3", slip: "v3", v2: "v2", solid: "v2" } as cons
 export async function inkTokenMarket(address: string): Promise<TokenMarket | null> {
   const a = address.toLowerCase(), t = await tokenAt(a), cat = await catalogue();
   if (!t) return null;
-  const asked = Math.floor(Date.now() / 1000), { worth, state, pools, dec, board: by } = await priced(cat, [t], 60), own = pools.get(a) ?? [], at = (p: PoolRow) => state.get(p), eth = worth.get(WETH)?.usd ?? null;
+  const asked = Math.floor(Date.now() / 1000), { worth, here, state, pools, dec, board: by } = await priced(cat, [t], 60), own = pools.get(a) ?? [], at = (p: PoolRow) => state.get(p), eth = worth.get(WETH)?.usd ?? null;
   const w = worth.get(a), d = dexOf(a), before = by.lines.find((l) => l.token.address === a)?.before;
-  const row: MarketRow = { ...rowOf(t, w), line: line.of.get(a) ?? "" };
+  const row: MarketRow = { ...rowOf(t, w, here), line: line.of.get(a) ?? "" };
   if (before && row.price !== null) row.change = (row.price / before - 1) * 100;
   const ways = waysTo(a, own.filter((p) => !!usable(p)), at, worth, dec), offered = new Set(ways.map((x) => idOf(x.pool))), bare = new Set(ways.filter((x) => !(x.depth > 0)).map((x) => x.pool));
   const markets = own.flatMap((p) => {
