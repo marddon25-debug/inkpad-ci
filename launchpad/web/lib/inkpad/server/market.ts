@@ -318,7 +318,9 @@ async function newBoard(most: number): Promise<Board> {
   let of = (await standOf(most))!;
   if (!of.moved.length && of.read < of.at) of = (await standOf(0))!; // (nothing is traded, or nobody knows what ETH costs: this server looks for itself)
   const first = !list, asked = first ? [] : await listenFor(of.moved);
-  if (board && !board.of.quick && board.at > of.at && board.of.read >= of.read) return board; // (this one was given up, and another has been made since)
+  // (another one has been made since, while this one went on or was given up: the one stays whose pools were read last, and of the same reading
+  // the one with the newer prices)
+  if (board && !board.of.quick && (board.of.read > of.read || (board.of.read === of.read && board.at > of.at))) return board;
   board = compose(of);
   behind((first ? listen() : listenOn(asked)).catch((e) => console.warn("[ink] volumes unread:", (e as Error)?.message)));
   return board;

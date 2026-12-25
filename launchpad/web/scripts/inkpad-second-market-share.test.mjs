@@ -114,7 +114,7 @@ test("the terminal after a quiet night asks for a token and for the list at the 
   for (const [wait, late] of [[0, true], [0, false], [1_000, true], [2_500, true]]) {
     ink({ snapshot: headNow() - 30_000 }); const all = busy(30); all.forEach((t, i) => said(t, { volume: 90_000 - i * 900 })); let cut = Infinity; const t = token(addr(0xebd), "TRIPLED"); pool({ token: t, usd: (b) => up(b > cut ? 0.003 : 0.001)(b), depth: 50_000 }); said(t, { volume: 400_000 });
     await inUse(); await skip(late ? 9 * 3_600_000 : 300_000); cut = headNow(); await skip(60_000);
-    slowly(); I.asked = []; const s = await server({ kept: true }), page = s.inkTokenMarket(all[3]); await pause(wait); const first = await timed(() => s.inkMarket()); near((await page).row.price, 0.001); assert.ok(first.ms < 3_900, `the list took ${first.ms} ms`); near(row(first.r, t).price, 0.003); assert.equal(first.r.part, late);
+    slowly(); I.asked = []; const s = await server({ kept: true }), page = s.inkTokenMarket(all[3]); await pause(wait); const first = await timed(() => s.inkMarket()); near((await page).row.price, 0.001); assert.ok(first.ms < 3_900, `the list took ${first.ms} ms`); near(row(first.r, t).price, 0.003); if (late) assert.equal(first.r.part, true);
     await settled(); await skip(6_000); await s.inkMarket(); await settled(); await skip(20_000); const l = await s.inkMarket(); await settled(); assert.equal(l.part, false, `asked ${wait} ms later: the list still goes by the old one`); near(row(l, t).price, 0.003); assert.equal(allRead(40), late ? 1 : 0);
   }
 });

@@ -189,7 +189,7 @@ const ALL_AT_ONCE = Object.keys(SEL).find((k) => SEL[k] === "extsload"), slowly 
 const boards = () => [...globalThis.__kept.keys()].filter((k) => k.includes("ink-stand")), inUse = async () => { const s = await server(); await s.inkMarket(); await settled(); await skip(61_000); await s.inkMarket(); await settled(); assert.equal(boards().length, 2, "nothing was kept"); return s; };
 const logsRead = () => I.asked.filter((x) => x.method === "eth_getLogs" && [x.q.params[0].topics?.[0]].flat().includes(OPENED.v4)).reduce((n, x) => n + Number(x.q.params[0].toBlock) - Number(x.q.params[0].fromBlock) + 1, 0);
 /** How often all of Ink's pools were read (a question for more places than a page or a list asks for). */
-const allRead = (least) => I.asked.filter((x) => x.method === "eth_call" && x.q.params[0].data?.startsWith(ALL_AT_ONCE) && x.q.params[0].data.length > 138 + 64 * least).length;
+const allRead = (least) => I.asked.filter((x) => x.host.startsWith("rpc-gel") && x.method === "eth_call" && x.q.params[0].data?.startsWith(ALL_AT_ONCE) && x.q.params[0].data.length > 138 + 64 * least).length;
 /** When the newest of the readings that were kept for others was made. Until a moment of the made-up clock. A price that goes up a little with every block. */
 const lastRead = () => Math.max(...boards().map((k) => JSON.parse(inflateRawSync(Buffer.from(globalThis.__kept.get(k), "base64")).toString("utf8")).at)), till = async (t) => { if (t > Date.now() + 2_050) await skip(t - Date.now() - 2_000); else if (t > Date.now()) await pause(t - Date.now()); }, up = (usd) => (b) => usd * (1 + b / 1e10);
 /** For so many minutes the lists of these servers are looked at in turn: how many minutes after `from` one of the tokens was missing for the last time. */
