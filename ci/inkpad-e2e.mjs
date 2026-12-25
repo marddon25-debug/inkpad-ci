@@ -1848,14 +1848,14 @@ async function main() {
       check(/only takes trades from its own launch site|cannot be (bought|traded)/.test(said), `All of Ink: a token whose pool refuses other sites says so and offers no buy ("${said.slice(0, 120)}")`);
       await shot(page, "terminal-no-trade");
       // Tokens that led the list by volume on 2026-12-24 and 25 and pay back a thousandth of what is paid for them: they stand at its end,
-      // say so, and cannot be bought. (The server tries the forty that are traded most: should none of them be among those any more,
-      // that is said instead)
-      const TRAPS = ["0x93bee34ba77eae7fec44c12d22691a3a3fb1f3b6", "0x5b478f809ffc541c6709baaa54bc71586fd3d540", "0x3f2e63ec31881e86839e38d8135acf6ff49d64dc"]; let list = [];
-      const marks = async () => { list = (await page.request.get(`${BASE}/api/ink-market`, { timeout: 60_000 }).then((r) => r.json(), () => null))?.rows ?? list; return TRAPS.filter((a) => typeof list.find((r) => r[0].toLowerCase() === a)?.[11] === "number"); };
+      // say so, and cannot be bought. (The server tries the forty that are traded most. Sooner or later the makers of those known by name take the
+      // money out and they are gone: then the others that the server has marked by itself are looked at, and the page's own test trade must agree)
+      const TRAPS = ["0x93bee34ba77eae7fec44c12d22691a3a3fb1f3b6", "0x5b478f809ffc541c6709baaa54bc71586fd3d540", "0x3f2e63ec31881e86839e38d8135acf6ff49d64dc", "0xfbc256c9fbbe78a9b788c7796be192bb93dd8ab1", "0x321c7ebad5730981235cca5ae6c92c414798487a"]; let list = [];
+      const marks = async () => { list = (await page.request.get(`${BASE}/api/ink-market`, { timeout: 60_000 }).then((r) => r.json(), () => null))?.rows ?? list; const l = list.filter((r) => typeof r[11] === "number").map((r) => r[0].toLowerCase()); return [...TRAPS.filter((a) => l.includes(a)), ...l.filter((a) => !TRAPS.includes(a))]; };
       const known = await waitFor(async () => { const l = await marks(); if (!l.length) await page.waitForTimeout(5_000); return l.length ? l : null; }, 200_000, "the server's own test trades").catch(() => []);
       const busiest = [...list].sort((a, b) => (b[5] ?? -1) - (a[5] ?? -1)).slice(0, 40).map((r) => r[0].toLowerCase()), due = TRAPS.filter((a) => busiest.includes(a)).length;
-      if (!due) log(`NOTE All of Ink: none of the three tokens that cannot be sold again is among the forty busiest now (${known.length} marked): not looked for`);
-      else check(known.length >= 1, `All of Ink: the server's own test trades find the tokens that cannot be sold again (${known.length} marked, ${due} of ${TRAPS.length} among the forty busiest)`);
+      if (!due && !known.length) log(`NOTE All of Ink: none of the ${TRAPS.length} tokens that are known not to sell again is among the forty busiest now, and none is marked: not looked for`);
+      else check(due ? known.some((a) => TRAPS.includes(a)) : known.length >= 1, `All of Ink: the server's own test trades find the tokens that cannot be sold again (${known.length} marked, ${due} of ${TRAPS.length} known by name among the forty busiest)`);
       if (known.length) {
         await page.goto(`${BASE}/ink/terminal`, { waitUntil: "domcontentloaded" });
         await waitFor(drawn, 60_000, "the drawn list");
