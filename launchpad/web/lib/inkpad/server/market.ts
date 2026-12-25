@@ -374,12 +374,24 @@ const makeList = oneOf(40_000, async (): Promise<List> => {
   if (Date.now() - line.at > HALF_HOUR || line.of.size === 0) { line.at = Date.now(); behind(drawLines(b).catch((e) => console.warn("[ink] price lines unread:", (e as Error)?.message))); }
   return made;
 });
+/** Whether it is known where this token is traded: the pool that it is priced by is the one that DexScreener names, or that one is known to be
+ *  all but empty (its maker has taken the money out), and the token's market is what is left. */
+function tradedIn(t: string, worth: ReadonlyMap<string, Worth>, b?: Board): boolean {
+  const p = worth.get(t)?.pool, d = dexOf(t);
+  if (!p || !d) return false;
+  if (d.pool === idOf(p)) return true;
+  const named = b?.of.cat.whole ? b.of.cat.poolsOf(t).find((x) => idOf(x) === d.pool) : undefined, left = named && b!.deep.get(named);
+  if (!named) return false;
+  return left === undefined ? (d.liquidity ?? 0) < THIN : left < THIN && b!.of.now.has(named);
+}
 const waysIn = (cat: Catalogue, t: string, at: (p: PoolRow) => State | undefined, worth: ReadonlyMap<string, Worth>): ReturnType<ToProve["ways"]> =>
   waysTo(t, cat.poolsOf(t).filter((p) => !!usable(p)), at, worth, decimalsBy(cat)).map((x) => ({ way: x.way, usd: x.depth, main: x.main }));
-/** The first tokens of the list, by what is said to be traded in them, with the ways to each. (Not the coins that others are paid with.) */
+/** The first tokens of the list, by what is said to be traded in them, with the ways to each. (Not the coins that others are paid with.)
+ *  Each is judged by the pool that it is traded in, or not yet: before that is known the deepest one can be a stranger's, opened for it with
+ *  a fee that keeps nearly everything ($WSTRAT, 2026-12-25). No ways yet: it is looked at a minute later. */
 function toProve(b: Board, rows: readonly MarketRow[], since: Young): ToProve[] {
   return [...rows].filter((r) => !b.of.hub.has(r.address)).sort((x, y) => (y.volume ?? -1) - (x.volume ?? -1)).slice(0, PROVE_FIRST)
-    .map(({ address: t }) => ({ token: t, ways: since.ways(t) ?? (() => waysIn(b.of.cat, t, (p) => b.of.now.get(p), b.worth)) }));
+    .map(({ address: t }) => ({ token: t, ways: since.ways(t) ?? (() => (tradedIn(t, b.worth, b) ? waysIn(b.of.cat, t, (p) => b.of.now.get(p), b.worth) : [])) }));
 }
 /** What is known against a token, as its line carries it. */
 const against = (t: string): { back?: number } => { const back = lostIn(t); return back === undefined ? {} : { back }; };
@@ -406,8 +418,7 @@ async function launchedSince(b: Board): Promise<(coin: (c: string) => number | n
     for (const c of [ETH, WETH, ...pools.flatMap((p) => [p.a, p.b])]) { const w = isNew(c) ? undefined : b.worth.get(c), usd = w && usdOf(c); if (w && usd) known.set(c, { usd, depth: w.depth, pool: null }); }
     if (!known.has(WETH)) return NOBODY;
     const worth = worthOf(pools, at, dec, { known, leads: b.of.leads }), ofAll = () => new Map([...b.worth, ...young.flatMap((t) => { const w = worth.get(t); return w ? [[t, w] as const] : []; })]);
-    // (judged by the pool that it is traded in, or not yet: anybody can open another one for it)
-    const ways = (t: string) => { const p = isNew(t) ? worth.get(t)?.pool : null; return p && dexOf(t)?.pool === idOf(p) ? () => waysIn(cat, t, at, ofAll()) : undefined; };
+    const ways = (t: string) => (isNew(t) && tradedIn(t, worth) ? () => waysIn(cat, t, at, ofAll()) : undefined);
     return { ways, rows: young.flatMap((t) => {
       const token = cat.token(t), w = worth.get(t), p = w?.pool;
       if (!token || !w || leftOut(token)) return [];

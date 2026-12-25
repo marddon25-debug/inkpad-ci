@@ -564,6 +564,26 @@ test("a token that does not tell the test's wallet what it holds, and one that n
   }
 });
 
+test("the very first server after a release: before it has heard where a token is traded, or read all of its pools, no honest token is called a trap", async () => {
+  // (as it was with $WSTRAT on 2026-12-25: its real pool was not among those that came with the site as living, and strangers had opened others that keep 39 to 95%)
+  ink({ snapshot: headNow() - 60_000 }); busy(12).forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 })); const t = token(addr(0xab7), "LATE"), up = (b) => 0.001 * (1 + b / 1e10), [trap] = shown([[0xab8, "TRAP", 400_000, 90_000, 0.001]]);
+  pool({ token: t, fee: 390_000, usd: up, depth: 900 }); const real = pool({ token: t, usd: up, depth: 70_000, living: false }); I.back.set(t, (_, data) => (data.includes(word(390_000)) ? 0.37 : 0.95)); said(t, { volume: 500_000, pool: real.id }); I.dex = "silent";
+  const s = await server(); let l; for (let i = 0; i < 30; i++) { if (i === 4) I.dex = "ok"; l = await s.inkMarket(); await settled(); assert.equal(row(l, t)?.back, undefined, `marked as a trap after ${i * 13} s`); await skip(13_000); }
+  near(row(l, trap).back, 0.001, 0.02); assert.equal(inOrder(l.rows, "volume")[0].address, t); assert.ok((await s.inkTokenMarket(t)).ways.length >= 2);
+});
+
+test("a trap whose maker has emptied the pool that it was traded in is judged by what is left of its market; an honest token whose own pool nobody could read is not", async () => {
+  ink(); busy(12).forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 })); const up = (b) => 0.001 * (1 + b / 1e10), KEEPS = 800_000;
+  // three tokens, each with a second pool that keeps 80% of a trade: the own pool of the first holds $8, that of the second nothing at all; of the third one's no node says anything
+  const [low1, none, unread] = [[0xbb1, "LOWS", 8], [0xbb2, "NONE", 0], [0xbb3, "MUTE", 60_000]].map(([a, symbol, depth], i) => {
+    const t = token(addr(a), symbol), own = pool({ token: t, usd: up, depth }); pool({ token: t, fee: KEEPS, usd: up, depth: 900 });
+    I.back.set(t, (_, data) => (data.includes(word(KEEPS)) ? 0.146 : i === 2 ? 0.96 : 0.001)); said(t, { volume: 900_000 - i * 1_000, pool: own.id, liquidity: { usd: depth } }); if (i === 2) I.holes = (p) => p === own; return t;
+  });
+  const s = await server(); await s.inkMarket(); await listOnce(s, (l) => !l.part); const l = await listOnce(s, (l) => row(l, low1)?.back !== undefined && row(l, none)?.back !== undefined);
+  for (const t of [low1, none]) near(row(l, t).back, 0.146, 0.02);
+  assert.equal(row(l, unread)?.back, undefined, "judged by a stranger's pool"); assert.deepEqual(inOrder(l.rows, "volume").slice(-2).map((r) => r.symbol).sort(), ["LOWS", "NONE"]);
+});
+
 test("an honest token on an exchange that this site has no way to, and a stranger's pool for it that keeps nearly everything: it is not called a trap, and nobody is sent to a copy of it", async () => {
   ink(); busy(12).forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 })); const [trap] = shown([[0xba6, "TOPS", 80_500, 300_000, 0.001]]), up = (b) => 0.001 * (1 + b / 1e10);
   const real = token(addr(0xaa1), "VELOX"), own = pool({ token: real, kind: "slip", maker: SLIP, usd: up, depth: 60_000 }), copy = token(addr(0xaa2), "VELOX"); pool({ token: copy, usd: up, depth: 6_000 }); pool({ token: real, fee: 950_000, usd: 0.001, depth: 1 });
