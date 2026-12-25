@@ -46,7 +46,7 @@ export interface Answer {
 /** The chain's no: this trade would not go through. `code`: the first bytes of its reason. */
 export class Refused extends Error {
   code: string; why: "slipped" | "empty" | "gone" | "limit" | "short" | "nothing" | "soon" | "elsewhere" | "refused";
-  constructor(code: string, why: Refused["why"]) { super(why === "slipped" ? "The price moved." : why === "soon" ? "This token takes one trade from a wallet per block. Try again in a second." : why === "elsewhere" ? "This token's pool only takes trades from its own launch site." : why === "empty" ? "The pool does not hold enough for this amount." : why === "limit" ? "This launch lets one buy take only so many tokens right now. Buy less." : why === "short" ? "Your wallet does not hold that many." : why === "nothing" ? "Nothing would arrive for this amount." : "This trade would not go through right now."); this.name = "Refused"; this.code = code; this.why = why; }
+  constructor(code: string, why: Refused["why"]) { super(why === "slipped" ? "The price moved." : why === "soon" ? "This token takes one trade from a wallet per block. Try again in a second." : why === "elsewhere" ? "This token's pool only takes trades from its own launch site." : why === "empty" ? "The pool does not hold enough for this amount." : why === "limit" ? "This token lets one trade move only so many tokens right now. Try a smaller amount." : why === "short" ? "Your wallet does not hold that many." : why === "nothing" ? "Nothing would arrive for this amount." : "This trade would not go through right now."); this.name = "Refused"; this.code = code; this.why = why; }
 }
 export const isRefused = (e: unknown): e is Refused => (e as { name?: string } | null)?.name === "Refused";
 
@@ -151,7 +151,8 @@ export function refusal(text: string, floor = false): Refused {
   if (has("8b063d73", "6a12f104", "39d35496", "a3281672", "7dd37f70", "insufficient_output_amount", "494e53554646494349454e545f4f5554505554")) return new Refused(code, floor ? "slipped" : "empty");
   // the curve is closed (its pool has opened): the way there is another one now
   if (has("061c2b25")) return new Refused(code, "gone");
-  if (has("1454dc60")) return new Refused(code, "limit"); // MaxBuy: a launch's first minutes allow one buy only so much
+  // MaxBuy: a launch's first minutes allow one buy only so much; MaxTxExceeded: other launch sites' tokens let no trade be more than a part of their supply
+  if (has("1454dc60", "4db0008c")) return new Refused(code, "limit");
   if (has("91655201")) return new Refused(code, "elsewhere"); // NotRouter: a launch site whose pools open to its own router only
   if (has("af3ae003")) return new Refused(code, "soon"); // some launch sites' hooks: no second trade in the block of the first
   // SwapAmountCannotBeZero: one pool had nothing to hand to the next (a few crumbs, or a pool with nothing in it)

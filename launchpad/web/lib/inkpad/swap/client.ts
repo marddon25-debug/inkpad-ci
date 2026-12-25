@@ -119,6 +119,16 @@ export async function testWays(routes: readonly Route[], amount: bigint | ((r: R
  *  out they go over to the other. */
 const older = new Set<string>();
 
+/** What a pool's own price would have given for it, before the pool and the size of the trade took anything. */
+const stated = (q: Quote): number => Number(q.out) / ((1 - (q.impactBps ?? 0) / 10_000) * (1 - (q.feesBps ?? 0) / 10_000));
+/** The answer that brings most. But a pool with a program of its own can state a price that it does not trade at. What is "lost" by such a
+ *  price says nothing: a buy that costs 2% was blocked as one that loses 69%, and it can hide a bad one just as well. So where the two do
+ *  not agree on the price, the token's own pool is taken, whose price the page shows, as long as it brings nearly as much. */
+function bestOf(good: readonly Quote[]): Quote {
+  const best = good.reduce((a, b) => (b.out > a.out ? b : a)), main = good.find((q) => q.route.via === "uni" && q.route.main);
+  return main && main.out * 100n >= best.out * 98n && Math.abs(stated(best) / stated(main) - 1) > 0.05 ? main : best;
+}
+
 /** What the trade brings, by the best of the token's ways. Throws Refused when the chain says no. */
 export async function quoteOf(routes: readonly Route[], d: Deal): Promise<Quote> {
   if (!routes.length) throw new Error("This token cannot be traded here.");
@@ -137,7 +147,7 @@ export async function quoteOf(routes: readonly Route[], d: Deal): Promise<Quote>
     } catch (e) { if (sell && isRefused(e) && e.why === "short") return full(await play({ ...q, lend: true }), true); throw e; }
   };
   const all = await Promise.allSettled(routes.map((way) => one(way))), good = all.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  if (good.length) return good.reduce((a, b) => (b.out > a.out ? b : a));
+  if (good.length) return bestOf(good);
   const no = all.map((r) => (r as PromiseRejectedResult).reason);
   throw no.find((e) => !isRefused(e)) ?? no[0]; // (a way that was not asked could have been the good one: that is not a no)
 }

@@ -241,6 +241,8 @@ test("the chain's reasons, in the words a person can act on", () => {
   assert.equal(router("0x7a5ed734").slice(0, 10), "0x2c4029e9"); assert.equal(hook("0x12345678").slice(0, 10), "0x90bfb865");
   assert.deepEqual(w(router("0x7a5ed734")), ["empty", "0x7a5ed734"]);
   assert.deepEqual(w(router(hook("0x1454dc60"))), ["limit", "0x1454dc60"]);
+  // MaxTxExceeded, as $I/ACC and three more of the 300 busiest answered to a buy of more than a hundredth of their supply
+  assert.deepEqual(w(router(hook("0x4db0008c"))), ["limit", "0x4db0008c"]); assert.match(M.refusal("0x4db0008c").message, /^This token lets one trade move only so many tokens right now\. Try a smaller amount\.$/);
   assert.deepEqual(w(router(hook("0xdeadbeef"))), ["refused", "0xdeadbeef"]);
   assert.deepEqual(w(hook("0xaf3ae003")), ["soon", "0xaf3ae003"]); // as LEWT's hook answered on the chain: a second trade in the block of the first
   assert.deepEqual(w(router("0xbe8b8507")), ["nothing", "0xbe8b8507"]);
@@ -333,5 +335,5 @@ test("how a trade ended, in words: a no from the owner, a moved price, not known
   assert.equal(says(new TurnedBack("0xabc", "Nothing was bought.")).hash, "0xabc");
   assert.match(says(new TypeError("Failed to fetch")).text, /could not be reached/);
   assert.ok(says(new Error("x".repeat(900))).text.length <= 180); assert.equal(says({}).text, "The trade did not go through."); assert.equal(says(new Error("one line\nRequest body: {…}")).text, "one line");
-  assert.match(B.noFigure(new Error("socket hang up"), "buy"), /Trying again/); assert.match(B.noFigure(new M.Refused("", "limit"), "buy"), /Buy less/); assert.match(B.noFigure(new M.Refused("", "nothing"), "buy"), /Nothing would arrive/);
+  assert.match(B.noFigure(new Error("socket hang up"), "buy"), /Trying again/); assert.match(B.noFigure(new M.Refused("", "limit"), "buy"), /Try a smaller amount/); assert.match(B.noFigure(new M.Refused("", "nothing"), "buy"), /Nothing would arrive/);
 });

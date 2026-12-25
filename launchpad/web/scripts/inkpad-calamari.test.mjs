@@ -243,12 +243,12 @@ const EXECUTE = V.parseAbi(["function execute(bytes commands, bytes[] inputs, ui
  *  along x * y = k, less 3%. */
 async function withCalamari() {
   const C = await makeInk(), get = (m, ...k) => m.get(k.map(low).join(":")) ?? 0n, pools = new Map([[C_.poolId(iink.key), [1_000n * E, 10n ** 9n * E]], [C_.poolId(sentry.key), [1_000n * E, 10n ** 9n * E]], [C_.poolId(gm.key), [10n ** 9n * E, 10n ** 9n * E]]]);
-  C.strict = true; C.takes = null;
+  C.strict = true; C.takes = null; C.says = new Map(); // (a pool's number: tokens for one ETH, a price that it states and does not trade at, whatever is traded)
   for (const [t, symbol] of [[IINK, "IINK"], [SENTRY, "SENTRY"], [GM, "GM"]]) { C.token(t, { symbol }); C.setTok(CAL.manager, 10n ** 9n * E, t); }
   C.setEth(CAL.manager, 5_000n * E); C.setEth(ME, 40n * E); C.setEth(SITE, 0n);
   const stands = (x, id) => x.S.own.get(`calamari:${id}`) ?? pools.get(id);
   C.put(CAL.manager, [], {}); C.put(FEE_ROUTER, V.parseAbi(["function appFeeBps() view returns (uint16)", "function feeRecipient() view returns (address)"]), { appFeeBps: () => 30, feeRecipient: () => SITE });
-  C.put(CAL.view, V.parseAbi(["function getSlot0(bytes32) view returns (uint160,int24,uint24,uint24)", "function getLiquidity(bytes32) view returns (uint128)"]), { getSlot0: ([id], x) => { const [a, b] = stands(x, id); return [BigInt(Math.round(Math.sqrt(Number(b) / Number(a)) * 2 ** 48)) << 48n, 0, 0, 0]; }, getLiquidity: () => 10n ** 24n });
+  C.put(CAL.view, V.parseAbi(["function getSlot0(bytes32) view returns (uint160,int24,uint24,uint24)", "function getLiquidity(bytes32) view returns (uint128)"]), { getSlot0: ([id], x) => { const [a, b] = stands(x, id); return [BigInt(Math.round(Math.sqrt(C.says.get(id) ?? Number(b) / Number(a)) * 2 ** 48)) << 48n, 0, 0, 0]; }, getLiquidity: () => 10n ** 24n });
   C.put(CAL.router, EXECUTE, { execute: ([codes, inputs, deadline], x) => {
     const it = CAL.router, due = new Map(), nil = (t) => same(t, R.ETH), whom = (a) => (same(a, CALLER) ? x.from : same(a, ITSELF) ? it : a), holds = (t, a = it) => (nil(t) ? get(x.S.eth, a) : get(x.S.bal, t, a)), owe = (t, n) => due.set(low(t), (due.get(low(t)) ?? 0n) + n);
     const give = (t, from, to, n) => { if (n <= 0n || same(from, to)) return; if (!nil(t)) return C.move(x, t, from, to, n); if (holds(t, from) < n) throw new Revert(); x.S.eth.set(low(from), holds(t, from) - n); x.S.eth.set(low(to), holds(t, to) + n); };
@@ -325,6 +325,29 @@ test("a wallet that allowed Uniswap's router in Permit2 has not allowed Calamari
   // one that has allowed Calamari's there, and not the short way, sells without being asked for anything more
   C.setAllow(ME, PROXY, 0n, IINK); permit(CAL.router); wallet.asked.length = 0;
   await press("sell", tokens / 4n, [one]); await calm(); assert.deepEqual(wallet.asked.map((a) => a.to), [CAL.router]); assert.deepEqual(C.inRouter(), EMPTY);
+});
+
+test("a pool that states another price than it trades at does not decide what a trade costs: the token's own pool does, where it brings nearly as much", async () => {
+  const C = await withCalamari(), side = hop(R.ETH, IINK, 8_388_608, 60, "0x50ec7cfc00000000000000000000000000001234"), id = C_.poolId(side.key), own = { ...one, main: true }, odd = way(IINK, [side]);
+  // `more`: so many times the tokens (for a sale: the ETH) of the token's own pool, which gives a million for an ETH. `says`: how many millions this one states
+  C.setEth(ME, 1_000n * E);
+  const stand = (more, says, sale = false) => { C.state().own.set(`calamari:${id}`, sale ? [BigInt(Math.round(1e6 * more)) * E / 1000n, 10n ** 9n * E] : [1_000n * E, BigInt(Math.round(1e9 * more)) * E]); C.says.set(id, says * 1e6); };
+  const best = async (side_, amount, ways = [own, odd]) => { const q = await quoted(side_, amount, ways); return { odd: R.routeId(q.route) === R.routeId(odd), lost: 1 - (1 - q.impactBps / 10_000) * (1 - q.feesBps / 10_000), q }; };
+  // $THINK, 2026-12-25: 0.07% more tokens than its own pool, and by the price it states 69% would be gone. The box blocked a buy that lost 1.6%
+  stand(1.0007, 3.2); let b = await best("buy", E); assert.equal(b.odd, false); assert.ok(b.lost < 0.04, `${b.lost}`);
+  assert.equal((await best("buy", E, [odd, own])).odd, false, "in whatever order they come");
+  // $IMG, the same day: the other way round, a price that hides what the trade costs
+  stand(1.0007, 0.82); assert.ok((await best("buy", 200n * E, [odd])).lost < 0.02); b = await best("buy", 200n * E); assert.equal(b.odd, false); assert.ok(b.lost > 0.18, `${b.lost}`);
+  stand(1.0007, 0.3, true); assert.ok((await best("sell", 1_000_000n * E, [odd])).lost > 0.6); b = await best("sell", 1_000_000n * E); assert.equal(b.odd, false, "a sale as well"); assert.ok(b.lost < 0.04, `${b.lost}`);
+  // a pool that brings clearly more is taken all the same, and one that says what it does as soon as it brings a hair more
+  stand(1.05, 3.2); assert.equal((await best("buy", E)).odd, true); stand(1.0007, 1); assert.equal((await best("buy", E)).odd, true); stand(0.9, 3.2); assert.equal((await best("buy", E)).odd, false);
+  // nobody knows which pool is the token's own, or that one does not answer: the best answer, as ever
+  stand(1.0007, 3.2); assert.equal((await best("buy", E, [one, odd])).odd, true); assert.equal((await best("buy", E, [{ ...own, hops: [hop(R.ETH, IINK, 500, 10, "0x00000000000000000000000000000000000000aa")] }, odd])).odd, true);
+  // the page says which one it is, as far as it knows: by its number, and by whose pools they are
+  const trials = [odd, one].map((route) => ({ route, buys: true, back: 0.95, no: "" })), main = { pool: C_.poolId(iink.key), at: CAL.manager };
+  assert.deepEqual(T.worthUsing(trials, main), [odd, own]); assert.deepEqual(T.worthUsing(trials), [odd, one]); assert.deepEqual(T.worthUsing(trials, null), [odd, one]); assert.deepEqual(T.worthUsing(trials, { ...main, pool: `0x${"7".repeat(64)}` }), [odd, one]);
+  // a whole press goes the same way as the figure
+  wallet.asked.length = 0; await press("buy", E, [own, odd]); await calm(); assert.equal(wallet.asked.length, 1); assert.equal(low(inside(parts(wallet.asked[0]).inputs[1]).swaps[0].poolKey.hooks), low(iink.key.hooks));
 });
 
 test("the page's test trade plays a way there and back before the box opens, and the better of two ways is taken", async () => {

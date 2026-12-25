@@ -8,7 +8,7 @@ import { encodeFunctionData, type Address, type Hex } from "viem";
 import type { SiteFee } from "../oneStep";
 import type { Ask } from "./receipt";
 import { callOf, feeOn, preludes, restOf, WETH, type Call, type Route } from "./route";
-import { refusal, type Refused } from "./sim";
+import { inPool, refusal, type Refused } from "./sim";
 import { fair } from "./works";
 
 const E = 10n ** 18n, SOMEDAY = 1n << 40n, MULTICALL: Address = "0xcA11bde05977b3631167028862bE2a173976CA11", LATER = 12;
@@ -104,9 +104,9 @@ export async function playFitting(test: (amount: bigint) => Promise<Trial>, amou
 /** The ways to offer to a buyer, out of those that give back about as much as the best of them: the first (where the token is traded),
  *  the one that gives back most, and the next in their order, which is the deepest of the others: a large amount wants depth more
  *  than a low fee. At most three: each is played again for every figure on the page. None at all when the best of them loses more
- *  than half. */
-export function worthUsing(trials: readonly Trial[]): Route[] {
+ *  than half. `main`: the token's own pool; the way that ends in it is marked as that one. */
+export function worthUsing(trials: readonly Trial[], main?: { pool: string; at?: string } | null): Route[] {
   const good = trials.filter(fair), best = Math.max(0, ...good.map((t) => t.back!));
   const near = good.filter((t) => t.back! >= best * 0.8), taken = [...new Set([...near.slice(0, 1), ...near.filter((t) => t.back === best).slice(0, 1), ...near])].slice(0, 3);
-  return near.filter((t) => taken.includes(t)).map((t) => t.route);
+  return near.filter((t) => taken.includes(t)).map(({ route: r }) => (main && r.via === "uni" && inPool(r, main) ? { ...r, main: true } : r));
 }

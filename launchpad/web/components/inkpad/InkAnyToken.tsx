@@ -132,7 +132,8 @@ export function InkAnyToken({ address, embedded = false, row, onOpen, onSeen }: 
   const opened = useRef(0);
   if (!opened.current && rows.length) opened.current = rows[rows.length - 1].time;
 
-  const offered = useMemo(() => { if (!trials) return null; const good = worthUsing(trials); return good.length ? good : trials.map((x) => x.route); }, [trials]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- which pool is the main one counts, not the answer that says so again
+  const offered = useMemo(() => { if (!trials) return null; const good = worthUsing(trials, main); return good.length ? good : trials.map((x) => x.route); }, [trials, main?.pool]);
   const backOf = useCallback((way: Route) => trials?.find((x) => routeId(x.route) === routeId(way))?.back ?? null, [trials]);
   const no = whyNot(trials, market?.ways.length ?? 0, main), back = trials ? Math.max(-1, ...trials.map((x) => x.back ?? -1)) : -1;
 
