@@ -94,6 +94,17 @@ test("the pool that a token is traded in leads its ways, and it and the deepest 
   const away = pool(A, WETH, 0.001, 30, { kind: "slip", maker: addr("ab"), hooks: "", at: addr("cd") }), far = [hub, own, away], list4 = M.waysTo(A, far, state, M.worthOf(far, state, dec, { main: new Map([[A, M.idOf(away)]]) }), dec); assert.deepEqual(ids(list4), [own]); assert.equal(list4[0].main, false);
 });
 
+test("a launch that nobody has bought yet holds nothing at its present price: its pools are tried all the same, three at most, and only while no real market is known", () => {
+  const dry = Array.from({ length: 5 }, (_, i) => pool(A, WETH, 0.001, 0, { fee: 500 + i })), of = (...p) => { const all = [hub, ...p, ...dry]; return M.waysTo(A, all, state, M.worthOf(all, state, dec, { least: 1 }), dec); };
+  const list = of(); assert.deepEqual(list.map((x) => x.pool), dry.slice(0, 3), "in the order they are given"); assert.ok(list.every((x) => x.depth === 0 && !x.main && x.way.via === "uni" && x.way.hops.length === 1));
+  // a few dollars in a pool of somebody's do not hide them, a real market does
+  const crumbs = pool(A, WETH, 0.5, 0.004, { fee: 100, spacing: 1 }), real = pool(A, WETH, 0.001, 5);
+  assert.deepEqual(of(crumbs).map((x) => x.pool), [crumbs, ...dry.slice(0, 3)]); assert.deepEqual(of(real).map((x) => x.pool), [real]);
+  // a pair without anything in it has no price to begin with, and neither has a pool that was never given one
+  const [a, b] = sorted(A, WETH), pair = { kind: "v2", maker: addr("e5"), a, b, fee: 3000, spacing: 0, hooks: "", at: addr("f6") }, unset = pool(A, WETH, 0.001, 0, { fee: 77 }), all = [hub, pair, unset]; books.set(pair, { a: 0, b: 0 }); books.set(unset, { root: 0, liquidity: 0 });
+  assert.deepEqual(M.waysTo(A, all, state, M.worthOf(all, state, dec), dec), []);
+});
+
 test("ETH's clock: one block a second", () => { assert.equal(M.timeOfBlock(1), 1_733_498_412); assert.equal(M.timeOfBlock(64_000_000), 1_797_498_411); });
 
 // ---- the list

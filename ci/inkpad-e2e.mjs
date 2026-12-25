@@ -1726,6 +1726,13 @@ async function main() {
       if (w.some((x) => x.house === "calamari") && w.every((x) => x.house === "calamari" || keeps(x) > 10)) { OUT.push({ a, q, what: "a pool on Calamari" }); break; }
     }
     check(OUT.length === 5, `All of Ink: there is a token whose only fair way is a pool on Calamari ($${(OUT[4]?.q ?? "none").toUpperCase()})`);
+    // the sixth: a launch that nobody has bought yet. Nothing stands at its present price, and until 2026-12-25 the page said that no exchange
+    // had a pool for it. (Launches of that day and the day before, from seven launch sites: the first that still waits for its first buy)
+    for (const a of ["0x7127f6486a042089cc81331ef6905d9f863963f8", "0xff1a470a25d368d9655217ad03e3e7f6964190ac", "0x736589d25d9a996cfa4cfbed09474b8243e1b738", "0x6f3c9ed8c14908f19200a1b2ce1f23d306617918", "0x7bc85e9a94c04154c9483aa265d9297768e1da14", "0x5dc4da99adb12f05557dda7cdd8e1f0baa080309", "0xf39bff43eb161e4986f3a29bec662b993f3000a1", "0x9f8cf49f19c48bdd84449b75b9a72fe136208739", "0xfda24815757f885f6e3a13a59c841477ec09ca04", "0xe7b3437c4f76d5e2c05e0aeed7306a0f098afbc6", "0x1258ad61d3f5d5ae1b07b5b46a1832d5a3887013", "0xdd9ca537b63122be3fe4b35c0cb8d6c5a5231bb9"]) {
+      const m = await page.request.get(`${BASE}/api/ink-market/${a}`, { timeout: 60_000 }).then((r) => r.json(), () => null);
+      if (m?.row && m.row[3] === null && m.markets?.length === 1 && m.markets[0].depth === 0) { OUT.push({ a, q: a, what: "a launch nobody has bought", fresh: true, ways: m.ways?.length ?? 0 }); break; }
+    }
+    check(OUT.length === 6 && OUT[5].ways === 1, `All of Ink: a launch that nobody has bought yet has a way to its pool (${OUT[5] ? `${OUT[5].a}: ${OUT[5].ways}` : "all twelve that this test knows have been bought by now: name newer ones"})`);
     // (the test presses a few hundredths of a second after typing. A trade that moves the price a lot is not sent then, before the
     // page had a figure for it: it is shown, and goes out on the next press)
     const through = async (side, done, what, wait) => {
@@ -1752,7 +1759,7 @@ async function main() {
       speed(`${o.what}: a token picked to its test trade played through`, Date.now() - t0);
       check(Number(tested) > 50, `All of Ink: ${o.what}: a small buy and its sale were tested before anything is offered (${tested}% came back)`);
       const head = (await page.locator("[data-ink-token]").first().innerText()).replace(/\s+/g, " ");
-      check(/Launched elsewhere/.test(head) && /\$[\d.]/.test(head), `All of Ink: ${o.what}: its price is shown, and that it was launched elsewhere ("${head.slice(0, 90)}")`);
+      check(/Launched elsewhere/.test(head) && /\$[\d.]/.test(head) === !o.fresh, `All of Ink: ${o.what}: ${o.fresh ? "no price is shown that nobody has paid" : "its price is shown"}, and that it was launched elsewhere ("${head.slice(0, 90)}")`);
       if (i === 0) { // (up to six buttons: address, explorer, wallet, website, X, Telegram)
         const was = page.viewportSize(), seen = [];
         for (const width of [640, 768, 820, 1024, 1180, 1280, 1366, 1440, 1536, 1920]) {
@@ -1775,6 +1782,7 @@ async function main() {
       await landed(`buy, ${o.what}`);
       const at = Date.now(), listed = await waitFor(async () => ((await mine("buy")) > 0 ? true : null), 15_000, "the own buy").catch(() => false);
       check(listed && Date.now() - at <= 3_000, `All of Ink: ${o.what}: the own buy stands in the list ${listed ? `${Date.now() - at} ms after it landed` : "not within 15 s"} (limit 3,000 ms)`);
+      if (o.fresh) { const priced = await waitFor(async () => (/\$[\d.]/.test((await page.locator("[data-ink-token]").first().innerText()).replace(/\s+/g, " ")) ? true : null), 15_000, "its first price").catch(() => false); check(priced, `All of Ink: ${o.what}: after the first buy it has a price`); await shot(page, "terminal-first-buy"); }
       const own = await lastOwn(), asked = await asksOf(page);
       check(asked === 1 && !!own?.ok, `All of Ink: ${o.what}: a buy asks the wallet once (${asked} asked, sent to ${own?.to ?? "-"})`);
       // (the small exchanges' own routers have no place for a site's fee)
@@ -1848,14 +1856,14 @@ async function main() {
       check(/only takes trades from its own launch site|cannot be (bought|traded)/.test(said), `All of Ink: a token whose pool refuses other sites says so and offers no buy ("${said.slice(0, 120)}")`);
       await shot(page, "terminal-no-trade");
       // Tokens that led the list by volume on 2026-12-24 and 25 and pay back a thousandth of what is paid for them: they stand at its end,
-      // say so, and cannot be bought. (The server tries the forty that are traded most: should none of them be among those any more,
-      // that is said instead)
-      const TRAPS = ["0x93bee34ba77eae7fec44c12d22691a3a3fb1f3b6", "0x5b478f809ffc541c6709baaa54bc71586fd3d540", "0x3f2e63ec31881e86839e38d8135acf6ff49d64dc"]; let list = [];
-      const marks = async () => { list = (await page.request.get(`${BASE}/api/ink-market`, { timeout: 60_000 }).then((r) => r.json(), () => null))?.rows ?? list; return TRAPS.filter((a) => typeof list.find((r) => r[0].toLowerCase() === a)?.[11] === "number"); };
+      // say so, and cannot be bought. (The server tries the forty that are traded most. Sooner or later the makers of those known by name take the
+      // money out and they are gone: then the others that the server has marked by itself are looked at, and the page's own test trade must agree)
+      const TRAPS = ["0x93bee34ba77eae7fec44c12d22691a3a3fb1f3b6", "0x5b478f809ffc541c6709baaa54bc71586fd3d540", "0x3f2e63ec31881e86839e38d8135acf6ff49d64dc", "0xfbc256c9fbbe78a9b788c7796be192bb93dd8ab1", "0x321c7ebad5730981235cca5ae6c92c414798487a"]; let list = [];
+      const marks = async () => { list = (await page.request.get(`${BASE}/api/ink-market`, { timeout: 60_000 }).then((r) => r.json(), () => null))?.rows ?? list; const l = list.filter((r) => typeof r[11] === "number").map((r) => r[0].toLowerCase()); return [...TRAPS.filter((a) => l.includes(a)), ...l.filter((a) => !TRAPS.includes(a))]; };
       const known = await waitFor(async () => { const l = await marks(); if (!l.length) await page.waitForTimeout(5_000); return l.length ? l : null; }, 200_000, "the server's own test trades").catch(() => []);
       const busiest = [...list].sort((a, b) => (b[5] ?? -1) - (a[5] ?? -1)).slice(0, 40).map((r) => r[0].toLowerCase()), due = TRAPS.filter((a) => busiest.includes(a)).length;
-      if (!due) log(`NOTE All of Ink: none of the three tokens that cannot be sold again is among the forty busiest now (${known.length} marked): not looked for`);
-      else check(known.length >= 1, `All of Ink: the server's own test trades find the tokens that cannot be sold again (${known.length} marked, ${due} of ${TRAPS.length} among the forty busiest)`);
+      if (!due && !known.length) log(`NOTE All of Ink: none of the ${TRAPS.length} tokens that are known not to sell again is among the forty busiest now, and none is marked: not looked for`);
+      else check(due ? known.some((a) => TRAPS.includes(a)) : known.length >= 1, `All of Ink: the server's own test trades find the tokens that cannot be sold again (${known.length} marked, ${due} of ${TRAPS.length} known by name among the forty busiest)`);
       if (known.length) {
         await page.goto(`${BASE}/ink/terminal`, { waitUntil: "domcontentloaded" });
         await waitFor(drawn, 60_000, "the drawn list");

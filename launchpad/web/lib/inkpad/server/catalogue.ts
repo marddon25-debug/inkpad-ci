@@ -5,15 +5,16 @@ import "server-only";
 import { inflateRawSync } from "node:zlib";
 import { parseAbi, type Address } from "viem";
 import { INKPAD } from "../site";
-import type { PoolKind, PoolRow, TokenRow } from "../market";
-import { ETH } from "../swap/route";
+import { standsOf, type PoolKind, type PoolRow, type State, type TokenRow } from "../market";
+import { ETH, WETH } from "../swap/route";
+import { KBTC, USDC, USDG, USDT0 } from "../swap/ways";
 import { within } from "../../within";
 import { behind } from "../../server/behind";
 import { clientsFor } from "../../server/client";
 import { mapLimited, MULTICALL3 } from "../../server/cache";
 import { ALL_TOKENS } from "./allTokens.data";
 import { keepFor } from "./keep";
-import { node, rootsAt, standAt } from "./poolState";
+import { node, olderAt, rootsAt, standAt } from "./poolState";
 
 export interface Catalogue {
   /** the last block it knows */ head: number;
@@ -21,8 +22,9 @@ export interface Catalogue {
   all(): Iterable<TokenRow>; /** dollars behind a token when the list was made: only to order a search */ rank(address: string): number;
   /** false = something that was opened since the site was built did not read: there is more than this */ whole: boolean;
 }
-/** What travels with the site: also its v4 pools in one row, the empty ones too, and the pool managers they were opened at. */
-interface Home extends Catalogue { four: readonly PoolRow[]; managers: ReadonlySet<string> }
+/** What travels with the site: also its v4 pools in one row, the empty ones too, those of the older kinds that next to nothing stood in, and the
+ *  pool managers they were opened at. */
+interface Home extends Catalogue { four: readonly PoolRow[]; idle: readonly PoolRow[]; managers: ReadonlySet<string> }
 const file = (pools: Map<string, PoolRow[]>, p: PoolRow): void => { for (const c of [p.a, p.b]) { const l = pools.get(c); if (l) l.push(p); else pools.set(c, [p]); } };
 
 let home: Home | null = null;
@@ -40,15 +42,15 @@ export function atHome(): Home {
     tokens.set(address, { address, symbol, name: name || symbol, decimals: dec[i], supply: units > 0 ? units : null, born: age.readUInt16LE(2 * i) * 1024 });
     if (dep[i]) rank.set(address, 2 ** (dep[i] / 8));
   });
-  const pools = new Map<string, PoolRow[]>(), living: PoolRow[] = [], four: PoolRow[] = [], coin = (i: number) => (i === 65_535 ? ETH : ids[i]);
+  const pools = new Map<string, PoolRow[]>(), living: PoolRow[] = [], four: PoolRow[] = [], idle: PoolRow[] = [], coin = (i: number) => (i === 65_535 ? ETH : ids[i]);
   for (let i = 0, owned = 0; i < top.m; i++) {
     const [k, maker] = top.kinds[kind[i] & 127], [fee, spacing, hooks] = top.types[type.readUInt16LE(2 * i)];
     const p: PoolRow = { kind: k, maker, a: coin(a.readUInt16LE(2 * i)), b: coin(b.readUInt16LE(2 * i)), fee, spacing, hooks, ...(k === "v4" ? {} : { at: `0x${own.toString("hex", 20 * owned, 20 * ++owned)}` }) };
     file(pools, p);
-    if (kind[i] & 128) living.push(p);
+    if (kind[i] & 128) living.push(p); else if (k !== "v4") idle.push(p);
     if (k === "v4") four.push(p);
   }
-  return (home = { head: top.head, token: (t) => tokens.get(t), poolsOf: (t) => pools.get(t) ?? [], living, all: () => tokens.values(), rank: (t) => rank.get(t) ?? 0, whole: false, four, managers: new Set(four.map((p) => p.maker)) });
+  return (home = { head: top.head, token: (t) => tokens.get(t), poolsOf: (t) => pools.get(t) ?? [], living, all: () => tokens.values(), rank: (t) => rank.get(t) ?? 0, whole: false, four, idle, managers: new Set(four.map((p) => p.maker)) });
 }
 
 // ------------------------------------------------------------------------------------------------------ what came later
@@ -84,13 +86,14 @@ export async function namesOf(tokens: readonly { address: string; born: number }
   return out;
 }
 
-/** Ten hours, and a day. */
-const SHORT = 36_000, DAY = 86_400;
+/** Ten hours, a day, and how often the pools are counted. */
+const SHORT = 36_000, DAY = 86_400, TURN = 21_600;
 interface Stretch { pools: PoolRow[]; tokens: TokenRow[] }
-/** Once a day every v4 pool is looked at again: most are given up within hours, but one that was empty or asleep yesterday
- *  can be what everybody trades tomorrow. Alive is what holds something, moved within the day before or was opened in it.
- *  `on`: those of the first `n` stretches; `more`: those that came with the site and were not marked as holding something. */
-interface Count { n: number; on: number[][]; more: number[] }
+/** Four times a day every pool is looked at again: most are given up within hours, but one that was empty or asleep yesterday
+ *  can be what everybody trades tomorrow. Alive is what holds something, moved within the day before or was opened in it; of the older
+ *  kinds, what holds money (`awake`). `on`: those of the first `n` stretches; `more` and `idle`: those that came with the site, v4 and
+ *  older, and were not marked as holding something. */
+interface Count { n: number; on: number[][]; more: number[]; idle: number[] }
 const kept = keepFor("pools"), counts = keepFor("living");
 
 async function opened(from: number, to: number): Promise<PoolRow[]> {
@@ -116,23 +119,47 @@ async function hold(key: string, make: () => Promise<Stretch>): Promise<Stretch>
 
 const counted = new Map<number, Count>();
 let counting: Promise<void> | null = null, recount = 0;
-const nameOf = (day: number) => `${atHome().head}:${day}`;
-async function countOf(day: number): Promise<Count | null> {
-  if (day < 0) return null;
-  const hit = counted.get(day), text = hit ? null : await counts.get(nameOf(day));
-  if (text) counted.set(day, JSON.parse(text) as Count);
-  return hit ?? counted.get(day) ?? null;
+const nameOf = (turn: number) => `${atHome().head}:q${turn}`;
+/** The last count there is: that of this turn, or one of the two days before it. */
+async function countOf(turn: number): Promise<{ of: number; c: Count } | null> {
+  for (let of = turn; of >= Math.max(0, turn - 8); of--) {
+    const text = counted.has(of) ? null : await counts.get(nameOf(of));
+    if (text) counted.set(of, JSON.parse(text) as Count);
+    const c = counted.get(of);
+    if (c) return { of, c };
+  }
+  return null;
 }
-async function count(day: number, at: number, stretches: readonly Stretch[]): Promise<void> {
+/** What has to stand in a pool of the older kinds, in the smallest units of a coin that others are paid with: about a hundred dollars. */
+const ENOUGH = new Map<string, number>(([[ETH, 5e16], [WETH, 5e16], [USDC, 1e8], [USDT0, 1e8], [USDG, 1e8], [KBTC, 1e5]] as const).map(([c, n]) => [c.toLowerCase(), n]));
+/** The older kinds are asked about one by one, here and with every list: so many at once; no more than so many are looked at, the newest and those
+ *  that came with the site; and so many of them taken in, the deepest first. A flood of made-up ones must not stop the list. */
+const ASKED = 400, LOOKED = 10_000, TAKEN = 600;
+/** Those of the older kinds that hold money. Where neither coin is one that others are paid with: those that moved within the day. */
+async function awake(pools: readonly PoolRow[], at: number): Promise<PoolRow[]> {
+  const read = async (l: readonly PoolRow[], block: number): Promise<(State | null)[]> => (await mapLimited(Array.from({ length: Math.ceil(l.length / ASKED) }, (_, i) => i * ASKED), 2, (i) => olderAt(l.slice(i, i + ASKED), block))).flat();
+  const now = await read(pools, at), held: [PoolRow, number][] = [], other: [PoolRow, State][] = [];
+  pools.forEach((p, i) => {
+    const s = now[i], known = [p.a, p.b].filter((c) => ENOUGH.has(c));
+    if (!s) return;
+    if (!known.length) { if ("root" in s ? s.liquidity > 0 : s.a > 0 && s.b > 0) other.push([p, s]); return; }
+    const much = Math.max(...known.map((c) => standsOf(p, s, c, () => 0) / ENOUGH.get(c)!));
+    if (much >= 1) held.push([p, much]);
+  });
+  const was = await read(other.map(([p]) => p), at - DAY);
+  other.forEach(([p, s], i) => { const w = was[i]; if (!w || ("root" in s && "root" in w ? s.root !== w.root : "a" in s && "a" in w && (s.a !== w.a || s.b !== w.b))) held.push([p, 1]); });
+  return held.sort(([, a], [, b]) => b - a).slice(0, TAKEN).map(([p]) => p);
+}
+async function count(turn: number, at: number, stretches: readonly Stretch[]): Promise<void> {
   await new Promise((r) => setTimeout(r, 1_500)); // (whoever asked first has his answer by then)
-  const old = atHome(), held = new Set(old.living), all: PoolRow[] = [];
-  const own = [...stretches.map((s) => s.pools), old.four].map((pools) => pools.flatMap((p, i) => { if (p.kind !== "v4" || held.has(p) || !old.managers.has(p.maker)) return []; all.push(p); return [i]; }));
+  const old = atHome(), marked = new Set(old.living), lists = [...stretches.map((s) => s.pools), old.four, old.idle], every = lists.flat();
+  const all = every.filter((p) => p.kind === "v4" && !marked.has(p) && old.managers.has(p.maker));
   const now = await standAt(all, at), before = await rootsAt(all, at - DAY);
-  let k = 0;
-  const on = own.map((l) => l.filter(() => { const s = now[k], was = before[k++]; return s.liquidity > 0 || s.root !== was; })), c: Count = { n: stretches.length, more: on.pop()!, on };
-  counted.set(day, c);
+  const alive = new Set([...all.filter((_, i) => now[i].liquidity > 0 || now[i].root !== before[i]), ...(await awake(every.filter((p) => p.kind !== "v4").slice(-LOOKED), at))]);
+  const on = lists.map((l) => l.flatMap((p, i) => (alive.has(p) ? [i] : []))), c: Count = { n: stretches.length, idle: on.pop()!, more: on.pop()!, on };
+  counted.set(turn, c);
   if (later) later.at = 0; // (whoever asks next gets them)
-  await counts.put(nameOf(day), JSON.stringify(c));
+  await counts.put(nameOf(turn), JSON.stringify(c));
 }
 
 let tip: { k: number; to: number; s: Stretch } | null = null;
@@ -171,22 +198,22 @@ async function grow(): Promise<Catalogue> {
   const parts = (await mapLimited(Array.from({ length: full }, (_, i) => full - 1 - i), 4, async (k) => {
     try { return await hold(`${old.head}:s:${k}`, () => { if (++fresh > NEW_AT_ONCE) throw new Error("later"); return read(of(k), of(k + 1) - 1, known); }); } catch { return null; }
   })).reverse();
-  const all1 = parts.every((s) => !!s), day = Math.floor((head - 60 - since) / DAY), today = await countOf(day), last = today ?? (await countOf(day - 1));
-  if (!today && all1 && !counting && Date.now() > recount) {
+  const all1 = parts.every((s) => !!s), turn = Math.floor((head - 60 - since) / TURN), got = await countOf(turn), last = got?.c;
+  if (got?.of !== turn && all1 && !counting && Date.now() > recount) {
     recount = Date.now() + 600_000;
-    counting = within(count(day, day ? old.head + day * DAY : head, (parts as Stretch[]).slice(0, Math.floor((day * DAY) / SHORT))), 120_000).catch((e) => console.warn("[ink] pools not counted:", (e as Error)?.message)).finally(() => { counting = null; });
+    counting = within(count(turn, turn ? old.head + turn * TURN : head, (parts as Stretch[]).slice(0, Math.floor((turn * TURN) / SHORT))), 120_000).catch((e) => console.warn("[ink] pools not counted:", (e as Error)?.message)).finally(() => { counting = null; });
     behind(counting);
   }
-  const whole = all1 && (!!last || !counting), key = `${parts.map((s) => (s ? 1 : 0)).join("")}:${today ? day : last ? day - 1 : ""}`;
+  const whole = all1 && (!!last || !counting), key = `${parts.map((s) => (s ? 1 : 0)).join("")}:${got ? got.of : ""}`;
   if (base?.key !== key) {
-    const tokens = new Map<string, TokenRow>(), pools = new Map<string, PoolRow[]>(), living = [...old.living, ...(last?.more ?? []).map((i) => old.four[i])], older: PoolRow[] = [];
+    const tokens = new Map<string, TokenRow>(), pools = new Map<string, PoolRow[]>(), living = [...old.living, ...(last?.more ?? []).map((i) => old.four[i]), ...(last?.idle ?? []).map((i) => old.idle[i])], older: PoolRow[] = [], held: PoolRow[] = [];
     parts.forEach((s, k) => {
       const on = s && last && k < last.n ? new Set(last.on[k]) : null;
       // (a token is as old as its first pool, whatever is opened for it later)
       for (const t of s?.tokens ?? []) if (!tokens.has(t.address)) tokens.set(t.address, t);
-      s?.pools.forEach((p, i) => { file(pools, p); if (p.kind !== "v4") older.push(p); else if (old.managers.has(p.maker) && (!on || on.has(i))) living.push(p); });
+      s?.pools.forEach((p, i) => { file(pools, p); if (p.kind !== "v4") (on?.has(i) ? held : older).push(p); else if (old.managers.has(p.maker) && (!on || on.has(i))) living.push(p); });
     });
-    base = { key, tokens, pools, living: [...living, ...older.slice(-OLDER)] };
+    base = { key, tokens, pools, living: [...living, ...held, ...older.slice(-OLDER)] };
   }
   const b = base, late = await newest, young = new Map(late.tokens.map((t) => [t.address, t])), fresher = new Map<string, PoolRow[]>();
   for (const p of late.pools) file(fresher, p);

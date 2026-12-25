@@ -142,25 +142,32 @@ const coinsIn = (h: Hop): string[] => (h.v === 4 ? [h.key.currency0, h.key.curre
 export const greedy = (p: PoolRow): boolean => (p.kind === "v4" || p.kind === "v3") && p.fee > 100_000 && p.fee < 8_388_608;
 /** A pool that no program of somebody's has a say in, and whose fee is an ordinary one. */
 const plainPool = (p: PoolRow): boolean => !greedy(p) && (p.kind === "v3" || p.kind === "v2" || (p.kind === "v4" && BigInt(p.hooks || "0x0") === 0n));
+/** Dollars: what stands in a token's pools is no market when it is less than this. */
+export const CRUMBS = 25;
 /** The ways worth trying for a token: the pool it is traded in first (`main`), then the deepest. Whether one of them really buys and
  *  sells is played through on the chain afterwards (lib/inkpad/swap/tried.ts).
  *  A handful of dollars at one price looks deeper than a real market, and anybody can open ten such pools for any token. So two of
- *  them are never crowded out: the pool the token is traded in, and the deepest one without anybody's program in it. */
+ *  them are never crowded out: the pool the token is traded in, and the deepest one without anybody's program in it.
+ *  A launch that nobody has bought yet holds nothing at its present price: its whole supply lies right beside it, where the first buy
+ *  gets to it. (A thousand of the day's three thousand pools stood like that on 2026-12-25, and the site said that no exchange had one
+ *  for them.) A pool that everybody has left looks the same. Which of the two it is, the test trade tells: where a token has no market
+ *  worth the name, the first three of those are tried as well, with a `depth` of 0. */
 export function waysTo(token: string, pools: readonly PoolRow[], state: (p: PoolRow) => State | undefined, worth: ReadonlyMap<string, Worth>, decimals: (c: string) => number, most = 6): { way: Route; pool: PoolRow; depth: number; main: boolean }[] {
-  const t = token.toLowerCase(), home = worth.get(t)?.pool ?? null, out: { way: Route; pool: PoolRow; depth: number; main: boolean }[] = [];
+  const t = token.toLowerCase(), home = worth.get(t)?.pool ?? null, out: { way: Route; pool: PoolRow; depth: number; main: boolean }[] = [], bare: typeof out = [];
   const coin = wayToCoin(t as Address);
   for (const p of pools) {
     if (p.a !== t && p.b !== t) continue;
     const s = state(p), use = usable(p), c = otherOf(p, t);
     if (!s || !use) continue;
-    const depth = deepOf(p, s, c, worth, decimals);
-    if (!(depth > 0)) continue;
+    const depth = deepOf(p, s, c, worth, decimals), into = depth > 0 ? out : bare;
+    if (into === bare && !("root" in s && s.root > 0)) continue;
     let way = wayThrough(t as Address, use);
     if (!way && use.v !== 2) { const lead = hopsTo(c, worth, 2, houseOf(use)); if (lead?.length && !lead.some((h) => coinsIn(h).includes(t))) way = wayBy(t as Address, lead, use); }
     // (a coin that is itself one of the steps: its own way is known, and no pool of it says it better)
-    if (way && !coin) out.push({ way, pool: p, depth, main: !!home && p.maker === home.maker && idOf(p) === idOf(home) });
+    if (way && !coin) into.push({ way, pool: p, depth, main: !!home && p.maker === home.maker && idOf(p) === idOf(home) });
   }
   if (coin && home) out.push({ way: coin, pool: home, depth: worth.get(t)!.depth, main: true });
+  if (out.every((x) => x.depth < CRUMBS)) out.push(...bare.slice(0, 3));
   out.sort((x, y) => Number(greedy(x.pool)) - Number(greedy(y.pool)) || Number(y.main) - Number(x.main) || y.depth - x.depth);
   const first = [out.find((x) => x.main), out.find((x) => !x.main && plainPool(x.pool))], kept = [...first.filter((x) => !!x), ...out.filter((x) => !first.includes(x))].slice(0, most);
   return out.filter((x) => kept.includes(x));

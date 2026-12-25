@@ -7,7 +7,7 @@ import "server-only";
 // (every ten minutes), what they cost now (every half minute: one small question), everything else on demand. What DexScreener
 // says comes in behind all of them: without it the list is as long and has its prices, only its volumes are "-".
 import { getAddress, parseAbi } from "viem";
-import { pictureOf, deepOf, firstPrice, idOf, inHub, isEth, lineOf, otherOf, plainName, leftOut, priceBy, rateOf, searchTokens, sortMarket, THIN, timeOfBlock, twinOf, usable, V3_FACTORY, waysTo, worthOf, type MarketRow, type PoolRow, type State, type TokenMarket, type TokenRow, type Worth } from "../market";
+import { CRUMBS, pictureOf, deepOf, firstPrice, idOf, inHub, isEth, lineOf, otherOf, plainName, leftOut, priceBy, rateOf, searchTokens, sortMarket, THIN, timeOfBlock, twinOf, usable, V3_FACTORY, waysTo, worthOf, type MarketRow, type PoolRow, type State, type TokenMarket, type TokenRow, type Worth } from "../market";
 import { ETH, WETH } from "../swap/route";
 import { POOL_MANAGER } from "../swap/sim";
 import type { Market } from "../swap/rows";
@@ -303,7 +303,7 @@ const makeList = oneOf(40_000, async (): Promise<List> => {
 function toProve(b: Board, rows: readonly MarketRow[]): ToProve[] {
   const dec = decimalsBy(b.of.cat), at = (p: PoolRow) => b.of.now.get(p);
   return [...rows].filter((r) => !b.of.hub.has(r.address)).sort((x, y) => (y.volume ?? -1) - (x.volume ?? -1)).slice(0, PROVE_FIRST)
-    .map(({ address: t }) => ({ token: t, ways: () => waysTo(t, b.of.cat.poolsOf(t).filter((p) => !!usable(p)), at, b.worth, dec).map((x) => ({ way: x.way, usd: x.depth, main: x.main })) }));
+    .map(({ address: t }) => ({ token: t, ways: () => waysTo(t, b.of.cat.poolsOf(t).filter((p) => !!usable(p)), at, b.worth, dec).filter((x) => x.depth > 0).map((x) => ({ way: x.way, usd: x.depth, main: x.main })) }));
 }
 /** What is known against a token, as its line carries it. */
 const against = (t: string): { back?: number } => { const back = lostIn(t); return back === undefined ? {} : { back }; };
@@ -408,16 +408,16 @@ export async function inkTokenMarket(address: string): Promise<TokenMarket | nul
   const w = worth.get(a), d = dexOf(a), before = by.lines.find((l) => l.token.address === a)?.before;
   const row: MarketRow = { ...rowOf(t, w), line: line.of.get(a) ?? "" };
   if (before && row.price !== null) row.change = (row.price / before - 1) * 100;
+  const ways = waysTo(a, own.filter((p) => !!usable(p)), at, worth, dec), offered = new Set(ways.map((x) => idOf(x.pool))), bare = new Set(ways.filter((x) => !(x.depth > 0)).map((x) => x.pool));
   const markets = own.flatMap((p) => {
     const c = otherOf(p, a), s = at(p), usd = worth.get(c)?.usd ?? 0;
     if (!s || !eth || !usd || (!by.worth.has(a) && !isEth(c) && !by.of.leads(c, worth.get(c)!))) return []; // (nor, for a token without a price, against a coin that nobody trades)
     const price = rateOf(p, s, a, dec) * usd, depth = price > 0 ? deepOf(p, s, c, worth, dec) : 0;
     if (w && !(price > w.usd * 0.6 && price < w.usd * 1.6)) return []; // (somebody's own idea of its price: no trade of the token's)
-    if (depth < 25 && idOf(p) !== d?.pool) return []; // (the pool of a launch site that keeps the money itself stands empty, and is traded)
+    if (depth < CRUMBS && idOf(p) !== d?.pool && !bare.has(p)) return []; // (the pool of a launch site that keeps the money itself stands empty, and is traded; so does one that nobody has bought from yet)
     const m: Market = { kind: WRITES[p.kind], at: p.kind === "v4" ? p.maker : p.at!, ...(p.kind === "v4" ? { id: idOf(p), ...(BigInt(p.hooks) ? { hook: p.hooks } : {}) } : {}), first: p.a === a, token: t.decimals, coin: dec(c), base: c, ...(isEth(c) ? {} : { rate: usd / eth }) };
     return [{ ...m, depth, symbol: isEth(c) ? "ETH" : plainName(cat.token(c)?.symbol ?? "?", 16), pool: idOf(p), fee: p.kind === "slip" || p.kind === "solid" ? null : p.fee, place: placeOf(p) }];
   });
-  const ways = waysTo(a, own.filter((p) => !!usable(p)), at, worth, dec), offered = new Set(ways.map((x) => idOf(x.pool)));
   // the pool its price is told by comes first, then those that are bought in here, then the deepest
   const main = w?.pool ? idOf(w.pool) : d?.pool ?? "";
   markets.sort((x, y) => Number(y.pool === main) - Number(x.pool === main) || y.depth - x.depth);
