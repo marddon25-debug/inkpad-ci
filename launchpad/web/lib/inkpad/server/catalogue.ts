@@ -164,7 +164,8 @@ export function catalogue(maxAgeMs = 60_000): Promise<Catalogue> {
   // (a look that does not end, lib/within.ts, is given up: what it had finished is kept)
   if (!reading) { reading = within(grow(), 60_000).then((now) => { later = { at: Date.now(), now }; silent = 0; return now; }).finally(() => { reading = null; }); behind(reading); }
   const stands = () => later?.now ?? atHome(), given = () => { silent = Date.now() + 20_000; return stands(); };
-  return Date.now() < silent ? Promise.resolve(stands()) : Promise.race([reading, new Promise<null>((r) => setTimeout(() => r(null), later ? 1_500 : 6_000))]).then((c) => c ?? given(), given);
+  // (what this server knew hours ago, before it slept, is waited for as if it knew nothing)
+  return Date.now() < silent ? Promise.resolve(stands()) : Promise.race([reading, new Promise<null>((r) => setTimeout(() => r(null), later && Date.now() - later.at < 3_600_000 ? 1_500 : 6_000))]).then((c) => c ?? given(), given);
 }
 /** At most so many stretches are read for the first time in one go, the newest first: the next look finds them kept. */
 const NEW_AT_ONCE = 6;

@@ -65,7 +65,9 @@ const USED = /nonce too low|nonce is too low|nonce has already been used/i;
 const words = (e: unknown) => `${(e as { details?: string }).details} ${(e as Error).message}`;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** A fetch can miss its own time limit and stay open for ever (Node before 22.23.4, in the middle of a compressed answer). viem lets
- *  everybody who wants the newest block wait for one read, so all later ones would wait with it: a second after its time it is over. */
+ *  everybody who wants the newest block wait for one read, so all later ones would wait with it: a second after its time it is over.
+ *  A large answer is given longer: the limit is for its beginning, and on a slow line the rest of it takes its time. */
+const LARGE = new Set(["eth_getLogs", "eth_call", "eth_simulateV1"]);
 const ended = <T>(read: Promise<T>, ms: number, late: () => Error): Promise<T> => new Promise((yes, no) => {
   const t = setTimeout(() => no(late()), ms);
   void read.then(yes, no).finally(() => clearTimeout(t));
@@ -92,7 +94,7 @@ export function nodesOf(urls: readonly string[], o: NodesOptions = {}): Transpor
         const mine = next++, node = order[mine];
         silent.add(node.url);
         if (next < order.length && !sending) timer = setTimeout(ask, moveOnMs);
-        ended<unknown>(node.ask.request(asOfNow(node.url, args) as never, options as never), timeout + 1_000, () => new TimeoutError({ body: args, url: node.url })).then(
+        ended<unknown>(node.ask.request(asOfNow(node.url, args) as never, options as never), timeout + (LARGE.has(args.method) ? 20_000 : 1_000), () => new TimeoutError({ body: args, url: node.url })).then(
           (answer) => {
             silent.delete(node.url);
             if (over) return;

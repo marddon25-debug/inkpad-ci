@@ -26,13 +26,13 @@ import { node } from "./poolState";
 
 /** One token to look at: the ways to it, each with the dollars in its pool and whether that is the one it is traded in. Worked out only
  *  when it is its turn. */
-export interface ToProve { token: string; ways: () => readonly { way: Route; usd: number; main: boolean }[] }
+export interface ToProve { token: string; /** launched within the hour */ young?: boolean; ways: () => readonly { way: Route; usd: number; main: boolean }[] }
 interface Proven { at: number; /** what came back, 0 to 1; null: nothing that could be held against it */ back: number | null }
 
-/** How many of them are looked at, and how long an answer stands: a good one; one against the token, which may only be a tax of its first
- *  minutes; none at all. */
+/** How many of them are looked at, and how long an answer stands: a good one; one against the token, or against one that was launched within
+ *  the hour, where it may only be a tax of its first minutes; none at all. */
 export const PROVE_FIRST = 40;
-const GOOD_MS = 6 * 3_600_000, TRAP_MS = 600_000, OTHER_MS = 3_600_000, HALF_HOUR = 1_800_000, ROUND_MS = 45_000, ONE_MS = 12_000, AGAIN_MS = 60_000;
+const GOOD_MS = 6 * 3_600_000, TRAP_MS = 600_000, YOUNG_MS = 110_000, OTHER_MS = 3_600_000, HALF_HOUR = 1_800_000, ROUND_MS = 45_000, ONE_MS = 12_000, AGAIN_MS = 60_000;
 const known = new Map<string, Proven>(), kept = keepFor("sold"), slotNow = () => Math.floor(Date.now() / HALF_HOUR);
 /** (what the site itself takes of a trade: the figure is the one that the token's page comes to) */
 const FEE = { bps: 30, recipient: INK_DEV_WALLET as Address };
@@ -43,7 +43,7 @@ export function lostIn(token: string): number | undefined {
   const back = known.get(token)?.back ?? null;
   return back !== null && back < LEAST_BACK ? back : undefined;
 }
-const isDue = (token: string): boolean => { const p = known.get(token); return !p || Date.now() - p.at > (p.back === null ? OTHER_MS : p.back >= LEAST_BACK ? GOOD_MS : TRAP_MS); };
+const isDue = ({ token, young }: ToProve): boolean => { const p = known.get(token); return !p || Date.now() - p.at > (p.back === null ? OTHER_MS : p.back >= LEAST_BACK ? GOOD_MS : young ? YOUNG_MS : TRAP_MS); };
 
 const ask: Ask = (method, params) => (node().request as (q: { method: string; params: unknown }) => Promise<unknown>)({ method, params });
 /** The best of its ways. One good way is enough; a token is called a trap only when all of them are, its own pool among them.
@@ -86,7 +86,7 @@ export function prove(list: readonly ToProve[], eth: number): Promise<void> | nu
   next = Date.now() + AGAIN_MS;
   const round = async (): Promise<void> => {
     await recallProofs();
-    const due = list.filter((t) => isDue(t.token)), end = Date.now() + ROUND_MS, silent: string[] = [];
+    const due = list.filter(isDue), end = Date.now() + ROUND_MS, silent: string[] = [];
     let unasked = 0;
     await mapLimited(due, 3, async (t) => {
       if (Date.now() >= end || silent.length >= 6) { unasked++; return; }
