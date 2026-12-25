@@ -23,6 +23,8 @@ export interface Catalogue {
 }
 /** What travels with the site: also its v4 pools in one row, the empty ones too, and the pool managers they were opened at. */
 interface Home extends Catalogue { four: readonly PoolRow[]; managers: ReadonlySet<string> }
+/** A pool by what it is. (Its number says the same, and is a slow hash.) */
+export const poolName = (p: PoolRow): string => `${p.kind}${p.maker}${p.at ?? `${p.a}${p.b}${p.fee}.${p.spacing}.${p.hooks}`}`;
 const file = (pools: Map<string, PoolRow[]>, p: PoolRow): void => { for (const c of [p.a, p.b]) { const l = pools.get(c); if (l) l.push(p); else pools.set(c, [p]); } };
 
 let home: Home | null = null;
@@ -177,9 +179,12 @@ async function grow(): Promise<Catalogue> {
     if (tip?.k !== full || tip.to > head) { const kept = tip ? null : await within(tipBefore(full, of(full), head), 1_500).catch(() => null); tip = kept ?? { k: full, to: of(full) - 1, s: { pools: [], tokens: [] } }; }
     const t = tip;
     while (head > t.to) {
-      const from = t.to + 1, seen = new Set(t.s.tokens.map((x) => x.address)), more = await read(from, head, (a) => known(a) || seen.has(a));
+      // (its last minute is read once more: a node can name a block whose logs it does not hand out yet, and what is left out here would be
+      // missing on every server that goes on from this)
+      const was = t.to, from = Math.max(of(full), was - 59), there = new Set(t.s.pools.filter((p) => p.born! >= from).map(poolName));
+      const seen = new Set(t.s.tokens.map((x) => x.address)), more = await read(from, head, (a) => known(a) || seen.has(a));
       // (a look that was given up can still end: what another one put in meanwhile does not come in twice)
-      if (t.to === from - 1) { t.s = { pools: [...t.s.pools, ...more.pools], tokens: [...t.s.tokens, ...more.tokens] }; t.to = head; }
+      if (t.to === was) { t.s = { pools: [...t.s.pools, ...more.pools.filter((p) => !there.has(poolName(p)))], tokens: [...t.s.tokens, ...more.tokens] }; t.to = head; }
     }
     keepTip(t, of(full));
     return t.s;

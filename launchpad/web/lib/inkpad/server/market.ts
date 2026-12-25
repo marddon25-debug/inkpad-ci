@@ -18,7 +18,7 @@ import { within } from "../../within";
 import { behind } from "../../server/behind";
 import { mapLimited } from "../../server/cache";
 import { rateLimit } from "../../server/comments";
-import { catalogue, namesOf, type Catalogue } from "./catalogue";
+import { catalogue, namesOf, poolName, type Catalogue } from "./catalogue";
 import { keepFor } from "./keep";
 import { headNow, manyAt, olderAt, rootsAt, standAt } from "./poolState";
 import { canBeReplaced } from "./program";
@@ -142,7 +142,7 @@ async function figuresOf(tokens: readonly string[]): Promise<void> {
 
 // ------------------------------------------------------------------------------------------------------------- the list
 
-const LIST = 900, NEW = 200, PRICE_MS = 25_000;
+const LIST = 900, NEW = 200, /** launches since the board, half an hour old at most: 250 pools an hour on 2026-12-24 */ YOUNG = 600, PRICE_MS = 25_000;
 /** What the chain alone says of every pool that holds something, now and a day ago. */
 interface Stand { /** when it was read */ at: number; /** by another server */ kept?: true; cat: Catalogue; now: Map<PoolRow, State>; was: Map<PoolRow, State>; /** within the day: its first price stands for yesterday's */ opened: Set<PoolRow>; traded: Set<PoolRow>; /** every token traded or launched today, the deepest first */ moved: string[]; /** the coins of the hub's own pools */ hub: ReadonlySet<string>; leads: (coin: string, w: Worth) => boolean }
 interface Line { token: TokenRow; before: number | null }
@@ -207,11 +207,12 @@ function compose(of: Stand): Board {
  *  read anew. (The number is that of this form: one that is written otherwise needs another.) */
 const standsKept = keepFor("stand1"), ROW = 25, SIX_HOURS = 12;
 /** A pool in eight bytes: by what it is, not by its place in a list (that changes), nor by its number (a slow hash for each of 9,000). */
-const shortOf = (p: PoolRow): Buffer => createHash("sha1").update(`${p.kind}${p.maker}${p.at ?? `${p.a}${p.b}${p.fee}.${p.spacing}.${p.hooks}`}`).digest().subarray(0, 8);
+const shortOf = (p: PoolRow): Buffer => createHash("sha1").update(poolName(p)).digest().subarray(0, 8);
 /** Kept for this half hour, and for these six hours: for whoever comes after a quiet night. (What is there already stays.) */
 async function keepStand(): Promise<void> {
   const b = board, slot = Math.floor((b?.at ?? 0) / HALF_HOUR);
   if (!b || b.of.kept || !b.of.cat.whole || keptIn.stand === slot) return;
+  if (b.of.now.size * 10 < b.of.cat.living.length * 9) return; // (a reading with holes in it stays with the server that has it)
   const long = Math.floor(keptIn.stand / SIX_HOURS) !== Math.floor(slot / SIX_HOURS);
   keptIn.stand = slot;
   const { now, was, opened, traded, cat } = b.of, rows = Buffer.alloc(ROW * now.size), two = (s: State | undefined): number[] => (!s ? [0, 0] : "root" in s ? [s.root, s.liquidity] : [s.a, s.b]);
@@ -248,7 +249,8 @@ async function keptStand(since: number, far = false): Promise<Stand | null> {
   }
   // (as far as that server knew: what was opened since is new to this one's board, too)
   const then: Catalogue = { ...cat, head, living, token: (t) => { const x = cat.token(t); return x && x.born <= head ? x : undefined; } };
-  return living.length ? standing({ at, kept: true, cat: then, now, was, opened, traded }) : null;
+  const of = standing({ at, kept: true, cat: then, now, was, opened, traded });
+  return of.moved.length ? of : null; // (nothing is traded, or nobody knows what ETH costs: this server looks for itself)
 }
 const unread = (e: unknown): null => { console.warn("[ink] kept pools unread:", (e as Error)?.message); return null; };
 
@@ -303,7 +305,7 @@ let next = 0;
 async function theBoard(all = false): Promise<Board> {
   if (!board && !all) await boardBefore();
   const age = Date.now() - (board?.at ?? 0), old = age > (!board?.of.cat.whole ? 60_000 : all || !board.of.kept ? HALF_HOUR : 6 * HALF_HOUR);
-  if (!board || (all && old && board.of.kept)) return makeBoard();
+  if (!board || (all && !list && old && board.of.kept)) return makeBoard();
   const again = old ? makeBoard : all && Date.now() > deaf && (board.unheard > 0 || Date.now() - listened > DEX_MS) ? listen : null;
   if (again && Date.now() > next) { next = Date.now() + 15_000; behind(again().catch((e: unknown) => console.warn("[ink] list unread:", (e as Error)?.message))); }
   return board;
@@ -359,21 +361,22 @@ const makeList = oneOf(40_000, async (): Promise<List> => {
   const counting = countAll(b);
   const [now, young] = await Promise.all([statesOf(b.hot, true), launchedSince(b), list ? null : Promise.race([counting, pause(1_500)]), list ? null : recallProofs()]), dec = decimalsBy(b.of.cat), at = (p: PoolRow) => now.get(p);
   const rows = b.lines.map((l) => { const t = l.token.address, price = priceBy(t, b.worth, at, dec); return lineOfList(l.token, price, l.before, b.worth.get(t)!); });
-  const made: List = { at: Date.now(), of: b, eth: priceBy(WETH, b.worth, at, dec), rows: [...rows, ...young((c) => priceBy(c, b.worth, at, dec) ?? b.worth.get(c)?.usd ?? null)] };
+  const since = young((c) => priceBy(c, b.worth, at, dec) ?? b.worth.get(c)?.usd ?? null), made: List = { at: Date.now(), of: b, eth: priceBy(WETH, b.worth, at, dec), rows: [...rows, ...since.rows] };
   if (list && list.at > began) return list;
   list = made;
   // (whether the first of them can be sold again is found out behind the answer: the next list knows)
-  const trying = prove(toProve(b, made.rows), made.eth ?? 0);
+  const trying = prove(toProve(b, made.rows, since), made.eth ?? 0);
   if (trying) behind(trying.catch((e) => console.warn("[ink] tokens not tried out:", (e as Error)?.message)));
   // the little price lines come after the list, never before it
   if (Date.now() - line.at > HALF_HOUR || line.of.size === 0) { line.at = Date.now(); behind(drawLines(b).catch((e) => console.warn("[ink] price lines unread:", (e as Error)?.message))); }
   return made;
 });
+const waysIn = (cat: Catalogue, t: string, at: (p: PoolRow) => State | undefined, worth: ReadonlyMap<string, Worth>): ReturnType<ToProve["ways"]> =>
+  waysTo(t, cat.poolsOf(t).filter((p) => !!usable(p)), at, worth, decimalsBy(cat)).map((x) => ({ way: x.way, usd: x.depth, main: x.main }));
 /** The first tokens of the list, by what is said to be traded in them, with the ways to each. (Not the coins that others are paid with.) */
-function toProve(b: Board, rows: readonly MarketRow[]): ToProve[] {
-  const dec = decimalsBy(b.of.cat), at = (p: PoolRow) => b.of.now.get(p);
+function toProve(b: Board, rows: readonly MarketRow[], since: Young): ToProve[] {
   return [...rows].filter((r) => !b.of.hub.has(r.address)).sort((x, y) => (y.volume ?? -1) - (x.volume ?? -1)).slice(0, PROVE_FIRST)
-    .map(({ address: t }) => ({ token: t, ways: () => waysTo(t, b.of.cat.poolsOf(t).filter((p) => !!usable(p)), at, b.worth, dec).map((x) => ({ way: x.way, usd: x.depth, main: x.main })) }));
+    .map(({ address: t }) => ({ token: t, ways: since.ways(t) ?? (() => waysIn(b.of.cat, t, (p) => b.of.now.get(p), b.worth)) }));
 }
 /** What is known against a token, as its line carries it. */
 const against = (t: string): { back?: number } => { const back = lostIn(t); return back === undefined ? {} : { back }; };
@@ -385,24 +388,29 @@ function lineOfList(t: TokenRow, price: number | null, before: number | null, w:
   const d = dexOf(t.address), supply = supplyOf(t), depth = liquidityOf(t.address, w) ?? w.depth * 2;
   return { address: t.address, ...plain(t), price, change: price !== null && before ? (price / before - 1) * 100 : d?.change ?? null, volume: volumeOf(t.address), cap: capOf(price, supply, w, depth), depth, born: timeOfBlock(t.born), image: d?.image ?? null, line: line.of.get(t.address) ?? "", ...against(t.address) };
 }
-/** The tokens that were launched since the board was made, a minute ago for example: priced by the pools they came with. */
-async function launchedSince(b: Board): Promise<(coin: (c: string) => number | null) => MarketRow[]> {
+/** The tokens that were launched since the board was made, a minute ago for example: priced by the pools they came with, and the ways to
+ *  them, which the board does not know (one that takes nearly all of the money is found out as soon as any other). */
+interface Young { rows: MarketRow[]; ways: (token: string) => ToProve["ways"] | undefined }
+const NOBODY: Young = { rows: [], ways: () => undefined };
+async function launchedSince(b: Board): Promise<(coin: (c: string) => number | null) => Young> {
   const cat = await catalogue(), old = b.of.cat, isNew = (c: string) => !isEth(c) && !old.token(c);
-  const pools = cat.head > old.head ? cat.living.filter((p) => (p.born ?? 0) > old.head && (isNew(p.a) || isNew(p.b))).slice(-NEW) : [];
-  if (!pools.length) return () => [];
+  const pools = cat.head > old.head ? cat.living.filter((p) => (p.born ?? 0) > old.head && (isNew(p.a) || isNew(p.b))).slice(-YOUNG) : [];
+  if (!pools.length) return () => NOBODY;
   const now = await statesOf(pools), dec = decimalsBy(cat), at = (p: PoolRow) => now.get(p), young = [...new Set(pools.flatMap((p) => [p.a, p.b]).filter(isNew))];
   behind(figuresOf(young));
   return (usdOf) => {
     const known = new Map<string, Worth>();
     for (const c of [ETH, WETH, ...pools.flatMap((p) => [p.a, p.b])]) { const w = isNew(c) ? undefined : b.worth.get(c), usd = w && usdOf(c); if (w && usd) known.set(c, { usd, depth: w.depth, pool: null }); }
-    if (!known.has(WETH)) return [];
-    const worth = worthOf(pools, at, dec, { known, leads: b.of.leads });
-    return young.flatMap((t) => {
+    if (!known.has(WETH)) return NOBODY;
+    const worth = worthOf(pools, at, dec, { known, leads: b.of.leads }), ofAll = () => new Map([...b.worth, ...young.flatMap((t) => { const w = worth.get(t); return w ? [[t, w] as const] : []; })]);
+    // (judged by the pool that it is traded in, or not yet: anybody can open another one for it)
+    const ways = (t: string) => { const p = isNew(t) ? worth.get(t)?.pool : null; return p && dexOf(t)?.pool === idOf(p) ? () => waysIn(cat, t, at, ofAll()) : undefined; };
+    return { ways, rows: young.flatMap((t) => {
       const token = cat.token(t), w = worth.get(t), p = w?.pool;
       if (!token || !w || leftOut(token)) return [];
       const start = p?.start ? rateOf(p, { root: Number(BigInt(p.start)) / 2 ** 96, liquidity: 0 }, t, dec) * (worth.get(otherOf(p, t))?.usd ?? 0) : 0;
       return [lineOfList(token, w.usd, start || null, w)];
-    });
+    }) };
   };
 }
 async function drawLines(b: Board): Promise<void> {

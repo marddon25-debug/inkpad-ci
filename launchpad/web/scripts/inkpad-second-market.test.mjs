@@ -100,7 +100,7 @@ function node(q) {
   if (q.method === "eth_chainId") return hx(57073);
   if (q.method === "eth_getBlockByNumber") { const n = blockOf(q.params[0]); return { number: hx(n), timestamp: hx(n + BORN) }; }
   if (q.method === "eth_getTransactionByHash") return { from: addr(0x22) };
-  if (q.method === "eth_getLogs") { const f = q.params[0], a = blockOf(f.fromBlock), b = blockOf(f.toBlock), all = [...I.pools.filter((p) => p.opened > I.snapshot).map(openLog), ...I.trades], fits = (l) => [f.topics?.[0]].flat().includes(l.topics[0]) && (!f.address || [f.address].flat().map(low).includes(l.address)) && (f.topics?.[1] === undefined || [f.topics[1]].flat().includes(l.topics[1])); const l = all.filter((l) => Number(l.blockNumber) >= a && Number(l.blockNumber) <= b && Number(l.blockNumber) <= head && fits(l)); I.given += l.length; return l; }
+  if (q.method === "eth_getLogs") { const f = q.params[0], a = blockOf(f.fromBlock), b = blockOf(f.toBlock), all = [...I.pools.filter((p) => p.opened > I.snapshot).map(openLog), ...I.trades], fits = (l) => [f.topics?.[0]].flat().includes(l.topics[0]) && (!f.address || [f.address].flat().map(low).includes(l.address)) && (f.topics?.[1] === undefined || [f.topics[1]].flat().includes(l.topics[1])); const l = all.filter((l) => Number(l.blockNumber) >= a && Number(l.blockNumber) <= b && Number(l.blockNumber) <= head - (I.lag ?? 0) && fits(l)); I.given += l.length; return l; }
   if (q.method === "eth_getTransactionReceipt") { const l = I.trades.filter((t) => t.transactionHash === q.params[0] && Number(t.blockNumber) <= head); return l.length ? { status: "0x1", from: addr(0x22), logs: l } : null; }
   if (q.method === "eth_simulateV1") return tried(q);
   if (q.method === "eth_getStorageAt") { const x = I.inside.get(low(q.params[0])); if (x === "away") throw new Error("this node says nothing"); return `0x${word(x && q.params[1].startsWith("0x3608") ? x : 0n)}`; }
@@ -109,7 +109,7 @@ function node(q) {
   if (!to) return run(data, n);
   if (low(to) === MULTI) { const { args: [calls] } = V.decodeFunctionData({ abi: AGG, data }); return V.encodeFunctionResult({ abi: AGG, functionName: "aggregate3", result: calls.map((c) => { const r = read(low(c.target), c.callData, n); return { success: r !== null, returnData: r ?? "0x" }; }) }); }
   if (SEL[data.slice(0, 10)] === "extsload") {
-    const slots = data.slice(138).match(/.{64}/g) ?? [], v = slots.map((s) => { const [p, which] = I.slots.get(low(to) + s) ?? []; return !p || n < p.opened ? word(0) : which ? word(big(p.liquidity(n))) : word(q96(p.root(n))); });
+    const slots = data.slice(138).match(/.{64}/g) ?? [], v = slots.map((s) => { const [p, which] = I.slots.get(low(to) + s) ?? []; return !p || n < p.opened || I.holes?.(p) ? word(0) : which ? word(big(p.liquidity(n))) : word(q96(p.root(n))); });
     return `0x${word(32)}${word(v.length)}${v.join("")}`;
   }
   return read(low(to), data, n) ?? "0x";
@@ -499,6 +499,42 @@ test("two servers, open for hours: all pools are read once in half an hour, and 
   for (let i = 0; i < 24; i++) { await skip(300_000); for (const s of [one, two]) { await s.inkMarket(); await settled(); } }
   const n = allRead(41); assert.ok(n >= 3 && n <= 5, `in two hours all pools were read ${n} times`); // (now; the question for a day ago is half as long)
   const late = token(addr(0xec), "LATER"); pool({ token: late, opened: headNow() + 1, usd: (b) => 0.004 * (1 + b / 1e10) }); await skip(1_900_000); for (const s of [one, two]) { await s.inkMarket(); await settled(); await skip(30_000); near(row(await s.inkMarket(), late)?.price, 0.004); await settled(); }
+});
+
+test("a node names a block whose logs it does not hand out yet: a token launched just then is on the list a minute later all the same", async () => {
+  ink({ snapshot: headNow() - 30_000 }); busy(6).forEach((t) => said(t)); const s = await inUse(), t = token(addr(0xed), "GAP"); await skip(50_000);
+  pool({ token: t, opened: headNow(), usd: (b) => 0.002 * (1 + b / 1e10) }); await skip(9_000); I.lag = 40; I.asked = []; await s.inkMarket(); await settled(); assert.ok(logsRead() > 0, "the logs were not asked for"); I.lag = 0;
+  const l = await until(async () => { await skip(20_000); const l = await s.inkMarket(); return row(l, t) ? l : null; }, "it is missing for good", 300_000); near(row(l, t).price, 0.002);
+  assert.equal(l.rows.filter((r) => r.address === t).length, 1); assert.equal((await s.inkTokenMarket(t)).markets.length, 1, "its pool is there twice");
+});
+
+test("a reading with holes in it is not handed on: the next server looks for itself and has every token", async () => {
+  ink({ snapshot: headNow() - 30_000 }); const all = busy(20), out = new Set(all.slice(0, 8)); all.forEach((t) => said(t)); I.holes = (p) => out.has(p.token);
+  const one = await server(); await one.inkMarket(); await settled(); await skip(61_000); await one.inkMarket(); await settled(); assert.equal(boards().length, 0, "half a reading was kept");
+  I.holes = null; const l = await (await server({ kept: true })).inkMarket(); assert.ok(all.every((t) => row(l, t)?.price > 0), "a token is missing"); await settled();
+});
+
+test("traps launched since the server looked at all pools are marked and stand last within minutes, not with its next look half an hour later; an honest one with a stranger's pool that keeps nearly everything is not", async () => {
+  ink({ snapshot: headNow() - 30_000 }); busy(6).forEach((t) => said(t)); const s = await inUse(), up = (usd) => (b) => usd * (1 + b / 1e10), at = headNow() + 1;
+  const trap = token(addr(0xbe1), "FRESH"), other = token(addr(0xbe2), "FRESHER"), fine = token(addr(0xbe3), "HONEST"), theirs = token(addr(0xbe4), "ELSEWHERE");
+  pool({ token: trap, opened: at, usd: up(0.004), depth: 60_000 }); pool({ token: other, coin: USDC, opened: at, usd: up(0.005), depth: 50_000 }); pool({ token: fine, opened: at, usd: up(0.006), depth: 40_000 });
+  // (this one is traded on an exchange that nobody here can read; in Uniswap there is only what a stranger has opened)
+  pool({ token: theirs, opened: at, hooks: addr(0xdead), usd: up(0.007), depth: 9_000 });
+  [[trap, 950_000, 0.001], [other, 900_000, 0.146], [fine, 700_000, 0.97], [theirs, 600_000, 0.0025]].forEach(([t, volume, back]) => { said(t, { volume, ...(t === theirs ? { pool: addr(0x99aa), price: 0.007 } : {}) }); I.back.set(t, back); });
+  const from = Date.now(), l = await until(async () => { await skip(26_000); const l = await s.inkMarket(); await settled(); return [trap, other].every((t) => row(l, t)?.back !== undefined) ? l : null; }, "a trap is not marked", 400_000); assert.ok(Date.now() - from < 300_000, `${(Date.now() - from) / 1000} s`);
+  near(row(l, trap).back, 0.001, 0.02); near(row(l, other).back, 0.146, 0.02); for (const [name, t] of Object.entries({ fine, theirs })) { assert.ok(row(l, t), `${name} is not on the list`); assert.equal(row(l, t).back, undefined, `${name} is marked`); } assert.deepEqual(inOrder(l.rows, "volume").slice(-2).map((r) => r.address), [trap, other]);
+});
+
+test("two hundred and sixty tokens launched in twenty minutes: every one of them is on the list", async () => {
+  ink({ snapshot: headNow() - 30_000 }); busy(6).forEach((t) => said(t)); const s = await inUse(), from = headNow(), many = Array.from({ length: 260 }, (_, i) => { const t = token(addr(0x6000_0000 + i), `NEW${i}`); pool({ token: t, opened: from + 1 + 4 * i, usd: (b) => 0.002 * (1 + b / 1e10), depth: 5_000 }); return t; });
+  await skip(1_100_000); I.asked = []; const l = await until(async () => { await skip(26_000); const l = await s.inkMarket(); return row(l, many.at(-1)) ? l : null; }, "the newest one is missing", 200_000); assert.equal(many.filter((t) => !(row(l, t)?.price > 0)).length, 0, "launches of the last twenty minutes are missing"); await settled(); assert.equal(allRead(300 * 2), 0, "all pools were read for it");
+});
+
+test("a server that began with what another one has read: half an hour later its list comes at once, and nobody waits for the next reading", async () => {
+  ink({ snapshot: headNow() - 30_000 }); const all = busy(24); all.forEach((t) => said(t)); const sleeper = token(addr(0xbe5), "SLEEPER"); let cut = Infinity; pool({ token: sleeper, usd: (b) => (b > cut ? 0.003 : 0.001), depth: 50_000 }); said(sleeper);
+  await inUse(); const two = await server({ kept: true }); assert.ok(!row(await two.inkMarket(), sleeper)); await settled(); await skip(900_000); cut = headNow(); await skip(960_000);
+  slowly(); const l = await timed(() => two.inkMarket()); assert.ok(l.ms < 1_800, `the list took ${l.ms} ms`); await settled(); await skip(26_000);
+  const then = await two.inkMarket(); near(row(then, sleeper)?.price, 0.003); near(row(then, sleeper).change, 200); await settled();
 });
 
 test("a token that does not tell the test's wallet what it holds, and one that no node plays: they are left alone for a while, and a server that has just started knows all the others", async () => {
