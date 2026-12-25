@@ -253,6 +253,8 @@ function standing(of: Omit<Stand, "moved" | "hub" | "leads">): Stand {
   for (const p of traded) for (const c of [p.a, p.b]) if (!isEth(c) && first.has(c)) moved.add(c);
   return { ...of, hub, leads, moved: [...moved].sort((x, y) => first.get(y)!.depth - first.get(x)!.depth) };
 }
+/** What a token of today cost when it was first traded, as far as DexScreener has said it. */
+const firstTrade = (t: string, w: Worth): number | null => { const d = dexOf(t); return firstPrice(d, w.usd, !!w.pool && d?.pool === idOf(w.pool)); };
 /** The list out of that and of what DexScreener has said so far. */
 function compose(of: Stand): Board {
   const { cat, now, was, opened, hub, leads } = of, dec = decimalsBy(cat), at = (p: PoolRow) => now.get(p), day = (p: PoolRow) => was.get(p), late = isLate(of.at, of.read);
@@ -266,7 +268,7 @@ function compose(of: Stand): Board {
     if (!token || !w || leftOut(token)) continue;
     const pool = w.pool;
     // (a token of today: against its first trade, and not at yesterday's price of ETH, when there was no such token yet)
-    lines.push({ token, before: !pool ? null : opened.has(pool) ? firstPrice(dexOf(t), w.usd) ?? priceBy(t, worth, (p) => (p === pool ? was.get(p) : now.get(p)), dec) : late ? null : priceBy(t, worth, day, dec) });
+    lines.push({ token, before: !pool ? null : opened.has(pool) ? firstTrade(t, w) ?? priceBy(t, worth, (p) => (p === pool ? was.get(p) : now.get(p)), dec) : late ? null : priceBy(t, worth, day, dec) });
   }
   if (lines.length > LIST) {
     const rows = lines.map((l) => { const w = worth.get(l.token.address)!, n = supplyOf(l.token); return { l, volume: volumeOf(l.token.address), born: l.token.born, depth: w.depth, cap: n === null ? null : n * w.usd }; });
@@ -316,7 +318,7 @@ async function newBoard(most: number): Promise<Board> {
   let of = (await standOf(most))!;
   if (!of.moved.length && of.read < of.at) of = (await standOf(0))!; // (nothing is traded, or nobody knows what ETH costs: this server looks for itself)
   const first = !list, asked = first ? [] : await listenFor(of.moved);
-  if (board && board.at > of.at) return board; // (this one was given up, and another has been made since)
+  if (board && !board.of.quick && board.at > of.at && board.of.read >= of.read) return board; // (this one was given up, and another has been made since)
   board = compose(of);
   behind((first ? listen() : listenOn(asked)).catch((e) => console.warn("[ink] volumes unread:", (e as Error)?.message)));
   return board;
@@ -457,7 +459,7 @@ async function launchedSince(b: Board): Promise<(coin: (c: string) => number | n
       const token = cat.token(t), w = worth.get(t), p = w?.pool;
       if (!token || !w || leftOut(token)) return [];
       const start = p?.start ? rateOf(p, { root: Number(BigInt(p.start)) / 2 ** 96, liquidity: 0 }, t, dec) * (worth.get(otherOf(p, t))?.usd ?? 0) : 0;
-      return [lineOfList(token, w.usd, start || null, w)];
+      return [lineOfList(token, w.usd, (firstTrade(t, w) ?? start) || null, w)];
     }) };
   };
 }
@@ -545,7 +547,9 @@ export async function inkTokenMarket(address: string): Promise<TokenMarket | nul
   const a = address.toLowerCase(), t = await tokenAt(a), cat = await catalogue();
   if (!t) return null;
   const asked = Math.floor(Date.now() / 1000), { worth, state, pools, dec, board: by } = await priced(cat, [t], 60), own = pools.get(a) ?? [], at = (p: PoolRow) => state.get(p), eth = worth.get(WETH)?.usd ?? null;
-  const w = worth.get(a), d = dexOf(a), before = isLate(Date.now(), by.of.read) ? null : by.lines.find((l) => l.token.address === a)?.before; // (yesterday's price, as long as it is about yesterday's)
+  const w = worth.get(a), d = dexOf(a), late = isLate(Date.now(), by.of.read);
+  // (yesterday's price, as long as it is about yesterday's; of one launched today its first trade, which may have been heard of only now)
+  const before = late ? null : (w?.pool && by.of.opened.has(w.pool) ? firstTrade(a, w) : null) ?? by.lines.find((l) => l.token.address === a)?.before;
   const row: MarketRow = { ...rowOf(t, w), line: line.of.get(a) ?? "" };
   if (before && row.price !== null) row.change = (row.price / before - 1) * 100;
   const markets = own.flatMap((p) => {

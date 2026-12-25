@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { deflateRawSync } from "node:zlib";
-import { skip, until, word, addr, USDC, VELO, SLIP, BORN, headNow, ETH_USD, I, ink, token, pool, said, server, timed, row, near, busy, settled, shown, questions, listOnce, inOrder, slowly, boards, inUse, logsRead, allRead, lastRead, till, up, missing } from "./inkpad-second-market-world.mjs";
+import { pause, skip, until, word, addr, USDC, VELO, SLIP, BORN, headNow, ETH_USD, I, ink, token, pool, said, server, timed, row, near, busy, settled, shown, questions, listOnce, inOrder, slowly, boards, inUse, logsRead, allRead, lastRead, till, up, missing } from "./inkpad-second-market-world.mjs";
 
 test("a server that has just started while Ink takes seconds to say where all its pools stand: a token's page does not wait for that, has the price of now and the change since yesterday, and the list is read anew all the same", async () => {
   ink({ snapshot: headNow() - 30_000 }); const all = busy(60); all.forEach((t, i) => said(t, { volume: 90_000 - i * 900 })); let cut = Infinity;
@@ -110,6 +110,15 @@ test("a server that wakes up while Ink does not answer: everybody gets its last 
   I.nodes = "ok"; await skip(60_000); const l = await until(async () => { const l = await s.inkMarket(); await skip(5_000); return row(l, all[3])?.volume === 50_000 ? l : null; }, "the list is still the old one", 120_000); assert.ok(all.every((t) => row(l, t)?.volume === 50_000)); await settled();
 });
 
+test("the terminal after a quiet night asks for a token and for the list at the same moment: the list has the prices of now, all pools are read once, and it is whole at its next look", async () => {
+  for (const [wait, late] of [[0, true], [0, false], [1_000, true], [2_500, true]]) {
+    ink({ snapshot: headNow() - 30_000 }); const all = busy(30); all.forEach((t, i) => said(t, { volume: 90_000 - i * 900 })); let cut = Infinity; const t = token(addr(0xebd), "TRIPLED"); pool({ token: t, usd: (b) => up(b > cut ? 0.003 : 0.001)(b), depth: 50_000 }); said(t, { volume: 400_000 });
+    await inUse(); await skip(late ? 9 * 3_600_000 : 300_000); cut = headNow(); await skip(60_000);
+    slowly(); I.asked = []; const s = await server({ kept: true }), page = s.inkTokenMarket(all[3]); await pause(wait); const first = await timed(() => s.inkMarket()); near((await page).row.price, 0.001); assert.ok(first.ms < 3_900, `the list took ${first.ms} ms`); near(row(first.r, t).price, 0.003); assert.equal(first.r.part, late);
+    await settled(); await skip(6_000); await s.inkMarket(); await settled(); await skip(20_000); const l = await s.inkMarket(); await settled(); assert.equal(l.part, false, `asked ${wait} ms later: the list still goes by the old one`); near(row(l, t).price, 0.003); assert.equal(allRead(40), late ? 1 : 0);
+  }
+});
+
 test("a pool that no node says anything about, on a server that begins with what was read hours ago: its token is not told at the price of then", async () => {
   ink({ snapshot: headNow() - 30_000 }); busy(20).forEach((t) => said(t)); let cut = Infinity; const t = token(addr(0xebc), "OLDER"); pool({ token: t, usd: (b) => (b > cut ? 0.004 : 0.001 * (1 + b / 1e10)), depth: 50_000 }); said(t, { volume: 400_000 });
   await inUse(); await skip(300_000); cut = headNow(); await skip(4 * 3_600_000); I.holes = (p, n) => p.token === t && n > cut; const s = await server({ kept: true }), l = await s.inkMarket(); assert.ok(!(row(l, t)?.price > 0), `told at ${row(l, t)?.price}`); await settled();
@@ -191,6 +200,24 @@ test("a token launched ten minutes before all pools are read, that falls to a qu
   // (all pools have been read again; what DexScreener counts from is its first trade, not the price that its pool was opened with)
   cut = headNow(); said(t, { volume: 80_000, price: 0.00000126, change: -74.8 }); await skip(660_000); const two = await server({ kept: true });
   for (let i = 0; i < 4; i++) { for (const [what, x] of [["the one that read them", s], ["a new one", two]]) { const c = row(await x.inkMarket(), t)?.change; if (i) assert.ok(c < -70 && c > -80, `${what}: ${c}%`); } await settled(); await skip(300_000); }
+});
+
+test("a token launched today that has just fallen to a quarter: a server that starts minutes later, with the volumes another one kept before that, says so from its first list on", async () => {
+  ink({ snapshot: headNow() - 30_000 }); busy(12).forEach((t) => said(t)); const s = await inUse(), half = 1_800_000, turn = Math.ceil((Date.now() + 900_000) / half) * half, look = async () => { await s.inkMarket(); await settled(); await skip(26_000); await s.inkMarket(); await settled(); };
+  await till(turn - 660_000); const o = headNow() + 1, t = token(addr(0xfd2), "DROPPED"); let cut = Infinity; pool({ token: t, opened: o, usd: (b) => up(b > cut ? 0.00000126 : b <= o + 5 ? 0.00000125 : 0.000005)(b), depth: 30_000 }); said(t, { volume: 80_000, price: 0.000005, change: 0 });
+  await till(turn - 60_000); await look(); await till(turn + 640_000); await look(); assert.ok([...globalThis.__kept.keys()].some((k) => k.includes("ink-volumes") && k.includes(`${turn / half}`)), "(its volumes were not kept)");
+  cut = headNow(); said(t, { volume: 80_000, price: 0.00000126, change: -74.8 }); await skip(120_000); const two = await server({ kept: true }), c = row(await two.inkMarket(), t)?.change; assert.ok(c < -70 && c > -80, `${c}%`); await settled();
+});
+
+test("a token launched minutes ago is counted from its first trade on the list as on its own page, and not from the price that its pool was opened with", async () => {
+  ink({ snapshot: headNow() - 30_000 }); busy(12).forEach((t) => said(t)); const s = await inUse(), o = headNow() + 1, t = token(addr(0xfd3), "SNIPED"); pool({ token: t, opened: o, usd: (b) => up(b <= o + 2 ? 0.000001 : 0.000002)(b), depth: 30_000 }); said(t, { volume: 80_000, price: 0.000002, change: -50 });
+  await skip(60_000); await s.inkMarket(); await settled(); await skip(26_000); near(row(await s.inkMarket(), t)?.change, -50, 0.05); near((await s.inkTokenMarket(t)).row.change, -50, 0.05); await settled();
+});
+
+test("the page of a token launched today, on a server that has just started and has heard of no volumes yet: its change is counted from the first trade there, too", async () => {
+  ink({ snapshot: headNow() - 30_000 }); busy(12).forEach((t) => said(t)); const s = await inUse(), at = lastRead(); await till(at + 1_300_000); const o = headNow() + 1, t = token(addr(0xfd4), "SNIPED2"); pool({ token: t, opened: o, usd: (b) => up(b <= o + 2 ? 0.000001 : 0.000002)(b), depth: 30_000 });
+  said(t, { volume: 80_000, price: 0.000002, change: -50 }); await till(at + 1_806_000); await s.inkMarket(); await settled(); await skip(26_000); await s.inkMarket(); await settled(); for (const k of globalThis.__kept.keys()) if (k.includes("ink-volumes")) globalThis.__kept.delete(k);
+  const two = await server({ kept: true }), page = await two.inkTokenMarket(t); near(page.row.price, 0.000002); near(page.row.change, -50, 0.05); await settled();
 });
 
 test("no node knows yesterday any more: the list goes on out of what was read before, on a server that has just started as well, and new tokens come onto it", async () => {

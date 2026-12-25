@@ -292,4 +292,6 @@ test("a token's trades from the newest back: in order, each once, and through a 
 test("a token of today is counted from its first trade, and only from figures about the same price", () => {
   near(M.firstPrice({ price: 2, change: 100 }, 2.1), 1); near(M.firstPrice({ price: 0.7, change: -30 }, 0.69), 1);
   for (const [d, usd] of [[null, 1], [{ price: null, change: 5 }, 1], [{ price: 1, change: null }, 1], [{ price: 1, change: -100 }, 1], [{ price: 1, change: 5 }, 2.5], [{ price: 1, change: 5 }, 0.4], [{ price: 0, change: 5 }, 0]]) assert.equal(M.firstPrice(d, usd), null, JSON.stringify([d, usd]));
+  // (about the very pool that it is priced by: that first trade stays what it was, however far the price has gone since)
+  near(M.firstPrice({ price: 2, change: 100 }, 0.3, true), 1); near(M.firstPrice({ price: 1, change: 0 }, 9, true), 1); assert.equal(M.firstPrice({ price: null, change: 5 }, 1, true), null); assert.equal(M.firstPrice({ price: 1, change: -100 }, 1, true), null);
 });

@@ -228,9 +228,10 @@ export function lineOf(prices: readonly number[]): string {
 export const heightsOf = (line: string): number[] => [...line].map((c) => Math.min(1, Math.max(0, (c.charCodeAt(0) - 65) / 57)));
 
 /** The dollar price a token of today is counted from: its first trade, worked out of DexScreener's price and 24 h change.
- *  null: its figures are missing or about another price than `usd`, the one that was read here. */
-export const firstPrice = (d: { price: number | null; change: number | null } | null, usd: number): number | null =>
-  (d?.price && d.change !== null && d.change > -99.99 && usd > d.price / 2 && usd < d.price * 2 ? d.price / (1 + d.change / 100) : null);
+ *  null: its figures are missing or about another price than `usd`, the one that was read here. `same`: they are about the very pool that this one
+ *  was read from, and may be older: that first trade stays what it was, however far the price has gone since. */
+export const firstPrice = (d: { price: number | null; change: number | null } | null, usd: number, same = false): number | null =>
+  (d?.price && d.change !== null && d.change > -99.99 && (same || (usd > d.price / 2 && usd < d.price * 2)) ? d.price / (1 + d.change / 100) : null);
 
 const PICTURE = /^https:\/\/cdn\.dexscreener\.com\/cms\/images\/[\w-]+$/;
 /** A token's picture where DexScreener keeps it, without a size. null = none, or one from anywhere else. */
