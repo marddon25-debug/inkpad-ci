@@ -53,15 +53,17 @@ const oldPoolWay = (t = TOKEN) => [{ via: "uni", token: t, hops: [{ v: 3, pool: 
 
 /** Ink with everything a trade touches. A pool pays along x * y = k, less 4% in fees; `C.deep`: the ETH in it. A v3 pool takes no more
  *  than `C.room` ETH and leaves the rest where it is; `C.walked`: a trade left the range where its money lies, and its price stands so
- *  many times higher. `C.ends`: the ETH a curve still takes, the rest comes back. `C.line`: what is wrong with a node's line. */
+ *  many times higher. `C.ends`: the ETH a curve still takes, the rest comes back. `C.line`: what is wrong with a node's line. `C.large`: how a
+ *  token treats the sale of more than `over` of it: it keeps `cut` thousandths, or refuses it (`no`). `C.whole`: how often a buy and its sale
+ *  some blocks later were played in one question. */
 async function makeTrading(o = {}) {
   const C = await makeInk(o), get = (m, k) => m.get(k) ?? 0n;
-  C.deep = 1_000_000n * E; C.room = null; C.line = null; C.cut = 40n; C.walked = null; C.ends = null;
+  C.deep = 1_000_000n * E; C.room = null; C.line = null; C.cut = 40n; C.walked = null; C.ends = null; C.large = null; C.whole = 0;
   const pool = (S, t) => S.own.get(`pool:${low(t)}`) ?? { eth: C.deep, tok: C.deep * C.price };
   const put = (x, t, p) => x.S.own.set(`pool:${low(t)}`, p), left = (S) => (C.room === null ? null : C.room - (S.own.get("taken") ?? 0n)), far = (S) => C.walked !== null && S.own.has("taken");
   const give = (x, t, to, n) => { x.S.bal.set(key(t, MANAGER), get(x.S.bal, key(t, MANAGER)) + n); C.move(x, t, MANAGER, to, n); };
   const buys = (x, t, n) => { const p = pool(x.S, t), net = (n * (1000n - C.cut)) / 1000n, out = (p.tok * net) / (p.eth + net); put(x, t, { eth: p.eth + net, tok: p.tok - out }); return out; };
-  const sells = (x, t, n) => { const p = pool(x.S, t), net = (n * (1000n - C.cut)) / 1000n, out = (p.eth * net) / (p.tok + net); put(x, t, { eth: p.eth - out, tok: p.tok + net }); return out; };
+  const sells = (x, t, n) => { const large = C.large && n > C.large.over ? C.large : null; if (large?.no) throw new Revert("execution reverted: not today"); const p = pool(x.S, t), net = (n * (1000n - (large?.cut ?? C.cut))) / 1000n, out = (p.eth * net) / (p.tok + net); put(x, t, { eth: p.eth - out, tok: p.tok + net }); return out; };
   const root = (S, t, end) => { const p = pool(S, t), up = BigInt(t) < BigInt(WETH), [a, b] = up ? [p.tok, p.eth] : [p.eth, p.tok]; return end ? (up ? 1461446703485210103287273052203988822378723970341n : 4295128740n) : BigInt(Math.round(Math.sqrt(Number(b) / Number(a)) * 2 ** 48)) << 48n; };
   C.token(OTHER, { symbol: "OTHER", name: "Other" });
   C.put(MC3, abi("function aggregate3((address target,bool allowFailure,bytes callData)[] calls) payable returns ((bool success,bytes returnData)[])", "function getEthBalance(address) view returns (uint256)", "function getBlockNumber() view returns (uint256)", "function getBasefee() view returns (uint256)"), {
@@ -120,14 +122,15 @@ async function makeTrading(o = {}) {
   C.put(VENUE, abi("function pad() view returns (address)", "function quote() view returns (address)", "function hook() view returns (address)", "function poolManager() view returns (address)", "function feeRouter() view returns (address)", "function keyOf(address) view returns ((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks))"), { pad: () => PAD, quote: () => WETH, hook: () => HOOK, poolManager: () => MANAGER, feeRouter: () => FEE_ROUTER, keyOf: ([t]) => keyOf(t) });
   C.row.virtualBase = 5n * E; C.row.virtualToken = 5n * E * C.price; C.api["/api/relay"] = { chains: [{ key: "ink", chainId: 57073, label: "Ink", relay: true }] };
   // a question that plays a trade: one call after another, on the balances it is given, and all of it is forgotten again
-  const play = ([{ blockStateCalls: [b] }]) => {
+  const play = ([{ blockStateCalls: blocks }]) => {
     const S = C.state(), real = { ...S };
+    if (blocks.length > 1) C.whole++;
     Object.assign(S, structuredClone(real));
-    for (const [a, set] of Object.entries(b.stateOverrides ?? {})) if (set.balance) S.eth.set(low(a), BigInt(set.balance));
-    try {
+    try { return { result: blocks.map((b, i) => {
+      for (const [a, set] of Object.entries(b.stateOverrides ?? {})) if (set.balance) S.eth.set(low(a), BigInt(set.balance));
       const calls = b.calls.map((c) => { const r = C.run(c); if (r.ok) Object.assign(S, r.next); return r.ok ? { status: "0x1", gasUsed: hx(r.used), returnData: r.data, logs: [] } : { status: "0x0", gasUsed: hx(r.used), returnData: r.error.data ?? "0x", logs: [], error: { code: 3, message: r.error.message, data: r.error.data } }; });
-      return { result: [{ number: hx(Number(C.block().number) + 1), timestamp: hx(now() + 1n), calls }] };
-    } finally { Object.assign(S, real); }
+      return { number: hx(Number(C.block().number) + 1 + i), timestamp: hx(now() + 1n + BigInt(i)), calls };
+    }) }; } finally { Object.assign(S, real); }
   };
   // what a node hands out of a transaction: the call it carries (a smart account's stands inside its carrier's)
   const pay = C.pay, sent = new Map(), carried = ([h]) => { const tx = sent.get(h); return tx ? { result: { hash: h, from: tx.by ?? tx.from, to: tx.to, input: tx.by ? `0x765e827f${"0".repeat(64)}${tx.data.slice(2)}` : tx.data } } : undefined; };
@@ -453,6 +456,40 @@ test("a pool whose price is ten times the token's real one is told by the real p
 test("a token that costs two fifths to buy and sell again: the test trade's loss stands there before the first press", async () => {
   const C = await makeTrading(), h = await ready(C, "0.1", { own: false, back: () => 0.6 }); assert.equal(kind(h), "ask"); assert.equal(note(h), "A test buy and the sale right after it lost 40% of the money.");
   await twice(h); await until(() => wallet.asked.length, "the wallet", 20_000);
+});
+
+// A token that was not launched here. The page's own test is played with a few dollars, and a token can leave those alone.
+const elsewhere = { own: false, taxBps: 0, back: () => 0.92, ways: [{ ...poolWay()[0], taxed: true }] };
+test("a token from elsewhere that keeps most of a larger sale: the typed amount is bought and sold again on the chain, and such a buy is not sent", async () => {
+  const C = await makeTrading(); C.large = { over: 50_000n * E, cut: 900n }; const h = await ready(C, "0.01", elsewhere);
+  await until(() => C.whole, "the small one is tried as well", 20_000); await pause(1_000); assert.equal(note(h), "", "ten thousand of them: nothing is lost");
+  await typing(h, "1"); await priced(h); await until(() => note(h), () => words(h).slice(0, 400), 20_000); assert.equal(kind(h), "stop");
+  assert.match(note(h), /^This buy is blocked: a test buy and the sale right after it lost 9\d% of the money\. Buy less\.$/); assert.ok(go(h).props.disabled); assert.equal(words(go(h)), "This buy is blocked"); assert.equal(wallet.asked.length, 0);
+  await typing(h, "0.02"); await priced(h); await pause(2_000); assert.equal(note(h), ""); await tap(h); await until(() => bought(C), "the trade", 20_000); assert.equal(wallet.asked.length, 1);
+});
+test("such a token, pressed before anybody knows how it treats the sale of that much: the press finds out, no wallet is asked, and the reason stands there", async () => {
+  const C = await makeTrading(); C.large = { over: 50_000n * E, no: true }; const h = await ready(C, "0.01", elsewhere);
+  await typing(h, "1"); await priced(h); await tap(h, 20); await until(() => told(h) || wallet.asked.length, "an end", 20_000); assert.equal(wallet.asked.length, 0);
+  assert.equal(told(h), "This buy would lose too much, so it was stopped. Nothing was sent."); assert.equal(note(h), "This buy is blocked: the sale of what it brings was refused in a test. Buy less."); assert.ok(go(h).props.disabled);
+  C.setTok(ME, 5_000_000n * E); C.large = null; sideButton(h, "sell").props.onClick(); await pause(500); await typing(h, "1000000"); await priced(h); const n = C.whole; await tap(h); await until(() => wallet.asked.length, "a sale is nobody's to stop", 20_000); assert.equal(C.whole, n);
+});
+test("such a token keeps a third of a larger sale: it is said, also when the press came first, and the next press buys it", async () => {
+  const C = await makeTrading(); C.large = { over: 50_000n * E, cut: 330n }; const h = await ready(C, "0.01", elsewhere);
+  await typing(h, "1"); await priced(h); await tap(h, 20); await until(() => /anyway/.test(words(go(h))), () => `${words(go(h))} ${told(h)}`, 20_000); assert.equal(wallet.asked.length, 0);
+  assert.match(note(h), /^A test buy and the sale right after it lost 3\d% of the money\. A smaller buy loses less\.$/); assert.match(words(go(h)), /^Buy anyway, lose about 3\d%$/);
+  await pause(900); await tap(h); await until(() => bought(C), "the trade", 20_000); assert.equal(wallet.asked.length, 1);
+});
+test("no node plays the typed amount and its sale: a press waits two and a half seconds for it at most and buys, for the small test has passed", async () => {
+  const C = await makeTrading(), h = await ready(C, "0.01", elsewhere); C.line = (m, host, p) => (m === "eth_simulateV1" && p[0].blockStateCalls.length > 1 ? new Promise(() => {}) : undefined);
+  await typing(h, "1"); await priced(h); const at = Date.now(); await tap(h, 20); await until(() => wallet.asked.length, "the wallet", 20_000); const ms = Date.now() - at; assert.ok(ms > 1_500 && ms < 5_000, `${ms} ms`); assert.equal(note(h), "");
+});
+test("a token that was launched here is not bought and sold again: its contracts are known, and its press waits for nothing", async () => {
+  const C = await makeTrading(), h = await ready(C, "1"); await pause(3_000); await tap(h); await until(() => bought(C), "the trade", 20_000); assert.equal(C.whole, 0);
+});
+test("the typed amount is tried once it stands still, not at every digit, and once more a minute later", async () => {
+  const C = await makeTrading(), h = await ready(C, "0.01", elsewhere); await until(() => C.whole, "the first", 20_000); await pause(1_000); const n = C.whole;
+  for (const v of ["1", "1.", "1.2", "1.23"]) await typing(h, v); await priced(h); await pause(3_000); const one = C.whole - n; assert.ok(one >= 1 && one <= 2, `${one} for four digits`);
+  await pause(50_000); assert.equal(C.whole - n, one, "the same amount is not asked again and again"); await pause(12_000); assert.ok(C.whole - n > one);
 });
 
 test("an amount pressed before its figure is there: one press is enough for an ordinary trade, and the box shows it while the wallet is open", async () => {

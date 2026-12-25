@@ -8,7 +8,7 @@ import { encodeFunctionData, type Address, type Hex } from "viem";
 import type { SiteFee } from "../oneStep";
 import type { Ask } from "./receipt";
 import { callOf, feeOn, preludes, restOf, WETH, type Call, type Route } from "./route";
-import { NOBODY, refusal, type Refused } from "./sim";
+import { refusal, type Refused } from "./sim";
 import { fair } from "./works";
 
 const E = 10n ** 18n, SOMEDAY = 1n << 40n, MULTICALL: Address = "0xcA11bde05977b3631167028862bE2a173976CA11", LATER = 12;
@@ -20,6 +20,8 @@ const ABI = [
 /** Somewhere nobody is: what arrives there of a small amount tells whether the token keeps a part of every transfer. */
 const NOWHERE: Address = "0x00000000000000000000000000000000001ab0b1";
 const hex = (n: bigint): Hex => `0x${n.toString(16)}`;
+/** Who plays it: somebody new every time, whom no token can know and treat better than the others. */
+const somebody = (): Address => `0x${Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 
 export interface Trial {
   /** the way, in the form its sale works best in */ route: Route;
@@ -32,7 +34,7 @@ interface Block { calls?: Reply[] }
 
 /** One way, both directions, with `amount` of ETH. Throws when the node did not play it: that is no answer. */
 export async function tryOut(node: Ask, route: Route, amount: bigint, fee: SiteFee): Promise<Trial> {
-  const who = NOBODY, purse = { [who]: { balance: hex(amount * 2n + E) } }, as = (c: Call) => ({ from: who, to: c.to, data: c.data, ...(c.value ? { value: hex(c.value) } : {}) });
+  const who = somebody(), purse = { [who]: { balance: hex(amount * 2n + E) } }, as = (c: Call) => ({ from: who, to: c.to, data: c.data, ...(c.value ? { value: hex(c.value) } : {}) });
   const nothing = { token: 0n, router: 0n, until: 0, weth: 0n }, order = { minOut: 1n, fee: feeOn(route, fee), deadline: SOMEDAY, who };
   const buy = [...preludes(route, "buy", amount, nothing, Number(SOMEDAY)), callOf(route, { ...order, side: "buy", amount })].map(as);
   const holds = (at: Address) => ({ to: route.token, data: encodeFunctionData({ abi: ABI, functionName: "balanceOf", args: [at] }) }), has = holds(who), eth = { to: MULTICALL, data: encodeFunctionData({ abi: ABI, functionName: "getEthBalance", args: [who] }) };

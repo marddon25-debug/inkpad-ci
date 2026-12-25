@@ -222,6 +222,9 @@ test("a token is played through before it can be bought: bought, and sold again 
   assert.ok(seen.every((s) => s.method === "eth_simulateV1" && s.at === "latest"), "a question to the chain, nothing sent");
   const blocks = seen.at(-1).blocks; assert.equal(blocks.length, 13, "twelve blocks later: some launch sites refuse both in one block"); assert.ok(blocks[0].calls.length >= 1); assert.ok(blocks.slice(1, -1).every((b) => !b.calls.length));
   assert.ok(blocks.every((b) => !b.blockOverrides), "their numbers and times are the node's own: one that fills a gap by itself refuses a time that is not later than what it filled in");
+  // it is played by somebody new every time: a token that knew the one who tests could treat that one better than everybody else
+  const player = () => { const all = seen.at(-1).blocks; return [...new Set([...all.flatMap((b) => Object.keys(b.stateOverrides ?? {})), ...all.flatMap((b) => b.calls).flatMap((c) => c.from ?? [])])]; }, before = player();
+  await tryOut(chain({ paid: 9_702_000_000_000_000n }), route, amount, fee); assert.equal(before.length, 1); assert.match(before[0], /^0x[0-9a-f]{40}$/); assert.equal(player().length, 1); assert.notEqual(player()[0], before[0]);
   assert.deepEqual(await tryOut(chain({ noSale: "0x" }), route, amount, fee), { route, buys: true, back: null, no: "refused" });
   assert.equal(through(seen.at(-2).blocks), low(UNI_ROUTER), "refused: tried through Permit2 as well before it is called unsellable"); assert.equal(allowed(seen.at(-2).blocks), 2);
   assert.equal(through(seen.at(-1).blocks), low(SWAP_PROXY), "and once with the swap before the payment: inkpad-calamari.test.mjs"); assert.equal(allowed(seen.at(-1).blocks), 1);

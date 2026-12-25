@@ -156,6 +156,16 @@ test("money that is brought over from another chain: what that costs is a part o
   assert.equal(weigh(played(100, 430), { carryBps: 6_000 }).verdict, "stop"); assert.equal(weigh(played(100, 430, "sell"), { carryBps: 6_000 }).verdict, "fine");
 });
 
+test("this very amount, bought and sold again: a token that lets the sale of a few dollars through and keeps most of a larger one, or refuses it", () => {
+  const t = played(100, 30, "buy", E / 10n), small = { back: 0.97 }, says = (w) => lossLine(w, "buy", { usd: 250, token: "$X", money }), w = (whole, back = 0.97) => weigh(t, { back, whole });
+  assert.equal(w(0.95).verdict, "fine"); assert.equal(weigh(t, { ...small, whole: null }).verdict, "fine", "an amount that nobody has tried yet, or that no node has played");
+  assert.deepEqual(by(w(0.65)), ["ask", "sale", 3_500]); assert.equal(says(w(0.65)), "A test buy and the sale right after it lost 35% of the money. A smaller buy loses less."); assert.equal(lossPress(w(0.65), "buy"), "Buy anyway, lose about 35%");
+  assert.deepEqual(by(w(0.1)), ["stop", "sale", 9_000]); assert.equal(says(w(0.1)), "This buy is blocked: a test buy and the sale right after it lost 90% of the money. Buy less.");
+  assert.deepEqual(by(w(0)), ["stop", "sale", 10_000]); assert.equal(says(w(0)), "This buy is blocked: the sale of what it brings was refused in a test. Buy less.");
+  assert.equal(instead(w(0), t, { ...small, whole: 0 }), 0n, "how much less it has to be, nobody knows"); assert.equal(w(0.28, 0.3).less, false, "where a few dollars are treated no better, nobody is told to buy less");
+  assert.equal(says(w(0.28, 0.3)), "This buy is blocked: a test buy and the sale right after it lost 72% of the money."); assert.equal(weigh({ ...t, side: "sell" }, { whole: 0 }).verdict, "fine", "a sale is measured by what it brings");
+});
+
 test("what the way over takes: both ends in the carrier's own dollars, else its fees, else nothing that is known", () => {
   const fees = { relayerUsd: 2, gasUsd: 1 };
   assert.equal(carried({ in: { usd: 100 }, out: { usd: 90 }, fees }), 1_000); assert.equal(carried({ in: { usd: 100 }, out: { usd: 88 }, gasTopupUsd: 2, fees }), 1_000, "what comes along for the network fees is not lost");

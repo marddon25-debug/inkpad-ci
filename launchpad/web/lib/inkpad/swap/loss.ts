@@ -32,6 +32,7 @@ export interface Beside {
   /** wei for the token's smallest unit where it is really traded, when this trade goes through another pool, or when nothing else tells what it loses */ price?: number;
   /** that price is the page's own and can be some seconds behind: it is asked about, it never ends a buy */ behind?: boolean;
   /** what a small buy and the sale right after it leave of the money by this way, 0 to 1 */ back?: number | null;
+  /** the same for this very amount; 0: the sale of what it brings is refused */ whole?: number | null;
   /** what bringing the money over from another chain takes of it, in hundredths of a percent */ carryBps?: number;
   /** dollars for one ETH, when that is known */ usd?: number;
 }
@@ -65,6 +66,8 @@ export function weigh(t: Played, b: Beside = {}): Weighed {
   if (far) all.push({ x: over(off!), ask: PRICE_ASK, by: "price", end: b.behind ? Infinity : limit, small: over(1 - Math.min(1, (1 - off!) / Math.max(1e-9, 1 - (size ?? 0)))) });
   const known = all.length > 0;
   if (buy && typeof b.back === "number") all.push({ x: Math.min(1, Math.max(0, 1 - b.back)), ask: SALE_ASK, by: "sale", small: 1 - b.back });
+  // (a token can leave the sale of a few dollars alone and keep most of a larger one)
+  if (buy && typeof b.whole === "number") all.push({ x: Math.min(1, Math.max(0, 1 - b.whole)), ask: SALE_ASK, by: "sale", small: 1 - (b.back ?? b.whole) });
   // what weighs most is what is told: one that ends the trade before one that asks. (Of two about alike it is the pool's own: what it
   // keeps and what the size does say more than "the price is far off")
   const rank = (m: (typeof all)[number]) => (m.x >= (m.end ?? limit) ? 2 : m.x >= m.ask / 10_000 || m.big ? 1 : 0), told = (m: (typeof all)[number]) => m.x + (m.by === "price" || m.by === "sale" ? 0 : 0.05);
@@ -134,7 +137,7 @@ export function lossLine(w: Weighed, side: "buy" | "sell", o: { usd: number; /**
   const buy = side === "buy", stop = w.verdict === "stop", start = stop ? "This buy is blocked: " : "";
   const say = (s: string) => (start ? start + s : s[0].toUpperCase() + s.slice(1));
   if (w.bps === null) return "The price of this trade could not be checked. You may get far less than it is worth.";
-  if (w.by === "sale") return say(`a test buy and the sale right after it lost ${percent(w.bps)} of the money.`);
+  if (w.by === "sale") return `${say(w.bps >= 10_000 ? `the sale of what it brings was refused in a test.` : `a test buy and the sale right after it lost ${percent(w.bps)} of the money.`)}${w.less ? (stop ? " Buy less." : " A smaller buy loses less.") : ""}`;
   // (what the sold tokens were worth: by the price that the loss is counted from, so that the two sums and the percentage agree. Where
   // the page's own figure says the same, that one: the other is worked out from a rounded percentage)
   const left = 1 - w.bps / 10_000, from = left > 0.0005 ? o.usd / left : 0;

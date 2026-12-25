@@ -8,7 +8,7 @@
 //
 // The parts around it (InkTradeDock, typing.ts, the browser tests) find it by #trade-panel, #trade-amount,
 // [data-ink-trade-go] and the "trade:side" event.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import clsx from "clsx";
 import { useAccount } from "wagmi";
 import type { Address, Hex } from "viem";
@@ -35,11 +35,11 @@ import { widestStep } from "@/lib/inkpad/liveQuote";
 import { INKPAD, inkReferralsOn } from "@/lib/inkpad/site";
 import { gasRoom } from "@/lib/inkpad/spend";
 import { asTyped, feesOf, guessOf, noFigure, refusedByOwner, saidOf, unitsTyped, type Said, type Typed } from "@/lib/inkpad/swap/box";
-import { siteFeeNow, trade, unwrap, type Quote, type Side, type Traded } from "@/lib/inkpad/swap/client";
+import { siteFeeNow, soldAgain, soldAgainNow, trade, unwrap, type Quote, type Side, type Traded } from "@/lib/inkpad/swap/client";
 import { carried, carriedUsd, covers, instead, lossLine, lossPress, weigh, type Beside, type Weighed } from "@/lib/inkpad/swap/loss";
 import { tooSoon } from "@/lib/inkpad/twice";
 import { carriedFor, isNotSeenYet, moved } from "@/lib/inkpad/swap/receipt";
-import type { Route } from "@/lib/inkpad/swap/route";
+import { routeId, type Route } from "@/lib/inkpad/swap/route";
 import { inPool } from "@/lib/inkpad/swap/sim";
 import { inkReceipt } from "@/lib/inkpad/swap/wait";
 import { newTrade, stepNow, tellPlan, TRADE_STEP, type Step } from "@/lib/inkpad/tradeStep";
@@ -61,6 +61,8 @@ const COIN = "ETH", SLIP_KEY = "ink.slippage", PARTS = [25, 50, 75, 100] as cons
 const HIGH_IMPACT_BPS = 500;
 /** A slippage picked by hand that is wider than this is for one trade: it stood for the whole visit, and the next buy went out with it. */
 const WIDE_BPS = 1_000;
+/** The typed amount is bought and sold again on the chain after the typing has rested this long, and once more every minute. */
+const WHOLE_REST_MS = 400, WHOLE_LAP_MS = 60_000;
 /** A wallet that has not answered for this long: there is a way to stop waiting for it. */
 const LATE_MS = 15_000;
 /** Nothing seen of a trade that was sent: it is looked for this much longer, without holding the button. */
@@ -219,7 +221,18 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
     price: price > 0 && (q.impactBps === null || aside(q)) ? price * 10 ** (18 - decimals) : undefined,
     back: back?.(q.route), usd: ethUsd,
   });
-  const known: Beside | null = quote && exact && amount > 0n && !shut ? { ...beside(quote), carryBps: from && far.quote ? carried(far.quote) : 0 } : null;
+  // (a token from elsewhere: this very amount is bought and sold again on the chain once the typing has rested for a moment, so that the
+  // press need not wait for it)
+  const [, heard] = useReducer((n: number) => n + 1, 0), figure = useRef(quote), wholeId = quote && exact && buy && !own && !shut ? `${routeId(quote.route)}:${quote.used}` : "";
+  figure.current = quote;
+  useEffect(() => {
+    if (!wholeId || busy) return;
+    let dead = false;
+    const look = () => { const q = figure.current; if (q && document.visibilityState !== "hidden") void soldAgain(q, WHOLE_LAP_MS / 2).then(() => { if (!dead) heard(); }); };
+    const first = window.setTimeout(look, WHOLE_REST_MS), lap = window.setInterval(look, WHOLE_LAP_MS);
+    return () => { dead = true; window.clearTimeout(first); window.clearInterval(lap); };
+  }, [wholeId, busy]);
+  const known: Beside | null = quote && exact && amount > 0n && !shut ? { ...beside(quote), whole: soldAgainNow(quote), carryBps: from && far.quote ? carried(far.quote) : 0 } : null;
   const loss: Weighed | null = known ? weigh(quote!, known) : null;
   // what loses too much for its size alone: the largest amount that would go out on one press, a tap away
   const fits = loss && known ? instead(loss, quote!, known) : 0n, tight = fits > 0n && fits < amount ? fits : 0n;

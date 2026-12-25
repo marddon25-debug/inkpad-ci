@@ -1761,6 +1761,35 @@ async function main() {
       }
       check((await feeToken()) === tokenForm, `All of Ink: ${o.what}: the site's fee came as plain ETH, none of it wrapped`);
     });
+    await section("All of Ink, a larger sale that is refused", async () => {
+      // A token can let the sale of a few dollars through, which is all that the page's first test sees, and refuse a larger one. None that is
+      // known on Ink does so: here the node's answer about the larger one is turned into a no. All else is as it is
+      const node = (u) => u.href.startsWith(RPC); let turned = 0, small = 0;
+      const strict = async (r) => {
+        let q = null;
+        try { q = JSON.parse(r.request().postData() ?? ""); } catch { /* no question */ }
+        const blocks = q?.method === "eth_simulateV1" ? q.params?.[0]?.blockStateCalls : null, paid = blocks?.length > 1 ? blocks[0].calls.reduce((n, c) => n + BigInt(c.value ?? 0), 0n) : 0n;
+        if (paid < parseEther("0.02")) { if (paid > 0n) small++; return r.fallback(); }
+        const res = await r.fetch(), j = await res.json(), sale = j.result?.at(-1)?.calls?.at(-5);
+        if (sale) { turned++; Object.assign(sale, { status: "0x0", returnData: "0x", error: { code: 3, message: "execution reverted" } }); }
+        return r.fulfill({ response: res, json: j });
+      };
+      await page.route(node, strict);
+      try {
+        await page.goto(`${BASE}/ink/token/${OUT[0].a}`, { waitUntil: "domcontentloaded" });
+        await amount().waitFor({ timeout: 90_000 });
+        await zeroAsks(page);
+        await amount().fill("0.05");
+        const why = await waitFor(async () => { const l = page.locator('[data-ink-loss="stop"]'); return (await l.count()) ? (await l.first().innerText()).replace(/\s+/g, " ").trim() : null; }, 60_000, "the word about the larger sale").catch(() => "nothing");
+        const go = page.locator("button[data-ink-trade-go]").last(), shut = (await go.count()) > 0 && !(await go.isEnabled());
+        check(why === "This buy is blocked: the sale of what it brings was refused in a test. Buy less." && shut && (await asksOf(page)) === 0, `All of Ink: a token that refuses the sale of a larger amount: such a buy is not sent ("${why}", ${turned} answers turned, ${await asksOf(page)} asked)`);
+        await shot(page, "token-large-sale");
+        await amount().fill("0.01");
+        const open = await waitFor(async () => ((await page.locator("[data-ink-loss]").count()) === 0 && (await page.locator('#trade-panel[data-priced="yes"]').count()) > 0 && (await go.isEnabled()) ? true : null), 30_000, "a smaller amount").catch(() => false);
+        check(open, `All of Ink: and a small one can still be bought (${small} small tests went through)`);
+        await amount().fill("");
+      } finally { await page.unroute(node, strict).catch(() => {}); }
+    });
     await section("All of Ink, from the home page's search", async () => {
       // the home page lists what was launched here: a search that finds nothing there goes on in the terminal, word and all
       await page.goto(`${BASE}/ink`, { waitUntil: "domcontentloaded" });
@@ -1778,14 +1807,14 @@ async function main() {
       const said = await waitFor(async () => { const l = page.locator("[data-ink-no-trade], [data-ink-closed]"); return (await l.count()) ? (await l.first().innerText()).replace(/\s+/g, " ") : null; }, 90_000, "the word that it cannot be traded").catch(() => "");
       check(/only takes trades from its own launch site|cannot be (bought|traded)/.test(said), `All of Ink: a token whose pool refuses other sites says so and offers no buy ("${said.slice(0, 120)}")`);
       await shot(page, "terminal-no-trade");
-      // Two tokens that led the list by volume on 2026-12-24 and pay back a thousandth of what is paid for them: they stand at its end,
-      // say so, and cannot be bought. (The server tries the forty that are traded most: should neither of them be among those any more,
+      // Tokens that led the list by volume on 2026-12-24 and 25 and pay back a thousandth of what is paid for them: they stand at its end,
+      // say so, and cannot be bought. (The server tries the forty that are traded most: should none of them be among those any more,
       // that is said instead)
-      const TRAPS = ["0x93bee34ba77eae7fec44c12d22691a3a3fb1f3b6", "0x5b478f809ffc541c6709baaa54bc71586fd3d540"]; let list = [];
+      const TRAPS = ["0x93bee34ba77eae7fec44c12d22691a3a3fb1f3b6", "0x5b478f809ffc541c6709baaa54bc71586fd3d540", "0x3f2e63ec31881e86839e38d8135acf6ff49d64dc"]; let list = [];
       const marks = async () => { list = (await page.request.get(`${BASE}/api/ink-market`, { timeout: 60_000 }).then((r) => r.json(), () => null))?.rows ?? list; return TRAPS.filter((a) => typeof list.find((r) => r[0].toLowerCase() === a)?.[11] === "number"); };
       const known = await waitFor(async () => { const l = await marks(); if (!l.length) await page.waitForTimeout(5_000); return l.length ? l : null; }, 200_000, "the server's own test trades").catch(() => []);
       const busiest = [...list].sort((a, b) => (b[5] ?? -1) - (a[5] ?? -1)).slice(0, 40).map((r) => r[0].toLowerCase()), due = TRAPS.filter((a) => busiest.includes(a)).length;
-      if (!due) log(`NOTE All of Ink: neither of the two tokens that cannot be sold again is among the forty busiest now (${known.length} marked): not looked for`);
+      if (!due) log(`NOTE All of Ink: none of the three tokens that cannot be sold again is among the forty busiest now (${known.length} marked): not looked for`);
       else check(known.length >= 1, `All of Ink: the server's own test trades find the tokens that cannot be sold again (${known.length} marked, ${due} of ${TRAPS.length} among the forty busiest)`);
       if (known.length) {
         await page.goto(`${BASE}/ink/terminal`, { waitUntil: "domcontentloaded" });

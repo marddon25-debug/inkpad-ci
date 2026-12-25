@@ -28,7 +28,7 @@ import { refusedByOwner } from "./box";
 import { covers, TooDear, weigh, type Beside, type Weighed } from "./loss";
 import { firstGood } from "./race";
 import { landed, moved, TRANSFER, TurnedBack, word } from "./receipt";
-import { callOf, feeOn, legsOf, preludes, restOf, routerOf, WETH, type Call, type Route } from "./route";
+import { callOf, feeOn, legsOf, preludes, restOf, routeId, routerOf, WETH, type Call, type Route } from "./route";
 import { ask, isRefused, NOBODY, Refused, refusal, type Answer } from "./sim";
 import { playFitting, tryOut, type Trial } from "./tried";
 import { inkReceipt, sentSoFar, sentUnnamed, type Mark } from "./wait";
@@ -142,6 +142,26 @@ export async function quoteOf(routes: readonly Route[], d: Deal): Promise<Quote>
   throw no.find((e) => !isRefused(e)) ?? no[0]; // (a way that was not asked could have been the good one: that is not a no)
 }
 
+/** So long what is known of an amount holds, and so long a press waits for it. */
+const WHOLE_MS = 90_000, WHOLE_WAIT_MS = 2_500;
+const wholes = new Map<string, { at: number; back: number | null }>(), beingSold = new Map<string, Promise<number | null>>();
+/** What is played again is a buy of a token that was not launched here (launch sites' own, and any other). "": none of that. */
+const wholeOf = (q: Quote): string => (q.side === "buy" && q.used > 0n && (q.route.via === "v2" || (q.route.via === "uni" && q.route.taxed)) ? `${routeId(q.route)}:${q.used}` : "");
+/** This very amount, bought and sold again on the chain: what is left of the money, 0 to 1; 0: the sale is refused. The page's own test
+ *  (testWays) is played with a few dollars, and a token can leave those alone and keep most of a hundred. null: no node said so, or there
+ *  is nothing to ask. `young`: what is older than this is asked again. */
+export function soldAgain(q: Quote, young = WHOLE_MS): Promise<number | null> {
+  const id = wholeOf(q), had = wholes.get(id);
+  if (!id) return Promise.resolve(null);
+  if (had && Date.now() - had.at < young) return Promise.resolve(had.back);
+  const on = beingSold.get(id) ?? firstGood(players().map((node) => () => tryOut(node, q.route, q.used, q.fee)), 2 * HEAD_START_MS, () => false)
+    .then((t) => { const back = t.buys ? t.back ?? 0 : null; if (wholes.size > 40) wholes.clear(); wholes.set(id, { at: Date.now(), back }); return back; }, () => null).finally(() => { beingSold.delete(id); });
+  beingSold.set(id, on);
+  return on;
+}
+/** The same as far as it is known by now. */
+export const soldAgainNow = (q: Quote): number | null => { const had = wholes.get(wholeOf(q)); return had && Date.now() - had.at < WHOLE_MS ? had.back : null; };
+
 // ------------------------------------------------------------------------------------------------------------------ trade
 
 /** The wallet answered with an error, and nobody can say whether it sent the transaction all the same. */
@@ -242,9 +262,12 @@ async function putThrough(p: Press, out: Step[]): Promise<Traded> {
   if (q.lent) throw new Refused("", "short");
   const shown = p.played ? p.played(q) : true;
   // Whoever calls this: a buy that would lose half or more goes to no wallet, and nothing that loses a lot goes unasked (loss.ts)
-  const fairly = (x: Quote) => { const w = weigh(x, p.beside?.(x)); if (w.verdict === "stop") throw new TooDear(w); if (w.verdict === "ask" && !covers(p.agreed, w)) throw new LookFirst(w); };
+  const fairly = (x: Quote) => { const w = weigh(x, { ...p.beside?.(x), whole: soldAgainNow(x) }); if (w.verdict === "stop") throw new TooDear(w); if (w.verdict === "ask" && !covers(p.agreed, w)) throw new LookFirst(w); };
   fairly(q);
   if (!shown) throw new LookFirst();
+  // (mostly known by now: the page asks for it as soon as the typing rests. Where no node says so in time the trade goes on: the test with
+  // a small amount has passed)
+  if (p.side === "buy" && (await Promise.race([soldAgain(q), new Promise<null>((r) => setTimeout(() => r(null), WHOLE_WAIT_MS))])) !== null) fairly(q);
   // only a part of it can be bought (a pool's money ends, or a curve does before the page had a figure): the page shows how much now
   if (p.side === "buy" && q.used < p.amount && (q.route.via === "uni" || p.seen === undefined)) throw new PriceMoved();
   const seen = p.seen === undefined ? netMinOut(q.out, p.slippageBps(q)) : p.seen ?? undefined; // (what the page shows from here on binds as well)
