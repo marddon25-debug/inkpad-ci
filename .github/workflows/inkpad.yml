@@ -9,9 +9,9 @@ name: inkpad
 #   e2e    - its own fork (deploy only), a build pointed at it, the browser test
 # Inside a job, a step that does not need the one before it still runs after a failure. No artifacts: logs print.
 on:
-  push: { branches: [main] }
+  push: { branches: [full3] }
   workflow_dispatch:
-concurrency: { group: inkpad, cancel-in-progress: true }
+concurrency: { group: inkpad-full3, cancel-in-progress: true }
 permissions: { contents: read }
 env:
   FOUNDRY_DISABLE_NIGHTLY_WARNING: "1"
