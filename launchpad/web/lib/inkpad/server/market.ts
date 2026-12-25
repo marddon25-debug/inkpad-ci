@@ -455,8 +455,11 @@ function lineOfList(t: TokenRow, price: number | null, before: number | null, w:
 interface Young { rows: MarketRow[]; ways: (token: string) => ToProve["ways"] | undefined }
 const NOBODY: Young = { rows: [], ways: () => undefined };
 async function launchedSince(b: Board): Promise<(coin: (c: string) => number | null) => Young> {
-  const cat = await catalogue(), isNew = (c: string) => !isEth(c) && !b.worth.has(c);
-  const pools = cat.living.filter((p) => (p.born ?? 0) > b.of.cat.head - 1_200 && (isNew(p.a) || isNew(p.b))).slice(-YOUNG);
+  // (New to a board is what has no line in it. That it knows a price says nothing: a launch that DexScreener names has one there as soon as the
+  // volumes are looked up again, and one that had next to nothing behind it then can be the most traded of all by now.)
+  const cat = await catalogue(), from = b.of.cat.head - 1_200, on = new Set(b.lines.map((l) => l.token.address));
+  const isNew = (c: string) => !isEth(c) && !on.has(c) && ((cat.token(c)?.born ?? 0) > from || !b.worth.get(c)?.pool);
+  const pools = cat.living.filter((p) => (p.born ?? 0) > from && (isNew(p.a) || isNew(p.b))).slice(-YOUNG);
   if (!pools.length) return () => NOBODY;
   const now = await statesOf(pools), dec = decimalsBy(cat), at = (p: PoolRow) => now.get(p), young = [...new Set(pools.flatMap((p) => [p.a, p.b]).filter(isNew))];
   behind(figuresOf(young));
@@ -464,13 +467,14 @@ async function launchedSince(b: Board): Promise<(coin: (c: string) => number | n
     const known = new Map<string, Worth>();
     for (const c of [ETH, WETH, ...pools.flatMap((p) => [p.a, p.b])]) { const w = isNew(c) ? undefined : b.worth.get(c), usd = w && usdOf(c); if (w && usd) known.set(c, { usd, depth: w.depth, pool: null }); }
     if (!known.has(WETH)) return NOBODY;
-    const { main, told } = toldBy(heardOf(young), pools, at);
+    // (with as much behind it as a board asks for, standing(): whoever is here must not be gone with the next one)
+    const enough = worthOf(pools, at, dec, { known, leads: b.of.leads }), { main, told } = toldBy(heardOf(young), pools, at);
     for (const [t, w] of told) known.set(t, w);
     const worth = worthOf(pools, at, dec, { known, main, traded: new Set(pools), leads: b.of.leads }), ofAll = () => new Map([...b.worth, ...young.flatMap((t) => { const w = worth.get(t); return w ? [[t, w] as const] : []; })]);
     const ways = (t: string) => (isNew(t) && tradedIn(t, worth) ? () => waysIn(cat, t, at, ofAll()) : undefined);
     return { ways, rows: young.flatMap((t) => {
       const token = cat.token(t), w = worth.get(t), p = w?.pool;
-      if (!token || !w || leftOut(token)) return [];
+      if (!token || !w || !enough.has(t) || leftOut(token)) return [];
       const start = p?.start ? rateOf(p, { root: Number(BigInt(p.start)) / 2 ** 96, liquidity: 0 }, t, dec) * (worth.get(otherOf(p, t))?.usd ?? 0) : 0;
       return [lineOfList(token, w.usd, (firstTrade(t, w) ?? start) || null, w)];
     }) };

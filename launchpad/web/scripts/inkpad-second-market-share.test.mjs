@@ -277,6 +277,26 @@ test("traps launched since the server looked at all pools are marked and stand l
   near(row(l, trap).back, 0.001, 0.02); near(row(l, other).back, 0.146, 0.02); for (const [name, t] of Object.entries({ fine, theirs })) { assert.ok(row(l, t), `${name} is not on the list`); assert.equal(row(l, t).back, undefined, `${name} is marked`); } assert.deepEqual(inOrder(l.rows, "volume").slice(-2).map((r) => r.address), [trap, other]);
 });
 
+test("launches that DexScreener names a minute later, while it does not say all about the dollar and is asked again every minute: every one is on the list within three minutes, and stays there", async () => {
+  ink({ snapshot: headNow() - 30_000 }); busy(12).forEach((t) => said(t)); const side = token(addr(0xc3), "SIDE", { supply: 1e5 }), small = pool({ token: side, coin: USDC, usd: up(12), depth: 5_000 }); said(side, { price: 12 }); said(USDC, { pool: small.id, price: 1, volume: 1_000 }); I.refuse = (path) => path.startsWith("/token-pairs"); const s = await inUse(), b0 = headNow() + 5, many = Array.from({ length: 24 }, (_, i) => { const t = token(addr(0x6800_0000 + i), `FRESH${i}`); pool({ token: t, opened: b0 + 60 * i, usd: up(0.002), depth: 3_000 + 500 * i }); return { t, cut: b0 + 60 * i, known: false, gone: 0 }; });
+  while (headNow() < b0 + 24 * 60 + 900) {
+    const l = await s.inkMarket(), now = headNow();
+    many.forEach((x, i) => { if (now > x.cut && !row(l, x.t)) x.gone = now - x.cut; if (!x.known && now > x.cut + 60) { x.known = true; said(x.t, { price: 0.002, volume: 2_000 + i, liquidity: { usd: 6_000 + 1_000 * i } }); } });
+    await settled(); await skip(26_000);
+  }
+  assert.deepEqual(many.filter((x) => x.gone > 180).map((x) => (x.gone / 60).toFixed(1)), [], "minutes after the launch at which one was missing");
+});
+
+test("small launches, with $60 to $405 in their pools, that DexScreener knows at once: none of them is on the list, gone when all pools are looked at again, and back later", async () => {
+  ink({ snapshot: headNow() - 30_000 }); busy(12).forEach((t) => said(t)); const s = await inUse(), b0 = headNow() + 5, many = Array.from({ length: 24 }, (_, i) => { const t = token(addr(0x6700_0000 + i), `SMALL${i}`); pool({ token: t, opened: b0 + 60 * i, usd: up(0.002), depth: 60 + 15 * i }); said(t, { price: 0.002, volume: 900 + i, liquidity: { usd: 120 + 30 * i } }); return { t, usd: 60 + 15 * i, seen: false, gone: 0, away: 0 }; });
+  while (headNow() < b0 + 24 * 60 + 1_900) {
+    const l = await s.inkMarket(), now = Date.now();
+    for (const x of many) { const on = !!row(l, x.t); if (on) { if (x.gone) x.away = Math.max(x.away, now - x.gone); x.seen = true; x.gone = 0; } else if (x.seen && !x.gone) x.gone = now; }
+    await settled(); await skip(26_000);
+  }
+  assert.deepEqual(many.filter((x) => x.away > 60_000 || x.gone).map((x) => `$${x.usd}: ${x.gone ? "gone" : `away for ${(x.away / 60_000).toFixed(1)} minutes`}`), [], "these came and went"); assert.deepEqual(many.filter((x) => x.usd >= 210 && !x.seen).map((x) => x.usd), [], "these never came");
+});
+
 test("two hundred and sixty tokens launched in twenty minutes: every one of them is on the list", async () => {
   ink({ snapshot: headNow() - 30_000 }); busy(6).forEach((t) => said(t)); const s = await inUse(), from = headNow(), many = Array.from({ length: 260 }, (_, i) => { const t = token(addr(0x6000_0000 + i), `NEW${i}`); pool({ token: t, opened: from + 1 + 4 * i, usd: (b) => 0.002 * (1 + b / 1e10), depth: 5_000 }); return t; });
   await skip(1_100_000); I.asked = []; const l = await until(async () => { await skip(26_000); const l = await s.inkMarket(); return row(l, many.at(-1)) ? l : null; }, "the newest one is missing", 200_000); assert.equal(many.filter((t) => !(row(l, t)?.price > 0)).length, 0, "launches of the last twenty minutes are missing"); await settled(); assert.equal(allRead(300 * 2), 0, "all pools were read for it");
