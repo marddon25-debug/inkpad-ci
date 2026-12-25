@@ -105,6 +105,22 @@ test("a launch that nobody has bought yet holds nothing at its present price: it
   assert.deepEqual(M.waysTo(A, all, state, M.worthOf(all, state, dec), dec), []);
 });
 
+test("a pool that nobody has traded in for a day: the hub's, this site's own, one that was filled at the market's price and one that people have paid into count on; unsold supply left at its last price and a trap's pool do not", () => {
+  const enough = new Map([[ETH, 5e16], [WETH, 5e16], [USDC, 1e8]]), HOOK = addr("9a"), OURS = addr("9b"), LOW = addr("11"), Q = 2n ** 56n;
+  // (`from`: its price in the other coin when it was opened, as a part of today's)
+  const awake = (p, from = 1, ours) => { const s = state(p); return M.staysAwake({ ...p, start: String(BigInt(Math.floor((s.root * Math.sqrt(p.up ? from : 1 / from)) * 2 ** 40)) * Q) }, s, enough, ours); };
+  const of = (t, coin, depth, o = {}) => pool(t, coin, 0.0001, depth, { hooks: HOOK, up: sorted(t, coin)[0] === t, ...o });
+  for (const [t, coin, depth] of [[A, ETH, 3], [LOW, WETH, 3], [LOW, USDC, 6_000]]) { // (the coin on either side)
+    assert.equal(awake(of(t, coin, depth), 0.9999), false, "three ETH stand at its price, and nobody has paid a cent"); assert.equal(awake(of(t, coin, depth, { hooks: addr("0") }), 1), true, "no program, an ordinary fee: filled at the market's price");
+    assert.equal(awake(of(t, coin, depth, { hooks: addr("0"), fee: 850_000 }), 1), false, "it keeps 85% of every trade"); assert.equal(awake(of(t, coin, depth), 0.25), true, "bought up to four times its price"); assert.equal(awake(of(t, coin, 0), 0.25), false, "and emptied");
+    assert.equal(awake(of(t, coin, depth), 1, new Set([OURS])), false); assert.equal(awake(of(t, coin, depth, { hooks: OURS }), 1, new Set([OURS])), true, "launched here");
+  }
+  // (0.01 ETH paid: with 3 ETH at its price that is a move of 0.67%)
+  assert.equal(awake(of(A, ETH, 3), 1 - 0.0055), false); assert.equal(awake(of(A, ETH, 3), 1 - 0.0085), true); assert.equal(awake(of(A, ETH, 0.01, { hooks: addr("0") }), 1), false, "twenty dollars of somebody's");
+  assert.equal(awake(of(A, B, 3)), false); assert.equal(awake(of(A, B, 3), 0.95), true, "against another token: once it has moved"); assert.equal(awake(of(A, B, 3, { hooks: addr("0") })), true);
+  assert.equal(M.staysAwake({ ...hub, start: "1" }, state(hub), enough), true);
+});
+
 test("ETH's clock: one block a second", () => { assert.equal(M.timeOfBlock(1), 1_733_498_412); assert.equal(M.timeOfBlock(64_000_000), 1_797_498_411); });
 
 // ---- the list

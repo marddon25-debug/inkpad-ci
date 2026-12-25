@@ -142,6 +142,20 @@ const coinsIn = (h: Hop): string[] => (h.v === 4 ? [h.key.currency0, h.key.curre
 export const greedy = (p: PoolRow): boolean => (p.kind === "v4" || p.kind === "v3") && p.fee > 100_000 && p.fee < 8_388_608;
 /** A pool that no program of somebody's has a say in, and whose fee is an ordinary one. */
 const plainPool = (p: PoolRow): boolean => !greedy(p) && (p.kind === "v3" || p.kind === "v2" || (p.kind === "v4" && BigInt(p.hooks || "0x0") === 0n));
+/** Whether a v4 pool in which nobody has traded for a day is still read with every list. Nearly every launch leaves unsold supply standing at its last
+ *  price for good: that looks deep, and nobody has paid for it. (A quarter of the 4,200 pools of the two and a half days up to 2026-12-25 slept like that,
+ *  1,900 more came every day, and every list read them all.) What people have really paid shows in how far the price has come from where the pool
+ *  was opened. Read on is what holds a fifth of `enough` of that (smallest units of each coin that others are paid with); a pool without anybody's
+ *  program and with an ordinary fee that holds `enough` at its price: it may have been filled at the market's; against any other token, what has
+ *  moved at all; and in any case the hub's pools and this site's own (`ours`: their hooks). */
+export function staysAwake(p: PoolRow, s: { root: number; liquidity: number }, enough: ReadonlyMap<string, number>, ours: ReadonlySet<string> = new Set()): boolean {
+  if (!(s.liquidity > 0 && s.root > 0)) return false;
+  if (ofHub(p) || ours.has(p.hooks)) return true;
+  const from = Number(BigInt(p.start || "0")) / 2 ** 96, a = enough.get(p.a), b = enough.get(p.b);
+  if (!a && !b) return plainPool(p) || !(Math.abs(s.root / from - 1) <= 0.005);
+  const [at, paid] = a ? [s.liquidity / s.root / a, (s.liquidity * Math.abs(1 / s.root - 1 / from)) / a] : [(s.liquidity * s.root) / b!, (s.liquidity * Math.abs(s.root - from)) / b!];
+  return paid >= 0.2 || (plainPool(p) && at >= 1);
+}
 /** Dollars: what stands in a token's pools is no market when it is less than this. */
 export const CRUMBS = 25;
 /** The ways worth trying for a token: the pool it is traded in first (`main`), then the deepest. Whether one of them really buys and

@@ -151,6 +151,27 @@ test("a pair with money in it stays on the list however many made-up ones are op
   const s = await server(); await s.inkMarket(); const l = await onList(s, [first]); assert.ok(row(l, first));
 });
 
+test("launches that sleep with next to nothing paid into them are not read with every list, while what people paid into is; they are found by name and by address with their pool, and stand on the list again after somebody trades them", async () => {
+  ink({ snapshot: headNow() - 40 * 3_600 }); busy(5).forEach((t) => said(t)); const snap = I.snapshot, start = headNow(), wakes = (b) => b > start + 3_600; let looked = [];
+  const watch = (p) => { const root = p.root; p.root = (n) => (n === p.opened || looked.push(p), root(n)); return p; }, launch = (n, name, usd, o = {}) => { const t = token(addr(n), name); return [t, watch(pool({ token: t, opened: snap + 2_000, hooks: addr(0xbeef), usd, depth: 3_000, ...o }))]; };
+  const first = (b, then) => (b < snap + 2_400 ? 0.0001 : then), sleepers = Array.from({ length: 60 }, (_, i) => launch(0x7d00 + i, `SLEEPY${i}`, (b) => (i === 7 && wakes(b) ? RISES(0.0002)(b) : first(b, 0.00010001))));
+  const [paid, itsPool] = launch(0x7e01, "PAIDFOR", (b) => first(b, 0.0004)), [quiet, still] = launch(0x7e02, "QUIET", () => 0.02, { hooks: addr(0), depth: 50_000 }), [trap, greedy] = launch(0x7e03, "GREEDY", () => 0.02, { hooks: addr(0), fee: 850_000 });
+  const s = await server(); await s.inkMarket(); for (let i = 0; i < 6; i++) { await settled(); await skip(30_000); await s.inkMarket(); } await settled();
+  looked = []; for (let i = 0; i < 3; i++) { await skip(660_000); await s.inkMarket(); await settled(); }
+  assert.ok(looked.includes(itsPool), "people have paid into it"); assert.ok(looked.includes(still), "somebody has filled it at the market's price, and nobody has traded there yet");
+  assert.equal(new Set(looked.filter((p) => sleepers.some(([, x]) => x === p) || p === greedy)).size, 0, "pools that sleep are read with every list");
+  const [t, p] = sleepers[7], [other, its] = sleepers[8]; said(other, { price: 0.0001, volume: 0, liquidity: { usd: 100_000 } });
+  assert.deepEqual((await s.inkSearch("sleepy7")).map((r) => r.address), [t]); assert.deepEqual((await s.inkSearch(other)).map((r) => r.address), [other]); const m = await s.inkTokenMarket(other); assert.equal(m.markets[0].pool, its.id); assert.equal(m.ways.length, 1); near(m.row.price, 0.0001, 0.01);
+  const copy = token(addr(0x7e04), "QUIET"); pool({ token: copy, opened: headNow() - 30, usd: RISES(0.02), depth: 300 }); await skip(70_000); await s.inkMarket(); await settled(); assert.equal((await s.inkTokenMarket(copy)).twin?.address, quiet, "a copy's page names the one with the money, though nobody has traded that for a day"); void paid; void trap;
+  said(t, { price: 0.0002, volume: 9_000 }); await skip(7 * 3_600_000); await s.inkMarket(); assert.ok(row(await onList(s, [t], 1_500_000), t), "traded again: on the list the same day"); void p;
+});
+
+test("the page of a launch that sleeps: what can be got out of its pool stands there, not what all its tokens would be worth", async () => {
+  ink({ snapshot: headNow() - 40 * 3_600 }); busy(5).forEach((t) => said(t)); const snap = I.snapshot, t = token(addr(0x7e11), "GIVENUP"), p = pool({ token: t, opened: snap + 2_000, hooks: addr(0xbeef), usd: (b) => (b < snap + 2_400 ? 0.0001 : 0.00010001), depth: 3 });
+  said(t, { price: 0.0001, volume: 0, liquidity: { usd: 90_000 } }); const s = await server(); await s.inkMarket(); for (let i = 0; i < 6; i++) { await settled(); await skip(30_000); await s.inkMarket(); } await settled();
+  for (const r of [(await s.inkTokenMarket(t)).row, (await s.inkSearch("givenup"))[0]]) assert.ok(r.depth < 100, `$${r.depth} are told as its liquidity`); void p;
+});
+
 test("a launch that nobody has bought yet: its page is told the way to its pool, and no price; one that is traded where no router of this site goes says where that is", async () => {
   ink({ snapshot: headNow() - 4_000 }); busy(5).forEach((t) => said(t)); const first = token(addr(0x5a1), "FIRST"), p = pool({ token: first, usd: 0.0001, depth: 0, opened: headNow() - 900 });
   const away = token(addr(0x5a2), "AWAY"), there = pool({ token: away, kind: "slip", usd: 0.002, depth: 30_000 }); pool({ token: away, usd: 0.0021, depth: 0, opened: headNow() - 800 }); said(away, { pool: there.id, price: 0.002, volume: 9_000 });
@@ -227,6 +248,31 @@ test("a coin that others are traded against has no volume and no liquidity of it
   assert.equal(row(l, USDC).volume, null); assert.ok(row(l, USDC).depth > 100_000, `the chain's own figure stands there (${row(l, USDC).depth})`); near(row(l, USDC).price, 1, 0.02); assert.equal(row(l, all[1]).volume, 5_000); assert.equal(l.part, true, "a figure is on its way");
   I.refuse = () => false; await until(async () => { await skip(20_000); await settled(); return row(await s.inkMarket(), USDC).volume > 1_000_000; }, "all its pools are still not asked for", 400_000);
   assert.equal(row(await s.inkMarket(), USDC).depth, 521_000);
+});
+
+test("fifteen coins that others are paid with and forty tokens in two pools each: of every one it is told what is traded in all its pools, and one that DexScreener names with a stranger's pool on the side is on the list with its own trades and its own price", async () => {
+  const rise = (usd, by = 1e10) => (b) => usd * (1 + b / by), range = (n, from, f) => Array.from({ length: n }, (_, i) => f(addr(from + i), i));
+  const two = (t, named, other, volume, rest, price) => said(t, { pool: named.id, price, volume, liquidity: { usd: 900 }, more: [{ chainId: "ink", pairAddress: other.id, baseToken: { address: t }, quoteToken: { address: ETH }, volume: { h24: rest }, liquidity: { usd: 40_000 }, priceUsd: "0.001" }] });
+  ink(); busy(930, { opened: 5_000_000 }).forEach((t) => said(t)); const drawn = token(addr(0xd7f), "DRAWN"); pool({ token: drawn, usd: rise(0.001, 1e7), opened: 5_000_000 }); said(drawn); // (its price moves enough for a price line)
+  const coins = range(15, 0xd00, (a, i) => { const t = token(a, `COIN${i}`, { supply: 1_500 }), main = pool({ token: t, coin: WETH, usd: rise(600), depth: 1_000_000, hooks: HUB, fee: 8_388_608 }); two(t, pool({ token: t, usd: rise(600), depth: 900 }), main, 40, 900_000, 600); return t; });
+  const twice = range(40, 0xd20, (a, i) => { const t = token(a, `TWICE${i}`), one = pool({ token: t, usd: rise(0.001), depth: 30_000 }); two(t, one, pool({ token: t, coin: USDC, usd: rise(0.001), depth: 20_000 }), 7_000, 60_000, 0.001); return t; });
+  const beside = token(addr(0xd70), "BESIDE"), real = pool({ token: beside, usd: rise(0.001), depth: 9_000 }); two(beside, pool({ token: beside, coin: USDC, usd: rise(0.002), depth: 900, fee: 850_000 }), real, 12, 17_600, 0.002);
+  const s = await server(), look = async (minutes) => { let l = await s.inkMarket(); for (const end = Date.now() + minutes * 60_000; Date.now() < end; ) { await settled(); await skip(26_000); l = await s.inkMarket(); } return l; };
+  for (const minutes of [6, 12]) { // (and again after the next round of questions, which names the stranger's pool once more)
+    const l = await look(minutes), wrong = (list, volume) => list.filter((t) => row(l, t)?.volume !== volume).map((t) => `${I.tokens.get(t).symbol} ${row(l, t)?.volume}`);
+    assert.deepEqual(wrong(coins, 900_040), []); assert.deepEqual(wrong(twice, 67_000), [], "told with the trades of one of their pools");
+    assert.ok(row(l, beside), "its quick answer names a pool with $12 of trades, and it is not on the list"); assert.equal(row(l, beside).volume, 17_612); near(row(l, beside).price, 0.001, 0.02);
+    assert.equal((await s.inkTokenMarket(beside)).markets[0].pool, real.id, "its page begins with the pool it is traded in");
+  }
+});
+
+test("a token whose second pool was emptied: the trades of its best day are told for two hours at most, on this server and on the next one", async () => {
+  const rise = (b) => 0.001 * (1 + b / 1e10); ink(); busy(5).forEach((t) => said(t)); const t = token(addr(0xd80), "WASBUSY"), shut = headNow() + 1_500, one = pool({ token: t, usd: rise, depth: 30_000 }), other = pool({ token: t, coin: USDC, usd: rise, depth: (b) => (b < shut ? 20_000 : 0) });
+  said(t, { pool: one.id, volume: 5_000, more: [{ chainId: "ink", pairAddress: other.id, baseToken: { address: t }, quoteToken: { address: USDC }, volume: { h24: 400_000 }, liquidity: { usd: 40_000 }, priceUsd: "0.001" }] });
+  const s = await server(); await until(async () => { await settled(); await skip(30_000); return row(await s.inkMarket(), t)?.volume === 405_000; }, "both its pools are still not heard of", 400_000);
+  await skip(1_500_000); said(t, { pool: one.id, volume: 3_000 }); let l; for (let i = 0; i < 26; i++) { l = await s.inkMarket(); await settled(); await skip(300_000); }
+  l = await s.inkMarket(); assert.equal(row(l, t).volume, 3_000); assert.equal((await s.inkTokenMarket(t)).row.volume, 3_000); assert.equal(row(l, t).depth, 40_000, "nor what stood in them");
+  await settled(); const next = await server({ kept: true }); assert.equal(row(await next.inkMarket(), t).volume, 3_000);
 });
 
 test("bitcoin and a stock that others are paid with, among a thousand tokens with trades of their own: they lead the list with what is traded in all their pools, on this server and on the next one, and stay on it while that is not known", async () => {

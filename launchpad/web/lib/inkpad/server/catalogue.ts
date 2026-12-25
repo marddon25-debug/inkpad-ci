@@ -5,13 +5,14 @@ import "server-only";
 import { inflateRawSync } from "node:zlib";
 import { parseAbi, type Address } from "viem";
 import { INKPAD } from "../site";
-import { standsOf, type PoolKind, type PoolRow, type State, type TokenRow } from "../market";
+import { standsOf, staysAwake, type PoolKind, type PoolRow, type State, type TokenRow } from "../market";
 import { ETH, WETH } from "../swap/route";
 import { KBTC, USDC, USDG, USDT0 } from "../swap/ways";
 import { within } from "../../within";
 import { behind } from "../../server/behind";
 import { clientsFor } from "../../server/client";
 import { mapLimited, MULTICALL3 } from "../../server/cache";
+import { v4VenueOf } from "../../server/padV4Venue";
 import { ALL_TOKENS } from "./allTokens.data";
 import { keepFor } from "./keep";
 import { node, olderAt, rootsAt, standAt } from "./poolState";
@@ -93,8 +94,8 @@ export async function namesOf(tokens: readonly { address: string; born: number }
 const SHORT = 36_000, DAY = 86_400, TURN = 21_600;
 interface Stretch { pools: PoolRow[]; tokens: TokenRow[] }
 /** Four times a day every pool is looked at again: most are given up within hours, but one that was empty or asleep yesterday
- *  can be what everybody trades tomorrow. Alive is what holds something, moved within the day before or was opened in it; of the older
- *  kinds, what holds money (`awake`). `on`: those of the first `n` stretches; `more` and `idle`: those that came with the site, v4 and
+ *  can be what everybody trades tomorrow. Alive is what moved within the day before or was opened in it, and what sleeps with money in
+ *  it (`staysAwake`; of those that came with the site, whatever holds something); of the older kinds, what holds money (`awake`). `on`: those of the first `n` stretches; `more` and `idle`: those that came with the site, v4 and
  *  older, and were not marked as holding something. */
 interface Count { n: number; on: number[][]; more: number[]; idle: number[] }
 const kept = keepFor("pools"), counts = keepFor("living");
@@ -153,12 +154,17 @@ async function awake(pools: readonly PoolRow[], at: number): Promise<PoolRow[]> 
   other.forEach(([p, s], i) => { const w = was[i]; if (!w || ("root" in s && "root" in w ? s.root !== w.root : "a" in s && "a" in w && (s.a !== w.a || s.b !== w.b))) held.push([p, 1]); });
   return held.sort(([, a], [, b]) => b - a).slice(0, TAKEN).map(([p]) => p);
 }
+/** The hooks of the pools that this site's own launches trade in. */
+const ourHooks = (): Promise<ReadonlySet<string>> => within(v4VenueOf(clientsFor(INKPAD.chainKey)), 10_000).then((v) => new Set([v, ...(v?.before ?? [])].flatMap((x) => (x ? [x.hook.toLowerCase()] : []))), () => new Set<string>());
+/** Of the pools that sleep at most so many are read on, those opened later first: anybody can fill a thousand. */
+const SLEEPING = 2_000;
 async function count(turn: number, at: number, stretches: readonly Stretch[]): Promise<void> {
   await new Promise((r) => setTimeout(r, 1_500)); // (whoever asked first has his answer by then)
   const old = atHome(), marked = new Set(old.living), lists = [...stretches.map((s) => s.pools), old.four, old.idle], every = lists.flat();
   const all = every.filter((p) => p.kind === "v4" && !marked.has(p) && old.managers.has(p.maker));
-  const now = await standAt(all, at), before = await rootsAt(all, at - DAY);
-  const alive = new Set([...all.filter((_, i) => now[i].liquidity > 0 || now[i].root !== before[i]), ...(await awake(every.filter((p) => p.kind !== "v4").slice(-LOOKED), at))]);
+  const now = await standAt(all, at), before = await rootsAt(all, at - DAY), ours = await ourHooks(), moved = (i: number) => now[i].root !== before[i];
+  const rest = all.filter((p, i) => !moved(i) && (p.start ? staysAwake(p, now[i], ENOUGH, ours) : now[i].liquidity > 0)).slice(-SLEEPING);
+  const alive = new Set([...all.filter((_, i) => moved(i)), ...rest, ...(await awake(every.filter((p) => p.kind !== "v4").slice(-LOOKED), at))]);
   const on = lists.map((l) => l.flatMap((p, i) => (alive.has(p) ? [i] : []))), c: Count = { n: stretches.length, idle: on.pop()!, more: on.pop()!, on };
   counted.set(turn, c);
   if (later) later.at = 0; // (whoever asks next gets them)
