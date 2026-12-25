@@ -22,15 +22,17 @@ export interface Catalogue {
   token(address: string): TokenRow | undefined; poolsOf(address: string): readonly PoolRow[]; /** pools that something stands in */ living: readonly PoolRow[];
   all(): Iterable<TokenRow>; /** dollars behind a token when the list was made: only to order a search */ rank(address: string): number;
   /** false = something that was opened since the site was built did not read: there is more than this */ whole: boolean;
-  /** everything that was opened up to `head` is in it (`whole` waits for the pools to be counted, too) */ all1: boolean;
-  /** So many finished stretches, the oldest, are left out: of those it knows what the last count took along. What has slept since then is not in it
-   *  (`withSleepers`), unless its token has a pool that is awake: then all pools of that token are here. */ left: number; awake(address: string): boolean;
+  /** everything that was opened up to `head` is in it, but for what `asleep` names (`whole` waits for the pools to be counted, too) */ all1: boolean;
+  /** So many finished stretches, the oldest, are left out: of those it knows what the last count took along, that is all pools of a token that has one
+   *  which is awake. */ left: number; /** in which of them this token has pools that it does not know (`withOlder` fetches them) */ asleep(address: string): readonly number[];
 }
 /** What travels with the site: also its v4 pools in one row, the empty ones too, those of the older kinds that next to nothing stood in, and the
  *  pool managers they were opened at. */
 interface Home extends Catalogue { four: readonly PoolRow[]; idle: readonly PoolRow[]; managers: ReadonlySet<string> }
 /** A pool by what it is. (Its number says the same, and is a slow hash.) */
 export const poolName = (p: PoolRow): string => `${p.kind}${p.maker}${p.at ?? `${p.a}${p.b}${p.fee}.${p.spacing}.${p.hooks}`}`;
+/** Those of `l` that are not in `there`. */
+const besides = (l: readonly PoolRow[], there: readonly PoolRow[]): readonly PoolRow[] => { if (!l.length || !there.length) return l; const has = new Set(there.map(poolName)); return l.filter((p) => !has.has(poolName(p))); };
 const file = (pools: Map<string, PoolRow[]>, p: PoolRow): void => { for (const c of [p.a, p.b]) { const l = pools.get(c); if (l) l.push(p); else pools.set(c, [p]); } };
 
 let home: Home | null = null;
@@ -56,8 +58,7 @@ export function atHome(): Home {
     if (kind[i] & 128) living.push(p); else if (k !== "v4") idle.push(p);
     if (k === "v4") four.push(p);
   }
-  const marked = new Set(living);
-  return (home = { head: top.head, token: (t) => tokens.get(t), poolsOf: (t) => pools.get(t) ?? [], living, all: () => tokens.values(), rank: (t) => rank.get(t) ?? 0, whole: false, all1: false, left: 0, awake: (t) => (pools.get(t) ?? []).some((p) => marked.has(p)), four, idle, managers: new Set(four.map((p) => p.maker)) });
+  return (home = { head: top.head, token: (t) => tokens.get(t), poolsOf: (t) => pools.get(t) ?? [], living, all: () => tokens.values(), rank: (t) => rank.get(t) ?? 0, whole: false, all1: false, left: 0, asleep: () => NONE, four, idle, managers: new Set(four.map((p) => p.maker)) });
 }
 
 // ------------------------------------------------------------------------------------------------------ what came later
@@ -81,16 +82,14 @@ const TOKEN = parseAbi(["function symbol() view returns (string)", "function nam
 const clean = (v: unknown, most: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, most);
 /** Tokens by what they say of themselves. One that has no decimals is none and is left out. */
 export async function namesOf(tokens: readonly { address: string; born: number }[]): Promise<TokenRow[]> {
-  const out: TokenRow[] = [];
-  for (let i = 0; i < tokens.length; i += 150) {
-    const part = tokens.slice(i, i + 150);
+  const named = await mapLimited(Array.from({ length: Math.ceil(tokens.length / 150) }, (_, i) => tokens.slice(i * 150, (i + 1) * 150)), 4, async (part): Promise<TokenRow[]> => {
     const said = await node().multicall({ multicallAddress: MULTICALL3, allowFailure: true, batchSize: 0, contracts: part.flatMap(({ address }) => (["symbol", "name", "decimals", "totalSupply"] as const).map((functionName) => ({ address: address as Address, abi: TOKEN, functionName }))) });
     // (a line that broke is no "this is not a token")
     const broke = said.find((r) => r.status === "failure" && /fetch|timed? ?out|HTTP request|rate limit/i.test(String((r.error as Error)?.message)));
     if (broke) throw broke.error;
-    part.forEach((t, k) => { const [s, n, d, u] = said.slice(4 * k, 4 * k + 4).map((r) => (r.status === "success" ? r.result : null)); if (d !== null) out.push({ ...t, symbol: clean(s, 40), name: clean(n, 60) || clean(s, 40), decimals: Number(d), supply: u === null ? null : Number(u) / 10 ** Number(d) }); });
-  }
-  return out;
+    return part.flatMap((t, k): TokenRow[] => { const [s, n, d, u] = said.slice(4 * k, 4 * k + 4).map((r) => (r.status === "success" ? r.result : null)); return d === null ? [] : [{ ...t, symbol: clean(s, 40), name: clean(n, 60) || clean(s, 40), decimals: Number(d), supply: u === null ? null : Number(u) / 10 ** Number(d) }]; });
+  });
+  return named.flat();
 }
 
 /** Ten hours, a day, and how often the pools are counted. */
@@ -101,10 +100,24 @@ interface Stretch { pools: PoolRow[]; tokens: TokenRow[] }
  *  it (`staysAwake`; of those that came with the site, whatever holds something); of the older kinds, what holds money (`awake`). `n` finished
  *  stretches were counted. `on`: which pools of those from `from` on are alive; `more` and `idle`: which of those that came with the site, v4 and
  *  older, and were not marked as holding something. `keep`: what is needed of the stretches before `from`: their pools that are alive (the first
- *  `alive`), all other pools of the tokens that have a living one, and what these tokens say of themselves. */
-interface Count { n: number; from: number; on: number[][]; more: number[]; idle: number[]; alive: number; keep: Stretch }
+ *  `alive`), all other pools of the tokens that have a living one, and what these tokens say of themselves. `asleep`: for each stretch before `from`
+ *  the tokens that have a pool in it and none that is alive, by four bytes each (`brief`): nothing is taken along of those, and this says where it is. */
+interface Count { n: number; from: number; on: number[][]; more: number[]; idle: number[]; alive: number; keep: Stretch; asleep: string[] }
+const NONE: readonly number[] = [];
+/** An address in four bytes, out of all of it: a launchpad can choose how its addresses begin and end. (Two that share them are taken for one now and
+ *  then: a stretch is looked through for nothing.) */
+const brief = (t: string): number => { let h = 0x811c9dc5; for (let i = 2; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193); return h >>> 0; };
+const written = (l: Iterable<number>): string => { const n = Uint32Array.from(l).sort(), b = Buffer.alloc(4 * n.length); n.forEach((x, i) => b.writeUInt32LE(x, 4 * i)); return b.toString("base64"); };
+const readOut = (text: string): number[] => { const b = Buffer.from(text, "base64"); return Array.from({ length: b.length >> 2 }, (_, i) => b.readUInt32LE(4 * i)); };
+/** The stretches in which a token sleeps, by what the last count says. */
+let places: { c: Count; of: Map<number, number[]> } | null = null;
+function placesOf(c: Count): (t: string) => readonly number[] {
+  if (places?.c !== c) { const of = new Map<number, number[]>(); c.asleep.forEach((text, k) => { for (const n of readOut(text)) { const l = of.get(n); if (l) l.push(k); else of.set(n, [k]); } }); places = { c, of }; }
+  const { of } = places;
+  return (t) => (ENOUGH.has(t) ? NONE : of.get(brief(t)) ?? NONE); // (a coin that others are paid with never sleeps, whatever its four bytes say)
+}
 /** (Under a name of its own: it says other things than what an older version kept as "living".) */
-const kept = keepFor("pools"), counts = keepFor("awake");
+const kept = keepFor("pools"), counts = keepFor("counts");
 /** So many of the counted stretches a server that has just started still puts together itself; so many (25 days) are looked through at a count, what
  *  is older as far as the last count took it along; and so many sleeping pools of living tokens go along. */
 const NEAR = 2, BACK = 60, SISTERS = 3_000;
@@ -169,21 +182,28 @@ const ourHooks = (): Promise<ReadonlySet<string>> => within(v4VenueOf(clientsFor
 const SLEEPING = 2_000;
 async function count(turn: number, at: number, n: number, last: Count | undefined): Promise<void> {
   await new Promise((r) => setTimeout(r, 1_500)); // (whoever asked first has his answer by then)
-  const old = atHome(), marked = new Set(old.living), lo = Math.max(0, n - BACK), from = Math.max(lo, n - NEAR), room = { left: NEW_AT_ONCE };
+  const old = atHome(), marked = new Set(old.living), lo = last ? Math.max(0, n - BACK) : 0, from = Math.max(lo, n - NEAR), room = { left: NEW_AT_ONCE };
   const read = await mapLimited(Array.from({ length: n - lo }, (_, i) => lo + i), 4, (k) => finished(k, room)), all1 = read.filter((s): s is Stretch => !!s);
   if (all1.length < read.length) throw new Error("not every stretch did read");
-  const far = (last?.keep.pools ?? []).filter((p) => p.born! < old.head + 1 + lo * SHORT), passed = all1.slice(0, from - lo), early = [...far, ...passed.flatMap((s) => s.pools)], late = all1.slice(from - lo).map((s) => s.pools);
+  // (somebody can open another pool for a token that slept in a stretch which is not looked through any more: then its older ones come along again)
+  const told: (t: string) => readonly number[] = last && lo ? placesOf(last) : () => NONE, again = [...new Set(lo ? all1.flatMap((s) => s.pools.flatMap((p) => [p.a, p.b])) : [])].flatMap((t) => { const k = told(t).filter((x) => x < lo); return k.length ? [[t, k] as const] : []; });
+  if ((await mapLimited([...new Set(again.flatMap(([, k]) => k))], 4, (k) => finished(k, room))).some((s) => !s)) throw new Error("not every stretch did read");
+  const theirs = again.flatMap(([t, k]) => olderOf(t, k) ?? []), along = (last?.keep.pools ?? []).filter((p) => p.born! < old.head + 1 + lo * SHORT);
+  const far = [...along, ...besides([...new Set(theirs.flatMap((x) => x.pools))], along)].sort((x, y) => x.born! - y.born!), passed = all1.slice(0, from - lo), early = [...far, ...passed.flatMap((s) => s.pools)], late = all1.slice(from - lo).map((s) => s.pools);
   const every = [...early, ...late.flat(), ...old.four, ...old.idle];
   const all = every.filter((p) => p.kind === "v4" && !marked.has(p) && old.managers.has(p.maker));
   const now = await standAt(all, at), before = await rootsAt(all, at - DAY), ours = await ourHooks(), moved = (i: number) => now[i].root !== before[i];
-  const rest = all.filter((p, i) => !moved(i) && (p.start ? staysAwake(p, now[i], ENOUGH, ours) : now[i].liquidity > 0)).slice(-SLEEPING);
+  const rest = all.filter((p, i) => !moved(i) && (p.start ? staysAwake(p, now[i], ENOUGH, ours) : now[i].liquidity > 0)).sort((x, y) => (x.born ?? 0) - (y.born ?? 0)).slice(-SLEEPING);
   const alive = new Set([...all.filter((_, i) => moved(i)), ...rest, ...(await awake(every.filter((p) => p.kind !== "v4").slice(-LOOKED), at))]);
   // (A page shows all pools of its token: where one is alive, those that sleep go along with it. Not all of ETH's, of course. And a token is as old
   // as its first pool, also one whose living pool was opened later.)
   const up = new Set([...marked, ...alive].flatMap((p) => [p.a, p.b]).filter((c) => !ENOUGH.has(c))), first = early.filter((p) => alive.has(p));
   const pools = [...first, ...early.filter((p) => !alive.has(p) && (up.has(p.a) || up.has(p.b))).slice(-SISTERS)], coins = new Set([...up, ...pools.flatMap((p) => [p.a, p.b])]), tokens = new Map<string, TokenRow>();
-  for (const t of [...(last?.keep.tokens ?? []), ...passed.flatMap((s) => s.tokens)]) if (coins.has(t.address) && !tokens.has(t.address)) tokens.set(t.address, t);
-  const on = (l: readonly PoolRow[]) => l.flatMap((p, i) => (alive.has(p) ? [i] : [])), c: Count = { n, from, on: late.map(on), more: on(old.four), idle: on(old.idle), alive: first.length, keep: { pools, tokens: [...tokens.values()] } };
+  for (const t of [...theirs.flatMap((x) => x.token ?? []), ...(last?.keep.tokens ?? []), ...passed.flatMap((s) => s.tokens)]) if (coins.has(t.address) && !tokens.has(t.address)) tokens.set(t.address, t);
+  // (where the stretches are not looked through any more, what the last count said of them holds)
+  const sleep = Array.from({ length: from }, (_, k) => new Set(k < lo && last ? readOut(last.asleep[k] ?? "") : []));
+  for (const p of early) for (const t of [p.a, p.b]) if (!ENOUGH.has(t) && !up.has(t)) sleep[Math.floor((p.born! - old.head - 1) / SHORT)].add(brief(t));
+  const on = (l: readonly PoolRow[]) => l.flatMap((p, i) => (alive.has(p) ? [i] : [])), c: Count = { n, from, on: late.map(on), more: on(old.four), idle: on(old.idle), alive: first.length, keep: { pools, tokens: [...tokens.values()] }, asleep: sleep.map(written) };
   counted.set(turn, c);
   if (later) later.at = 0; // (whoever asks next gets them)
   await counts.put(nameOf(turn), JSON.stringify(c));
@@ -207,7 +227,7 @@ function keepTip(t: NonNullable<typeof tip>, from: number): void {
   behind(tips.put(name, JSON.stringify(t)));
 }
 /** All finished stretches put together: made again only when there is one more of them or they were counted again. */
-let base: { key: string; tokens: Map<string, TokenRow>; pools: Map<string, PoolRow[]>; living: PoolRow[] } | null = null;
+let base: { key: string; tokens: Map<string, TokenRow>; pools: Map<string, PoolRow[]>; living: PoolRow[]; /** opened since the pools were counted */ news: PoolRow[] } | null = null;
 let later: { at: number; now: Catalogue } | null = null, reading: Promise<Catalogue> | null = null, silent = 0;
 /** Everything up to a minute ago. While it is read again the last one stands; when Ink does not answer, what the site brought
  *  with it (and nobody else waits for it then for a while). */
@@ -222,14 +242,16 @@ export function catalogue(maxAgeMs = 60_000): Promise<Catalogue> {
 /** The look that is going on, waited for so long; null when it has not come to its end by then. When none is: the last one, unless it is over a
  *  minute old (then those after it have failed). */
 export const lookedAt = async (ms: number): Promise<Catalogue | null> => (reading ? within(reading, ms).catch(() => null) : later && Date.now() - later.at < 60_000 ? later.now : null);
+/** Whether more has been read by now than this one holds. */
+export const knowsMore = (than: Catalogue): boolean => !!later && ((later.now.all1 && !than.all1) || (later.now.whole && !than.whole));
 /** At most so many stretches are read for the first time in one go, the newest first: the next look finds them kept. */
 const NEW_AT_ONCE = 6;
 /** A finished stretch, as it was kept or as Ink's logs have it now. null: it did not read, or so many (`room`) are read from the logs already. */
-const underWay = new Map<number, Promise<Stretch | null>>();
+const underWay = new Map<number, Promise<Stretch | null>>(), stretchName = (k: number) => `${atHome().head}:s:${k}`;
 function finished(k: number, room: { left: number }): Promise<Stretch | null> {
   const old = atHome(), from = old.head + 1 + k * SHORT, now = underWay.get(k);
   if (now) return now;
-  const work = hold(`${old.head}:s:${k}`, async () => { if (--room.left < 0) throw new Error("later"); return read(from, from + SHORT - 1, (t) => !!old.token(t)); }).catch(() => null).finally(() => underWay.delete(k));
+  const work = hold(stretchName(k), async () => { if (--room.left < 0) throw new Error("later"); return read(from, from + SHORT - 1, (t) => !!old.token(t)); }).catch(() => null).finally(() => underWay.delete(k));
   underWay.set(k, work);
   return work;
 }
@@ -240,19 +262,32 @@ async function dig(upTo: number): Promise<void> {
   for (const s of parts) { for (const t of s?.tokens ?? []) if (!tokens.has(t.address)) tokens.set(t.address, t); for (const p of s?.pools ?? []) file(pools, p); }
   past = { at: Date.now(), upTo, whole: parts.every((s) => !!s), tokens, pools };
 }
-/** A token out of those, when this server has them already. */
-export const sleeper = (t: string): TokenRow | undefined => past?.tokens.get(t);
-/** The same catalogue with everything that slept when the pools were counted: for whoever looks for one token. The lists do without. (`all1` false:
- *  a part of that did not read, so a token that is not in it may still have a pool.) */
+/** The pools a token has in these stretches, and the token as the first of them names it. null: this server does not have all of them yet. */
+function olderOf(t: string, at: readonly number[]): { pools: PoolRow[]; token: TokenRow | undefined } | null {
+  const l = at.flatMap((k) => memory.get(stretchName(k)) ?? []);
+  return l.length < at.length ? null : { pools: l.flatMap((s) => s.pools.filter((p) => p.a === t || p.b === t)), token: l.flatMap((s) => s.tokens.filter((x) => x.address === t))[0] };
+}
+/** The same catalogue with the pools of one token that it leaves out: they stand in a stretch or two. Throws when those do not read: then nobody can say
+ *  where it is traded. */
+export async function withOlder(cat: Catalogue, t: string): Promise<Catalogue> {
+  const at = cat.asleep(t), room = { left: NEW_AT_ONCE };
+  if (!at.length) return cat;
+  await within(mapLimited([...at], 4, (k) => finished(k, room)), 5_000);
+  const its = olderOf(t, at);
+  if (!its) throw new Error("its older pools are not read yet");
+  const here = cat.poolsOf(t), pools = [...besides(its.pools, here), ...here].sort((x, y) => (x.born ?? 0) - (y.born ?? 0));
+  return { ...cat, asleep: (a) => (a === t ? NONE : cat.asleep(a)), token: (a) => (a === t && its.token) || cat.token(a), poolsOf: (a) => (a === t ? pools : cat.poolsOf(a)) };
+}
+/** The same catalogue with everything that slept when the pools were counted: for whoever looks for a token by its name. The lists do without. */
 export async function withSleepers(cat: Catalogue): Promise<Catalogue> {
   if (!cat.left) return cat;
   if (!past || past.upTo < cat.left || (!past.whole && Date.now() - past.at > 20_000)) await (digging ??= dig(cat.left).finally(() => { digging = null; }));
   const p = past!, old = atHome(), all1 = cat.all1 && p.whole && p.upTo >= cat.left;
   return {
-    ...cat, all1, left: all1 ? 0 : cat.left,
+    ...cat, all1, left: all1 ? 0 : cat.left, asleep: (t) => (all1 ? NONE : cat.asleep(t)),
     token: (t) => { const x = cat.token(t), y = p.tokens.get(t); return x && y && y.born < x.born ? { ...x, born: y.born } : x ?? y; },
     // (one that is in both is told as the lists know it: what was read of it is kept under that very object)
-    poolsOf: (t) => { const here = cat.poolsOf(t), more = p.pools.get(t); if (!more) return here; const has = new Set(here.map(poolName)); return [...here, ...more.filter((x) => !has.has(poolName(x)))].sort((x, y) => (x.born ?? 0) - (y.born ?? 0)); },
+    poolsOf: (t) => { const here = cat.poolsOf(t), more = p.pools.get(t); return !more ? here : [...here, ...besides(more, here)].sort((x, y) => (x.born ?? 0) - (y.born ?? 0)); },
     all: function* () { for (const t of cat.all()) { if (old.token(t.address) === t) break; yield t; } for (const t of p.tokens.values()) if (!cat.token(t.address)) yield t; yield* old.all(); },
   };
 }
@@ -281,7 +316,7 @@ async function grow(): Promise<Catalogue> {
   newest.catch(() => {});
   // (the last two are needed whatever the count says)
   const room = { left: NEW_AT_ONCE }, turn = Math.floor((head - 60 - since) / TURN), soon = Promise.all([full - 1, full - 2].filter((k) => k >= 0).map((k) => finished(k, room)));
-  const got = await countOf(turn), last = got?.c, lo = last ? Math.min(last.from, full) : Math.max(0, full - BACK);
+  const got = await countOf(turn), last = got?.c, lo = last ? Math.min(last.from, full) : 0;
   await soon;
   const parts = (await mapLimited(Array.from({ length: full - lo }, (_, i) => full - 1 - i), 4, (k) => finished(k, room))).reverse(), all1 = parts.every((s) => !!s);
   if (got?.of !== turn && all1 && !counting && Date.now() > recount) {
@@ -291,7 +326,7 @@ async function grow(): Promise<Catalogue> {
   }
   const whole = all1 && (!!last || !counting), key = `${lo}:${parts.map((s) => (s ? 1 : 0)).join("")}:${got ? got.of : ""}`;
   if (base?.key !== key) {
-    const tokens = new Map<string, TokenRow>(), pools = new Map<string, PoolRow[]>(), living = [...old.living, ...(last?.more ?? []).map((i) => old.four[i]), ...(last?.idle ?? []).map((i) => old.idle[i])], older: PoolRow[] = [], held: PoolRow[] = [], uncounted: PoolRow[] = [];
+    const tokens = new Map<string, TokenRow>(), pools = new Map<string, PoolRow[]>(), living = [...old.living, ...(last?.more ?? []).map((i) => old.four[i]), ...(last?.idle ?? []).map((i) => old.idle[i])], older: PoolRow[] = [], held: PoolRow[] = [], uncounted: PoolRow[] = [], news: PoolRow[] = [];
     // (what one count took along the next one takes along, too: the same pool stays the same object, and what was read of it stays known)
     const had = new Map<string, PoolRow>(last?.keep.pools.length ? [...(base?.pools.values() ?? [])].flat().map((p) => [poolName(p), p] as const) : []);
     for (const t of last?.keep.tokens ?? []) tokens.set(t.address, t);
@@ -300,17 +335,24 @@ async function grow(): Promise<Catalogue> {
       const k = lo + i, on = s && last && k >= last.from && k < last.n ? new Set(last.on[k - last.from]) : null;
       // (a token is as old as its first pool, whatever is opened for it later)
       for (const t of s?.tokens ?? []) if (!tokens.has(t.address)) tokens.set(t.address, t);
+      if (s && !on) news.push(...s.pools);
       s?.pools.forEach((p, i) => { file(pools, p); if (p.kind !== "v4") (on?.has(i) ? held : older).push(p); else if (old.managers.has(p.maker) && (!on || on.has(i))) (on ? living : uncounted).push(p); });
     });
-    base = { key, tokens, pools, living: [...living, ...uncounted.slice(-UNCOUNTED), ...held, ...older.slice(-OLDER)] };
+    base = { key, tokens, pools, news, living: [...living, ...uncounted.slice(-UNCOUNTED), ...held, ...older.slice(-OLDER)] };
   }
   const b = base, late = await newest, young = new Map(late.tokens.map((t) => [t.address, t])), fresher = new Map<string, PoolRow[]>();
   for (const p of late.pools) file(fresher, p);
-  const newer = late.pools.filter((p) => (p.kind === "v4" ? old.managers.has(p.maker) : true)).slice(-4_000);
-  const living = [...b.living, ...newer.filter((p) => p.kind === "v4"), ...newer.filter((p) => p.kind !== "v4").slice(-OLDER)], poolsOf = (t: string): readonly PoolRow[] => { const l = b.pools.get(t), m = fresher.get(t); return l || m ? [...old.poolsOf(t), ...(l ?? []), ...(m ?? [])] : old.poolsOf(t); };
-  let on: Set<PoolRow> | null = null;
+  // Somebody has opened another pool for a token that slept when the pools were counted: by that one alone it would cost whatever he likes. So its older
+  // ones are fetched, too, a stretch or two that this server keeps from then on. Until they are here the lists do without that token.
+  const where: (t: string) => readonly number[] = last && lo ? placesOf(last) : () => NONE, woken = lo ? [...new Set([...b.news, ...late.pools].flatMap((p) => [p.a, p.b]))].filter((t) => where(t).length) : [];
+  const lacks = [...new Set(woken.flatMap((t) => where(t)))].filter((k) => !memory.has(stretchName(k)));
+  if (lacks.length) { const more = { left: NEW_AT_ONCE }, fetching = mapLimited(lacks, 8, (k) => finished(k, more)); behind(fetching); await within(fetching, 1_500).catch(() => {}); }
+  // (some can be known all the same, for a count took them along: each is told once, as the lists know it)
+  const back = new Map(woken.flatMap((t) => { const its = olderOf(t, where(t)); return its ? [[t, { ...its, pools: besides(its.pools, b.pools.get(t) ?? []) }] as const] : []; })), out = new Set(woken.filter((t) => !back.has(t))), first = (t: TokenRow): TokenRow => back.get(t.address)?.token ?? t;
+  const newer = [...new Set([...back.values()].flatMap((x) => x.pools)), ...late.pools].filter((p) => (p.kind === "v4" ? old.managers.has(p.maker) : true) && !out.has(p.a) && !out.has(p.b)).slice(-4_000);
+  const living = [...(out.size ? b.living.filter((p) => !out.has(p.a) && !out.has(p.b)) : b.living), ...newer.filter((p) => p.kind === "v4"), ...newer.filter((p) => p.kind !== "v4").slice(-OLDER)], poolsOf = (t: string): readonly PoolRow[] => { const l = b.pools.get(t), m = fresher.get(t); return l || m ? [...old.poolsOf(t), ...(back.get(t)?.pools ?? []), ...(l ?? []), ...(m ?? [])] : old.poolsOf(t); };
   return {
-    head, whole, all1, left: lo, awake: (t) => { const s = (on ??= new Set(living)); return poolsOf(t).some((p) => s.has(p)); }, rank: old.rank, living, poolsOf,
-    token: (t) => old.token(t) ?? b.tokens.get(t) ?? young.get(t), all: function* () { for (const t of young.values()) if (!b.tokens.has(t.address)) yield t; yield* b.tokens.values(); yield* old.all(); },
+    head, whole, all1, left: lo, asleep: (t) => (back.has(t) ? NONE : where(t)), rank: old.rank, living, poolsOf,
+    token: (t) => old.token(t) ?? back.get(t)?.token ?? b.tokens.get(t) ?? young.get(t), all: function* () { for (const t of young.values()) if (!b.tokens.has(t.address)) yield first(t); for (const t of b.tokens.values()) yield first(t); yield* old.all(); },
   };
 }

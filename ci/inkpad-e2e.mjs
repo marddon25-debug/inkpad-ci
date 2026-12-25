@@ -341,9 +341,15 @@ async function main() {
 
   // Every address of this site's own server that a page asked for and did not get: a build that serves INK alone answers
   // only the ones INK's pages use (next.config.js), so one of these is a feature that was cut off by mistake.
-  const missed = new Set();
-  // (an answer in words, "not found" or "no token at this address", is an answer: missing is what nothing serves, a web page then)
-  const watchApi = (c) => c.on("response", (r) => { const u = new URL(r.url()); if (/\/api\//.test(u.pathname) && u.host === new URL(BASE).host && r.status() === 404 && !/json/.test(r.headers()["content-type"] || "")) missed.add(u.pathname); });
+  const missed = new Set(), noPicture = new Set(), said = [];
+  // (what nothing serves answers {"error":"not found"} here, word for word, or a web page. Other words are a route's own answer: no token at this address, no such picture)
+  const watchApi = (c) => c.on("response", (r) => {
+    const u = new URL(r.url()), kind = r.headers()["content-type"] || "text/html";
+    if (!/\/api\//.test(u.pathname) || u.host !== new URL(BASE).host || r.status() !== 404 || /\/api\/token\/0x[0-9a-f]{40}$/i.test(u.pathname)) return;
+    if (/html/.test(kind)) missed.add(u.pathname);
+    else if (/json/.test(kind)) said.push(r.text().then((x) => { if (/^\s*\{\s*"error":\s*"not found"\s*\}\s*$/.test(x)) missed.add(u.pathname); }, () => {}));
+    else if (u.pathname.endsWith("/api/logo")) noPicture.add(u.searchParams.get("u") ?? "-");
+  });
   watchApi(ctx);
 
   // Each section records its own failure and the run goes on, so one run lists every failing check.
@@ -1737,8 +1743,16 @@ async function main() {
     // page had a figure for it: it is shown, and goes out on the next press)
     const through = async (side, done, what, wait) => {
       const word = side === "buy" ? "Buy" : "Sell", first = page.getByText(new RegExp(`(?:moves the price a lot, so nothing was sent yet\\. Check what you get, then press ${word} again|would lose a lot, so nothing was sent yet\\. Look at what you get, then press ${word} anyway)`));
-      await waitFor(async () => (await done()) || (await first.count()) > 0, 120_000, wait);
-      if (await done()) return;
+      const away = page.getByText("Ink could not be reached just now. Nothing was sent. Try again.");
+      for (let again = 0; ; again++) {
+        await waitFor(async () => (await done()) || (await first.count()) > 0 || (again < 2 && (await away.count()) > 0), 120_000, wait);
+        if (await done()) return;
+        if (await first.count()) break;
+        log(`NOTE All of Ink: ${what}: the test's Ink did not answer at the press; the page said so and sent nothing (${await asksOf(page)} asked), and is pressed again`);
+        await page.locator(side === "buy" ? "button.btn-lg.btn-primary" : "button.btn-lg.btn-danger").last().click();
+        clickedAt = Date.now();
+        await page.waitForTimeout(1_000);
+      }
       check((await asksOf(page)) === 0, `All of Ink: ${what} that moves the price a lot, pressed before its figure was there, is shown and not sent`);
       await page.waitForTimeout(900);
       await page.locator(side === "buy" ? "button.btn-lg.btn-primary" : "button.btn-lg.btn-danger").last().click();
@@ -3687,6 +3701,16 @@ async function main() {
   }
 
   check(LOOKS.n > 20 && LOOKS.wrong.length === 0, `Words: ETH is called ETH on every page that was looked at (${LOOKS.n} looks; ${[...new Set(LOOKS.wrong)].slice(0, 6).join(" | ") || "nothing else said"})`);
+  await section("the watch for addresses that are not there", async () => {
+    const c = await browser.newContext(), p = await c.newPage(), none = "/launchpad/api/nothing-here"; watchApi(c);
+    try {
+      await p.goto(`${BASE}/api/health`); await p.evaluate((a) => fetch(a).then((r) => r.text()), none);
+      await waitFor(async () => missed.has(none) || null, 10_000, "the address that is not there was noticed").catch(() => null);
+      check(missed.delete(none), "Server: the watch for missing addresses notices one that nothing serves");
+    } finally { await c.close(); }
+  });
+  await Promise.race([Promise.all(said), new Promise((r) => setTimeout(r, 10_000))]);
+  if (noPicture.size) console.log(`NOTE Server: ${noPicture.size} picture(s) were not to be had where they are kept: ${[...noPicture].slice(0, 4).join(", ")}`);
   check(missed.size === 0, `Server: every address of the site's own server that a page asked for is there (${missed.size ? `missing: ${[...missed].join(", ")}` : "none missing"})`);
   await browser.close();
   log(failures ? `E2E FAILED: ${failures} check(s)` : "E2E PASS");
