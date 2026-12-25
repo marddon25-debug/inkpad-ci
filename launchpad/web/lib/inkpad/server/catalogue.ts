@@ -20,6 +20,7 @@ export interface Catalogue {
   token(address: string): TokenRow | undefined; poolsOf(address: string): readonly PoolRow[]; /** pools that something stands in */ living: readonly PoolRow[];
   all(): Iterable<TokenRow>; /** dollars behind a token when the list was made: only to order a search */ rank(address: string): number;
   /** false = something that was opened since the site was built did not read: there is more than this */ whole: boolean;
+  /** everything that was opened up to `head` is in it (`whole` waits for the pools to be counted, too) */ all1: boolean;
 }
 /** What travels with the site: also its v4 pools in one row, the empty ones too, and the pool managers they were opened at. */
 interface Home extends Catalogue { four: readonly PoolRow[]; managers: ReadonlySet<string> }
@@ -50,7 +51,7 @@ export function atHome(): Home {
     if (kind[i] & 128) living.push(p);
     if (k === "v4") four.push(p);
   }
-  return (home = { head: top.head, token: (t) => tokens.get(t), poolsOf: (t) => pools.get(t) ?? [], living, all: () => tokens.values(), rank: (t) => rank.get(t) ?? 0, whole: false, four, managers: new Set(four.map((p) => p.maker)) });
+  return (home = { head: top.head, token: (t) => tokens.get(t), poolsOf: (t) => pools.get(t) ?? [], living, all: () => tokens.values(), rank: (t) => rank.get(t) ?? 0, whole: false, all1: false, four, managers: new Set(four.map((p) => p.maker)) });
 }
 
 // ------------------------------------------------------------------------------------------------------ what came later
@@ -167,6 +168,9 @@ export function catalogue(maxAgeMs = 60_000): Promise<Catalogue> {
   // (what this server knew hours ago, before it slept, is waited for as if it knew nothing)
   return Date.now() < silent ? Promise.resolve(stands()) : Promise.race([reading, new Promise<null>((r) => setTimeout(() => r(null), later && Date.now() - later.at < 3_600_000 ? 1_500 : 6_000))]).then((c) => c ?? given(), given);
 }
+/** The look that is going on, waited for so long; null when it has not come to its end by then. When none is: the last one, unless it is over a
+ *  minute old (then those after it have failed). */
+export const lookedAt = async (ms: number): Promise<Catalogue | null> => (reading ? within(reading, ms).catch(() => null) : later && Date.now() - later.at < 60_000 ? later.now : null);
 /** At most so many stretches are read for the first time in one go, the newest first: the next look finds them kept. */
 const NEW_AT_ONCE = 6;
 /** Pools of the older kinds are asked about one by one. A few come in a week; a flood of made-up ones must not stop the list. */
@@ -215,7 +219,7 @@ async function grow(): Promise<Catalogue> {
   for (const p of late.pools) file(fresher, p);
   const newer = late.pools.filter((p) => (p.kind === "v4" ? old.managers.has(p.maker) : true)).slice(-4_000);
   return {
-    head, whole, rank: old.rank, living: [...b.living, ...newer.filter((p) => p.kind === "v4"), ...newer.filter((p) => p.kind !== "v4").slice(-OLDER)],
+    head, whole, all1, rank: old.rank, living: [...b.living, ...newer.filter((p) => p.kind === "v4"), ...newer.filter((p) => p.kind !== "v4").slice(-OLDER)],
     token: (t) => old.token(t) ?? b.tokens.get(t) ?? young.get(t), all: function* () { for (const t of young.values()) if (!b.tokens.has(t.address)) yield t; yield* b.tokens.values(); yield* old.all(); },
     poolsOf: (t) => { const l = b.pools.get(t), m = fresher.get(t); return l || m ? [...old.poolsOf(t), ...(l ?? []), ...(m ?? [])] : old.poolsOf(t); },
   };

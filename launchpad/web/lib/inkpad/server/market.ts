@@ -19,7 +19,7 @@ import { within } from "../../within";
 import { behind } from "../../server/behind";
 import { mapLimited } from "../../server/cache";
 import { rateLimit } from "../../server/comments";
-import { catalogue, namesOf, poolName, type Catalogue } from "./catalogue";
+import { catalogue, lookedAt, namesOf, poolName, type Catalogue } from "./catalogue";
 import { keepFor } from "./keep";
 import { headNow, manyAt, olderAt, rootsAt, standAt } from "./poolState";
 import { canBeReplaced } from "./program";
@@ -567,8 +567,12 @@ const WRITES = { v4: "v4", v3: "v3", slip: "v3", v2: "v2", solid: "v2" } as cons
 /** All a token's page needs to begin with. null = there is no such token. */
 export async function inkTokenMarket(address: string): Promise<TokenMarket | null> {
   behind(theBoard()); // (asked for at once, beside the token itself)
-  const a = address.toLowerCase(), t = await tokenAt(a), cat = await catalogue();
+  const a = address.toLowerCase(), t = await tokenAt(a); let cat = await catalogue();
   if (!t) return null;
+  // (In no pool known here: launched a moment ago, or this server has just started and Ink's logs take their time. That it has none is said only
+  // when everything was read: the page would say that it cannot be traded anywhere, and the CDN hand that to everybody for a minute. A page waits
+  // fifteen seconds for its answer, and asks again five seconds after a no)
+  if (!cat.token(a)) { const now = await lookedAt(4_000); if (!now || (!now.token(a) && !now.all1)) throw new Error("its pools are not read yet"); cat = now; }
   const asked = Math.floor(Date.now() / 1000), { worth, state, pools, dec, board: by } = await priced(cat, [t], 60), own = pools.get(a) ?? [], at = (p: PoolRow) => state.get(p), eth = worth.get(WETH)?.usd ?? null;
   const w = worth.get(a), d = dexOf(a), late = isLate(Date.now(), by.of.read);
   // (yesterday's price, as long as it is about yesterday's; of one launched today its first trade, which may have been heard of only now)

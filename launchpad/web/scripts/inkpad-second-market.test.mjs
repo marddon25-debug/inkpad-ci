@@ -198,6 +198,22 @@ test("bitcoin and a stock that others are paid with, among a thousand tokens wit
   const next = await look(await server({ kept: true }), 3); assert.deepEqual(inOrder(next.rows, "volume").slice(0, 2).map((r) => [r.symbol, r.volume]), [["kBTC", 4_000_040], ["wSPYx", 900_040]]);
 });
 
+test("a token launched today, asked of a server that has just started and is slow to read the day's pools, and one launched a moment ago: it is never said to have no pool", async () => {
+  ink(); const old = token(addr(0xf101), "OLD"), day = token(addr(0xf102), "TODAY"), none = token(addr(0xf104), "NOPOOL"); pool({ token: old }); said(old); busy(5).forEach((t) => said(t));
+  pool({ token: day, opened: headNow() - 3_000, usd: up(0.004), depth: 40_000 }); said(day, { price: 0.004 });
+  I.logs = "silent"; const lost = await server();
+  await assert.rejects(lost.inkTokenMarket(day), /not read yet/, "nobody knows its pools: that is said, and the page asks again within seconds");
+  const known = await timed(() => lost.inkTokenMarket(old)); assert.ok(known.r.ways.length > 0 && known.ms < 8_000, `one that came with the site does not wait for that (${known.ms} ms)`);
+  I.logs = "ok"; I.slow = (q) => (q.method === "eth_getLogs" ? 7_500 : 120); const s = await server(), first = await s.inkTokenMarket(day);
+  assert.ok(first.ways.length > 0 && first.markets.length > 0, "the first look took longer than others wait for it: this page waits a little more");
+  I.slow = 0; await settled(); await s.catalogue(1); await skip(12_000);
+  const now = token(addr(0xf103), "JUSTNOW"); pool({ token: now, opened: headNow() - 4, usd: up(0.004), depth: 40_000 }); I.slow = (q) => (q.method === "eth_getLogs" ? 3_000 : 120);
+  assert.ok((await s.inkTokenMarket(now)).ways.length > 0, "launched four seconds ago");
+  I.slow = 0; await settled(); const bare = await s.inkTokenMarket(none); assert.equal(bare.row.symbol, "NOPOOL"); assert.deepEqual([bare.ways, bare.markets], [[], []], "one that nobody ever opened a pool for is known as that");
+  await settled(); await skip(3_000_000); const away = token(addr(0xf105), "MEANWHILE"); pool({ token: away, opened: headNow() - 600, usd: up(0.004), depth: 40_000 }); I.slow = (q) => { if (q.method === "eth_getLogs") throw new Error("refused"); return 120; };
+  for (let i = 0; i < 4; i++) { await assert.rejects(s.inkTokenMarket(away), /not read yet/, `launched while nobody asked, and no node hands out its logs (question ${i + 1})`); await skip(3_000); }
+});
+
 test("a market cap that its pools could never pay is not shown, the price is", async () => {
   ink(); busy(5).forEach((t) => said(t)); const vast = token(addr(0xc1), "WRAPPED", { supply: 1e8 }), large = token(addr(0xc2), "LARGE", { supply: 1e7 });
   for (const t of [vast, large]) { pool({ token: t, usd: (b) => 1 + b / 1e10, depth: 3_000 }); said(t, { price: 1, volume: 500, liquidity: { usd: 6_000 } }); }
