@@ -19,7 +19,7 @@ import { within } from "../../within";
 import { behind } from "../../server/behind";
 import { mapLimited } from "../../server/cache";
 import { rateLimit } from "../../server/comments";
-import { catalogue, lookedAt, namesOf, poolName, type Catalogue } from "./catalogue";
+import { catalogue, lookedAt, sleeper, withSleepers, namesOf, poolName, type Catalogue } from "./catalogue";
 import { keepFor } from "./keep";
 import { headNow, manyAt, olderAt, rootsAt, standAt } from "./poolState";
 import { canBeReplaced } from "./program";
@@ -565,11 +565,11 @@ async function priced(cat: Catalogue, tokens: readonly TokenRow[], perToken: num
 
 /** What is typed into the search, over every token there is. */
 export async function inkSearch(q: string): Promise<MarketRow[]> {
-  const text = q.trim(), byAddress = /^0x[0-9a-fA-F]{40}$/.test(text), [cat] = await Promise.all([catalogue(), byAddress ? null : Promise.race([theBoard(true).catch(unread), pause(2_500)]), recallProofs()]);
+  const text = q.trim(), byAddress = /^0x[0-9a-fA-F]{40}$/.test(text); let [cat] = await Promise.all([byAddress ? catalogue() : catalogue().then((c) => Promise.race([sleeping(c), pause(2_500).then(() => c)])), byAddress ? null : Promise.race([theBoard(true).catch(unread), pause(2_500)]), recallProofs()]);
   // (what a trap shows as its money counts for nothing: a copy of a known token does not come before that token)
   const real = (t: TokenRow, depth: number) => (lostIn(t.address) !== undefined ? 0 : depth);
   let found = byAddress ? [] : searchTokens(cat.all(), text, (t) => real(t, board ? board.worth.get(t.address)?.depth ?? 0 : cat.rank(t.address)), 24).filter((t) => !leftOut(t));
-  if (byAddress) { const t = await tokenAt(text.toLowerCase()); found = t ? [t] : []; }
+  if (byAddress) { const t = await tokenAt(text.toLowerCase()); found = t ? [t] : []; if (t && !cat.awake(t.address)) cat = await sleeping(cat); }
   if (!found.length) return [];
   const listed = new Map((list && Date.now() - list.at < 60_000 ? list.rows : []).map((r) => [r.address, r])), rest = found.filter((t) => !listed.has(t.address));
   const x = rest.length ? await priced(cat, rest, 12).catch(() => null) : null;
@@ -584,10 +584,16 @@ function rowOf(t: TokenRow, w: Worth | undefined, here?: ReadonlyMap<string, num
   const depth = liquidityOf(t.address, w, here) ?? (w && Number.isFinite(w.depth) ? w.depth * 2 : null);
   return { address: t.address, ...plain(t), price, change: d?.change ?? null, volume: volumeOf(t.address), cap: w ? capOf(price, supply, w, depth) : null, depth, born: t.born > 0 ? timeOfBlock(t.born) : null, image: d?.image ?? null, line: "", ...against(t.address) };
 }
-/** A token by its address: also one whose first pool was opened a few seconds ago, and one that no pool was ever opened for. */
+/** With everything that no list reads any more. That takes a second or two on a server that has just started, and nobody waits longer than five. */
+const sleeping = (cat: Catalogue): Promise<Catalogue> => within(withSleepers(cat), 5_000).catch(() => cat);
+/** A token by its address: also one whose first pool was opened a few seconds ago, one that nobody trades any more, and one that no pool was ever opened for. */
 async function tokenAt(a: string): Promise<TokenRow | null> {
   if (isEth(a)) return null;
-  return (await catalogue()).token(a) ?? (await catalogue(8_000)).token(a) ?? (await namesOf([{ address: getAddress(a).toLowerCase(), born: 0 }]))[0] ?? null;
+  // (one that slept when the pools were counted, once this server has looked for such a one)
+  const known = (await catalogue()).token(a) ?? sleeper(a);
+  if (known) return known;
+  const now = await catalogue(8_000);
+  return now.token(a) ?? (await sleeping(now)).token(a) ?? (await namesOf([{ address: getAddress(a).toLowerCase(), born: 0 }]))[0] ?? null;
 }
 
 /** The exchange a pool belongs to, by its name. */
@@ -603,7 +609,12 @@ export async function inkTokenMarket(address: string): Promise<TokenMarket | nul
   // (In no pool known here: launched a moment ago, or this server has just started and Ink's logs take their time. That it has none is said only
   // when everything was read: the page would say that it cannot be traded anywhere, and the CDN hand that to everybody for a minute. A page waits
   // fifteen seconds for its answer, and asks again five seconds after a no)
-  if (!cat.token(a)) { const now = await lookedAt(4_000); if (!now || (!now.token(a) && !now.all1)) throw new Error("its pools are not read yet"); cat = now; }
+  if (!cat.awake(a)) cat = await sleeping(cat); // (one without a pool that the lists read may have others)
+  if (!cat.token(a)) {
+    const now = await lookedAt(4_000);
+    if (now) cat = now.token(a) ? now : await sleeping(now);
+    if (!now || (!cat.token(a) && (!cat.all1 || cat.left))) throw new Error("its pools are not read yet");
+  }
   const asked = Math.floor(Date.now() / 1000), { worth, here, state, pools, dec, board: by } = await priced(cat, [t], 60), own = pools.get(a) ?? [], at = (p: PoolRow) => state.get(p), eth = worth.get(WETH)?.usd ?? null;
   const w = worth.get(a), d = dexOf(a), late = isLate(Date.now(), by.of.read);
   // (yesterday's price, as long as it is about yesterday's; of one launched today its first trade, which may have been heard of only now)

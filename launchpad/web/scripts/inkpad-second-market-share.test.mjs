@@ -372,3 +372,50 @@ test("a copy of a known token that is a trap, with more money shown behind it: t
   await listOnce(s, (l) => row(l, copy)?.back !== undefined); const found = await s.inkSearch("krak"); assert.deepEqual(found.slice(0, 2).map((r) => r.address), [real, copy]); near(found[1].back, 0.001, 0.02);
   assert.equal((await s.inkTokenMarket(real)).twin, null); const page = await s.inkTokenMarket(copy); assert.equal(page.twin.address, real); near(page.row.back, 0.001, 0.02);
 });
+
+// ── What was opened since the site was built, in stretches of ten hours ─────────────────────────────────────────────────
+/** Every kept stretch that is taken out of the store from here on, by its key. */
+const taken = () => { const got = []; globalThis.__kept = new (class extends Map { get(k) { if (k.includes("ink-pools")) got.push(k); return super.get(k); } })(globalThis.__kept); return got; };
+/** A server that is asked for the list until it has read everything and counted its pools. */
+const countedOnce = async (rounds = 7) => { const s = await server(); await s.inkMarket(); for (let i = 0; i < rounds; i++) { await settled(); await skip(61_000); await s.inkMarket(); } await settled(); return s; };
+/** Launches that nobody trades any more: one in each of the first stretches. */
+const sleepers = (n, from, o = () => ({})) => Array.from({ length: n }, (_, i) => { const t = token(addr(from + i), `ASLEEP${i}`); return [t, pool({ token: t, opened: I.snapshot + 36_000 * i + 2_000, hooks: addr(0xbeef), usd: 0.0001, depth: 3_000, ...o(i) })]; });
+
+test("a server that has just started, days after the site was built, reads the last stretches of it only: every token that is traded is on its list with its age and all its pools, and what has slept for days is found by name and by address, with its pool and a way to buy it", async () => {
+  ink({ snapshot: headNow() - 74 * 3_600 }); busy(8).forEach((t) => said(t)); const snap = I.snapshot, asleep = sleepers(5, 0xf110);
+  const old = token(addr(0xf101), "OLDTIMER"), main = pool({ token: old, opened: snap + 2_000, usd: up(0.002), depth: 40_000 }), side = pool({ token: old, opened: snap + 30 * 3_600, hooks: addr(0xbeef), fee: 10_000, usd: 0.002, depth: 900 });
+  const again = token(addr(0xf102), "AGAIN"); pool({ token: again, opened: snap + 3_000, hooks: addr(0xbeef), usd: 0.003, depth: 3_000 }); pool({ token: again, opened: snap + 55 * 3_600, usd: up(0.003), depth: 30_000 }); const none = token(addr(0xf103), "NOPOOL");
+  await countedOnce(); const got = taken(), two = await server({ kept: true }), l = await two.inkMarket(), read = got.length;
+  assert.ok(row(l, old) && row(l, again), "the list lacks a token"); assert.equal(row(l, old).born, BORN + snap + 2_000); assert.equal(row(l, again).born, BORN + snap + 3_000, "a token is as old as its first pool");
+  const m = await two.inkTokenMarket(old); assert.deepEqual(m.markets.map((x) => x.pool), [main.id, side.id]); await settled(); assert.equal(got.length, read, "a token that is traded needs no older stretch");
+  assert.ok(read <= 3, `${read} of 7 stretches were read for the first list`);
+  assert.deepEqual((await two.inkSearch("asleep0")).map((r) => r.address), [asleep[0][0]]);
+  for (const [i, s] of [[0, two], [3, two], [1, await server({ kept: true })]]) { const [t, its] = asleep[i], x = await s.inkTokenMarket(t); assert.equal(x.markets[0]?.pool, its.id, "its page lacks its pool"); assert.equal(x.ways.length, 1); assert.equal(x.row.born, BORN + its.opened); assert.equal(x.row.symbol, `ASLEEP${i}`); }
+  assert.deepEqual((await (await server({ kept: true })).inkSearch(asleep[2][0])).map((r) => r.symbol), ["ASLEEP2"]);
+  const bare = await two.inkTokenMarket(none); assert.deepEqual([bare.markets.length, bare.ways.length], [0, 0]); await settled();
+});
+
+test("a launch that slept for days and is traded again is on the list the same day, though the server that counts then has only read the last stretches", async () => {
+  ink({ snapshot: headNow() - 74 * 3_600 }); busy(8).forEach((t) => said(t)); const start = headNow(), wakes = (b) => b > start + 2 * 3_600, [[t]] = sleepers(1, 0xf120, () => ({ usd: (b) => (wakes(b) ? up(0.0002)(b) : 0.0001) }));
+  await countedOnce(); const got = taken(), two = await server({ kept: true }); assert.ok(!row(await two.inkMarket(), t)); assert.ok(got.length <= 3, `${got.length} stretches`);
+  await skip(9 * 3_600_000); said(t, { price: 0.0002, volume: 9_000 }); 
+  await until(async () => { await settled(); await skip(60_000); return row(await two.inkMarket(), t) ?? null; }, "it has not come back onto the list", 1_500_000); await settled();
+  // (and so on the next server, which has it from that count)
+  const three = await server({ kept: true }); assert.ok(row(await three.inkMarket(), t), "a server after that one lacks it"); await settled();
+});
+
+test("a month without a new version: what is traded stays on the list however long ago it was launched", async () => {
+  ink({ snapshot: headNow() - 585 * 3_600 }); busy(8).forEach((t) => said(t)); const snap = I.snapshot, old = token(addr(0xf131), "MONTH"), main = pool({ token: old, opened: snap + 2_000, usd: up(0.002), depth: 40_000 }), [[asleep, its]] = sleepers(1, 0xf132);
+  const s = await countedOnce(16); assert.ok(row(await listOnce(s, (l) => row(l, old)), old)); await skip(27 * 3_600_000);
+  const two = await server({ kept: true }); assert.ok(row(await listOnce(two, (l) => row(l, old)), old)); await skip(7 * 3_600_000); await two.inkMarket(); await settled(); await skip(61_000); await two.inkMarket(); await settled();
+  const got = taken(), three = await server({ kept: true }); assert.ok(row(await three.inkMarket(), old), "it has fallen out"); assert.ok(got.length <= 4, `${got.length} stretches were read`); assert.equal((await three.inkTokenMarket(old)).markets[0].pool, main.id);
+  assert.equal((await three.inkTokenMarket(asleep)).markets[0].pool, its.id); await settled();
+  await skip(5 * 86_400_000); const four = await server({ kept: true }); assert.ok(row(await four.inkMarket(), old), "after five days without a visitor it has fallen out"); await settled();
+});
+
+test("one of the older stretches does not read: a token that slept in it is not said to have no pool, its page asks again", async () => {
+  ink({ snapshot: headNow() - 74 * 3_600 }); busy(8).forEach((t) => said(t)); const [[t, its]] = sleepers(5, 0xf140); await countedOnce();
+  for (const k of [...globalThis.__kept.keys()]) if (k.includes("ink-pools") && k.includes(":s:0\"")) globalThis.__kept.delete(k);
+  const two = await server({ kept: true }), l = await two.inkMarket(); assert.ok(l.rows.length >= 8); I.logs = "silent";
+  await assert.rejects(two.inkTokenMarket(t), /not read yet/); I.logs = "ok"; await skip(30_000); assert.equal((await two.inkTokenMarket(t)).markets[0].pool, its.id); await settled();
+});
