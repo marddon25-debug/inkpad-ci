@@ -211,12 +211,13 @@ async function standOf(most: number, quick = false): Promise<Stand | null> {
   // (with a reading these are a handful, and the list does not wait for a node that knows yesterday; without one they are all there is)
   const few = <T,>(read: Promise<T[]>): Promise<T[]> => (from ? read.catch(() => []) : read);
   const [own, price, dayRoots, dayOld] = await Promise.all([statesOf(rest), statesOf(quick ? [] : [...older.keys()], true), few(rootsAt(v4, dayAgo)), few(olderAt(old, dayAgo, true))]);
-  // (Where the price of an older one has moved since the reading somebody was there, and may have taken the money out: with what it held then it
-  // would show billions. Those are asked for both. Whoever waits for a first list waits only for those that cost four times or a quarter of
-  // what they did: one or two)
+  // (Where the price of an older one has moved by more than a tenth since the reading somebody was there, and may have taken the money out: with
+  // what it held then it could show billions. Those are asked for both, a few dozen of 6,000. Whoever waits for a first list waits only for those
+  // that cost four times or a quarter of what they did: one or two)
+  const far = most > HALF_HOUR ? 2 : 1.05; // (a price goes by the square of these)
   const stirred = [...older].filter(([p, i]) => {
     const n = price.get(p), { then } = rowAt(from!.rows, i);
-    return !!n && "root" in n && "root" in then && (most > HALF_HOUR ? !(n.root < then.root * 2 && n.root > then.root / 2) : movedSince(then, rounded(n)));
+    return !!n && "root" in n && "root" in then && !(n.root < then.root * far && n.root > then.root / far);
   }).map(([p]) => p), fresh = stirred.length ? await statesOf(stirred).catch(() => new Map<PoolRow, State>()) : new Map<PoolRow, State>();
   const day = new Map<PoolRow, State | null>(), now = new Map<PoolRow, State>(), was = new Map<PoolRow, State>(), opened = new Set<PoolRow>(), traded = new Set<PoolRow>();
   v4.forEach((p, i) => day.set(p, dayRoots[i] > 0 ? { root: dayRoots[i], liquidity: 0 } : null));
