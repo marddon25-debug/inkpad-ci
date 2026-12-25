@@ -6,7 +6,7 @@
 //
 //   a buy that would lose half or more      is not sent, however often the button is pressed
 //   a trade that would lose 10% or more     goes out on a second press, with what it loses beside the button
-//   one that moves the price by 3% or more  the same, where that costs fifty dollars or more
+//   one that moves the price by 3% or more  the same, where that costs fifty dollars or more (0.03 ETH when nobody knows its price)
 //   a trade whose price nobody can check    the same
 //   a sale                                  is never refused: whoever holds a token must be able to leave, at any price
 //
@@ -14,12 +14,12 @@
 
 /** Hundredths of a percent. From here on a trade is asked for twice, and a buy is not made. */
 export const LOSS_ASK = 1_000, LOSS_STOP = 5_000;
-/** What the size of a trade costs is asked about earlier: from here on, where that is this many dollars or more. (On 2026-12-24 one press
- *  sold tokens worth $715 for $609, and nothing was said: the limit was 15% then.) Fees and taxes are the same for every amount and stand
- *  on the page: they are not asked about before a tenth is gone. */
-const SIZE_ASK = 300, SIZE_USD = 50;
+/** What the size of a trade costs is asked about earlier: from here on, where that is this many dollars or more, or this much ETH while
+ *  the page does not know what one costs. (On 2026-12-24 one press sold tokens worth $715 for $609, and nothing was said: the limit was
+ *  15% then.) Fees and taxes are the same for every amount and stand on the page: they are not asked about before a tenth is gone. */
+const SIZE_ASK = 300, SIZE_USD = 50, SIZE_ETH = 0.03;
 /** The same against the token's real market, whose price here can be a moment old: a little wider. */
-const PRICE_ASK = 2_000;
+const PRICE_ASK = 1_500;
 /** The same for a buy and the sale right after it (the test trade): it pays every fee twice. */
 const SALE_ASK = 2_000;
 /** A figure moves a little from one second to the next: what was agreed to covers this much more. */
@@ -54,12 +54,14 @@ export function weigh(t: Played, b: Beside = {}): Weighed {
   const over = (x: number) => Math.round((1 - (1 - x) * (1 - carry)) * 1e9) / 1e9, limit = buy ? LOSS_STOP / 10_000 : Infinity;
   const all: { x: number; ask: number; by: NonNullable<Weighed["by"]>; small: number; end?: number; big?: boolean }[] = [];
   /** the size alone costs real money: what is bought for, or what was sold before it lost anything, by the part that the price moves */
-  const big = size !== null && size >= SIZE_ASK / 10_000 && !!b.usd && b.usd > 0 && own! < 1 && ((buy ? given : got / (1 - own!)) / 1e18) * b.usd * size >= SIZE_USD;
+  const costs = size !== null && own! < 1 ? ((buy ? given : got / (1 - own!)) / 1e18) * size : 0, dollar = b.usd && b.usd > 0 && Number.isFinite(b.usd) ? b.usd : 0;
+  const big = size !== null && size >= SIZE_ASK / 10_000 && (dollar ? costs * dollar >= SIZE_USD : costs >= SIZE_ETH);
   // (a sale where the pool's own price is far above the real one loses nothing that the token was worth: the real price counts. Where
-  // the two are the same, it is the pool's own doing; and where the other one is only the page's, some seconds behind, the pool's own
-  // counts in any case: right after somebody's own large buy the page still had the price from before it)
+  // the two are the same, or the pool's own is the worse one, it is the pool's own doing; and where the other one is only the page's,
+  // some seconds behind, the pool's own counts in any case: right after somebody's own large buy the page still had the price from
+  // before it)
   const alike = own !== null && off !== null && Math.abs(off - own) <= 0.05, far = off !== null && (buy || !alike);
-  if (own !== null && (buy || off === null || alike || b.behind)) all.push({ x: over(own), ask: LOSS_ASK, by: big && over(own) < LOSS_ASK / 10_000 ? "size" : carry > Math.max(fees, size!) ? "carry" : fees >= size! || fees >= LOSS_STOP / 10_000 ? "fees" : "size", small: over(fees), big });
+  if (own !== null && (buy || off === null || alike || b.behind || off > own)) all.push({ x: over(own), ask: LOSS_ASK, by: big && over(own) < LOSS_ASK / 10_000 ? "size" : carry > Math.max(fees, size!) ? "carry" : fees >= size! || fees >= LOSS_STOP / 10_000 ? "fees" : "size", small: over(fees), big });
   if (far) all.push({ x: over(off!), ask: PRICE_ASK, by: "price", end: b.behind ? Infinity : limit, small: over(1 - Math.min(1, (1 - off!) / Math.max(1e-9, 1 - (size ?? 0)))) });
   const known = all.length > 0;
   if (buy && typeof b.back === "number") all.push({ x: Math.min(1, Math.max(0, 1 - b.back)), ask: SALE_ASK, by: "sale", small: 1 - b.back });
@@ -107,10 +109,14 @@ export function carriedUsd(q: Carried): number | null {
 /** The same as a part of what is paid, in hundredths of a percent. 0: it does not say. */
 export const carried = (q: Carried): number => { const gave = q.in.usd ?? 0, cost = carriedUsd(q); return gave > 0 && cost !== null ? Math.round(Math.min(1, Math.max(0, cost / gave)) * 10_000) : 0; };
 
-/** The older box (components/TradePanel.tsx), which a token gets that ETH does not lead to: it knows one figure, how far the trade ends
- *  below the price with every fee in it. */
-export const olderWord = (lostBps: number | null | undefined, buy: boolean): "" | "ask" | "stop" =>
-  (typeof lostBps !== "number" || !Number.isFinite(lostBps) ? "ask" : buy && lostBps >= LOSS_STOP ? "stop" : lostBps >= LOSS_ASK ? "ask" : "");
+/** The older box (components/TradePanel.tsx), which a token gets that ETH does not lead to: it knows how far the trade ends below the price
+ *  with every fee in it, what those fees are, and what the trade is worth in dollars (0: nobody knows, and then every size counts). */
+export function olderWord(lostBps: number | null | undefined, buy: boolean, o: { feesBps?: number; usd?: number } = {}): "" | "ask" | "stop" {
+  if (typeof lostBps !== "number" || !Number.isFinite(lostBps)) return "ask";
+  if (lostBps >= LOSS_ASK) return buy && lostBps >= LOSS_STOP ? "stop" : "ask";
+  const size = 1 - (1 - part(lostBps)) / Math.max(1e-9, 1 - part(o.feesBps)), usd = o.usd && o.usd > 0 && Number.isFinite(o.usd) ? o.usd : 0;
+  return Math.round(size * 1e9) / 1e9 >= SIZE_ASK / 10_000 && (!usd || usd * size >= SIZE_USD) ? "ask" : "";
+}
 
 /** Whether what somebody agreed to lose covers what it is now. undefined: nobody was asked. null: a loss that nobody could tell. */
 export const covers = (agreed: number | null | undefined, w: Pick<Weighed, "bps">): boolean =>

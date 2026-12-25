@@ -2705,10 +2705,12 @@ async function main() {
       await desk.getByRole("button", { name: "100%", exact: true }).first().click();
       const sold = await halfway(async () => {
         await desk.getByRole("button", { name: "Sell", exact: true }).first().click();
-        // (a sale that loses a lot is asked about too, and goes on the next press)
-        const sure = desk.getByRole("button", { name: /^Sell anyway/ });
+        // (no wallet is ticked, and another part is another question: it goes on the next press, which stands for what the sale loses as well)
+        const sure = desk.getByRole("button", { name: /^Sell (?:anyway|from all)/ }).first();
         await Promise.race([sure.waitFor({ timeout: 60_000 }), page.locator("[data-desk-sending]").waitFor({ state: "attached", timeout: 60_000 })]).catch(() => {});
-        if (await sure.isVisible().catch(() => false)) { log(`NOTE Bundler sell: ${(await sure.innerText()).trim()}`); await page.waitForTimeout(900); await sure.click(); }
+        const asked = await sure.isVisible().catch(() => false), word = asked ? (await sure.innerText()).trim() : "nothing", says = (await desk.locator("[data-desk-whole]").first().innerText({ timeout: 2_000 }).catch(() => "nothing")).replace(/\s+/g, " ").trim();
+        check(asked && new RegExp(`^All ${N} wallets sell 100% of what they hold, about \\$[\\d,.]+\\.$`).test(says) && (await Promise.all(again.map((a) => bal(token, a)))).every((h, k) => h === held[k]), `Bundler: another part of what all ${N} wallets hold is said first as well ("${says}", button "${word}")`);
+        if (asked) { await page.waitForTimeout(900); await sure.click(); }
       }, () => { const a = [...document.querySelectorAll("a[href]")].find((x) => x.offsetParent !== null && x.origin === location.origin && x.pathname === location.pathname && !x.search && !x.hash); if (!a) return "no link"; a.click(); return "done"; }, "a tap on the menu's own \"Bundler\"");
       await landed("sell"); await sold();
       const left = await Promise.all(ws.map((a) => bal(token, a)));

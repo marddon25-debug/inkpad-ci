@@ -21,13 +21,14 @@ test("the buy that lost 94%: the pool keeps 85%, and the rest of the money drive
 });
 
 test("ordinary trades go out on one press: the site's fee, the pad's 1%, a creator's tax, a price that moves a little", () => {
-  for (const [impact, fees] of [[0, 30], [12, 160], [80, 430], [300, 430], [500, 430], [200, 730], [900, 60]]) for (const side of ["buy", "sell"]) assert.equal(weigh(played(impact, fees, side)).verdict, "fine", `${impact} ${fees} ${side}`);
+  // (a tenth of an ETH either way: what the size of it costs is less than anybody asks about)
+  for (const [impact, fees] of [[0, 30], [12, 160], [80, 430], [300, 430], [500, 430], [200, 730], [900, 60]]) for (const side of ["buy", "sell"]) assert.equal(weigh(played(impact, fees, side, side === "buy" ? E / 10n : 100n * E, side === "buy" ? 100n * E : E / 10n)).verdict, "fine", `${impact} ${fees} ${side}`);
   assert.equal(weigh(played(100, 160), { back: 0.96 }).verdict, "fine"); assert.equal(weigh(played(100, 160), { back: null }).verdict, "fine", "(a way that nobody has tested: the trade box is not open for it anyway)");
   assert.deepEqual(by(weigh(played(100, null))), ["fine", "size", 100], "fees that nobody can tell from the rest are in the one figure there is");
 });
 
 test("from 10% on it is asked for twice, from a half on a buy is not sent; a sale is never refused", () => {
-  assert.equal(weigh(played(999, 0)).verdict, "fine"); assert.deepEqual(by(weigh(played(1_000, 0))), ["ask", "size", 1_000]); assert.deepEqual(by(weigh(played(4_999, 0))), ["ask", "size", 4_999]); assert.deepEqual(by(weigh(played(5_000, 0))), ["stop", "size", 5_000]);
+  assert.equal(weigh(played(999, 0, "buy", E / 10n)).verdict, "fine"); assert.deepEqual(by(weigh(played(1_000, 0, "buy", E / 10n))), ["ask", "size", 1_000]); assert.deepEqual(by(weigh(played(4_999, 0))), ["ask", "size", 4_999]); assert.deepEqual(by(weigh(played(5_000, 0))), ["stop", "size", 5_000]);
   // both together: 10% and 10% are 19%
   assert.deepEqual(by(weigh(played(1_000, 1_000))), ["ask", "fees", 1_900]); assert.deepEqual(by(weigh(played(3_500, 2_500))), ["stop", "size", 5_125]);
   for (const x of [5_000, 8_500, 10_000]) assert.equal(weigh(played(x, 0, "sell")).verdict, "ask", `a sale that loses ${x / 100}%`);
@@ -37,7 +38,9 @@ test("a size that costs fifty dollars or more is asked about from 3% on: the sal
   const eth = (n) => BigInt(Math.round(n * 1e6)) * 10n ** 12n, usd = 1_500;
   // 1 ETH = $1,500: 5% of it are $75, and 5% of 0.6 ETH are $45; 2.9% are too little of any amount
   assert.deepEqual(by(weigh(played(500, 0, "buy", eth(1)), { usd })), ["ask", "size", 500]); assert.equal(weigh(played(500, 0, "buy", eth(0.6)), { usd }).verdict, "fine"); assert.equal(weigh(played(500, 0, "buy", eth(0.67)), { usd }).verdict, "ask"); assert.equal(weigh(played(300, 0, "buy", eth(2)), { usd }).verdict, "ask"); assert.equal(weigh(played(290, 0, "buy", eth(90)), { usd }).verdict, "fine");
-  for (const none of [undefined, 0, NaN, -1]) assert.equal(weigh(played(900, 0, "buy", eth(50)), { usd: none }).verdict, "fine", "without a dollar price only the part counts");
+  // nobody knows what an ETH costs: 0.03 of them stand for the fifty dollars. (A sale of $12,000 that lost $617 went out on one press while
+  // the page had no dollar price)
+  for (const usd of [undefined, 0, NaN, -1]) assert.deepEqual([played(500, 0, "buy", eth(0.5)), played(500, 0, "buy", eth(0.61)), played(900, 0, "buy", eth(50)), played(290, 0, "buy", eth(90)), played(500, 0, "sell", 10n ** 24n, eth(0.5)), played(500, 0, "sell", 10n ** 24n, eth(7.6))].map((t) => weigh(t, { usd }).verdict), ["fine", "ask", "ask", "fine", "fine", "ask"], String(usd));
   // fees and taxes are the same for every amount and stand on the page: by themselves they are asked about from a tenth on
   assert.equal(weigh(played(100, 730, "buy", eth(50)), { usd }).verdict, "fine"); assert.deepEqual(by(weigh(played(350, 430, "buy", eth(5)), { usd })), ["ask", "size", 765], "the size is the reason, though the fees are more");
   // a sale by what arrives: 0.95 ETH for what was worth 1 ETH
@@ -55,7 +58,7 @@ test("what loses too much for its size alone: the largest amount that would go o
   // one ETH that moves the price by a fifth, with 4.3% in fees. The pool holds four ETH beside it: 0.24 ETH move it by 5.7%
   const [verdict, less] = of(2_000, 430, "buy", E, 1000n * E); assert.equal(verdict, "ask"); assert.ok(less >= (22n * E) / 100n && less <= (24n * E) / 100n, String(less));
   // and that amount is fine by the same rule: what it moves is what a pool of that depth says
-  const k = Number(less) / 1e18, m = (0.25 * k) / (1 + 0.25 * k); assert.equal(weigh(played(Math.round(m * 1e4), 430, "buy", less)).verdict, "fine"); assert.equal(weigh(played(Math.round(((0.25 * k * 1.12) / (1 + 0.25 * k * 1.12)) * 1e4), 430)).verdict, "ask", "a tenth more would be asked about");
+  const k = Number(less) / 1e18, m = (0.25 * k) / (1 + 0.25 * k); assert.equal(weigh(played(Math.round(m * 1e4), 430, "buy", less)).verdict, "fine"); assert.equal(weigh(played(Math.round(((0.25 * k * 1.12) / (1 + 0.25 * k * 1.12)) * 1e4), 430, "buy", (less * 112n) / 100n)).verdict, "ask", "a tenth more would be asked about");
   // a blocked buy is offered the same, a sale too, in whole figures
   assert.ok(of(7_000, 430, "buy", E, 1000n * E)[1] > 0n); assert.equal(of(3_000, 430, "sell", 123_456_789n * E, E)[1].toString().replace(/0+$/, "").length <= 2, true);
   // where fifty dollars are the reason, an amount whose size costs less than that, or less than 3%
@@ -79,8 +82,8 @@ test("a pool that asks far more than the token costs elsewhere: seen by the real
   const w = weigh(played(20, 60, "buy", E, 100n * E), { price: 0.001 });
   assert.deepEqual(by(w), ["stop", "price", 9_000]); assert.equal(w.less, false);
   assert.equal(lossLine(w, "buy", { usd: 1_500, token: "$X", place: "Calamari", money }), "This buy is blocked: you would pay $1500.00 and get about $150.00 worth of $X. On Calamari it costs far less.");
-  // a fifth off is asked, a little less is what a price read a moment ago can be off by
-  assert.equal(weigh(played(20, 60, "buy", E, 790n * E), { price: 0.001 }).verdict, "ask"); assert.equal(weigh(played(20, 60, "buy", E, 810n * E), { price: 0.001 }).verdict, "fine");
+  // a sixth off is asked, a little less is what a price read a moment ago can be off by
+  assert.equal(weigh(played(20, 60, "buy", E, 840n * E), { price: 0.001 }).verdict, "ask"); assert.equal(weigh(played(20, 60, "buy", E, 860n * E), { price: 0.001 }).verdict, "fine");
   // cheaper than elsewhere is no loss
   assert.deepEqual(by(weigh(played(20, 60, "buy", E, 5_000n * E), { price: 0.001 })), ["fine", "fees", 80]);
   // no price, or one that is none
@@ -101,6 +104,14 @@ test("a sale counts by the real price where that is known: a trap that stands at
   assert.deepEqual(by(poor), ["ask", "price", 5_000]);
   assert.equal(lossLine(poor, "sell", { usd: 750, token: "$X", money }), "You give about $1500.00 worth of $X and get $750.00. That is far from the price on this page.");
   assert.match(lossLine(poor, "sell", { usd: 750, token: "$X", place: "a v2 exchange", money }), /On a v2 exchange it is worth far more\.$/);
+});
+
+test("a sale through a side pool that stands below the real price: what its size costs there is asked about as well", () => {
+  // tokens worth $2,240 bring $1,922. By the real price that is 14.2% less, too little to be asked about by itself; and the pool's own
+  // figures, 8% of them the size, were left out because another price was known
+  const sale = played(800, 100, "sell", 1_493n * E, 1_281_300_000_000_000_000n), w = weigh(sale, { price: 0.001, usd: 1_500 });
+  assert.deepEqual(by(w), ["ask", "size", 892]); assert.equal(w.less, true); assert.equal(weigh(played(20, 100, "sell", 1_493n * E, 1_281_300_000_000_000_000n), { price: 0.001, usd: 1_500 }).verdict, "fine", "a small one in the same pool is not");
+  assert.equal(weigh(played(800, 100, "sell", 15n * E, 12_813_000_000_000_000n), { price: 0.001, usd: 1_500 }).verdict, "fine", "nor one of twenty dollars");
 });
 
 test("the sale of 2026-12-23 into a curve that had no ETH left: three million tokens for nothing; only the price on the page tells it", () => {
@@ -158,8 +169,11 @@ test("what was agreed to covers the same trade a moment later, not one that has 
 });
 
 test("the older box, for a token that ETH does not lead to: from a tenth on it asks, a buy that loses half is not sent, a sale always can be", () => {
-  assert.deepEqual([999, 1_000, 4_999, 5_000, 9_990].map((bps) => olderWord(bps, true)), ["", "ask", "ask", "stop", "stop"]);
-  assert.deepEqual([999, 1_000, 5_000, 9_990].map((bps) => olderWord(bps, false)), ["", "ask", "ask", "ask"]);
+  const taxed = { feesBps: 999, usd: 1e6 }; // (a tax of nearly a tenth, which stands on the page)
+  assert.deepEqual([999, 1_000, 4_999, 5_000, 9_990].map((bps) => olderWord(bps, true, taxed)), ["", "ask", "ask", "stop", "stop"]);
+  assert.deepEqual([999, 1_000, 5_000, 9_990].map((bps) => olderWord(bps, false, taxed)), ["", "ask", "ask", "ask"]);
+  // what the size of it costs: from 3% on where that is fifty dollars, or nobody knows how much it is
+  assert.deepEqual([[290, {}], [300, {}], [400, { usd: 1_000 }], [400, { usd: 1_300 }], [900, { feesBps: 300, usd: 100 }], [900, { feesBps: 300, usd: 1_000 }], [500, { feesBps: 490, usd: 1e6 }], [400, { usd: NaN }]].map(([bps, o]) => olderWord(bps, true, o)), ["", "ask", "", "ask", "", "ask", "", "ask"]);
   assert.deepEqual([olderWord(null, true), olderWord(undefined, false), olderWord(NaN, true)], ["ask", "ask", "ask"], "a figure that nobody knows is asked about");
 });
 

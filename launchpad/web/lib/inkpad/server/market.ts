@@ -301,7 +301,7 @@ const makeList = oneOf(40_000, async (): Promise<List> => {
 function toProve(b: Board, rows: readonly MarketRow[]): ToProve[] {
   const dec = decimalsBy(b.of.cat), at = (p: PoolRow) => b.of.now.get(p);
   return [...rows].filter((r) => !b.of.hub.has(r.address)).sort((x, y) => (y.volume ?? -1) - (x.volume ?? -1)).slice(0, PROVE_FIRST)
-    .map(({ address: t }) => ({ token: t, ways: () => waysTo(t, b.of.cat.poolsOf(t).filter((p) => !!usable(p)), at, b.worth, dec).map((x) => ({ way: x.way, usd: x.depth })) }));
+    .map(({ address: t }) => ({ token: t, ways: () => waysTo(t, b.of.cat.poolsOf(t).filter((p) => !!usable(p)), at, b.worth, dec).map((x) => ({ way: x.way, usd: x.depth, main: x.main })) }));
 }
 /** What is known against a token, as its line carries it. */
 const against = (t: string): { back?: number } => { const back = lostIn(t); return back === undefined ? {} : { back }; };

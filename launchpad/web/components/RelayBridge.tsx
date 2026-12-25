@@ -19,6 +19,7 @@ import { withBase } from "@/lib/basePath";
 import { shortAddr } from "@/lib/format";
 import { agreedTo, lostLine, lostPress, type Lost } from "@/lib/inkpad/bridge/lost";
 import { INKPAD_SITE } from "@/lib/inkpad/site";
+import { tooSoon } from "@/lib/inkpad/twice";
 import { openWalletSheet } from "@/lib/client/wallets/hub";
 import { useHub } from "@/lib/client/wallets/useWallets";
 import { NETWORK_META } from "@/lib/client/wallets/core";
@@ -146,7 +147,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
   standing.current = deal;
   useEffect(() => () => { standing.current = null; }, []);
   // One that loses a good part of the money: for which one, and for how much of it, the person pressed once.
-  const [yes, setYes] = useState<{ deal: string; bps: number | null; at: number } | null>(null);
+  const taps = useRef(0), [yes, setYes] = useState<{ deal: string; bps: number | null; at: number } | null>(null);
   const lost = q && weigh ? weigh(q) : null, sure = !!yes && !!lost && yes.deal === deal && lost.verdict === "ask" && agreedTo(yes.bps, lost);
   const unread = useRef(false); // the last question got no answer (as against a "no")
   const take = (quote: RelayQuote) => {
@@ -195,7 +196,7 @@ export function RelayBridge({ embedded = false, other: otherProp, dir: dirProp, 
   async function bridge() {
     if (!q || !payer || !recipient || amountRaw <= 0n || lost?.verdict === "stop") return;
     if (lost?.verdict === "ask" && !sure) { setYes({ deal, bps: lost.bps, at: Date.now() }); return; }
-    if (lost?.verdict === "ask" && Date.now() - yes!.at < 700) return; // (a double click is one press)
+    if (lost?.verdict === "ask" && tooSoon(taps, yes!.at)) return;
     setBusy("Re-checking the route…"); setFill(null); setSendErr(""); setYes(null);
     let hid = "";
     const still = () => standing.current === deal;

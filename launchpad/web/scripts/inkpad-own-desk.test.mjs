@@ -38,7 +38,7 @@ async function goBuy(h) { await press(h, "Buy", 200); await free(h); await anywa
 /** (a trade that is asked about first: the second press, and not the second half of a double tap) */
 async function anyway(h, says) { if (!button(h, says)) return; await pause(900); await press(h, says, 200); await free(h); }
 async function buy(h, eth) { if (!at(h, "Buy per wallet")) await press(h, "Same amount", 50); await type(h, "Buy per wallet", eth); await goBuy(h); }
-async function sell(h, pct = 100) { await type(h, "Sell portion", String(pct)); await press(h, "Sell", 200); await free(h); await anyway(h, /^Sell anyway/); }
+async function sell(h, pct = 100) { await type(h, "Sell portion", String(pct)); await press(h, "Sell", 200); await free(h); await anyway(h, /^Sell (anyway|from all)/); }
 const fill = async (C, h, ws, eth, tokens = 0n) => { for (const w of ws) { C.setEth(w, eth); C.setTok(w, tokens); } await press(h, "Refresh"); await pause(300); await free(h); };
 
 test("wallets brought in before anything was unlocked: the desk opens with just these, and they buy, sell and are swept like the others", async () => {

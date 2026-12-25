@@ -81,6 +81,19 @@ test("pools that keep most of a trade cannot push a token's good way off the lis
   assert.deepEqual([3_000, 100_000, 100_001, 893_420, 1_000_000, 8_388_608].map((fee) => M.greedy({ ...good, fee })), [false, false, true, true, true, false]);
 });
 
+test("the pool that a token is traded in leads its ways, and it and the deepest plain one stay on the list whatever stands beside them", () => {
+  // six pools with somebody's program in them that look deeper: a handful of dollars at one price is enough for that
+  const own = pool(A, WETH, 0.001, 10), looks = Array.from({ length: 6 }, (_, i) => pool(A, WETH, 0.001, 40 + i, { hooks: addr(`${i + 1}7`), fee: 8_388_608, spacing: 1 })), all = [hub, ...looks, own], ids = (l) => l.map((x) => x.pool);
+  const told = M.worthOf(all, state, dec, { main: new Map([[A, M.idOf(own)]]) }), list = M.waysTo(A, all, state, told, dec);
+  assert.equal(list[0].pool, own, "the pool it is traded in was crowded out"); assert.deepEqual(list.map((x) => x.main), [true, false, false, false, false, false]); assert.deepEqual(ids(list).slice(1), looks.slice(1).reverse());
+  // nobody says where it is traded: the deepest counts as that, and the one without a program is still on the list
+  const list2 = M.waysTo(A, all, state, M.worthOf(all, state, dec), dec); assert.equal(list2.length, 6); assert.equal(list2[0].pool, looks[5]); assert.ok(ids(list2).includes(own), "six pools with a program pushed the plain one off");
+  // traded in a pool that keeps a fifth of every trade: that one stays too, behind the others
+  const dear = pool(A, WETH, 0.001, 9, { fee: 200_000, spacing: 4_000 }), more = [...all, dear], list3 = M.waysTo(A, more, state, M.worthOf(more, state, dec, { main: new Map([[A, M.idOf(dear)]]) }), dec); assert.equal(list3.length, 6); assert.equal(list3.at(-1).pool, dear); assert.equal(list3.at(-1).main, true); assert.ok(ids(list3).includes(own));
+  // traded in a pool of an exchange that this site has no way to: no way of the list is called the main one
+  const away = pool(A, WETH, 0.001, 30, { kind: "slip", maker: addr("ab"), hooks: "", at: addr("cd") }), far = [hub, own, away], list4 = M.waysTo(A, far, state, M.worthOf(far, state, dec, { main: new Map([[A, M.idOf(away)]]) }), dec); assert.deepEqual(ids(list4), [own]); assert.equal(list4[0].main, false);
+});
+
 test("ETH's clock: one block a second", () => { assert.equal(M.timeOfBlock(1), 1_733_498_412); assert.equal(M.timeOfBlock(64_000_000), 1_797_498_411); });
 
 // ---- the list
@@ -187,14 +200,16 @@ test("a token is played through before it can be bought: bought, and sold again 
   const seen = [], chain = (o) => async (method, [q, at]) => {
     seen.push({ method, at, blocks: q.blockStateCalls });
     if (o.dead) return null;
-    let eth = 5n * 10n ** 18n, nowhere = 0n;
+    let eth = 5n * 10n ** 18n, nowhere = 0n, bought = false;
     return q.blockStateCalls.map((b, i) => ({ number: "0x64", timestamp: "0x3e8", calls: b.calls.map((c) => {
       const f = c.data.slice(0, 10), to = low(c.to), yes = (returnData = "0x") => ({ status: "0x1", returnData }), no = (returnData) => ({ status: "0x0", returnData });
       if (f === "0x4d2301cc") return yes(word(eth));
+      if (f === "0x70a08231" && to !== low(A)) return yes(word(bought ? o.left ?? 0n : 0n)); // (a coin in between: what is left of it after the buy)
+      if (f === "0x70a08231" && o.got === "mute") return no("0x");
       if (f === "0x70a08231") return yes(word(c.from ? 0n : BigInt(`0x${c.data.slice(34)}`) === 0x1ab0b1n ? nowhere : o.got ?? 1000n));
       if (f === "0xa9059cbb") { if (o.still) return no("0x"); const n = BigInt(`0x${c.data.slice(-64)}`); nowhere += (n * BigInt(100 - (o.keeps ?? 0))) / 100n; return yes(word(1n)); }
       if (to !== low(UNI_ROUTER) && to !== low(SWAP_PROXY)) return yes(word(1n)); // (an allowance)
-      if (c.value) return o.noBuy ? no(o.noBuy) : yes();
+      if (c.value) { bought = true; eth -= o.spent ?? 0n; return o.noBuy ? no(o.noBuy) : yes(); }
       assert.equal(i, 12, "the sale is played some blocks later");
       const said = to === low(SWAP_PROXY) ? o.proxy ?? o : o; if (said.noSale) return no(said.noSale);
       eth += said.paid ?? 0n; return yes();
@@ -220,10 +235,25 @@ test("a token is played through before it can be bought: bought, and sold again 
   assert.equal((await tryOut(chain({ noBuy: toFunctionSelector("NotRouter()") }), route, amount, fee)).no, "elsewhere"); assert.equal((await tryOut(chain({ got: 0n }), route, amount, fee)).buys, false);
   assert.equal((await tryOut(chain({ paid: 0n }), route, amount, fee)).back, null, "a sale that pays nothing is no sale");
   await assert.rejects(tryOut(chain({ dead: true }), route, amount, fee), /did not play/, "no answer is no verdict");
+  // a v3 pool that has tokens for a tenth of the money takes a tenth, and the rest comes back: the token has lost nobody anything
+  const v3 = { via: "uni", token: A, hops: [{ v: 3, pool: addr("e1"), a: WETH, b: A, fee: 3000 }] }, tenth = await tryOut(chain({ spent: amount / 10n, paid: 970_200_000_000_000n }), v3, amount, fee); near(tenth.back, 0.99); assert.equal(tenth.no, "");
+  // what comes back of a coin in between is money too: that pool is empty, and the token is no trap for it
+  const two = { via: "uni", token: A, hops: [{ v: 3, pool: addr("e2"), a: WETH, b: USDC, fee: 500 }, { v: 3, pool: addr("e3"), a: USDC, b: A, fee: 3000 }] }; assert.deepEqual(await tryOut(chain({ left: 5n, paid: 970_200_000_000_000n }), two, amount, fee), { route: two, buys: false, back: null, no: "empty" }); near((await tryOut(chain({ paid: 9_702_000_000_000_000n }), two, amount, fee)).back, 0.99);
+  // a token that does not say what this wallet holds: that is an answer, and every other node would give the same
+  assert.deepEqual(await tryOut(chain({ got: "mute" }), route, amount, fee), { route, buys: false, back: null, no: "refused" });
   const t = (n, back, buys = true) => ({ route: { n }, buys, back, no: "" }), names = (l) => worthUsing(l).map((r) => r.n).join("");
   assert.equal(names([t("a", 0.9), t("b", 0.99), t("c", 0.98), t("d", 0.97), t("e", 0.3)]), "abc", "the deepest good one, and the two that give back most"); assert.equal(names([t("a", null), t("b", 0.01), t("c", 0.5, false)]), ""); assert.equal(names([t("a", 0.2), t("b", 0.9)]), "b", "a deep pool that keeps most of it is not offered");
   // the pool of 2026-12-24 that keeps 85% of every trade left 2.2% of the test's money: it is no way for a buyer, alone or beside another like it
   assert.equal(names([t("a", 0.0223)]), ""); assert.equal(names([t("a", 0.0223), t("b", 0.0113)]), ""); assert.equal(names([t("a", 0.49)]), ""); assert.equal(names([t("a", 0.5)]), "a");
+});
+
+test("a token that leaves the sale of a dollar alone and keeps nine tenths of ten: what the larger test lost stands", async () => {
+  const { CRUMB, playFitting, worthUsing } = await import("../lib/inkpad/swap/tried.ts"), ten = 10n ** 16n, asked = [], play = (f) => playFitting(async (n) => { asked.push(n); return { route: { n: 1 }, buys: true, back: null, no: "", ...f(n) }; }, ten);
+  const trap = await play((n) => ({ back: n > CRUMB ? 0.099 : 0.994 })); assert.equal(trap.back, 0.099, "the dollar was asked about, and only that counted"); assert.deepEqual(asked, [ten]); assert.deepEqual(worthUsing([trap]), []);
+  assert.equal((await play((n) => (n > CRUMB ? { no: "refused" } : { back: 0.99 }))).back, null, "a sale that is refused is refused"); assert.equal((await play((n) => (n > CRUMB ? { buys: false, no: "elsewhere" } : { back: 0.99 }))).no, "elsewhere"); assert.equal(asked.length, 3);
+  // a pool that does not hold as much is asked once more with next to nothing, and where nobody plays that, the first answer stands
+  assert.equal((await play((n) => (n > CRUMB ? { buys: false, no: "empty" } : { back: 0.96 }))).back, 0.96); assert.deepEqual(asked.slice(3), [ten, CRUMB]);
+  assert.equal((await playFitting(async (n) => { if (n === CRUMB) throw new Error("no answer"); return { route: {}, buys: false, back: null, no: "empty" }; }, ten)).no, "empty");
 });
 
 // ---- the trades, read backwards

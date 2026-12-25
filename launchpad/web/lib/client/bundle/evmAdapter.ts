@@ -863,6 +863,7 @@ export function makeEvmAdapter(chainKey: string, opts?: EvmAdapterOpts): BundleA
       const t = getAddress(p.token);
       const states: LegResult[] = p.wallets.map((w) => ({ address: w.address, phase: "queued" }));
       const emit = () => p.onLeg?.(states.map((s) => ({ ...s })));
+      if (INK) emit(); // (these wallets are at work from here on: whoever leaves the page now is asked first)
       // (Ink: a payment into a contract, a smart account for one, may take more than a plain wallet's 30,000)
       // (Ink: what the wallets have earned as holders waits in the token's rewards contract: it comes into the wallet first.
       // undefined: it could not be read)

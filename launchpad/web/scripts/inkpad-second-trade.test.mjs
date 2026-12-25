@@ -405,6 +405,18 @@ test("a buy that loses a fifth goes out on the second press, a double tap is one
   await pause(900); await tap(h); await until(() => trade, "the trade", 30_000); assert.equal(wallet.asked.length, 1);
   C.deep = 10n * E; await until(() => !go(h).props.disabled, "the button", 20_000); await typing(h, "2"); await priced(h); assert.equal(words(go(h)), "Buy $PROOF", "what was agreed to was the first one");
 });
+test("somebody taps the button on and on: that agrees to nothing that costs a lot, a press after a moment does", async () => {
+  const C = await makeTrading(); C.deep = 10n * E; const h = await ready(C, "2"); await tap(h); assert.match(words(go(h)), /^Buy anyway/);
+  for (let i = 0; i < 14; i++) await tap(h, 130); assert.equal(wallet.asked.length, 0, "a row of taps sent it"); await pause(900); await tap(h); await until(() => wallet.asked.length, "the wallet", 20_000);
+});
+test("the page does not know what an ETH costs: a sale whose size costs 0.03 ETH or more is asked about all the same", async () => {
+  const C = await makeTrading(); C.deep = 40n * E; C.setTok(ME, 9_000_000n * E); const h = await ready(C, "0.1", { ethUsd: 0, taxBps: 0 }); sideButton(h, "sell").props.onClick(); await typing(h, "2000000"); await priced(h);
+  assert.equal(kind(h), "ask", "tokens worth two ETH went out on one press and lost a tenth of one"); assert.match(note(h), /^You lose about \d% of what it is worth\. An amount this large moves the price against you\./); await typing(h, "300000"); await priced(h); assert.equal(note(h), "");
+});
+test("a sale through a side pool that stands a little below the real price: what its size costs there is asked about", async () => {
+  const C = await makeTrading(), other = { pool: `0x${"17".repeat(32)}`, place: "Calamari" }; C.deep = 10n * E; C.cut = 3n; C.setTok(ME, 9_000_000n * E); const h = await ready(C, "0.1", { own: false, taxBps: 0, price: 1.07e-6, main: other });
+  sideButton(h, "sell").props.onClick(); await typing(h, "900000"); await priced(h); assert.equal(kind(h), "ask", "tokens worth $2,407 were sold for $2,052 without a word"); assert.match(note(h), /An amount this large moves the price against you\./); await twice(h); await until(() => wallet.asked.length, "the wallet", 20_000);
+});
 test("too large for its pool: the amount that would go out on one press is a tap away, for a buy and for a sale", async () => {
   const C = await makeTrading(); C.deep = 10n * E; C.setTok(ME, 90_000_000n * E); const h = await ready(C, "5"), less = () => all(h).find((e) => e.props?.["data-ink-less"] !== undefined);
   assert.equal(kind(h), "ask"); const n = /Buy (0\.\d+) ETH instead$/.exec(note(h))?.[1]; assert.ok(n, note(h)); less().props.onClick(); await pause(20); assert.equal(field(h).props.value, n); await priced(h);

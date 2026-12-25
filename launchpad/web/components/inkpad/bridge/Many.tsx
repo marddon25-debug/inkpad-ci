@@ -21,6 +21,7 @@ import { LIST_KEY as KEY } from "@/lib/inkpad/bridge/store";
 import { isOffer, type Offer, type Refusal, type Why } from "@/lib/inkpad/bridge/types";
 import { switchTo } from "@/lib/inkpad/bridge/wallet";
 import { inkIsSecret } from "@/lib/inkpad/secrets";
+import { tooSoon } from "@/lib/inkpad/twice";
 import { commaOf } from "@/lib/inkpad/typing";
 import { useBook, useClock, useDock, useLooks, useRunner } from "./hooks";
 import { Fact } from "./parts";
@@ -31,8 +32,6 @@ const group = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()
 const never = (a: string) => { const r = recipientBlockReason(a); return r ? whyNever(r) : null; };
 /** A figure is asked for again when it is this old; one question at a time, with a rest between them. */
 const OLD_MS = 45_000, REST_MS = 700;
-/** The first press only shows what the list loses; a double click is one press. */
-const TWICE_MS = 700;
 
 export function Many({ pair, each, owner, walletChain, held, gasHeld, gasNow, prices, onOut, onOpen }: {
   pair: Pair; /** the amount typed above: for every line that names none */ each: bigint | null;
@@ -57,7 +56,7 @@ export function Many({ pair, each, owner, walletChain, held, gasHeld, gasNow, pr
   const problem = list.problem ?? seen.stop, tickKey = seen.mind ? `${saved.group}${seen.mind}` : "";
 
   // ── what arrives, asked once for each different amount ──
-  const figs = useRef(new Map<string, { route: Offer | null; why: Why | null; at: number }>()), [, beat] = useState(0);
+  const figs = useRef(new Map<string, { route: Offer | null; why: Why | null; at: number }>()), taps = useRef(0), [, beat] = useState(0);
   const pairKey = `${pair.from}${pair.coin}${pair.to}${pair.get}`, amounts = [...new Set(todo.map((x) => String(x.row.amount)))].join();
   const fig = (n: bigint) => figs.current.get(`${pairKey}${n}`)?.route ?? null;
   useEffect(() => {
@@ -113,7 +112,7 @@ export function Many({ pair, each, owner, walletChain, held, gasHeld, gasNow, pr
     if (step.act === "switch") { setTurning(true); try { await switchTo(pair.from); } catch (e) { setNote(isNo(e) ? "You kept your network. Nothing was sent." : line(e)); } return setTurning(false); }
     if (step.act !== "go") return;
     if (lost?.verdict === "ask" && !sure) return setYes({ key: lostKey, bps: lost.bps, at: Date.now() });
-    if (lost?.verdict === "ask" && Date.now() - yes!.at < TWICE_MS) return;
+    if (lost?.verdict === "ask" && tooSoon(taps, yes!.at)) return;
     await runner.run(plan, (n) => { const r = fig(n); return r && { out: r.out, least: r.least }; });
   };
   // the figure of a row that got worse is on the page before the next press

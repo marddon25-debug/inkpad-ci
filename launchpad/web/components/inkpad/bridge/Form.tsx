@@ -20,6 +20,7 @@ import { about, amount as show, cost, mostOf, nextStep, plain, short, usd, worth
 import { BY_NAME, keyOf, type Ask } from "@/lib/inkpad/bridge/types";
 import { allowance, switchTo, useWalletChain } from "@/lib/inkpad/bridge/wallet";
 import { unitsOf } from "@/lib/inkpad/spend";
+import { tooSoon } from "@/lib/inkpad/twice";
 import { part } from "@/lib/inkpad/parts";
 import { FAR_FIRST, useBook, useDock, useFit, useGas, useHeld, useKept, useLook, useOwner, usePrices, useRunner, useView } from "./hooks";
 import { Bead, CoinMark, Fact, Net, Roll } from "./parts";
@@ -32,8 +33,6 @@ type Who = "me" | "other" | "many";
 const WHO = [["me", "My wallet"], ["other", "Another"], ["many", "Several"]] as const;
 /** After this long the person may stop waiting for the wallet. */
 const PATIENCE_MS = 15_000;
-/** The first press only shows what the transfer loses; a double click is one press. */
-const TWICE_MS = 700;
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export function Form({ pair, setPair, onSent, onSolana, onTouch }: {
@@ -54,7 +53,7 @@ export function Form({ pair, setPair, onSent, onSolana, onTouch }: {
   const [note, setNote] = useState<{ key: string; text: string; bad?: boolean } | null>(null);
   const [worse, setWorse] = useState<Worse | null>(null);
   // a transfer that loses a good part of the money: for which one, and for how much of it, the person pressed once
-  const [yes, setYes] = useState<{ key: string; bps: number | null; at: number } | null>(null);
+  const taps = useRef(0), [yes, setYes] = useState<{ key: string; bps: number | null; at: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null), figure = useRef<HTMLSpanElement>(null), dock = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null);
 
   const chains = useMemo(() => [...new Set([...FAR_FIRST, far])], [far]);
@@ -119,7 +118,7 @@ export function Form({ pair, setPair, onSent, onSolana, onTouch }: {
     }
     if (step.act !== "go" || !ask || !route) return;
     if (lost?.verdict === "ask" && !sure) return setYes({ key, bps: lost.bps, at: Date.now() });
-    if (lost?.verdict === "ask" && Date.now() - yes!.at < TWICE_MS) return;
+    if (lost?.verdict === "ask" && tooSoon(taps, yes!.at)) return;
     const shown = shownOf(ask, route), alone = current.routes.every((r) => r.by === "relay");
     setWorse((w) => (w && w.key === key ? { ...w, was: shown } : null)); // (agreed to by this press)
     setStage("quote"); pressed.current = true;

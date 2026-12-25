@@ -28,6 +28,7 @@ import { inkAfter, inkAskedOf, inkCompare, inkDropList, inkKeptSend, inkKeptSend
 import { inkAlone, INK_GIVE_UP_MS, inkLookFor, inkRefused, inkUnnamed, type InkRead } from "@/lib/inkpad/sent";
 import { isNotSeenYet } from "@/lib/inkpad/swap/receipt";
 import { newTrade } from "@/lib/inkpad/tradeStep";
+import { tooSoon } from "@/lib/inkpad/twice";
 import { inkChain, inkTxUrl } from "./inkChain";
 import { InkLate } from "./InkLate";
 import { useInkLeft } from "./useInkLeft";
@@ -64,7 +65,7 @@ export function InkAirdrop() {
   const [doubt, setDoubt] = useState<{ of: InkDoubt[]; at: number } | null>(null); // (receivers that are no wallets, as the last press found them)
   useEffect(() => { setDoubt(null); }, [text, token, address]);
   const [usd, setUsd] = useState(0); // (dollars for one of this token, 0 = not known)
-  const sending = useRef(false), { left, gone } = useInkLeft();
+  const sending = useRef(false), taps = useRef(0), { left, gone } = useInkLeft();
   /** the kept list that stands in the fields, as this page last knew it (another tab may have sent some of it since) */
   const copy = useRef<{ owner: string; k: InkSendKept } | null>(null);
   const fields = useRef({ token: "", text: "", each: "" }), named = useRef("");
@@ -201,7 +202,7 @@ export function InkAirdrop() {
 
   async function send() {
     if (!cfg || !air || !address || !tok || !args || sending.current || held) return;
-    if (doubt && Date.now() - doubt.at < 700) return; // (the second half of a double tap agrees to nothing)
+    if (doubt && tooSoon(taps, doubt.at)) return;
     setError(""); setDone(null); setRest(0); setBusy(true); newTrade();
     sending.current = true;
     const { symbol, decimals } = tok, owner = address, was = copy.current, mine = !!was && same(was.owner, owner) && same(was.k.token, token);

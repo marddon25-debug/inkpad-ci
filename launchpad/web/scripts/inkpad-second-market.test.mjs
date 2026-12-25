@@ -130,13 +130,16 @@ function run(data, block) {
   }
 }
 /** What a node makes of a small buy and the sale right after it (lib/inkpad/swap/tried.ts). `I.back`: by token, the part of the money that
- *  comes back, or that by the ETH paid; null: the sale is refused; "away": there is no answer. */
+ *  comes back, or that by the ETH paid and the call that buys; null: the sale is refused; "empty": the pool does not hold as much; "mute":
+ *  the token does not say what the test's wallet holds; "away": there is no answer. */
 function tried(q) {
-  const blocks = q.params[0].blockStateCalls, all = blocks.at(-1).calls, holds = V.toFunctionSelector("balanceOf(address)"), t = low(all.findLast((c) => c.data.startsWith(holds)).to), paid = Number(blocks[0].calls.find((c) => c.value).value);
-  const of = I.back.has(t) ? I.back.get(t) : 0.97, back = typeof of === "function" ? of(paid / 1e18) : of, E = 10n ** 18n, got = 10n ** 24n, ok = (x) => ({ status: "0x1", returnData: x === undefined ? "0x" : `0x${word(x)}`, logs: [], gasUsed: "0x5208" });
+  const blocks = q.params[0].blockStateCalls, all = blocks.at(-1).calls, holds = V.toFunctionSelector("balanceOf(address)"), t = low(all.findLast((c) => c.data.startsWith(holds)).to), buy = blocks[0].calls.find((c) => c.value), paid = Number(buy.value);
+  const of = I.back.has(t) ? I.back.get(t) : 0.97, back = typeof of === "function" ? of(paid / 1e18, buy.data) : of, E = 10n ** 18n, got = 10n ** 24n, ok = (x) => ({ status: "0x1", returnData: x === undefined ? "0x" : `0x${word(x)}`, logs: [], gasUsed: "0x5208" }), no = { status: "0x0", returnData: "0x", logs: [], gasUsed: "0x5208", error: { code: 3, message: "execution reverted" } };
   if (back === "away") throw new Error("this node plays nothing");
-  if (blocks.length === 1) return [{ calls: all.map((_, i) => ok(i === all.length - 1 ? got : undefined)) }];
-  const six = [ok(E), back === null ? { status: "0x0", returnData: "0x", logs: [], gasUsed: "0x5208", error: { code: 3, message: "execution reverted" } } : ok(), ok(E + big(paid * (back ?? 0) * 0.98)), ok(0n), ok(), ok(got / 100n)];
+  if (back === "empty") return [{ calls: all.map((c) => (c === buy ? { ...no, returnData: `0x8b063d73${word(1)}${word(0)}` } : ok(E))) }];
+  // (the buy: its ETH is gone after it, of a coin in between nothing is left)
+  if (blocks.length === 1) return [{ calls: all.map((c, i) => (c.data.startsWith(holds) ? (low(c.to) !== t ? ok(0n) : back === "mute" ? no : ok(got)) : c.data.startsWith("0x4d2301cc") ? ok(i > all.indexOf(buy) ? E - big(paid) : E) : ok())) }];
+  const six = [ok(E), back === null ? no : ok(), ok(E + big(paid * (back ?? 0) * 0.98)), ok(0n), ok(), ok(got / 100n)];
   return blocks.map((b, i) => ({ calls: i < blocks.length - 1 ? (b.calls ?? []).map(() => ok()) : [...b.calls.slice(0, -6).map(() => ok()), ...six] }));
 }
 const hanging = new Set();
@@ -386,12 +389,13 @@ const { sortMarket: inOrder, trapWords } = await X.app("lib/inkpad/market.ts");
 
 test("a token that shows the most trades of the day and pays next to nothing back does not stand on top of the list; one that cannot be judged stays where it is", async () => {
   ink(); const all = busy(12); all.forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 }));
-  // (too much for its pool, and fine with next to nothing: a small pool is no trap)
-  const [trap, shut, away, tiny] = shown([[0xba1, "TOPS", 2_050_000, 300_000, 0.001], [0xba2, "SHUT", 500_000, 40_000, null], [0xba3, "AWAY", 400_000, 40_000, "away"], [0xba4, "TINY", 300_000, 900, (eth) => (eth > 0.0005 ? 0.2 : 0.95)]]);
+  // (TINY: too much for its pool, and fine with next to nothing: a small pool is no trap. SLY: it leaves the sale of a dollar alone, and
+  // keeps nine tenths of fifteen)
+  const [trap, shut, away, tiny, sly] = shown([[0xba1, "TOPS", 2_050_000, 300_000, 0.001], [0xba2, "SHUT", 500_000, 40_000, null], [0xba3, "AWAY", 400_000, 40_000, "away"], [0xba4, "TINY", 300_000, 900, (eth) => (eth > 0.0005 ? "empty" : 0.95)], [0xba8, "SLY", 250_000, 40_000, (eth) => (eth > 0.0005 ? 0.099 : 0.994)]]);
   const s = await server(), first = await s.inkMarket(); assert.equal(row(first, trap).back, undefined, "nobody waits for it"); assert.equal(inOrder(first.rows, "volume")[0].address, trap);
-  const l = await listOnce(s, (l) => row(l, trap)?.back !== undefined); near(row(l, trap).back, 0.001, 0.02);
+  const l = await listOnce(s, (l) => row(l, trap)?.back !== undefined); near(row(l, trap).back, 0.001, 0.02); near(row(l, sly).back, 0.099, 0.02);
   for (const [name, t] of Object.entries({ shut, away, tiny, busy: all[0] })) assert.equal(row(l, t).back, undefined, `${name} is marked`);
-  assert.deepEqual(inOrder(l.rows, "volume").slice(0, 3).map((r) => r.address), [shut, away, tiny]); for (const by of ["volume", "new", "top"]) assert.equal(inOrder(l.rows, by).at(-1).address, trap, `by ${by}`);
+  assert.deepEqual(inOrder(l.rows, "volume").slice(0, 3).map((r) => r.address), [shut, away, tiny]); for (const by of ["volume", "new", "top"]) assert.deepEqual(inOrder(l.rows, by).slice(-2).map((r) => r.address).sort(), [trap, sly].sort(), `by ${by}`);
   assert.deepEqual([trapWords(row(l, trap).back).short, trapWords(0.0004).short, trapWords(0.153).short, trapWords(0.023).long], ["Sells for 0.1%", "Sells for nothing", "Sells for 15%", "A test buy and the sale right after it brought back 2.3% of the money."]);
   // an hour later the good ones are left alone; the others are looked at again, and what has changed counts
   await settled(); const before = questions(); I.back.set(trap, 0.9); await skip(3_650_000);
@@ -402,6 +406,43 @@ test("a server that has just started knows from the first list on what the one b
   ink(); const all = busy(6); all.forEach((t) => said(t)); const [trap] = shown([[0xba5, "TOPS", 1_390_000, 300_000, 0.001]]);
   const one = await server(); await one.inkMarket(); await listOnce(one, (l) => row(l, trap)?.back !== undefined); await settled(); assert.ok(questions() > 0);
   I.asked = []; const two = await server({ kept: true }), l = await two.inkMarket(); near(row(l, trap).back, 0.001, 0.02); await settled(); assert.equal(questions(), 0);
+});
+
+test("a token that does not tell the test's wallet what it holds, and one that no node plays: they are left alone for a while, and a server that has just started knows all the others", async () => {
+  for (const how of ["mute", "away"]) {
+    ink(); const all = busy(6); all.forEach((t) => said(t)); const [odd] = shown([[0xbd1, "ODD", 1_000_000, 50_000, how]]), one = await server(); await one.inkMarket(); await settled();
+    const first = questions(); assert.ok(first >= 13, `${first}: everybody was asked about once`); for (let i = 0; i < 5; i++) { await skip(61_000); await one.inkMarket(); await settled(); } assert.equal(questions(), first, `${how}: asked about again every minute`);
+    I.asked = []; const two = await server({ kept: true }), l = await two.inkMarket(); await settled(); assert.equal(questions(), 0, `${how}: a new server asked for all of them again`); assert.equal(row(l, odd).back, undefined);
+  }
+});
+
+test("an honest token on an exchange that this site has no way to, and a stranger's pool for it that keeps nearly everything: it is not called a trap, and nobody is sent to a copy of it", async () => {
+  ink(); busy(12).forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 })); const [trap] = shown([[0xba6, "TOPS", 80_500, 300_000, 0.001]]), up = (b) => 0.001 * (1 + b / 1e10);
+  const real = token(addr(0xaa1), "VELOX"), own = pool({ token: real, kind: "slip", maker: SLIP, usd: up, depth: 60_000 }), copy = token(addr(0xaa2), "VELOX"); pool({ token: copy, usd: up, depth: 6_000 }); pool({ token: real, fee: 950_000, usd: 0.001, depth: 1 });
+  said(real, { volume: 500_000, pool: own.at }); said(copy, { volume: 900 }); I.back.set(real, 0.0025);
+  const s = await server(); await s.inkMarket(); const l = await listOnce(s, (l) => row(l, trap)?.back !== undefined); assert.equal(row(l, real).back, undefined, "anybody could mark it for a dollar"); assert.equal(inOrder(l.rows, "volume")[0].address, real);
+  assert.equal((await s.inkTokenMarket(real)).twin, null, "its page sent people to a copy"); assert.equal((await s.inkSearch("velox"))[0].address, real);
+});
+
+test("an ordinary token, and six pools with somebody's program in them that look deeper: it is judged by the pool it is traded in, and that one leads its page's ways", async () => {
+  ink(); busy(12).forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 })); const [trap] = shown([[0xba7, "TOPS", 80_500, 300_000, 0.001]]);
+  const t = token(addr(0xab1), "GOOD"), own = pool({ token: t, usd: (b) => 0.001 * (1 + b / 1e10), depth: 20_000 }), looks = Array.from({ length: 6 }, (_, i) => pool({ token: t, hooks: addr(0x9000 + i), fee: 8_388_608, spacing: 1, usd: 0.001, depth: 60_000 })); said(t, { volume: 500_000, pool: own.id });
+  I.back.set(t, (_, data) => (looks.some((p) => data.includes(p.hooks.slice(2))) ? 0.01 : 0.97));
+  const s = await server(); await s.inkMarket(); const l = await listOnce(s, (l) => row(l, trap)?.back !== undefined), m = await s.inkTokenMarket(t); assert.equal(row(l, t).back, undefined, "six strangers' pools marked it"); assert.equal(inOrder(l.rows, "volume")[0].address, t);
+  assert.equal(m.markets[0].pool, own.id); assert.equal(m.ways.length, 6); assert.equal(BigInt(m.ways[0].hops.at(-1).key.hooks), 0n);
+});
+
+test("a trap that is launched while the site is open and shows the most trades of the day: marked within about ten minutes, not after an hour", async () => {
+  ink(); busy(12).forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 })); const s = await server(), look = async () => { await s.inkMarket(); await settled(); }; await look(); await skip(30_000); await look();
+  const t = token(addr(0xad1), "WASH"), began = Date.now(); pool({ token: t, opened: headNow() + 1, usd: (b) => 0.001 * (1 + b / 1e10), depth: 30_000 }); I.back.set(t, 0.001); said(t, { volume: 1_400_000 });
+  let after = 0; for (let i = 0; i < 40 && !after; i++) { await skip(60_000); await look(); if (row(await s.inkMarket(), t)?.back !== undefined) after = (Date.now() - began) / 60_000; }
+  assert.ok(after > 0 && after <= 15, `marked after ${after} minutes`); assert.equal(inOrder((await s.inkMarket()).rows, "volume").at(-1).address, t);
+});
+
+test("a token that keeps most of every sale for its first minutes, as a stop for bots: the mark goes about ten minutes after that does", async () => {
+  ink(); busy(12).forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 })); const [t] = shown([[0xac1, "FRESH", 400_000, 30_000, 0.19]]), s = await server(); await s.inkMarket(); await listOnce(s, (l) => row(l, t)?.back !== undefined);
+  I.back.set(t, 0.96); const began = Date.now(); let after = 0; for (let i = 0; i < 40 && !after; i++) { await skip(60_000); await s.inkMarket(); await settled(); if (row(await s.inkMarket(), t)?.back === undefined) after = (Date.now() - began) / 60_000; }
+  assert.ok(after > 0 && after <= 15, `the mark went after ${after} minutes`);
 });
 
 test("a copy of a known token that is a trap, with more money shown behind it: the search names the real one first, and neither page sends anybody to the copy", async () => {

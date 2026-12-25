@@ -17,6 +17,7 @@ import { inkNow, inkSpot } from "@/lib/inkpad/board";
 import { inkCopy } from "@/lib/inkpad/copy";
 import { inkGroupAsk, inkGroupShare, inkSupplyOf } from "@/lib/inkpad/groupBuy";
 import { covers, lossPress, plainly } from "@/lib/inkpad/swap/loss";
+import { tooSoon } from "@/lib/inkpad/twice";
 import { forgetInkSeeds, inkBundleSeed, inkSeedAtHand, inkSignAgain } from "@/lib/inkpad/bundleSeed";
 import { forgetOwnWallets, inkOwnAdd, inkOwnCount, inkOwnDrop, inkOwnForget, inkOwnJoin, inkOwnOn, inkOwnOpen, inkOwnRead, inkOwnSays, inkSealed, type OwnText, type OwnWallet } from "@/lib/inkpad/ownWallets";
 import { inkHasKey } from "@/lib/inkpad/secrets";
@@ -568,20 +569,26 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
   // (`only`, INK Launcher's desk) What stands beside the button before a trade goes out on a second press. What it means for a token
   // when one person buys it with several wallets (`group`, before their first buy of it), and what the trade loses beyond the price
   // (`lose`, in hundredths of a percent; `stop`: a buy that loses half or more, which is not sent; `part`: how much of it would go out
-  // on one press). `whole`: every wallet is in it and nobody has set how much, so one tap would move half of everything. Another
-  // amount or other wallets: it is worked out again. `legs`: random amounts stay what they were when it was asked.
+  // on one press). `whole`: no wallet is ticked, so every one of them is in it. Another amount or other wallets: it is worked out again.
+  // `legs`: random amounts stay what they were when it was asked.
   const [ask, setAsk] = useState<{ side: "buy" | "sell"; group: string; whole: string; line: string; stop: boolean; lose?: number | null; part: number; at: number; legs: Map<string, bigint> } | null>(null), agreed = useRef("");
-  /** Whether somebody has set how much the wallets buy, and how much they sell. */
-  const byHand = useRef({ buy: false, sell: false });
-  useEffect(() => { byHand.current = { buy: false, sell: false }; }, [token]);
-  const setBuyPct = (n: number) => { byHand.current.buy = true; setPct(n); }, setSalePct = (n: number) => { byHand.current.sell = true; setSellPct(n); };
+  /** With no wallet ticked a trade is one of all of them, and the first press only says so. `buy`: an amount was set for just these
+   *  wallets, or that was seen and pressed again. `sell`: the largest part of what all of them hold that somebody has said yes to.
+   *  Other wallets, or a tick taken away: it is asked again. (One press after a sale of one ticked wallet used to sell all of them.) */
+  const yesTo = useRef({ buy: false, sell: 0 }), taps = useRef(0);
+  useEffect(() => { yesTo.current = { buy: false, sell: 0 }; }, [token, sel, wallets.length]);
+  const forThese = (set: (v: string) => void) => (v: string) => { yesTo.current.buy = true; set(v); };
+  const setBuyPct = (n: number) => { yesTo.current.buy = true; setPct(n); };
+  /** What the trades are made of, as the page shows it now. */
+  const says = JSON.stringify([token?.token, [...sel], wallets.length, buyMode, pct, eachBuy, rMin, rMax, manual, sellMode, sellPct, sMin, sMax]), saysNow = useRef(says);
+  saysNow.current = says;
   /** The smaller part that would go out on one press, as a tap. */
   const lesser = (side: "buy" | "sell") => {
     const a = askOf(side), mode = side === "buy" ? buyMode : sellMode;
     if (!a?.part || !ad) return null;
     const n = Math.floor((side === "buy" ? pct : sellPct) * a.part), small = mode === "equal" ? plainly((toUnits(eachBuy, qd) * BigInt(Math.floor(a.part * 1e6))) / 1_000_000n) : 0n;
     if (mode === "pct" ? n < 1 : small <= 0n) return null;
-    return <> <button type="button" data-desk-less onClick={() => { if (mode === "equal") setEachBuy(formatUnits(small, qd)); else if (side === "buy") setBuyPct(n); else setSalePct(n); }} className="whitespace-nowrap font-semibold underline underline-offset-2">{side === "buy" ? "Buy" : "Sell"} {mode === "equal" ? `${fmt(small, qd)} ${ad.limits.quoteSymbol} each` : `${n}%`} instead</button></>;
+    return <> <button type="button" data-desk-less onClick={() => { if (mode === "equal") forThese(setEachBuy)(formatUnits(small, qd)); else if (side === "buy") setBuyPct(n); else { if (a.whole) yesTo.current.sell = Math.max(yesTo.current.sell, n); setSellPct(n); } }} className="whitespace-nowrap font-semibold underline underline-offset-2">{side === "buy" ? "Buy" : "Sell"} {mode === "equal" ? `${fmt(small, qd)} ${ad.limits.quoteSymbol} each` : `${n}%`} instead</button></>;
   };
   // (`only`) A sweep to an address that is not the wallet at hand is asked once more, with that address in full: what is swept to a
   // stranger does not come back
@@ -590,7 +597,7 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
   /** Whether a sweep may go: the first press to such an address only shows it. */
   const known = (): boolean => {
     if (!only || (evmOwner && sweepTo.toLowerCase() === evmOwner.toLowerCase())) return true;
-    if (there?.to === sweepTo) return Date.now() - there.at > 700;
+    if (there?.to === sweepTo) return !tooSoon(taps, there.at);
     setThere({ to: sweepTo, at: Date.now() });
     return false;
   };
@@ -606,9 +613,15 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
   useEffect(() => { setAsk(null); }, [token, sel, buyMode, pct, eachBuy, rMin, rMax, manual, sellMode, sellPct, sMin, sMax]);
   const askOf = (side: "buy" | "sell") => (ask?.side === side ? ask : null), again = (side: "buy" | "sell") => { const a = askOf(side), name = side === "buy" ? "Buy" : "Sell"; return !a || a.stop ? name : a.lose === undefined ? (a.whole && !a.group ? `${name} from all ${a.legs.size}` : `${name} anyway`) : lossPress({ bps: a.lose }, side); };
 
+  /** (`only`) Whether the desk that was pressed is gone: another account's stands there by now, or the page was left. Nothing is sent then,
+   *  and whoever left is told so: it was pressed, and would pass for done. */
+  const gone = (at: string): boolean => {
+    if (listNow.current === "closed") toast({ kind: "info", text: "You left the Bundler before anything was sent. Nothing left your wallets." });
+    return listNow.current !== at;
+  };
   const run = async (what: "buy" | "sell" | "fund" | "sweep") => {
     if (!ad || !token) return;
-    if (ask && ask.side === what && Date.now() - ask.at < 700) return; // (the second half of a double tap agrees to nothing)
+    if (ask && ask.side === what && tooSoon(taps, ask.at)) return; // (hurried taps agree to nothing)
     if (what === "sweep" && !(await maySweep())) return;
     setBusy(true); setLegs([]); setUnder(what === "buy" || what === "sell" ? "trade" : "fund"); runs.current++;
     const at = listNow.current, began = Date.now();
@@ -649,7 +662,7 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
       } else if (what === "sweep") {
         if (!sweepTo || !ad.detect(sweepTo)) { toast({ kind: "err", text: `Enter a ${ad.label} address to sweep to.` }); return; }
         const why = await noSweep();
-        if (only && listNow.current !== at) return;
+        if (only && gone(at)) return;
         if (why) { toast({ kind: "err", text: why }); return; }
         res = await ad.sweep({ token: token.token, to: sweepTo, wallets: picked, onLeg });
       } else {
@@ -693,14 +706,16 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
           const sum = (all: bigint[]) => all.reduce((a, b) => a + b, 0n), all = sum(legsIn.map((l) => l.amount)), news = what === "buy" && legsIn.length > 1 && agreed.current !== token.token, had = askOf(what);
           const { inkGroupLoss } = await import("@/lib/inkpad/groupLoss");
           const [g, supply] = await Promise.all([inkGroupLoss({ token: token.token as `0x${string}`, symbol: token.symbol, decimals: token.decimals, side: what, amount: all, feeBps: feeOf(wallets.length), price: mkt?.priceBase ?? 0, usd: mkt?.quoteUsd ?? 0 }), news && !had?.group ? inkSupplyOf(token.token) : null]);
-          if (listNow.current !== at) return; // (another account's desk stands there by now)
-          const free = !sel.size && legsIn.length > 1 && !byHand.current[what] && (what === "buy" ? buyMode : sellMode) === "pct";
-          const whole = !free ? "" : `All ${legsIn.length} wallets ${what === "buy" ? `spend ${pct}% of their ${ad.limits.quoteSymbol}` : `sell ${sellPct}% of what they hold`}${(() => { const v = Number(formatUnits(all, what === "buy" ? qd : token.decimals)) * (what === "buy" ? 1 : mkt?.priceBase ?? 0) * (mkt?.quoteUsd ?? 0); return v > 0 ? `, about ${dollars(v)}` : ""; })()}.`;
+          if (gone(at)) return;
+          if (saysNow.current !== says) { toast({ kind: "info", text: "Something was changed while this was worked out, so nothing was sent. Press again." }); return; }
+          const most = sellMode === "pct" ? sellPct : Math.min(100, Number(sMax) || 0), free = !sel.size && legsIn.length > 1 && (what === "buy" ? !yesTo.current.buy && buyMode !== "manual" : most > yesTo.current.sell);
+          const some = what === "buy" ? (buyMode === "pct" ? `spend ${pct}% of their ${ad.limits.quoteSymbol}` : `spend ${buyMode === "equal" ? eachBuy : `${rMin || 0} to ${rMax}`} ${ad.limits.quoteSymbol} each`) : `sell ${sellMode === "pct" ? sellPct : `${sMin || 0}% to ${sMax}`}% of what they hold`;
+          const whole = !free ? "" : `All ${legsIn.length} wallets ${some}${(() => { const v = Number(formatUnits(all, what === "buy" ? qd : token.decimals)) * (what === "buy" ? 1 : mkt?.priceBase ?? 0) * (mkt?.quoteUsd ?? 0); return v > 0 ? `, about ${dollars(v)}` : ""; })()}.`;
           const group = !news ? "" : had?.group || inkGroupAsk(legsIn.length, inkGroupShare({ held: sum(now.map((b) => b.tokens)), spend: all, price: mkt?.priceBase ?? 0, supply, decimals: token.decimals, coinDecimals: qd }));
           const stop = g.loss.verdict === "stop", lose = g.loss.verdict === "ask" ? g.loss.bps : undefined;
           if (stop || (news && !had?.group) || (whole && !had?.whole) || (lose !== undefined && !covers(had?.lose, g.loss))) { setAsk({ side: what, group: stop ? "" : group, whole: stop ? "" : whole, line: g.line, stop, lose, part: g.part, at: Date.now(), legs: new Map(legsIn.map((l) => [l.wallet.address, l.amount])) }); return; }
           if (news) agreed.current = token.token;
-          byHand.current[what] = true; // (seen, and pressed again)
+          if (whole) yesTo.current = what === "buy" ? { ...yesTo.current, buy: true } : { ...yesTo.current, sell: most }; // (seen, and pressed again)
           setAsk(null); worst = g.last;
         }
         if (what === "buy" && oneTx && atomicOk && evmOwner) {
@@ -995,8 +1010,8 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {buyMode === "pct" && <><input type="range" min={1} max={100} value={pct} onChange={(e) => setBuyPct(+e.target.value)} aria-label="Portion" className={`w-40 ${only ? "accent-[#7132f5]" : "accent-[#ff4fa3]"}`} /><span className="w-10 text-right font-mono">{pct}%</span></>}
-                  {buyMode === "equal" && <><input value={eachBuy} onChange={(e) => setEachBuy(e.target.value)} inputMode="decimal" placeholder="0.0" aria-label="Buy per wallet" className="w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
-                  {buyMode === "random" && <><input value={rMin} onChange={(e) => setRMin(e.target.value)} inputMode="decimal" placeholder="min" aria-label="Random buy minimum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={rMax} onChange={(e) => setRMax(e.target.value)} inputMode="decimal" placeholder="max" aria-label="Random buy maximum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
+                  {buyMode === "equal" && <><input value={eachBuy} onChange={(e) => forThese(setEachBuy)(e.target.value)} inputMode="decimal" placeholder="0.0" aria-label="Buy per wallet" className="w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
+                  {buyMode === "random" && <><input value={rMin} onChange={(e) => forThese(setRMin)(e.target.value)} inputMode="decimal" placeholder="min" aria-label="Random buy minimum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={rMax} onChange={(e) => forThese(setRMax)(e.target.value)} inputMode="decimal" placeholder="max" aria-label="Random buy maximum" className="w-20 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">{ad.limits.quoteSymbol} each</span></>}
                   {buyMode === "manual" && <span className="text-mut">Type each wallet&apos;s amount in the list above.</span>}
                   <button onClick={() => void run("buy")} disabled={busy} className="ml-auto rounded-lg bg-up/15 px-4 py-1.5 font-semibold text-up disabled:opacity-40">{again("buy")}</button>
                 </div>
@@ -1010,7 +1025,7 @@ export function MultiChainBundle({ chain, initialToken, only = false, onOpen }: 
                     <button key={m} onClick={() => setSellMode(m)} className={`rounded-md border px-2 py-0.5 ${sellMode === m ? "border-acc/40 bg-acc/15 text-acc" : "border-white/10 text-mut hover:text-fg"}`}>{{ pct: "% of holdings", random: "Random %" }[m]}</button>
                   ))}
                   {sellMode === "pct"
-                    ? <>{[25, 50, 100].map((v) => <button key={v} onClick={() => setSalePct(v)} className={`rounded-md px-1.5 py-0.5 font-mono ${sellPct === v ? "text-acc" : "text-mut hover:text-fg"}`}>{v}%</button>)}<input type="range" min={1} max={100} value={sellPct} onChange={(e) => setSalePct(+e.target.value)} aria-label="Sell portion" className={`w-32 ${only ? "accent-[#7132f5]" : "accent-[#ff4fa3]"}`} /><span className="w-10 text-right font-mono">{sellPct}%</span></>
+                    ? <>{[25, 50, 100].map((v) => <button key={v} onClick={() => setSellPct(v)} className={`rounded-md px-1.5 py-0.5 font-mono ${sellPct === v ? "text-acc" : "text-mut hover:text-fg"}`}>{v}%</button>)}<input type="range" min={1} max={100} value={sellPct} onChange={(e) => setSellPct(+e.target.value)} aria-label="Sell portion" className={`w-32 ${only ? "accent-[#7132f5]" : "accent-[#ff4fa3]"}`} /><span className="w-10 text-right font-mono">{sellPct}%</span></>
                     : <><input value={sMin} onChange={(e) => setSMin(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" aria-label="Random sell minimum %" className="w-14 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">to</span><input value={sMax} onChange={(e) => setSMax(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" aria-label="Random sell maximum %" className="w-14 rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-right font-mono text-fg outline-none" /><span className="text-mut">% each</span></>}
                   <button onClick={() => void run("sell")} disabled={busy} className="ml-auto rounded-lg bg-down/15 px-4 py-1.5 font-semibold text-down disabled:opacity-40">{again("sell")}</button>
                 </div>

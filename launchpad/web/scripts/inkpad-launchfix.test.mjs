@@ -360,7 +360,7 @@ async function goBuy(h) { await press(h, "Buy", 200); await free(h); await anywa
 /** (a trade that is asked about first: the second press, and not the second half of a double tap) */
 async function anyway(h, says) { if (!button(h, says)) return; await pause(900); await press(h, says, 200); await free(h); }
 async function buy(h, eth) { if (!at(h, "Buy per wallet")) await press(h, "Same amount", 50); await type(h, "Buy per wallet", eth); await goBuy(h); }
-async function sell(h, pct = 100) { await type(h, "Sell portion", String(pct)); await press(h, "Sell", 200); await free(h); await anyway(h, /^Sell anyway/); }
+async function sell(h, pct = 100) { await type(h, "Sell portion", String(pct)); await press(h, "Sell", 200); await free(h); await anyway(h, /^Sell (anyway|from all)/); }
 async function sweep(h) { await press(h, "Sweep", 200); await free(h); }
 const results = (h) => all(h).filter((e) => e.props?.["data-leg"] !== undefined).map(text);
 const did = (C, name, to = VENUE) => C.log.filter((l) => l.name === name && l.to === low(to) && l.ok);
@@ -458,7 +458,7 @@ test("Bundler: what it calls the profit is what the wallets gained, and '-' wher
 test("Bundler: without an answer the row says so, the buttons stay shut, and it goes on asking (LAUNCH-14)", async () => {
   const C = await makeInk(), { h, ws } = await bundle(C, { tokens: 1_000_000n * E });
   let quiet = false; C.fault = (method) => (quiet && /Receipt/.test(method) ? { result: method === "eth_getBlockReceipts" ? [] : null } : undefined);
-  await type(h, "Sell portion", "25"); quiet = true; await press(h, "Sell", 200);
+  await type(h, "Sell portion", "25"); await press(h, "Sell", 200); await free(h); await pause(900); quiet = true; await press(h, "Sell from all 5", 200);
   await until(() => results(h).some((r) => /Ink has not confirmed it yet/.test(r)), () => results(h).join(" / "), 60_000);
   await skip(150_000); // (longer than any wait on the site)
   assert.ok(button(h, "Sell").props.disabled && button(h, "Buy").props.disabled, "a second press would sell a second time");

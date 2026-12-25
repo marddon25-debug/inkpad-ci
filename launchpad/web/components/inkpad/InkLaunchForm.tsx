@@ -48,6 +48,7 @@ import { inkBlock, INK_GIVE_UP_MS, inkLookFor, inkOutcome, inkRefused, inkUnname
 import { inkUnpayable } from "@/lib/inkpad/payable";
 import { isNotSeenYet, TurnedBack } from "@/lib/inkpad/swap/receipt";
 import { newTrade, tellPlan, type Step } from "@/lib/inkpad/tradeStep";
+import { tooSoon } from "@/lib/inkpad/twice";
 import { inkUnwrapAmount } from "@/lib/inkpad/unwrap";
 import { inkKeepLaunch, inkKeptLaunches, inkLaunchFound, inkLaunchNamed, inkLaunchOpen, INK_PAGE, type InkUnderway } from "@/lib/inkpad/underway";
 import { part } from "@/lib/inkpad/parts";
@@ -160,7 +161,7 @@ export function InkLaunchForm() {
   const [twice, setTwice] = useState(false); // (the wallet may show an older request beside this one)
   const [owed, setOwed] = useState<{ symbol: string; wallets: number } | null>(null); // (the shares of an earlier launch that are not sent yet)
   const [round, setRound] = useState(0);
-  const running = useRef(false), opened = useRef(Date.now()), { left, gone } = useInkLeft();
+  const running = useRef(false), taps = useRef(0), opened = useRef(Date.now()), { left, gone } = useInkLeft();
   const says = useTradeStep(busy || !!done?.sending, "Getting ready…"); // what the launch waits for, on its button
   const [addrCopied, setAddrCopied] = useState(false);
   // the launch button is at the end of a long form: once it has landed, bring the result to the top of the screen
@@ -487,7 +488,7 @@ export function InkLaunchForm() {
 
   async function launch() {
     if (!cfg || !(built || poolBuilt) || !address || busy || held || running.current) return;
-    if (doubt && (!asks || Date.now() - agreed.at < 700)) { if (!asks) setAgreed({ to: doubt, at: Date.now() }); return; }
+    if (doubt && (!asks || tooSoon(taps, agreed.at))) { if (!asks) setAgreed({ to: doubt, at: Date.now() }); return; }
     setBusy(true);
     setError("");
     newTrade();

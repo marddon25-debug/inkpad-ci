@@ -101,8 +101,8 @@ export function padWays(token: Address, again = false): Promise<Route[]> {
 }
 
 /** Which of these ways really buy and sell, played through on the chain just now with a little ETH. A way that no node
- *  played is left out; when none was played there is no answer. One that is only too small for its amount (it does not hold that
- *  much, or most of it went into moving the price) is played once more with next to nothing: a small pool is no trap. */
+ *  played is left out; when none was played there is no answer. One that does not hold as much as its amount asks for is played
+ *  once more with next to nothing: a small pool is no trap. */
 export async function testWays(routes: readonly Route[], amount: bigint | ((r: Route) => bigint)): Promise<Trial[]> {
   const now = await siteFeeNow(), with_ = (r: Route) => (typeof amount === "bigint" ? amount : amount(r));
   const test = (r: Route, n: bigint) => firstGood(players().map((node) => () => tryOut(node, r, n, now)), 2 * HEAD_START_MS, () => false);

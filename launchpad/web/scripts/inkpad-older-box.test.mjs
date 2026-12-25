@@ -56,6 +56,22 @@ test("a buy that loses half does not go out however often it is pressed; a sale 
   X.leaveAll(); const s = await box(5_400, { side: "sell" }); await s.press(); assert.deepEqual(s.sent, []); assert.equal(s.words(), "Sell anyway, lose about 54%"); await s.press(); assert.deepEqual(s.sent, [["sell", "0.5"]]);
 });
 
+test("asked about at a tenth, and the price read again loses far more: what was agreed to does not cover that, and it is asked about again", async () => {
+  const s = await box(1_000, { side: "sell" }); await s.press(); assert.equal(s.words(), "Sell anyway, lose about 10%"); await s.price(7_000); assert.equal(s.words(), "Sell $X", "the button went on promising a tenth");
+  await s.press(); assert.deepEqual(s.sent, [], "a sale that loses 70% went out on a yes to 10%"); assert.equal(s.words(), "Sell anyway, lose about 70%"); await s.press(); assert.deepEqual(s.sent, [["sell", "0.5"]]);
+  X.leaveAll(); const b = await box(1_000); await b.press(); await b.price(4_900); await b.press(); assert.deepEqual(b.sent, []); assert.equal(b.words(), "Buy anyway, lose about 49%");
+  X.leaveAll(); const c = await box(1_000); await c.press(); await c.price(1_200); await c.press(); assert.deepEqual(c.sent, [["buy", "0.5"]], "a hair more is what a price does from one moment to the next");
+});
+
+test("a size that costs fifty dollars or more is asked about from 3% on, as in INK's own box; the same part of a small amount is not", async () => {
+  const b = await box(400); await b.press(); assert.deepEqual(b.sent, [], "$1,800 of $45,000 went out on one press"); assert.equal(b.words(), "Buy anyway, lose about 4%");
+  await b.amount("0.01"); await b.press(); assert.deepEqual(b.sent, [["buy", "0.01"]]); // (4% of $900)
+});
+
+test("a row of hurried taps agrees to nothing", async () => {
+  const b = await box(2_000); for (let i = 0; i < 12; i++) await b.press(150); assert.deepEqual(b.sent, []); await X.pause(900); await b.press(); assert.deepEqual(b.sent, [["buy", "0.5"]]);
+});
+
 test("without a price nothing is sent", async () => {
   const b = await box(null); await b.press(); assert.deepEqual(b.sent, []); assert.match(b.told(), /The price is still being read/);
 });

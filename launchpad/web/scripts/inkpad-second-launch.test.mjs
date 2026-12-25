@@ -232,7 +232,7 @@ async function goBuy(h) { await press(h, "Buy", 200); await free(h); await anywa
 /** (a trade that is asked about first: the second press, and not the second half of a double tap) */
 async function anyway(h, says) { if (!button(h, says)) return; await pause(900); await press(h, says, 200); await free(h); }
 async function buy(h, eth) { if (!at(h, "Buy per wallet")) await press(h, "Same amount", 50); await type(h, "Buy per wallet", eth); await goBuy(h); }
-async function sell(h, pct = 100) { await type(h, "Sell portion", String(pct)); await press(h, "Sell", 200); await free(h); await anyway(h, /^Sell anyway/); }
+async function sell(h, pct = 100) { await type(h, "Sell portion", String(pct)); await press(h, "Sell", 200); await free(h); await anyway(h, /^Sell (anyway|from all)/); }
 const each = (C, ws, name) => ws.map((w) => C.log.filter((l) => l.from === low(w) && (!name || l.name === name)).length);
 
 test("Bundler: twenty wallets on a pool that has just opened: all of them buy and all of them sell, each with one transaction, and the 1% is what it was", async () => {
@@ -402,7 +402,7 @@ test("Bundler: a token that still trades on its curve is bought and sold as befo
 test("Bundler: \"100%\" pressed for a sale leaves the share of the next buy as it was", async () => {
   const C = await makeInk(), { h, ws } = await bundle(C, { n: 2, eth: E / 10n, tokens: 1_000n * E }), share = (l) => String(at(h, l).props.value);
   await type(h, "Portion", "10"); await press(h, "100%", 30); assert.deepEqual([share("Portion"), share("Sell portion")], ["10", "100"]); assert.match(say(h, "data-fee-preview"), /^Spends 0\.02 ETH across 2 wallets/);
-  await press(h, "Sell", 200); await free(h); assert.ok(ws.every((w) => C.tok(w) === 0n)); await goBuy(h);
+  await press(h, "Sell", 200); await free(h); await anyway(h, /^Sell from all/); assert.ok(ws.every((w) => C.tok(w) === 0n)); await goBuy(h);
   assert.ok(ws.every((w) => C.eth(w) > (E * 85n) / 1_000n), ws.map((w) => C.eth(w)).join(" "));
 });
 

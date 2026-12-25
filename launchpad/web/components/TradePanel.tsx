@@ -12,7 +12,8 @@ import { wagmiConfig } from "@/lib/wagmi";
 import { fmtBase, fmtCompact, fmtWei, unitsToInput } from "@/lib/format";
 import { gasRoom, tooMuch, unitsOf } from "@/lib/inkpad/spend";
 import { LAP_MS, STUCK_MS, afterFailedReading, isPriceMoved, widestStep, type Step } from "@/lib/inkpad/liveQuote";
-import { lossPress, olderWord } from "@/lib/inkpad/swap/loss";
+import { covers, lossPress, olderWord } from "@/lib/inkpad/swap/loss";
+import { tooSoon } from "@/lib/inkpad/twice";
 import { newTrade } from "@/lib/inkpad/tradeStep";
 import { useTradeStep } from "@/components/inkpad/useTradeStep";
 import { InkGetEth } from "@/components/inkpad/InkGetEth";
@@ -504,9 +505,11 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
       : null; // an older amount's quote never stands in for this one: the box shows its loading state
   const minReceive = quote ? (snipeNet(quote.receiveOut) * BigInt(10000 - slippageBps)) / 10000n : 0n;
   const highImpact = !!quote && quote.impactBps > HIGH_IMPACT_BPS;
-  // INK: what loses a tenth or more goes out on a second press, and a buy that loses half does not go out at all
-  const [agreed, setAgreed] = useState({ key: "", at: 0 });
-  const dear = ink && quote && quoteIsCurrent ? olderWord(quote.impactBps, side === "buy") : "", dearKey = `${side}|${amount}`;
+  // INK: what loses a tenth or more goes out on a second press, and so does what moves the price a lot; a buy that loses half does not
+  // go out at all. What was agreed to is this side, this amount and this loss: when the price gets worse in between it is asked again
+  const taps = useRef(0), [agreed, setAgreed] = useState<{ key: string; bps?: number | null; at: number }>({ key: "", at: 0 });
+  const dear = ink && quote && quoteIsCurrent ? olderWord(quote.impactBps, side === "buy", { feesBps: quote.onchainFeeBps + quote.onchainLevyBps, usd: tradeUsd * (isUsdQuote(quoteSymbol) ? 1 : pairUsd) }) : "";
+  const dearKey = `${side}|${amount}`, sure = agreed.key === dearKey && covers(agreed.bps, { bps: quote?.impactBps ?? null });
 
   // The one "Fees" line: the same rates the quote priced with (lib/client/exec.ts priceIt). The
   // token levy is the creator tax on the curve / a v3 sell, and tax plus the token-level platform
@@ -537,8 +540,8 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
     if (ink) {
       if (!quote || !quoteIsCurrent) { toast({ kind: "info", text: "The price is still being read. Press again in a moment." }); return; }
       if (dear === "stop") { toast({ kind: "err", text: "This buy would lose half of the money or more, so nothing was sent. Buy less." }); return; }
-      if (dear && agreed.key !== dearKey) { setAgreed({ key: dearKey, at: Date.now() }); return; }
-      if (dear && Date.now() - agreed.at < 700) return; // (a double press is one press)
+      if (dear && !sure) { setAgreed({ key: dearKey, bps: quote.impactBps, at: Date.now() }); return; }
+      if (dear && tooSoon(taps, agreed.at)) return;
       setAgreed({ key: "", at: 0 });
     }
     setOpt({ stage: "pending", side, symbol, amount: amount.trim() || undefined });
@@ -792,7 +795,7 @@ export function TradePanel({ token, symbol, quoteSymbol, priceBase = 0, taxBps, 
           </span>
         ) : lacks ? (
           `Not enough ${inSymbol}`
-        ) : dear === "ask" && agreed.key === dearKey ? (
+        ) : dear === "ask" && sure ? (
           lossPress({ bps: quote?.impactBps ?? null }, side)
         ) : side === "buy" ? (
           `Buy $${symbol}`

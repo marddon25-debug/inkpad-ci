@@ -37,6 +37,7 @@ import { gasRoom } from "@/lib/inkpad/spend";
 import { asTyped, feesOf, guessOf, noFigure, refusedByOwner, saidOf, unitsTyped, type Said, type Typed } from "@/lib/inkpad/swap/box";
 import { siteFeeNow, trade, unwrap, type Quote, type Side, type Traded } from "@/lib/inkpad/swap/client";
 import { carried, carriedUsd, covers, instead, lossLine, lossPress, weigh, type Beside, type Weighed } from "@/lib/inkpad/swap/loss";
+import { tooSoon } from "@/lib/inkpad/twice";
 import { carriedFor, isNotSeenYet, moved } from "@/lib/inkpad/swap/receipt";
 import type { Route } from "@/lib/inkpad/swap/route";
 import { inPool } from "@/lib/inkpad/swap/sim";
@@ -62,8 +63,6 @@ const HIGH_IMPACT_BPS = 500;
 const WIDE_BPS = 1_000;
 /** A wallet that has not answered for this long: there is a way to stop waiting for it. */
 const LATE_MS = 15_000;
-/** A trade that loses a lot goes out on a second press, and not on the second half of a double tap. */
-const TWICE_MS = 700;
 /** Nothing seen of a trade that was sent: it is looked for this much longer, without holding the button. */
 const LOOK_ON_MS = 600_000;
 
@@ -224,12 +223,12 @@ export function InkTradeBox({ token, symbol, decimals = 18, supply = 0, price, e
   const loss: Weighed | null = known ? weigh(quote!, known) : null;
   // what loses too much for its size alone: the largest amount that would go out on one press, a tap away
   const fits = loss && known ? instead(loss, quote!, known) : 0n, tight = fits > 0n && fits < amount ? fits : 0n;
-  const [yes, setYes] = useState<{ to: string; bps: number | null; at: number } | null>(null), deal0 = `${token}:${who}:${side}:${amount}:${from ? originKey(from) : ""}`;
+  const taps = useRef(0), [yes, setYes] = useState<{ to: string; bps: number | null; at: number } | null>(null), deal0 = `${token}:${who}:${side}:${amount}:${from ? originKey(from) : ""}`;
   const agreed = yes?.to === deal0 ? yes.bps : undefined, blocked = loss?.verdict === "stop", sure = loss?.verdict === "ask" && covers(agreed, loss);
   /** Whether this press may go on. The first one on a trade that loses a lot only agrees to it: the button then says so. */
   const minded = (): boolean => {
     if (!loss || loss.verdict === "fine") return true; // (no figure yet: the trade looks for itself before the wallet opens)
-    if (sure) return Date.now() - yes!.at > TWICE_MS;
+    if (sure) return !tooSoon(taps, yes!.at);
     if (!blocked) setYes({ to: deal0, bps: loss.bps, at: Date.now() });
     return false;
   };
