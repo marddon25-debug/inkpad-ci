@@ -1,0 +1,60 @@
+name: types
+# A quick list of what the type check says about INK Launcher, minutes before the long run gets there. The check that counts
+# is the web job of the "inkpad" workflow. Runs only on the side branch "types".
+on:
+  push: { branches: [types] }
+concurrency: { group: inkpad-types, cancel-in-progress: true }
+permissions: { contents: read }
+defaults:
+  run:
+    shell: bash
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  NEXT_PUBLIC_CHAINS: ink-mainnet
+  NEXT_PUBLIC_INKPAD_HOSTS: inklauncher.fun,www.inklauncher.fun
+  NEXT_PUBLIC_BASE_PATH: /launchpad
+  NEXT_PUBLIC_WALLET_CHAINS: "ink,ethereum,base,arbitrum,optimism"
+  NEXT_PUBLIC_INK_AIRDROP: "0x7d8089cb104325656f28d40aea8cf309866bf167"
+  VERCEL: "1"
+jobs:
+  # a quick list of what the type check says, minutes before the long run gets there (the check that counts is the web job's)
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: web deps
+        working-directory: launchpad/web
+        run: npm ci --no-audit --no-fund --loglevel=error || npm ci --cache "$RUNNER_TEMP/npm-again" --no-audit --no-fund --loglevel=error
+      - name: a list of type errors
+        working-directory: launchpad/web
+        run: |
+          NODE_OPTIONS=--max-old-space-size=6144 npx tsc --noEmit -p tsconfig.json > $RUNNER_TEMP/t.log 2>&1 || true
+          echo "type errors: $(grep -c 'error TS' $RUNNER_TEMP/t.log)"; head -60 $RUNNER_TEMP/t.log
+      - name: how the production build ends
+        working-directory: launchpad/web
+        env: { NODE_OPTIONS: --max-old-space-size=6144 }
+        run: |
+          npx next build > $RUNNER_TEMP/b.log 2>&1 && echo "the build ends well" || { echo "the build STOPS"; grep -nE -A14 "Type error|Failed to|Build error|build failed" $RUNNER_TEMP/b.log | head -60; }
+          tail -30 $RUNNER_TEMP/b.log
+  # the unit tests on a quiet machine, twice (some of them run on a clock of their own and could stumble under load)
+  units:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: launchpad/web/.nvmrc }
+      - name: web deps
+        working-directory: launchpad/web
+        run: npm ci --no-audit --no-fund --loglevel=error || npm ci --cache "$RUNNER_TEMP/npm-again" --no-audit --no-fund --loglevel=error
+      - name: the unit tests, twice
+        working-directory: launchpad/web
+        run: |
+          for i in 1 2; do
+            node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-reporter=tap scripts/inkpad-*.test.mjs scripts/nav-coverage.test.mjs > $RUNNER_TEMP/u$i.log 2>&1 || true
+            echo "round $i: $(grep -E '^# (pass|fail|duration_ms) ' $RUNNER_TEMP/u$i.log | tr '\n' ' ')"
+            grep -aE -A14 '^ *not ok ' $RUNNER_TEMP/u$i.log | head -120 || true
+          done
