@@ -185,7 +185,9 @@ function compose(of: Stand): Board {
   }
   if (lines.length > LIST) {
     const rows = lines.map((l) => { const w = worth.get(l.token.address)!, n = supplyOf(l.token); return { l, volume: volumeOf(l.token.address), born: l.token.born, depth: w.depth, cap: n === null ? null : n * w.usd }; });
-    const chosen = new Set<Line>();
+    // (The coins that others are paid with stay in any case. What is traded in them is known only once all their pools were asked for, and that is
+    // done for what stands on the list: left out as "not traded" they would never have been asked for, on this server and on every later one)
+    const chosen = new Set<Line>(rows.filter((r) => hub.has(r.l.token.address)).slice(0, 60).map((r) => r.l));
     for (const r of [...sortMarket(rows, "new").slice(0, NEW), ...sortMarket(rows, "top").slice(0, 60), ...sortMarket(rows, "volume")]) if (chosen.size < LIST) chosen.add(r.l);
     lines = lines.filter((l) => chosen.has(l));
   }

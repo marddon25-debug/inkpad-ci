@@ -1690,6 +1690,9 @@ async function main() {
     const copied = { WSTRAT: "0x334c5be51a4310dcc55436416edb7e643963f977", INKCELS: "0x856f113a919221191cd95fb684e938674ac48a10", KRAKHEAD: "0x647f0ef18a847cf9ae2084efc2ecb6fb8e41e588", SENTRY: "0x33fff28d963ecd1af7bfcffd271b688a137d46b8" };
     const there = Object.keys(copied).filter((k) => (api?.rows ?? []).some((r) => r[0].toLowerCase() === copied[k]));
     check(there.length >= 1, `All of Ink: tokens that trade in the second pool manager are in the list (${there.join(", ") || "none"})`);
+    // (Ink's most traded coins, which others are paid with: until 2026-12-25 the list lost them as soon as it knew what is traded in everything else)
+    const big = { kBTC: "0x73e0c0d45e048d25fc26fa3159b0aa04bfa4db98", USDC: "0x2d270e6886d130d724215a266106e6832161eaed", USDT0: "0x0200c29006150606b650577bbe7b6248f58470c1" }, bigRow = (k) => (api?.rows ?? []).find((r) => r[0].toLowerCase() === big[k]);
+    check(Object.keys(big).every(bigRow), `All of Ink: bitcoin and the dollars are in the list (${Object.keys(big).map((k) => `${k}: ${!bigRow(k) ? "not there" : bigRow(k)[5] === null ? "its trades are not known yet" : `$${Math.round(bigRow(k)[5]).toLocaleString("en-US")} traded today`}`).join(", ")})`);
     let t0 = Date.now();
     await page.goto(`${BASE}/ink/terminal`, { waitUntil: "commit" });
     const drawn = () => page.locator("[data-ink-term-row]").count();
@@ -1833,11 +1836,15 @@ async function main() {
       check(there && (await find.inputValue()) === OUT[1].q, `All of Ink: a search that finds nothing on the home page goes on in the terminal ("${await find.inputValue()}", ${there ? "found" : "not found"})`);
     });
     await section("All of Ink, what cannot be traded", async () => {
-      // its pool takes trades only from its own launch site: shown with its price, and no Buy button that would fail
-      const G = "0x78babf93be6bcc08112d5de69e115c877837b360";
-      await page.goto(`${BASE}/ink/terminal?t=${G}`, { waitUntil: "domcontentloaded" });
-      await page.locator(`[data-ink-terminal="${G}"] [data-ink-any]`).waitFor({ timeout: 60_000 });
-      const said = await waitFor(async () => { const l = page.locator("[data-ink-no-trade], [data-ink-closed]"); return (await l.count()) ? (await l.first().innerText()).replace(/\s+/g, " ") : null; }, 90_000, "the word that it cannot be traded").catch(() => "");
+      // Their pools take trades only from their own launch site: shown with the price, and no Buy button that would fail. (Anybody can open an
+      // ordinary pool for such a token, and then it can be traded here, as $GLUMBO since 2026-12-25: so there are several to try)
+      const THERE = ["0x00f12def20382852fb7b7cc15966e07b99fc438c", "0xbc5a98efaf45ee2b77670837a01ab89a466be76b", "0xcfad0ebdb103e5f828ad4827d91731bc959e72ef", "0x60e4ff120994500e03472da36c23d1463ee7f71f"]; let said = "";
+      for (const G of THERE) {
+        await page.goto(`${BASE}/ink/terminal?t=${G}`, { waitUntil: "domcontentloaded" });
+        await page.locator(`[data-ink-terminal="${G}"] [data-ink-any]`).waitFor({ timeout: 60_000 });
+        said = await waitFor(async () => { const l = page.locator("[data-ink-no-trade], [data-ink-closed]"); return (await l.count()) ? (await l.first().innerText()).replace(/\s+/g, " ") : (await page.getByText(/[\d.]+% came back/).count()) ? "it can be traded here now" : null; }, 90_000, "the word that it cannot be traded").catch(() => "");
+        if (said !== "it can be traded here now") break;
+      }
       check(/only takes trades from its own launch site|cannot be (bought|traded)/.test(said), `All of Ink: a token whose pool refuses other sites says so and offers no buy ("${said.slice(0, 120)}")`);
       await shot(page, "terminal-no-trade");
       // Tokens that led the list by volume on 2026-12-24 and 25 and pay back a thousandth of what is paid for them: they stand at its end,

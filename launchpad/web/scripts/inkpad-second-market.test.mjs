@@ -341,6 +341,22 @@ test("a coin that others are traded against has no volume and no liquidity of it
   assert.equal(row(await s.inkMarket(), USDC).depth, 521_000);
 });
 
+test("bitcoin and a stock that others are paid with, among a thousand tokens with trades of their own: they lead the list with what is traded in all their pools, on this server and on the next one, and stay on it while that is not known", async () => {
+  const rise = (usd, by = 1e10) => (b) => usd * (1 + b / by); ink(); busy(950, { opened: 5_000_000 }).forEach((t) => said(t));
+  const drawn = token(addr(0xb7f), "DRAWN"); pool({ token: drawn, usd: rise(0.001, 1e7), opened: 5_000_000 }); said(drawn); // (its price moves enough for a price line: without a single one the list says that a part is missing)
+  const coins = [["kBTC", 50_000, 4_000_000], ["wSPYx", 600, 900_000]].map(([symbol, usd, volume], i) => {
+    const t = token(addr(0xb70 + i), symbol, { supply: 1_500 }), main = pool({ token: t, coin: WETH, usd: rise(usd), depth: 1_000_000, hooks: HUB, fee: 8_388_608 }), side = pool({ token: t, usd: rise(usd), depth: 900 });
+    said(t, { pool: side.id, price: usd, volume: 40, liquidity: { usd: 900 }, more: [{ chainId: "ink", pairAddress: main.id, baseToken: { address: t }, quoteToken: { address: WETH }, volume: { h24: volume }, liquidity: { usd: 1_100_000 }, priceUsd: String(usd) }] });
+    return t;
+  }), look = async (s, minutes) => { let l = await s.inkMarket(); for (const end = Date.now() + minutes * 60_000; Date.now() < end; ) { await settled(); await skip(26_000); l = await s.inkMarket(); } return l; };
+  // (all pools of one coin are not told for a while: it is there all the same, and nobody makes a figure up)
+  I.refuse = (path) => path.startsWith("/token-pairs"); const s = await server(), poor = await look(s, 3);
+  for (const t of coins) { assert.ok(row(poor, t), `${I.tokens.get(t).symbol} is not on the list while its trades are not known`); assert.equal(row(poor, t).volume, null); }
+  I.refuse = () => false; const l = await look(s, 4);
+  assert.deepEqual(inOrder(l.rows, "volume").slice(0, 2).map((r) => [r.symbol, r.volume]), [["kBTC", 4_000_040], ["wSPYx", 900_040]]); await until(async () => !(await look(s, 1)).part, "the list says for ever that a part is missing", 900_000);
+  const next = await look(await server({ kept: true }), 3); assert.deepEqual(inOrder(next.rows, "volume").slice(0, 2).map((r) => [r.symbol, r.volume]), [["kBTC", 4_000_040], ["wSPYx", 900_040]]);
+});
+
 test("a market cap that its pools could never pay is not shown, the price is", async () => {
   ink(); busy(5).forEach((t) => said(t)); const vast = token(addr(0xc1), "WRAPPED", { supply: 1e8 }), large = token(addr(0xc2), "LARGE", { supply: 1e7 });
   for (const t of [vast, large]) { pool({ token: t, usd: (b) => 1 + b / 1e10, depth: 3_000 }); said(t, { price: 1, volume: 500, liquidity: { usd: 6_000 } }); }
