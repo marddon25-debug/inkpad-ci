@@ -109,7 +109,7 @@ function node(q) {
   if (!to) return run(data, n);
   if (low(to) === MULTI) { const { args: [calls] } = V.decodeFunctionData({ abi: AGG, data }); return V.encodeFunctionResult({ abi: AGG, functionName: "aggregate3", result: calls.map((c) => { const r = read(low(c.target), c.callData, n); return { success: r !== null, returnData: r ?? "0x" }; }) }); }
   if (SEL[data.slice(0, 10)] === "extsload") {
-    const slots = data.slice(138).match(/.{64}/g) ?? [], v = slots.map((s) => { const [p, which] = I.slots.get(low(to) + s) ?? []; return !p || n < p.opened || I.holes?.(p) ? word(0) : which ? word(big(p.liquidity(n))) : word(q96(p.root(n))); });
+    const slots = data.slice(138).match(/.{64}/g) ?? [], v = slots.map((s) => { const [p, which] = I.slots.get(low(to) + s) ?? []; return !p || n < p.opened || I.holes?.(p, n) ? word(0) : which ? word(big(p.liquidity(n))) : word(q96(p.root(n))); });
     return `0x${word(32)}${word(v.length)}${v.join("")}`;
   }
   return read(low(to), data, n) ?? "0x";
@@ -512,6 +512,25 @@ test("a reading with holes in it is not handed on: the next server looks for its
   ink({ snapshot: headNow() - 30_000 }); const all = busy(20), out = new Set(all.slice(0, 8)); all.forEach((t) => said(t)); I.holes = (p) => out.has(p.token);
   const one = await server(); await one.inkMarket(); await settled(); await skip(61_000); await one.inkMarket(); await settled(); assert.equal(boards().length, 0, "half a reading was kept");
   I.holes = null; const l = await (await server({ kept: true })).inkMarket(); assert.ok(all.every((t) => row(l, t)?.price > 0), "a token is missing"); await settled();
+});
+
+test("a node that knows nothing of yesterday: what it makes of that is not handed on, and the server that has it looks again after ten minutes", async () => {
+  ink({ snapshot: headNow() - 200_000 }); const all = busy(20); all.forEach((t) => said(t)); const t = token(addr(0xee), "TWICE"), day = headNow() - 40_000; pool({ token: t, usd: (b) => (b > day ? 0.002 : 0.001), depth: 60_000 }); said(t, { change: null });
+  I.holes = (_, n) => n < headNow() - 80_000; const one = await server(); await one.inkMarket(); await settled(); await skip(61_000); await one.inkMarket(); await settled(); assert.equal(boards().length, 0, "a reading without yesterday was kept");
+  I.holes = null; const two = await server({ kept: true }); near(row(await two.inkMarket(), t).change, 100, 0.01); await settled();
+  await skip(700_000); await one.inkMarket(); await settled(); await skip(30_000); near(row(await one.inkMarket(), t).change, 100, 0.01); await settled();
+});
+
+test("a server that has slept for three hours: its list comes with the volumes of now, and with the tokens launched meanwhile", async () => {
+  ink({ snapshot: headNow() - 30_000 }); const all = busy(20); all.forEach((t, i) => said(t, { volume: 90_000 - i * 900 })); const s = await inUse(), from = headNow(); await skip(3 * 3_600_000);
+  const late = token(addr(0xef), "MEANWHILE"); pool({ token: late, opened: from + 5_000, usd: (b) => 0.002 * (1 + b / 1e10), depth: 30_000 }); said(late, { volume: 700_000 }); all.forEach((t, i) => said(t, { volume: 50_000 - i * 900 }));
+  const l = await s.inkMarket(); assert.equal(row(l, late)?.volume, 700_000); assert.ok(all.every((t, i) => row(l, t)?.volume === 50_000 - i * 900), `volumes: ${JSON.stringify(all.slice(0, 4).map((t) => row(l, t)?.volume))}`); assert.equal(inOrder(l.rows, "volume")[0].address, late); await settled();
+});
+
+test("a server that wakes up while Ink does not answer: everybody gets its last list, marked as one that is not whole, and the new one as soon as Ink is back", async () => {
+  ink({ snapshot: headNow() - 30_000 }); const all = busy(20); all.forEach((t) => said(t, { volume: 90_000 })); const s = await inUse(); await skip(3 * 3_600_000); all.forEach((t) => said(t, { volume: 50_000 })); I.nodes = "silent";
+  for (const n of [1, 3]) for (const l of await timed(() => Promise.all(Array.from({ length: n }, () => s.inkMarket()))).then((x) => { assert.ok(x.ms < 12_000, `${x.ms} ms`); return x.r; })) { assert.equal(l.part, true); assert.ok(all.every((t) => row(l, t)?.price > 0), "a token is missing"); }
+  I.nodes = "ok"; await skip(60_000); const l = await until(async () => { const l = await s.inkMarket(); await skip(5_000); return row(l, all[3])?.volume === 50_000 ? l : null; }, "the list is still the old one", 120_000); assert.ok(all.every((t) => row(l, t)?.volume === 50_000)); await settled();
 });
 
 test("traps launched since the server looked at all pools are marked and stand last within minutes, not with its next look half an hour later; an honest one with a stranger's pool that keeps nearly everything is not", async () => {

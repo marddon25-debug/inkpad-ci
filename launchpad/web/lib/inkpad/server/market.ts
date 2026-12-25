@@ -144,7 +144,7 @@ async function figuresOf(tokens: readonly string[]): Promise<void> {
 
 const LIST = 900, NEW = 200, /** launches since the board, half an hour old at most: 250 pools an hour on 2026-12-24 */ YOUNG = 600, PRICE_MS = 25_000;
 /** What the chain alone says of every pool that holds something, now and a day ago. */
-interface Stand { /** when it was read */ at: number; /** by another server */ kept?: true; cat: Catalogue; now: Map<PoolRow, State>; was: Map<PoolRow, State>; /** within the day: its first price stands for yesterday's */ opened: Set<PoolRow>; traded: Set<PoolRow>; /** every token traded or launched today, the deepest first */ moved: string[]; /** the coins of the hub's own pools */ hub: ReadonlySet<string>; leads: (coin: string, w: Worth) => boolean }
+interface Stand { /** when it was read */ at: number; /** by another server */ kept?: true; /** next to nothing is missing in it: only then is it handed on */ sound: boolean; cat: Catalogue; now: Map<PoolRow, State>; was: Map<PoolRow, State>; /** within the day: its first price stands for yesterday's */ opened: Set<PoolRow>; traded: Set<PoolRow>; /** every token traded or launched today, the deepest first */ moved: string[]; /** the coins of the hub's own pools */ hub: ReadonlySet<string>; leads: (coin: string, w: Worth) => boolean }
 interface Line { token: TokenRow; before: number | null }
 interface Board { at: number; of: Stand; worth: Map<string, Worth>; lines: Line[]; /** the pools their prices hang on */ hot: PoolRow[]; /** the money in every living pool, in dollars */ deep: Map<PoolRow, number>; /** those with next to none, by their number */ thin: Map<string, number>; /** tokens that are traded in several pools */ several: string[]; /** how many DexScreener has not been heard about */ unheard: number }
 let board: Board | null = null;
@@ -162,7 +162,11 @@ async function standNow(): Promise<Stand> {
   };
   v4.forEach((p, i) => see(p, dayRoots[i] > 0 ? { root: dayRoots[i], liquidity: 0 } : null));
   old.forEach((p, i) => see(p, dayOld[i]));
-  return standing({ at, cat, now, was, opened, traded });
+  // (a node can answer with nothing where there is something: of 8,700 pools 2 say nothing of now, and none that is older than a day looks
+  // as if it had been opened since)
+  const most = (of: readonly PoolRow[], has: (p: PoolRow) => boolean) => of.filter(has).length * 10 >= of.length * 9;
+  const sound = cat.whole && most(cat.living, (p) => now.has(p)) && most(cat.living.filter((p) => (p.born ?? 0) <= head - DAY), (p) => !opened.has(p));
+  return standing({ at, sound, cat, now, was, opened, traded });
 }
 /** What follows from where the pools stand and stood: which tokens are traded, and which of them may price others. */
 function standing(of: Omit<Stand, "moved" | "hub" | "leads">): Stand {
@@ -211,8 +215,7 @@ const shortOf = (p: PoolRow): Buffer => createHash("sha1").update(poolName(p)).d
 /** Kept for this half hour, and for these six hours: for whoever comes after a quiet night. (What is there already stays.) */
 async function keepStand(): Promise<void> {
   const b = board, slot = Math.floor((b?.at ?? 0) / HALF_HOUR);
-  if (!b || b.of.kept || !b.of.cat.whole || keptIn.stand === slot) return;
-  if (b.of.now.size * 10 < b.of.cat.living.length * 9) return; // (a reading with holes in it stays with the server that has it)
+  if (!b || b.of.kept || !b.of.sound || keptIn.stand === slot) return;
   const long = Math.floor(keptIn.stand / SIX_HOURS) !== Math.floor(slot / SIX_HOURS);
   keptIn.stand = slot;
   const { now, was, opened, traded, cat } = b.of, rows = Buffer.alloc(ROW * now.size), two = (s: State | undefined): number[] => (!s ? [0, 0] : "root" in s ? [s.root, s.liquidity] : [s.a, s.b]);
@@ -249,7 +252,7 @@ async function keptStand(since: number, far = false): Promise<Stand | null> {
   }
   // (as far as that server knew: what was opened since is new to this one's board, too)
   const then: Catalogue = { ...cat, head, living, token: (t) => { const x = cat.token(t); return x && x.born <= head ? x : undefined; } };
-  const of = standing({ at, kept: true, cat: then, now, was, opened, traded });
+  const of = standing({ at, kept: true, sound: true, cat: then, now, was, opened, traded });
   return of.moved.length ? of : null; // (nothing is traded, or nobody knows what ETH costs: this server looks for itself)
 }
 const unread = (e: unknown): null => { console.warn("[ink] kept pools unread:", (e as Error)?.message); return null; };
@@ -299,12 +302,12 @@ const makeBoard = oneOf(90_000, async (): Promise<Board> => {
 let before: Promise<void> | null = null;
 const boardBefore = (): Promise<void> => (before ??= keptStand(0, true).then((of) => { const made = of && compose(of); if (made?.worth.size) board ??= made; }).catch(unread).then(() => {})); // (without what ETH costs it is worth nothing)
 let next = 0;
-/** The board as it stands. A new one is made behind the answer after half an hour, or after a minute when something was missing; its
- *  volumes are asked for every ten minutes. `all`: for the list. That does not begin with what somebody read hours ago, while a token's
+/** The board as it stands. A new one is made behind the answer after half an hour, or after a minute when tokens were missing and ten when
+ *  the pools read badly; its volumes are asked for every ten minutes. `all`: for the list. That does not begin with what somebody read hours ago, while a token's
  *  page takes little from it: there it is made anew after three hours only. */
 async function theBoard(all = false): Promise<Board> {
   if (!board && !all) await boardBefore();
-  const age = Date.now() - (board?.at ?? 0), old = age > (!board?.of.cat.whole ? 60_000 : all || !board.of.kept ? HALF_HOUR : 6 * HALF_HOUR);
+  const age = Date.now() - (board?.at ?? 0), old = age > (!board?.of.cat.whole ? 60_000 : !board.of.sound ? DEX_MS : all || !board.of.kept ? HALF_HOUR : 6 * HALF_HOUR);
   if (!board || (all && !list && old && board.of.kept)) return makeBoard();
   const again = old ? makeBoard : all && Date.now() > deaf && (board.unheard > 0 || Date.now() - listened > DEX_MS) ? listen : null;
   if (again && Date.now() > next) { next = Date.now() + 15_000; behind(again().catch((e: unknown) => console.warn("[ink] list unread:", (e as Error)?.message))); }
@@ -423,11 +426,15 @@ async function drawLines(b: Board): Promise<void> {
   if (keptIn.lines !== slot && b.of.cat.whole) { keptIn.lines = slot; await linesKept.put(`${slot}`, JSON.stringify({ at: line.at, of: [...of].filter(([, x]) => x) })); }
 }
 
+/** The last list from before a long sleep: better than none while Ink does not answer. */
+let stale: List | null = null;
 /** The list, at most half a minute old while somebody looks at it. `part`: a figure is missing that should be there. */
 export async function inkMarket(): Promise<{ at: number; eth: number | null; rows: MarketRow[]; part: boolean }> {
-  const held = list;
+  // (a server that has slept for hours begins anew: what it has heard of volumes is too old to be told)
+  if (list && Date.now() - list.at > 3 * HALF_HOUR) { stale = list; heard.clear(); list = board = before = recalled = null; }
+  const held = list, last = held ?? stale;
   let l = held;
-  if (!held || held.of !== board || Date.now() - held.at > PRICE_MS) { const making = makeList(); if (held) behind(making); l = held ? (await Promise.race([making, pause(3_000)]).catch(() => null)) ?? held : await making; }
+  if (!held || held.of !== board || Date.now() - held.at > PRICE_MS) { const making = makeList(); if (last) behind(making); l = last ? (await Promise.race([making, pause(held ? 3_000 : 10_000)]).catch(() => null)) ?? last : await making; }
   return { at: l!.at, eth: l!.eth, rows: l!.rows.map((r) => (r.line ? r : { ...r, line: line.of.get(r.address) ?? "" })), part: l!.of.unheard > 0 || !l!.of.of.cat.whole || line.of.size === 0 || Date.now() - l!.at > 60_000 };
 }
 
