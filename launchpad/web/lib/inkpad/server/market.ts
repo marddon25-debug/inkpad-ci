@@ -386,11 +386,11 @@ function tradedIn(t: string, worth: ReadonlyMap<string, Worth>, b?: Board): bool
 }
 const waysIn = (cat: Catalogue, t: string, at: (p: PoolRow) => State | undefined, worth: ReadonlyMap<string, Worth>): ReturnType<ToProve["ways"]> =>
   waysTo(t, cat.poolsOf(t).filter((p) => !!usable(p)), at, worth, decimalsBy(cat)).map((x) => ({ way: x.way, usd: x.depth, main: x.main }));
-/** The first tokens of the list, by what is said to be traded in them, with the ways to each. (Not the coins that others are paid with.)
+/** The first tokens of the list, by what is said to be traded in them, and those that something is known against, with the ways to each. (Not the coins that others are paid with.)
  *  Each is judged by the pool that it is traded in, or not yet: before that is known the deepest one can be a stranger's, opened for it with
  *  a fee that keeps nearly everything ($WSTRAT, 2026-12-25). No ways yet: it is looked at a minute later. */
 function toProve(b: Board, rows: readonly MarketRow[], since: Young): ToProve[] {
-  return [...rows].filter((r) => !b.of.hub.has(r.address)).sort((x, y) => (y.volume ?? -1) - (x.volume ?? -1)).slice(0, PROVE_FIRST)
+  return [...rows].filter((r) => !b.of.hub.has(r.address)).sort((x, y) => (y.volume ?? -1) - (x.volume ?? -1)).filter((r, i) => i < PROVE_FIRST || lostIn(r.address) !== undefined)
     .map(({ address: t }) => ({ token: t, ways: since.ways(t) ?? (() => (tradedIn(t, b.worth, b) ? waysIn(b.of.cat, t, (p) => b.of.now.get(p), b.worth) : [])) }));
 }
 /** What is known against a token, as its line carries it. */

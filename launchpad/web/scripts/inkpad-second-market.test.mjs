@@ -421,6 +421,28 @@ test("a server that has just started knows from the first list on what the one b
   I.asked = []; const two = await server({ kept: true }), l = await two.inkMarket(); near(row(l, trap).back, 0.001, 0.02); await settled(); assert.equal(questions(), 0);
 });
 
+test("after a quiet night the first list of a new server still knows the traps of the evening, and looks at them again at once", async () => {
+  ink(); busy(6).forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 })); const [trap, was] = shown([[0xba6, "TOPS", 1_390_000, 300_000, 0.001], [0xba7, "WERE", 1_200_000, 200_000, 0.02]]);
+  const one = await server(); await one.inkMarket(); await listOnce(one, (l) => row(l, trap)?.back !== undefined && row(l, was)?.back !== undefined); await settled(); await skip(9 * 3_600_000);
+  I.back.set(was, 0.96); // (overnight the second one has let go of its tax)
+  const two = await server({ kept: true }), l = await two.inkMarket(); near(row(l, trap)?.back, 0.001, 0.02); assert.equal(inOrder(l.rows, "volume").at(-1).back !== undefined, true, "a trap leads the first list of the morning");
+  const later = await listOnce(two, (l) => row(l, was)?.back === undefined); near(row(later, trap).back, 0.001, 0.02);
+});
+test("a mark is looked at again wherever its token stands by now: one that was only heavily taxed in its first minutes, and then fell far down the list, loses it", async () => {
+  ink(); const all = busy(60); all.forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 })); const [t] = shown([[0xba8, "TAXED", 95_000, 40_000, 0.1]]);
+  const s = await server(); await s.inkMarket(); await listOnce(s, (l) => row(l, t)?.back !== undefined);
+  said(t, { volume: 500 }); await skip(1_300_000); await s.inkMarket(); await settled(); I.back.set(t, 0.96); let l = null;
+  for (let i = 0; i < 40; i++) { await skip(31_000); l = await s.inkMarket(); await settled(); if (row(l, t)?.back === undefined) break; }
+  assert.ok(row(l, t), "it is not in the list any more"); assert.equal(row(l, t).volume, 500); assert.equal(row(l, t).back, undefined, "the mark of its first minutes stayed");
+});
+
+test("a trap that stops answering the test keeps its mark, and is not asked about every minute for it", async () => {
+  ink(); busy(12).forEach((t, i) => said(t, { volume: 90_000 - i * 1_000 })); const [trap] = shown([[0xba9, "HUSH", 1_390_000, 300_000, 0.001]]);
+  const s = await server(); await s.inkMarket(); await listOnce(s, (l) => row(l, trap)?.back !== undefined); await settled(); await skip(700_000); I.back.set(trap, "away"); I.asked = [];
+  const rounds = []; for (let i = 0; i < 50; i++) { const n = questions(); near(row(await s.inkMarket(), trap)?.back, 0.001, 0.02); await settled(); if (questions() > n) rounds.push(Math.round((i * 31) / 60)); await skip(31_000); }
+  assert.ok(rounds.length >= 2 && rounds.length <= 3, `looked at after ${rounds.join(", ")} minutes`);
+});
+
 /** From here on the question where all of Ink's pools stand takes four seconds; what one token needs does not. */
 const ALL_AT_ONCE = Object.keys(SEL).find((k) => SEL[k] === "extsload"), slowly = () => { I.slow = (q) => (q.method === "eth_call" && q.params[0].data?.startsWith(ALL_AT_ONCE) && q.params[0].data.length > 40 * 64 ? 4_000 : 120); };
 /** A server that has been up for a while: its pools are counted, and what the next one begins with is kept. */

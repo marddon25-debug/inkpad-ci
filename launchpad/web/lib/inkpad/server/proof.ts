@@ -67,13 +67,16 @@ async function look(t: ToProve, eth: number): Promise<Proven | "later" | "silent
   return { at: Date.now(), back: own ? best : ways.some((w) => w.main) ? lostIn(t.token) ?? null : null };
 }
 
-/** What another server found out within the last hour and a half: a new one begins with that. */
-let recalled: Promise<void> | null = null, written = 0;
+/** What another server found out within the last hour and a half, or else within the day: a new one begins with that, and what is old in it
+ *  is what it looks at first. (After a quiet night the traps of the evening would lead its first list otherwise, for a minute.) */
+let recalled: Promise<void> | null = null, written = 0, writtenLong = 0;
+const LONG = 4, longNow = () => Math.floor(slotNow() / LONG), A_DAY = Array.from({ length: 13 }, (_, i) => i);
+const newest = async (keys: readonly string[]): Promise<{ i: number; text: string } | null> => { const texts = await Promise.all(keys.map((k) => kept.get(k))), i = texts.findIndex((x) => !!x); return i < 0 ? null : { i, text: texts[i]! }; };
 export const recallProofs = (): Promise<void> => (recalled ??= within((async () => {
-  const now = slotNow(), texts = await Promise.all([now, now - 1, now - 2].map((s) => kept.get(`${s}`))), i = texts.findIndex((x) => !!x);
-  if (i < 0) return;
-  for (const [token, at, back] of JSON.parse(texts[i]!) as [string, number, number | null][]) if (!known.has(token)) known.set(token, { at, back });
-  if (i === 0) written = now;
+  const now = slotNow(), long = longNow(), near = await newest([now, now - 1, now - 2].map(String)), of = near ?? (await newest(A_DAY.map((i) => `long:${long - i}`)));
+  if (!of) return;
+  for (const [token, at, back] of JSON.parse(of.text) as [string, number, number | null][]) if (!known.has(token)) known.set(token, { at, back });
+  if (near?.i === 0) written = now;
 })(), 5_000).catch((e) => console.warn("[ink] kept proofs unread:", (e as Error)?.message)));
 
 let going: Promise<void> | null = null, next = 0;
@@ -83,7 +86,7 @@ export function prove(list: readonly ToProve[], eth: number): Promise<void> | nu
   next = Date.now() + AGAIN_MS;
   const round = async (): Promise<void> => {
     await recallProofs();
-    const first = list.slice(0, PROVE_FIRST), due = first.filter((t) => isDue(t.token)), end = Date.now() + ROUND_MS, silent: string[] = [];
+    const due = list.filter((t) => isDue(t.token)), end = Date.now() + ROUND_MS, silent: string[] = [];
     let unasked = 0;
     await mapLimited(due, 3, async (t) => {
       if (Date.now() >= end || silent.length >= 6) { unasked++; return; }
@@ -93,13 +96,16 @@ export function prove(list: readonly ToProve[], eth: number): Promise<void> | nu
     if (silent.length || unasked) console.warn(`[ink] ${silent.length + unasked} of ${due.length} tokens not tried out`);
     // One or two that no node plays: that is about them. They wait ten minutes, and what is known of the others is kept. (More than that,
     // or a round that did not come to its end: the nodes are the trouble, and the next round begins where this one stopped.)
-    const whole = !unasked && silent.length <= Math.max(1, first.length / 10);
-    if (whole) for (const token of silent) known.set(token, { at: Date.now() - OTHER_MS + TRAP_MS, back: null });
+    const whole = !unasked && silent.length <= Math.max(1, list.length / 10);
+    // (one that something is known against is no better for its silence)
+    if (whole) for (const token of silent) { const back = lostIn(token) ?? null; known.set(token, { at: Date.now() - (back === null ? OTHER_MS - TRAP_MS : 0), back }); }
     if (known.size > 2_000) for (const [token, p] of known) if (Date.now() - p.at > GOOD_MS) known.delete(token);
     // (kept once in half an hour: the first one that is kept stays)
-    if (written === slotNow() || !whole || !first.length) return;
+    if (written === slotNow() || !whole || !list.length) return;
     written = slotNow();
-    await kept.put(`${written}`, JSON.stringify([...known].filter(([, p]) => Date.now() - p.at < GOOD_MS).map(([token, p]) => [token, p.at, p.back])));
+    const text = JSON.stringify([...known].filter(([, p]) => Date.now() - p.at < GOOD_MS).map(([token, p]) => [token, p.at, p.back]));
+    await kept.put(`${written}`, text);
+    if (writtenLong !== longNow()) { writtenLong = longNow(); await kept.put(`long:${writtenLong}`, text); }
   };
   return (going = within(round(), ROUND_MS + 20_000).finally(() => { going = null; }));
 }
