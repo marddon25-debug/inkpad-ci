@@ -135,7 +135,23 @@ async function count(day: number, at: number, stretches: readonly Stretch[]): Pr
   await counts.put(nameOf(day), JSON.stringify(c));
 }
 
-let tip: { k: number; to: number; s: Stretch } | null = null;
+let tip: { k: number; to: number; s: Stretch } | null = null, tipKept = "";
+/** The unfinished stretch as far as another server had read it, kept once for every hour of it: one that has just started asks for the logs
+ *  and the names of the last hour only, and not of up to ten. */
+const tips = keepFor("tip"), HOUR = 3_600, tipName = (k: number, hour: number) => `${atHome().head}:${k}:${hour}`;
+async function tipBefore(k: number, from: number, head: number): Promise<typeof tip> {
+  for (let hour = Math.floor((head - from) / HOUR); hour > 0; hour--) {
+    const text = await tips.get(tipName(k, hour)), t = text ? (JSON.parse(text) as NonNullable<typeof tip>) : null;
+    if (t) return t.k === k && t.to <= head ? t : null;
+  }
+  return null;
+}
+function keepTip(t: NonNullable<typeof tip>, from: number): void {
+  const hour = Math.floor((t.to - from) / HOUR), name = tipName(t.k, hour);
+  if (hour < 1 || tipKept === name) return;
+  tipKept = name;
+  behind(tips.put(name, JSON.stringify(t)));
+}
 /** All finished stretches put together: made again only when there is one more of them or they were counted again. */
 let base: { key: string; tokens: Map<string, TokenRow>; pools: Map<string, PoolRow[]>; living: PoolRow[] } | null = null;
 let later: { at: number; now: Catalogue } | null = null, reading: Promise<Catalogue> | null = null, silent = 0;
@@ -158,13 +174,14 @@ async function grow(): Promise<Catalogue> {
   let fresh = 0;
   // the stretch that is still being written: only what came since the last look
   const newest = (async (): Promise<Stretch> => {
-    if (tip?.k !== full || tip.to > head) tip = { k: full, to: of(full) - 1, s: { pools: [], tokens: [] } };
+    if (tip?.k !== full || tip.to > head) { const kept = tip ? null : await within(tipBefore(full, of(full), head), 1_500).catch(() => null); tip = kept ?? { k: full, to: of(full) - 1, s: { pools: [], tokens: [] } }; }
     const t = tip;
     while (head > t.to) {
       const from = t.to + 1, seen = new Set(t.s.tokens.map((x) => x.address)), more = await read(from, head, (a) => known(a) || seen.has(a));
       // (a look that was given up can still end: what another one put in meanwhile does not come in twice)
       if (t.to === from - 1) { t.s = { pools: [...t.s.pools, ...more.pools], tokens: [...t.s.tokens, ...more.tokens] }; t.to = head; }
     }
+    keepTip(t, of(full));
     return t.s;
   })();
   newest.catch(() => {});
