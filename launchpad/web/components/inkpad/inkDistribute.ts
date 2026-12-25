@@ -1,5 +1,5 @@
 "use client";
-// After a pool launch that bought for other wallets: each of them gets its share of the tokens the opening buy received. The buy
+// After a pool launch that bought for other wallets: each of them gets what the airdrop names, or its share of the tokens the opening buy received. The buy
 // itself was inside the launch transaction (nobody could buy ahead of it); this is the hand-over, through the multisender that is
 // already deployed. Two wallet prompts: approve, then send. The shares are a list like any other (lib/inkpad/sendBook.ts), and are
 // sent by the same rules (lib/inkpad/multisend.ts): the list is kept from the moment the launch has landed until everybody on it is
@@ -11,7 +11,7 @@ import { inkAirdropAddress } from "@/lib/inkpad/airdrop";
 import { inkDevTaken } from "@/lib/inkpad/devShare";
 import { INK_BUSY_TAB, inkPartDone, inkSendList, inkSendLock, type InkListTells } from "@/lib/inkpad/multisend";
 import { inkPoolShares, inkSendGuard } from "@/lib/inkpad/pool";
-import { inkAfter, inkAskedOf, inkCompare, inkKeepList, inkKeptSends, inkLanded, inkLinesOf, inkNamed, inkNotSent, inkRowsOf, type InkPaid, type InkSendKept } from "@/lib/inkpad/sendBook";
+import { inkAfter, inkAskedOf, inkCompare, inkFrom, inkKeepList, inkKeptSends, inkLanded, inkLinesOf, inkNamed, inkNotSent, inkRowsOf, type InkPaid, type InkSendKept } from "@/lib/inkpad/sendBook";
 import { inkAlone, type InkRead } from "@/lib/inkpad/sent";
 import { inkLaunchBuy, type InkUnderway } from "@/lib/inkpad/underway";
 import { inkReceipt } from "@/lib/inkpad/swap/wait";
@@ -57,10 +57,10 @@ const nameOf = (token: string) => Number(BigInt(token) % 2n ** 52n);
 const due = (k: InkSendKept) => inkRowsOf(k).reduce((n, r) => n + r.amount, 0n);
 const again = (s: InkShares, list: InkSendKept): InkShares => ({ ...s, list, left: inkRowsOf(list).length });
 
-/** Each wallet's fixed share of what the opening buy received. Throws when it cannot be told. `got`: what the creator's wallet received
+/** Each wallet's fixed part of what the opening buy received (lib/inkpad/pool.ts inkPoolShares). Throws when it cannot be told. `got`: what the creator's wallet received
  *  in the launch, from its receipt; `kept`: what of it was not bought (the dev's own launches), which is never shared out. `from`: a
  *  block before anything of it could be sent. */
-export async function inkSharesOf(o: { chainId: number; owner: Address; token: Address; symbol: string; own: bigint; legs: readonly { wallet: string; raw: bigint }[]; kept: bigint; got: bigint; from: number }): Promise<InkShares> {
+export async function inkSharesOf(o: { chainId: number; owner: Address; token: Address; symbol: string; own: bigint; legs: readonly { wallet: string; raw: bigint; tokens?: bigint }[]; kept: bigint; got: bigint; from: number }): Promise<InkShares> {
   const held = o.got > o.kept ? o.got : await balanceFrom(o.chainId, o.token, o.owner, o.kept + 1n).catch(() => 0n);
   const { rows } = inkPoolShares(held > o.kept ? held - o.kept : 0n, o.own, o.legs);
   if (!rows.length) throw new Error("Could not read the tokens your launch bought, so nothing was sent on. They are in your wallet; send them from the Multisender page.");
@@ -77,7 +77,7 @@ export function inkSharesOwed(owner: string): { symbol: string; wallets: number 
 
 const senderOf = (s: InkShares, air: Address) => ({ owner: s.owner, air, token: s.list.token as Address });
 /** Who of them is paid by now, by Ink's own events. Waits for a send that is on its way. Throws when no node says. */
-export async function inkSharesNow(s: InkShares, { late, read }: { late?: (hash: Hex | null) => void; read?: InkRead } = {}): Promise<{ shares: InkShares; hash: Hex | null }> {
+export async function inkSharesNow(s: InkShares, { late, read = { since: Infinity, to: 0, logs: [] } }: { late?: (hash: Hex | null) => void; read?: InkRead } = {}): Promise<{ shares: InkShares; hash: Hex | null }> {
   const air = inkAirdropAddress(), q = kept(s)?.sent;
   let list = s.list, hash: Hex | null = null;
   const take = (p: InkPaid | null) => { if (p) { list = inkAfter(list, p); hash = p.hashes.at(-1) ?? hash; } };
@@ -85,7 +85,7 @@ export async function inkSharesNow(s: InkShares, { late, read }: { late?: (hash:
     const end = await inkPartDone(senderOf(s, air), q, 18, (x) => late?.(x ? q.hash : null));
     if (end.ok) take(inkLanded(s.owner, s.list, q, end.hash)); else inkNotSent(s.owner, q.key);
   }
-  if (air && list.text) take(await inkCompare(senderOf(s, air), list, { read }));
+  if (air && list.text) { take(await inkCompare(senderOf(s, air), list, { read })); list = inkFrom(list, read.to); }
   return { shares: again(s, list), hash };
 }
 /** Whether there is a reason to look: the wallet was asked for them and what became of it is not known, or another page has been at them. */

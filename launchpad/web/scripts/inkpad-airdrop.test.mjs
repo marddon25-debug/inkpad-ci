@@ -43,6 +43,13 @@ test("bad lists are refused with the line that is wrong", () => {
   assert.equal(A.inkAirdropArgs(W(9), A.inkAirdropParse("x", 18)), null);
 });
 
+test("an amount that can be read in two ways is asked about; a repeated wallet comes after the lines that cannot be read", () => {
+  const say = (t) => A.inkAirdropParse(t, 18).problem, amount = (t) => A.inkAirdropParse(t, 18).rows[0]?.amount;
+  assert.equal(say(`${W(1)}; 5\n${W(2)};1.000`), "Line 2: 1.000 can mean 1000 or 1. Pick one."); assert.equal(say(`${W(1)};25.125`), "Line 1: 25.125 can mean 25125 or 25.125. Pick one."); assert.equal(amount(`${W(1)};1.5`), 15n * 10n ** 17n); assert.equal(amount(`${W(1)} 1.000`), 10n ** 18n, "typed with a space it is one");
+  for (const n of ["1,5", "1,00", "1,0000", "12,34,567", "1,000,00"]) { assert.equal(A.inkAirdropAmount(n, 18), null, n); assert.match(say(`${W(1)} ${n}`), /^Line 1: write the amount without commas/, n); } assert.equal(A.inkAirdropAmount("1,234,567.5", 18), 12345675n * 10n ** 17n);
+  assert.match(say(`${W(1)} 5\n${W(1)} 6\n${W(2)} x`), /^Line 3: /); assert.match(say(`${W(1)} 5\n${W(1)} 6\n${W(2)} 7`), /^Line 2: this wallet is already/);
+});
+
 test("the wallet must hold the total; unknown balance claims nothing", () => {
   const l = A.inkAirdropParse(`${W(1)} 10`, 18);
   assert.equal(A.inkAirdropBlocker(l, null), null);

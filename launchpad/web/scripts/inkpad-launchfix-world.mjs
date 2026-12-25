@@ -299,6 +299,7 @@ export async function makeInk({ blockMs = 1_000 } = {}) {
     const at = p.holdersBps + p.marketingBps > 0 ? V.getAddress(`0x${`5afe${C.born}`.padEnd(36, "0")}${String(all.length + 2).padStart(4, "0")}`) : NONE;
     if (at !== NONE) { born.set(low(at), vault(at, token)); x.S.own.set(`token:${low(at)}`, 1); x.S.own.set(key("vault", at), terms({ quote, creator: x.from, marketing: p.marketing === NONE ? x.from : p.marketing, holdersBps: p.holdersBps, marketingBps: p.marketingBps })); }
     born.set(low(token), { abi: ERC20, fns: coin(token, { symbol: p.symbol, name: p.name, tax: p.taxBps, treasury: at === NONE ? x.from : at }) });
+    if (at !== NONE) C.tokens.set(low(token), { newHolder: 58_000n }); // (it writes down every new holder)
     x.S.own.set(`token:${low(token)}`, 1); x.S.own.set("launches", [...all, { token, creator: x.from, symbol: p.symbol, baseIn, quote, out, params: p, vault: at }]);
     x.S.bal.set(key(token, PAD), 10n ** 27n);
     if (out > 0n) move(x, token, PAD, x.from, out);
@@ -497,7 +498,7 @@ export function privateKeyToAccount(name) {
   const address = V.getAddress(`0x${V.keccak256(V.toHex(String(name))).slice(26)}`);
   return { address, type: "local", source: "privateKey", signTransaction: async (tx) => V.toHex(JSON.stringify({ from: address, ...tx, ink: wallet.chain?.born }, (_, v) => (typeof v === "bigint" ? `${v}n` : v))) };
 }
-export const toAccount = (a) => a, privateKeyToAddress = (k) => privateKeyToAccount(k).address;
+export const toAccount = (a) => a, privateKeyToAddress = (k) => privateKeyToAccount(k).address, generatePrivateKey = () => `0x${Array.from({ length: 4 }, () => Math.random().toString(16).slice(2).padEnd(16, "7").slice(0, 16)).join("")}`;
 
 // ── The browser around the page ─────────────────────────────────────────────────────────────────────────────────────
 export const store = new Map(), toasts = [], files = [];

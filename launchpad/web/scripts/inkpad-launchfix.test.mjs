@@ -12,24 +12,19 @@ const low = (a) => String(a).toLowerCase();
 const asked = (name) => wallet.asked.filter((q) => q.name === name);
 
 // ── A launch ───────────────────────────────────────────────────────────────────────────────────────────────────────
-/** The launch page, filled in: `buy` in the pair coin, `legs` = [wallet, amount] of others, `pair` another coin than ETH. */
+/** The launch page, filled in: `buy` in the pair coin, `legs` = [wallet, tokens] of its airdrop, `pair` another coin than ETH. */
 async function launchForm(C, { buy = "", legs = [], pair = "", tax = "", holders = "", symbol = "PROOF" } = {}) {
   C.api["/api/dev/price"] = { usd: 2500, live: true };
   const h = await draw("components/inkpad/InkLaunchForm.tsx", "InkLaunchForm");
   await type(h, "data-ink-f", "Proof", "name"); await type(h, "data-ink-f", symbol, "symbol"); await type(h, "data-ink-f", "example.com", "link");
   all(h).find((e) => e.props?.type === "file").props.onChange({ target: { files: [{ type: "image/png", size: 9 }], value: "" } });
   await until(() => button(h, /^Launch on Ink$/), () => `the form is complete: ${text(h).slice(-300)}`);
-  if (pair || legs.length || tax) await press(h, "data-ink-adv-toggle", 30);
+  if (pair || tax) await press(h, "data-ink-adv-toggle", 30);
   if (pair) { await press(h, "data-ink-pair-open", 20); at(h, "data-ink-pair-is", pair.toLowerCase()).props.onClick(); await until(() => at(h, "data-ink-cap-note"), "the pair coin's cap"); }
   if (tax) await type(h, "data-ink-tax", tax);
   if (holders) { all(at(h, "data-ink-split")).find((e) => e.type === "input").props.onChange({ target: { value: holders } }); await pause(20); }
   if (buy) await type(h, "data-ink-pool-buy", buy);
-  for (const [i, [w, amount]] of legs.entries()) {
-    await press(h, "Add a wallet", 30);
-    const [wallets, amounts] = ["data-ink-leg-wallet", "data-ink-wallet-amount"].map((p) => all(h).filter((e) => e.props?.[p] !== undefined));
-    wallets[i].props.onChange({ target: { value: w } }); amounts[i].props.onChange({ target: { value: amount } });
-    await pause(20);
-  }
+  if (legs.length) { await type(h, "data-ink-drop-list", legs.map((l) => l.join(" ")).join("\n")); await pause(20); }
   return h;
 }
 const LAUNCH = /^Launch on Ink$/;
@@ -247,11 +242,11 @@ test("Launch: a mistyped address is refused in the form, not after the launch is
 });
 
 // ── The tokens bought for other wallets ─────────────────────────────────────────────────────────────────────────────
-const OTHERS = [[who(1), "0.02"], [who(2), "0.03"]];
-/** Each other wallet got its fixed part of what the opening buy received, once. */
+const OTHERS = [[who(1), "8000000"], [who(2), "12000000.5"]];
+/** Each other wallet got exactly what the list says, once. */
 function handedOver(C) {
-  const { token, out } = C.launches()[0];
-  assert.equal(C.tok(who(1), token), (out * 2n) / 10n); assert.equal(C.tok(who(2), token), (out * 3n) / 10n);
+  const { token } = C.launches()[0];
+  assert.equal(C.tok(who(1), token), 8_000_000n * E); assert.equal(C.tok(who(2), token), 120_000_005n * E / 10n);
 }
 test("Hand-over: a line that drops while it lands: each wallet has its share, and the page says so (LAUNCH-4, 28)", async () => {
   const C = await makeInk(); C.setEth(ME, 10n * E);
@@ -1027,12 +1022,13 @@ test("Buyback: without an answer it says so and stays shut: a second press would
 });
 
 // ── The low ones, and the words ─────────────────────────────────────────────────────────────────────────────────────
-test("Launch: another pair coin empties the other wallets' amounts too: a number that was dollars does not become ETH", async () => {
+test("Launch: another pair coin empties the first buy (a number that was dollars does not become ETH), and leaves the airdrop: its amounts are tokens, and what they cost is worked out anew", async () => {
   const C = await makeInk(); C.setEth(ME, 10n * E); C.token(USDC, { symbol: "USDC", decimals: 6 });
-  const h = await launchForm(C, { pair: USDC, buy: "5", legs: [[who(1), "1"], [who(2), "2"]] }), of = (p) => all(h).filter((e) => e.props?.[p] !== undefined).map((e) => e.props.value);
-  assert.deepEqual(of("data-ink-wallet-amount"), ["1", "2"]); assert.match(text(h), /For 2 other wallets\$3(\.00)?(?! \()/);
+  const h = await launchForm(C, { pair: USDC, buy: "5", legs: [[who(1), "8000000"], [who(2), "2000000"]] }), list = () => at(h, "data-ink-drop-list").props.value, says = () => say(h, "data-ink-drop-says"), was = list();
+  await until(() => / for /.test(says()), says, 10_000); assert.match(says(), /^2 wallets get 10,000,000, 1% of the supply, for \$51\.12\.$/); assert.match(text(h), /Your first buy\$5\.00Supply you getAbout 0\.10%Airdrop2 wallets, 1%Airdrop costs\$51\.12Paid in the launch\$56\.12/);
   await press(h, "data-ink-pair-open", 20); at(h, "data-ink-pair-is", low(WETH)).props.onClick(); await pause(50);
-  assert.deepEqual(of("data-ink-wallet-amount"), ["", ""]); assert.deepEqual(of("data-ink-leg-wallet"), [who(1), who(2)], "the wallets stay"); assert.equal(at(h, "data-ink-pool-buy").props.value, "");
+  assert.equal(at(h, "data-ink-pool-buy").props.value, ""); assert.equal(list(), was, "the list stays"); await until(() => /ETH/.test(says()), says, 10_000);
+  assert.match(says(), /^2 wallets get 10,000,000, 1% of the supply, for 0\.0204\d* ETH \(about \$51\.07\)\.$/); assert.match(text(h), /Your first buyNoneAirdrop2 wallets, 1%Airdrop costs0\.0204\d* ETH \(about \$51\.07\)Platform share/, "and nothing is paid twice in words");
 });
 
 test("Launch: no dollar price was read and 5000 stands in the field for ETH: the first press says so, the second one launches", async () => {
@@ -1048,12 +1044,25 @@ test("Launch: no dollar price was read and 5000 stands in the field for ETH: the
   assert.match(note(), /5,000 ETH/, "asked about before: it is said again at once"); await skip(1_000); await press(h, /^Launch it anyway$/, 30); await until(() => wallet.asked.length, () => `the wallet is asked: ${text(h).slice(-500)}`, 60_000);
 });
 
+test("Launch: a burn address on the airdrop's list is named before anything is bought for it; one tap leaves it out, and whoever means it presses again", async () => {
+  const DEAD = "0x000000000000000000000000000000000000dEaD", legs = [[DEAD, "30000000"], [who(1), "8000000"]], typed = legs.map((l) => l.join(" ")).join("\n");
+  const C = await makeInk(); C.setEth(ME, 10n * E); const h = await launchForm(C, { buy: "0.05", legs }), note = () => say(h, "data-ink-drop-doubt"), open = (b) => until(() => button(h, b) && !button(h, b).props.disabled, () => `it can be pressed: ${text(h).slice(-500)}`, 20_000), ANYWAY = /^Launch it anyway$/;
+  await open(LAUNCH); assert.equal(note(), ""); await press(h, LAUNCH); await until(note, () => `it says something: ${text(h).slice(-500)}`, 20_000); await pause(20);
+  assert.equal(note(), "One airdrop receiver is no wallet:Line 1: that is a zero / burn address: anything sent there is gone for good.Leave it out"); await open(ANYWAY); button(h, ANYWAY).props.onClick({}); await pause(30); assert.equal(wallet.asked.length, 0, "the second half of a double tap agrees to nothing");
+  await press(h, "data-ink-drop-without", 20); assert.equal(at(h, "data-ink-drop-list").props.value, `${who(1)} 8000000`); assert.equal(note(), ""); assert.ok(button(h, LAUNCH)); assert.equal(button(h, ANYWAY), undefined);
+  // another list is another question
+  await type(h, "data-ink-drop-list", `${who(2)} 5\n${typed}`); assert.equal(note(), ""); await open(LAUNCH); await press(h, LAUNCH); await until(note, "the other list", 20_000); assert.match(note(), /^One airdrop receiver is no wallet:Line 2: /); assert.equal(wallet.asked.length, 0);
+  await skip(1_000); await open(ANYWAY); await press(h, ANYWAY, 30); await until(() => at(h, "data-ink-sent"), () => `it launches: ${text(h).slice(-500)}`, 120_000); assert.equal(C.launches().length, 1); assert.equal(C.tok(DEAD, C.launches()[0].token), 30_000_000n * E); assert.equal(C.tok(who(1), C.launches()[0].token), 8_000_000n * E); leave(h);
+  // nobody else on the list: there is nothing to leave out; and a list of wallets goes out with one press
+  const D = await makeInk(); D.setEth(ME, 10n * E); const i = await launchForm(D, { buy: "0.05", legs: [legs[0]] }); await until(() => !button(i, LAUNCH).props.disabled, "the form", 20_000); await press(i, LAUNCH); await until(() => say(i, "data-ink-drop-doubt"), "the question", 20_000); assert.equal(at(i, "data-ink-drop-without"), undefined);
+  await type(i, "data-ink-drop-list", legs[1].join(" ")); await until(() => !button(i, LAUNCH).props.disabled, "the form", 20_000); await press(i, LAUNCH); await until(() => at(i, "data-ink-sent"), () => `it launches: ${text(i).slice(-500)}`, 120_000); assert.equal(D.launches().length, 1);
+});
+
 test("Launch: a wallet that cannot be paid is refused by name while the form is filled in, before the wallet is asked (CONTRACTS-10)", async () => {
   const C = await makeInk(); C.setEth(ME, 10n * E);
-  const h = await launchForm(C, { tax: "2", buy: "0.05", legs: [[who(1), "0.02"], [TOKEN, "0.03"]] }), second = all(h).filter((e) => e.props?.["data-ink-leg-wallet"] !== undefined)[1];
-  await until(() => /Wallet 2 cannot be paid: it is a contract that turns ETH back\. Use another wallet\./.test(text(h)), () => text(h).slice(-700), 5_000);
-  assert.equal(button(h, LAUNCH).props.disabled, true);
-  second.props.onChange({ target: { value: who(2) } });
+  const h = await launchForm(C, { tax: "2", buy: "0.05", legs: [[who(1), "8000000"], [TOKEN, "12000000"]] });
+  await until(() => /Line 2 cannot be paid: it is a contract that turns ETH back\. Use another wallet\./.test(text(h)), () => text(h).slice(-700), 5_000);
+  assert.equal(button(h, LAUNCH).props.disabled, true); await press(h, "Take out this wallet", 20); assert.equal(at(h, "data-ink-drop-list").props.value, `${who(1)} 8000000`);
   await until(() => !button(h, LAUNCH).props.disabled, "it can be launched now"); assert.doesNotMatch(text(h), /cannot be paid/);
   leave(h);
   // a marketing wallet that the pair's coin refuses would stop every holder's rewards; and no node answers while it is typed

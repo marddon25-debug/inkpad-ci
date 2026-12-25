@@ -63,7 +63,7 @@ test("a key does not stay in any field but the import box, whichever way it gets
   leave(h); assert.deepEqual(happen("paste", new Field(), { text: k }), { stopped: false, refused: false }, "it goes with the page");
 });
 
-test("the Bundler is opened as a document of its own, and left as one", async () => {
+test("the Bundler, and the page that makes new wallets, are opened as documents of their own, and left as such", async () => {
   const went = [], L = window.location, A = (path, o = {}) => ({ tagName: "A", origin: "https://inklauncher.fun", pathname: path, href: `https://inklauncher.fun${path}`, target: "", hasAttribute: (x) => x === o.has, ...o, closest(s) { return s === "a[href]" ? this : null; } });
   L.assign = (to) => { went.push(to); }; L.pathname = "/launchpad/ink/tools"; let going = null; document.querySelector = (s) => (s === "[data-desk-sending]" ? going : null); toasts.length = 0;
   const h = await draw("components/inkpad/InkKeyGuard.tsx", "InkKeyGuard");
@@ -71,6 +71,7 @@ test("the Bundler is opened as a document of its own, and left as one", async ()
   assert.ok(happen("click", A("/launchpad/ink/bundle")).refused); assert.deepEqual(went.splice(0), ["https://inklauncher.fun/launchpad/ink/bundle"]);
   for (const [o, how] of [[{ ctrlKey: true }, "a new tab"], [{ metaKey: true }, "a new tab on a Mac"], [{ button: 1 }, "the middle button"]]) assert.ok(!happen("click", A("/launchpad/ink/bundle"), o).refused, how);
   for (const a of [A("/launchpad/ink/bundle", { target: "_blank" }), A("/launchpad/ink/bundle", { has: "download" }), A("/launchpad/ink/bundle", { origin: "https://example.org" })]) assert.ok(!happen("click", a).refused);
+  assert.ok(happen("click", A("/launchpad/ink/wallets")).refused); assert.deepEqual(went.splice(0), ["https://inklauncher.fun/launchpad/ink/wallets"]); assert.ok(!happen("click", A("/launchpad/ink/wallets", { target: "_blank" })).refused, "the launch form's way there: a tab of its own");
   L.pathname = "/launchpad/ink/bundle"; assert.ok(!happen("click", A("/launchpad/ink/bundle")).refused, "another token, or the earlier wallets: the same page"); assert.deepEqual(went, []);
   // what is still being sent is not cut off by one press
   L.pathname = "/launchpad/ink/tools"; going = { gone: 0, removeAttribute() { this.gone++; going = null; } }; const was = going;
@@ -79,6 +80,8 @@ test("the Bundler is opened as a document of its own, and left as one", async ()
   // which links are loaded whole, seen from a document that is the Bundler's own
   const P = await app("lib/inkpad/ownPage.ts"); L.pathname = "/launchpad/ink/bundle"; const own = await app("lib/inkpad/ownPage.ts?desk");
   assert.deepEqual([P.inkDeskLoaded(), own.inkDeskLoaded(), own.isInkDesk("/ink/bundle/"), own.isInkDesk("/launchpad/ink/bundles"), own.isInkDesk("/launchpad/ink")], [false, true, true, false, false]);
+  L.pathname = "/launchpad/ink/wallets"; const made = await app("lib/inkpad/ownPage.ts?made"); assert.deepEqual([made.inkDeskLoaded(), made.isInkDesk("/ink/wallets"), made.isInkDesk("/launchpad/ink/wallets/"), made.isInkDesk("/launchpad/ink/wallet"), made.isInkDesk("/wallets")], [true, true, true, false, false]);
+  assert.deepEqual([made.inkWhole("/launchpad/ink/wallets", "/launchpad/ink/launch"), made.inkWhole("/launchpad/ink/wallets", "/launchpad/ink/bundle"), P.inkWhole("/launchpad/ink/launch", "/launchpad/ink/wallets")], [true, true, true]);
   assert.deepEqual([own.inkWhole("/launchpad/ink/bundle", "/launchpad/ink"), own.inkWhole("/launchpad/ink/bundle", "/launchpad/ink/bundle"), P.inkWhole("/launchpad/ink", "/launchpad/ink/bundle"), P.inkWhole("/launchpad/ink", "/launchpad/ink/launch")], [true, false, true, false]);
   delete L.pathname; delete L.assign; delete document.querySelector;
 });

@@ -408,8 +408,8 @@ export async function launchAndBuyV3Client(chainKey: string, p: {
   slippageBps?: number;
   /** INK Launcher: something that has to be ready before the wallet is asked, waited for beside the chain's own answers. */
   before?: Promise<void>;
-  /** INK Launcher: the wallet is asked for the launch itself now (after the wrap and the approval). */
-  onAsk?: () => void;
+  /** INK Launcher: the wallet is asked for the launch itself now (after the wrap and the approval), unless this throws. */
+  onAsk?: () => void | Promise<void>;
   /** INK Launcher: the launch itself is on its way. */
   onSent?: InkSending["onSent"];
   /** INK Launcher: one of its transactions is on its way and Ink has not answered for a while; null: now it has. */
@@ -492,7 +492,7 @@ export async function launchAndBuyV3Client(chainKey: string, p: {
     if (minOut <= 0n) minOut = 1n;
   }
 
-  const { hash, receipt } = await guarded(() => sendAndWait(cfg.chainId, owner, pad, () => { p.onAsk?.(); return writeContract(wagmiConfig, {
+  const { hash, receipt } = await guarded(() => sendAndWait(cfg.chainId, owner, pad, async () => { await p.onAsk?.(); return writeContract(wagmiConfig, {
     chainId: cfg.chainId, account: owner, address: pad, abi: launchpadAbi,
     functionName: "launchAt",
     args: [params, openMcapUnits, p.allowlistWindow ?? 0, p.baseIn, minOut, deadline] as any,

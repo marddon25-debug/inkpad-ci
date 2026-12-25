@@ -13,6 +13,9 @@ import { checkingSent } from "./tradeStep";
 
 /** So long without an answer is unusual on a chain with a block a second. A smart account's is looked for by its sign as often as LAP_MS. */
 export const LATE_MS = 15_000, LAP_MS = 4_000;
+/** The look for what was asked for ends after so long, and the page says that it is late no later than this after it began: a node
+ *  that tells of the one and holds back the receipt would keep both for good. */
+const LOOK_FOR_MS = 8_000, SAY_MS = 2_000;
 /** A wallet may have named a hash that Ink will never see: after so long nobody waits for it any more, and it is looked for like one
  *  without a name. */
 export const INK_GIVE_UP_MS = 600_000;
@@ -20,10 +23,12 @@ export const INK_LATE = "Sent, Ink has not confirmed it yet.";
 
 /** The receipt, whatever it says (read `status`). `onLate`: told true when it is late, and false when a late one is known.
  *  `from` and `count`: the wallet and how many transactions it had sent before, which tell one that was replaced from one that
- *  is slow. `sign`: whether what was asked for shows on the chain. A smart account's app may name an id of its own (a Safe does),
- *  which no node will ever know: once the sign is there, this ends as for one that landed under another hash. */
+ *  is slow (read too late, that number has this one in it already and tells nothing: a phone's page sleeps while its wallet is in
+ *  front). `sign`: whether what was asked for shows on the chain. Once it does and no node knows the hash, this ends as for one that
+ *  landed under another one: sped up in the wallet, or named by an id of the app's own that no node will ever know (a Safe does). */
 export async function inkOutcome(hash: Hex, o: { onLate?: (late: boolean) => void; from?: Address; count?: number | null; sign?: () => Promise<boolean> } = {}): Promise<TransactionReceipt> {
   let late = false, account: boolean | null = null;
+  const say = () => { if (!late) { late = true; o.onLate?.(true); } };
   try {
     for (;;) {
       try { return await inkReceipt(hash, { ...(!late ? { giveUpMs: LATE_MS } : account ? { giveUpMs: LAP_MS } : {}), ...(o.from && typeof o.count === "number" ? { from: o.from, nonce: o.count } : {}) }); }
@@ -31,10 +36,12 @@ export async function inkOutcome(hash: Hex, o: { onLate?: (late: boolean) => voi
         if (!isNotSeenYet(e)) throw e;
         // (its number is taken and no node has it: another one went in its place. One of them still has it: the number was read too early)
         if (e.replaced && !(await inkHas(hash, firstNode()))) throw e;
-        account ??= o.from && o.sign ? !(await inkCountsItself(o.from)) : false;
-        if (account && !(await inkHas(hash, firstNode())) && (await o.sign?.().catch(() => false))) throw new NotSeenYet(hash, true);
-        if (!late) o.onLate?.(true);
-        late = true;
+        const slow = setTimeout(say, SAY_MS);
+        try {
+          account ??= o.from && o.sign ? !(await inkCountsItself(o.from)) : false;
+          if (o.sign && (await Promise.race([o.sign().catch(() => false), wait(LOOK_FOR_MS).then(() => false)])) && !(await inkHas(hash, firstNode()))) throw new NotSeenYet(hash, true);
+        } finally { clearTimeout(slow); }
+        say();
       }
     }
   } finally { if (late) o.onLate?.(false); }
@@ -158,6 +165,9 @@ export interface InkLog { address: string; topics: readonly Hex[]; data: Hex; bl
 export interface InkRead { since: number; to: number; logs: InkLog[] }
 /** So many blocks to a question (what Ink's nodes take), and so far behind the newest one nothing changes any more. */
 const SPAN = 9_000, SETTLED = 60;
+/** What was not seen to its end is remembered for so long at the most. A week takes seventy questions to look through, and that is done
+ *  once: what begins further back than INK_FAR blocks goes on, the next time, from where the last look ended. */
+export const INK_WEEK_MS = 7 * 24 * 3_600_000, INK_FAR = 1_000;
 /** The events from block `since` until now, however long that is, in the order they came. `read`: kept by who asks again and again.
  *  `least`: a block that the node must have for its answer to count. Throws when no node says. */
 export async function inkLogs(since: number, address: Address | readonly Address[], topics: readonly (Hex | readonly Hex[] | null)[], { read = { since, to: since - 1, logs: [] }, least = 0 }: { read?: InkRead; least?: number } = {}): Promise<InkLog[]> {
@@ -180,8 +190,9 @@ export async function inkLogs(since: number, address: Address | readonly Address
   throw last;
 }
 /** Transactions whose hash the wallet never named: its app had taken the page's place, or the line between them broke. They are found
- *  by an event that only they leave, in the blocks from `since` on, the newest first. Throws when no node says. */
-export const inkFoundAll = async (since: number, address: Address, topics: (Hex | null)[]): Promise<Hex[]> => [...new Set((await inkLogs(since, address, topics)).map((l) => l.transactionHash).reverse())];
+ *  by an event that only they leave, in the blocks from `since` on, the newest first. Throws when no node says (`least`: none that has
+ *  this block). */
+export const inkFoundAll = async (since: number, address: Address, topics: (Hex | null)[], read?: InkRead, least = 0): Promise<Hex[]> => [...new Set((await inkLogs(since, address, topics, { read, least })).map((l) => l.transactionHash).reverse())];
 
 /** The name under which it is kept. */
 export const inkKeptAs = (what: string, owner: string) => `ink:${what}:${owner.toLowerCase()}`;

@@ -108,6 +108,38 @@ async function askedAndLeft() {
   const h = await filled(listOf(3)); wallet.says = (q) => (q.name === "send" ? new Promise(() => {}) : undefined);
   await press(h, SEND); await until(() => asked("send").length === 1, "the wallet is asked", 60_000); await pause(1_000); leave(h); wallet.says = null;
 }
+const DAY = 24 * 3_600_000;
+for (const [what, days, n] of [["a day and an hour", 25 / 24, 3], ["six days", 6, 3], ["eight days", 8, 0]]) test(`A list that was never sent, ${what} later: ${n ? "it is back, and one press sends it" : "it is forgotten"}`, async () => {
+  const C = await short(); await askedAndLeft(); await skip(days * DAY); const h = await page(); await pause(8_000); assert.equal(lines(h), n); if (!n) return;
+  // (the days before are looked through once, by the page: the press does not do it again)
+  const was = C.asked.eth_getLogs; await open(h); await press(h, SEND); await pause(200); assert.equal(at(h, "data-ink-airdrop-twice"), undefined, "the old request is not waited for any more"); await resting(h); await pause(3_000);
+  assert.match(done(h), /^Sent 3,000 launcher to 3 wallets\./); assert.deepEqual([1, 2, 3].map((i) => holds(C, i)), [1000, 1000, 1000]); assert.equal(asked("send").length, 2); assert.equal(kept(), 0); assert.ok(C.asked.eth_getLogs - was < 12, `${C.asked.eth_getLogs - was} questions for events at the press`);
+});
+test("A list was paid while no page was there to see it, and nobody comes back for six days: it is said, and nothing of it is left to send", async () => {
+  const C = await short(), first = await filled(listOf(3)); wallet.says = (q, send) => { if (q.name === "send") { send(); return new Promise(() => {}); } };
+  await press(first, SEND); await until(() => asked("send").length === 1, "the wallet is asked", 60_000); await pause(1_000); leave(first); wallet.says = null; await skip(6 * DAY);
+  const h = await page(); await until(() => done(h), () => text(h).slice(-400), 90_000); assert.match(done(h), /^Sent 3,000 launcher to 3 wallets\./); assert.equal(lines(h), 0); assert.equal(kept(), 0); assert.deepEqual([1, 2, 3].map((i) => holds(C, i)), [1000, 1000, 1000]);
+});
+for (const [what, ms, own] of [["while that one still waits", 2_000, false], ["after that one was told nothing", 0, false], ["and another list is typed there by then", 0, true]]) test(`A page is left while its list is on its way, and learns the end before the one that is open now, ${what}: that one says it`, async () => {
+  const C = await short(), h = await filled(listOf(3)); let dark = false; C.fault = (m) => (dark && m === "eth_getLogs" ? "away" : undefined);
+  wallet.says = (q, send) => { if (q.name === "send") { send(); dark = true; return `0x${"ab".repeat(32)}`; } };
+  await press(h, SEND); await onItsWay(h); leave(h);
+  const now = await page(); if (own) { await type(now, "data-ink-airdrop-token", TOKEN); await type(now, LIST, `${who(9)} 5`); }
+  if (ms) { await pause(ms); assert.equal(text(at(now, SEND)), "Landing on Ink…"); assert.equal(alerts(now), ""); }
+  else { await until(() => alerts(now), () => text(now).slice(-400), 200_000); assert.match(alerts(now), /^It is not known yet whether your last list was paid\./); assert.equal(lines(now), own ? 1 : 3); }
+  const { inkKeptSends, inkLanded } = await app("lib/inkpad/sendBook.ts"), k = inkKeptSends(ME)[0]; C.land(); inkLanded(ME, k, k.sent, C.log.at(-1).hash, true); dark = false; // (what the code of the page that was left does)
+  await until(() => at(now, "data-ink-airdrop-done"), () => text(now).slice(-400), 25_000); assert.match(done(now), /^Sent 3,000 launcher to 3 wallets\./); assert.equal(alerts(now), ""); await pause(6_000);
+  assert.equal(lines(now), own ? 1 : 0, "what is paid stands there no more, and what he typed himself does"); assert.equal(text(at(now, SEND)), own ? "Send airdrop" : text(at(now, SEND))); assert.equal(kept(), 0, "it is said, and nothing is left to remember");
+  assert.equal(hold(C, 3, 1000), 3); assert.equal(asked("send").length, 1);
+});
+
+test("What a page has looked through is not read again by the one that is opened next, and what is paid afterwards is still found", async () => {
+  const C = await short(); await askedAndLeft(); await skip(5 * DAY); let h; const logs = async () => { const n = C.asked.eth_getLogs ?? 0; h = await page(); await pause(9_000); assert.equal(lines(h), 3); return C.asked.eth_getLogs - n; };
+  const first = await logs(); leave(h); const then = await logs(); leave(h); assert.ok(first >= 48, `${first} questions for five days`); assert.ok(then <= 6, `${then} questions the second time`);
+  const [q] = asked("send"); C.pay({ from: ME, to: TOKEN, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [AIR, 3_000n * E] }) }); C.pay({ from: ME, to: q.to, data: q.data, value: 0n }); await pause(5_000);
+  h = await page(); await until(() => done(h), () => text(h).slice(-400), 90_000); assert.match(done(h), /^Sent 3,000 launcher to 3 wallets\./); assert.equal(lines(h), 0); assert.equal(kept(), 0);
+});
+
 test("A list that was never sent is not called paid when its first wallet gets something by hand", async () => {
   const C = await short(); await askedAndLeft(); await skip(3_600_000);
   C.pay({ from: ME, to: TOKEN, data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [who(1), 10n * E] }) }); await pause(5_000);

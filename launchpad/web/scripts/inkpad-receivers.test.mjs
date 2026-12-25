@@ -6,7 +6,7 @@ import { test } from "node:test";
 register(new URL("./ts-esm-hook.mjs", import.meta.url));
 // (no node answers here: what can be told without one is told)
 globalThis.fetch = async () => { throw new Error("no line"); };
-const { inkDoubts, inkWithout } = await import("../lib/inkpad/receivers.ts"), { inkOpeningDoubt, inkShareWords } = await import("../lib/inkpad/opening.ts"), { HOUSES, UNISWAP } = await import("../lib/inkpad/swap/houses.ts");
+const { inkDoubts, inkNoWallets, inkWithout } = await import("../lib/inkpad/receivers.ts"), { inkOpeningDoubt, inkShareWords } = await import("../lib/inkpad/opening.ts"), { HOUSES, UNISWAP } = await import("../lib/inkpad/swap/houses.ts");
 const W = (n) => `0x5eed${n.toString(16).padStart(36, "0")}`, TOKEN = { address: "0x17057D3237Fb4848aF4b5822300b90eb253f7beF", symbol: "INKLAUNCH" };
 const rows = (...of) => of.map((wallet, i) => ({ wallet, amount: 1n, line: i + 1 }));
 
@@ -15,6 +15,14 @@ test("the token's own address, a burn address, a key that everybody has and the 
   assert.deepEqual(d.map((x) => x.line), [2, 3, 4, 5, 6, 7]);
   assert.equal(d[0].why, "the address of $INKLAUNCH itself. What is sent there is lost."); assert.match(d[1].why, /^that is a zero \/ burn address/); assert.match(d[2].why, /^that is a public test wallet/);
   for (const x of d.slice(3)) assert.equal(x.why, "a contract, not a wallet. Tokens sent there are usually lost.");
+});
+
+test("for a launch, whose token does not exist yet, the addresses alone are looked at: no node is asked", async () => {
+  const was = globalThis.fetch; let asked = 0; globalThis.fetch = async () => { asked++; throw new Error("no line"); };
+  try {
+    const d = await inkNoWallets(rows(W(1), "0x000000000000000000000000000000000000dEaD", UNISWAP.manager, W(2), "0xF39FD6e51aad88F6F4ce6aB8827279cffFb92266".toLowerCase())); assert.deepEqual(d.map((x) => [x.line, x.why.slice(0, 26)]), [[2, "that is a zero / burn addr"], [3, "a contract, not a wallet. "], [5, "that is a public test wall"]]);
+    assert.deepEqual(await inkNoWallets([]), []); assert.deepEqual(await inkNoWallets(rows(W(1), W(2))), []); assert.equal(asked, 0);
+  } finally { globalThis.fetch = was; }
 });
 
 test("a list of plain wallets goes on without a word when no node answers", async () => { assert.deepEqual(await inkDoubts(rows(W(1), W(2), W(3)), TOKEN), []); });

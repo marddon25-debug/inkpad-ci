@@ -7,6 +7,7 @@ import { InkPageHead } from "@/components/inkpad/InkPageHead";
 import { InkPadFactsTable } from "@/components/inkpad/InkPadFacts";
 import { inkChain } from "@/components/inkpad/inkChain";
 import { inkAirdropAddress } from "@/lib/inkpad/airdrop";
+import { INK_POOL_WALLETS_MAX } from "@/lib/inkpad/pool";
 import { inkPadKeepsDevShare } from "@/lib/inkpad/devShare";
 import { PERMIT2, SWAP_PROXY, UNI_ROUTER } from "@/lib/inkpad/oneStep";
 import { HOUSES } from "@/lib/inkpad/swap/houses";
@@ -49,7 +50,7 @@ export default function InkDocsPage() {
         <ol className={P}>
           <li>You name the token, give it a logo and a link, and pick the coin it trades against (ETH, USDC or another listed coin) and its opening market cap. One transaction creates it with a fixed supply of 1,000,000,000 and opens its market. No more can ever be minted.</li>
           <li>The supply goes into the token&apos;s own Uniswap v4 pool on {INKPAD.chainLabel}. You add no liquidity, and it trades from the first block.</li>
-          <li>You can buy some yourself in the same transaction as the launch, so nobody can buy before you. That same buy can cover up to 20 other wallets: right after the launch lands, your wallet sends each one its share.</li>
+          <li>You can buy some yourself in the same transaction as the launch, so nobody can buy before you. That same buy can cover an airdrop to up to {INK_POOL_WALLETS_MAX} wallets: right after the launch lands, your wallet sends each one its tokens.</li>
           <li>A small share of every new token&apos;s supply goes to the platform at launch. The exact share is in the table below, read from the contract.</li>
           {inkPadKeepsDevShare(c.launchpad) && <li>A token launched by {INKPAD.name}&apos;s own wallet keeps 30% of its supply in that wallet, sent in the launch transaction. The rest goes into the pool. No other launch keeps a share back.</li>}
         </ol>

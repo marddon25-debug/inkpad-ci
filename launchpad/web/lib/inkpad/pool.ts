@@ -6,7 +6,7 @@
 import { getAddress } from "viem";
 import { readCap } from "../capUnits";
 import { EVM_LOCK_SECONDS, EVM_LP_MODE } from "../lpPolicy";
-import { INK_TYPO, inkAddressTypo } from "./airdrop";
+import { INK_AIRDROP_MAX, INK_TYPO, inkAddressTypo } from "./airdrop";
 import {
   INK_LIMITS, INK_PREVIEW_LOGO, inkBasicsProblem, inkBps, inkTaxCap, inkMetadataURI, inkSharePct, inkSplitProblem, type InkLaunchDraft, type InkLaunchLimits,
 } from "./launch";
@@ -66,7 +66,7 @@ export function inkPoolProblem(d: InkLaunchDraft, pool: InkPoolDraft, pair: InkP
     if (!/^0x[0-9a-fA-F]{40}$/.test(w)) return `Wallet ${i + 1} is not a valid 0x address.`;
     if (inkAddressTypo(w)) return `Wallet ${i + 1} ${INK_TYPO}`;
     if (/^0x0{40}$/.test(w)) return `Wallet ${i + 1} is the zero address.`;
-    if (creator && w.toLowerCase() === creator.toLowerCase()) return `Wallet ${i + 1} is your own wallet. Put your own buy in "Buy some yourself".`;
+    if (creator && w.toLowerCase() === creator.toLowerCase()) return `Wallet ${i + 1} is your own wallet. Use "Your first buy" for yourself.`;
     if (seen.has(w.toLowerCase())) return `Wallet ${i + 1} is listed twice.`;
     seen.add(w.toLowerCase());
     const a = inkPairAmount(legs[i].amountText, pair.decimals);
@@ -77,16 +77,18 @@ export function inkPoolProblem(d: InkLaunchDraft, pool: InkPoolDraft, pair: InkP
   return "";
 }
 
-/** Other wallets one pool launch may buy for (the multisender takes 500; this keeps the form usable on a phone). */
-export const INK_POOL_WALLETS_MAX = 20;
+/** Other wallets one pool launch may buy for: one list of the multisender, which sends them their tokens. */
+export const INK_POOL_WALLETS_MAX = INK_AIRDROP_MAX;
 
-/** How the tokens the opening buy received are shared out: each other wallet gets its share of the coins paid in,
- *  rounded down; the creator keeps their own share and every rounding remainder. `received` is what the creator's
- *  wallet actually holds after the launch (net of the token's tax), never a quote. */
-export function inkPoolShares(received: bigint, ownRaw: bigint, legs: readonly { wallet: string; raw: bigint }[]): { rows: { wallet: string; amount: bigint }[]; total: bigint; kept: bigint } {
-  const paid = ownRaw + legs.reduce((s, l) => s + l.raw, 0n);
+/** How the tokens the opening buy received are shared out. An airdrop (./drop.ts) names what each wallet gets: exactly that is
+ *  sent. Where it does not, or in case less than that was bought, each other wallet gets its share of the coins paid in, rounded
+ *  down. The creator keeps the rest. `received` is what the creator's wallet actually holds after the launch (net of the
+ *  token's tax), never a quote. */
+export function inkPoolShares(received: bigint, ownRaw: bigint, legs: readonly { wallet: string; raw: bigint; tokens?: bigint }[]): { rows: { wallet: string; amount: bigint }[]; total: bigint; kept: bigint } {
+  const paid = ownRaw + legs.reduce((s, l) => s + l.raw, 0n), named = legs.reduce((s, l) => s + (l.tokens ?? 0n), 0n);
   if (received <= 0n || paid <= 0n) return { rows: [], total: 0n, kept: received > 0n ? received : 0n };
-  const rows = legs.map((l) => ({ wallet: l.wallet, amount: (received * l.raw) / paid })).filter((r) => r.amount > 0n);
+  const exact = named > 0n && named <= received && legs.every((l) => l.tokens);
+  const rows = legs.map((l) => ({ wallet: l.wallet, amount: exact ? l.tokens! : (received * l.raw) / paid })).filter((r) => r.amount > 0n);
   const total = rows.reduce((s, r) => s + r.amount, 0n);
   return { rows, total, kept: received - total };
 }
@@ -102,8 +104,8 @@ export interface InkPoolTerms {
   buyRaw: bigint;
   /** the creator's own part of that */
   ownRaw: bigint;
-  /** the other wallets, with what is spent for each */
-  legs: { wallet: string; raw: bigint }[];
+  /** the other wallets, with what is spent for each, and what an airdrop gives them */
+  legs: { wallet: string; raw: bigint; tokens?: bigint }[];
   holdersBps: number;
   marketingBps: number;
   marketing: string;
@@ -115,7 +117,7 @@ export function inkPoolTerms(d: InkLaunchDraft, pool: InkPoolDraft, pair: InkPai
   const cap = readCap(pool.capText, pair, pair.unit);
   if (!cap.ok) return null;
   const own = inkPairAmount(pool.buyText, pair.decimals) as bigint;
-  const legs = (d.bundle ?? []).map((l) => ({ wallet: l.wallet.trim(), raw: inkPairAmount(l.amountText, pair.decimals) as bigint }));
+  const legs = (d.bundle ?? []).map((l) => ({ wallet: l.wallet.trim(), raw: inkPairAmount(l.amountText, pair.decimals) as bigint, ...(l.tokens ? { tokens: l.tokens } : {}) }));
   return {
     pair,
     taxBps: inkBps(d.taxPct) as number,
@@ -177,15 +179,19 @@ export const inkSendGuard = (balance: bigint, due: bigint): string => (due <= 0n
 // really bought is read from the chain after it lands.
 const BPS = 10_000n;
 
-/** The pair-coin amount (raw) an opening buy needs to get `shareBps` of the TOTAL supply. 0 when not computable. */
-export function inkBuyForShare(capRaw: bigint, shareBps: number, feeBps: number, supplyCutBps: number): bigint {
-  if (capRaw <= 0n || !Number.isFinite(shareBps) || shareBps <= 0 || feeBps < 0 || feeBps >= 10_000 || supplyCutBps < 0) return 0n;
-  const f = BigInt(Math.round(shareBps)) * BPS, keeps = BPS - BigInt(Math.round(feeBps));
-  const poolBps = BPS - BigInt(Math.round(supplyCutBps)); // the part of the supply that is in the pool
-  if (f >= poolBps * keeps) return 0n; // nobody can buy all of it
-  // out of the pool have to come F = f / keeps, and those cost cap x F / (1 - F / pool)
-  return (capRaw * f * poolBps) / (BPS * (poolBps * keeps - f)) + 1n;
+/** The pair-coin amount (raw) that an opening buy needs for `part` / `whole` of the TOTAL supply, where `beside` is spent for somebody
+ *  else in the same buy (everybody in it pays the same price). 0 when not computable. */
+export function inkBuyFor(capRaw: bigint, part: bigint, whole: bigint, feeBps: number, supplyCutBps: number, beside = 0n): bigint {
+  if (capRaw <= 0n || part <= 0n || whole <= 0n || beside < 0n || !(feeBps >= 0 && feeBps < 10_000) || !(supplyCutBps >= 0 && supplyCutBps < 10_000)) return 0n;
+  const keeps = BPS - BigInt(Math.round(feeBps)), poolBps = BPS - BigInt(Math.round(supplyCutBps)); // (what is left of a buy; the part of the supply that is in the pool)
+  const left = poolBps * keeps * whole - part * BPS * BPS;
+  if (left <= 0n) return 0n; // nobody can buy all of it
+  // out of the pool have to come F = part / whole / keeps, and those cost (cap x pool + beside) x F / (pool - F)
+  return (part * (capRaw * poolBps + beside * BPS) * BPS) / left + 1n;
 }
+/** The same for `shareBps` of the supply, with nobody else in the buy. */
+export const inkBuyForShare = (capRaw: bigint, shareBps: number, feeBps: number, supplyCutBps: number): bigint =>
+  Number.isFinite(shareBps) ? inkBuyFor(capRaw, BigInt(Math.round(shareBps)), BPS, feeBps, supplyCutBps) : 0n;
 
 /** An amount as it is put into a field: `digits` figures and no more, rounded up, so a share that was asked for is
  *  never missed for the sake of a shorter number (0.105036340890998005 becomes 0.1051). */
@@ -198,12 +204,13 @@ export function inkTidyAmount(raw: bigint, decimals: number, digits = 4): string
   return `${up / whole}${part ? `.${part}` : ""}`;
 }
 
-/** The share of the TOTAL supply (percent) an opening buy of `buyRaw` gets. Null when not computable. */
-export function inkShareOfBuy(capRaw: bigint, buyRaw: bigint, feeBps: number, supplyCutBps: number): number | null {
+/** The share of the TOTAL supply (percent) that `buyRaw` of an opening buy gets, `beside` being spent for others in the same buy.
+ *  Null when not computable. */
+export function inkShareOfBuy(capRaw: bigint, buyRaw: bigint, feeBps: number, supplyCutBps: number, beside = 0n): number | null {
   if (capRaw <= 0n || buyRaw <= 0n || feeBps < 0 || feeBps >= 10_000 || supplyCutBps < 0 || supplyCutBps >= 10_000) return null;
   const poolBps = BPS - BigInt(Math.round(supplyCutBps));
   const capPool = (capRaw * poolBps) / BPS;
   // g = buy / (capPool + buy) of the pool's tokens, less the fee; x pool share of the supply; in 1e-6 of the supply
-  const ppm = (buyRaw * poolBps * (BPS - BigInt(Math.round(feeBps)))) / (100n * (capPool + buyRaw));
+  const ppm = (buyRaw * poolBps * (BPS - BigInt(Math.round(feeBps)))) / (100n * (capPool + buyRaw + beside));
   return Number(ppm) / 10_000;
 }

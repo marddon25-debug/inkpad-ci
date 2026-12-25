@@ -56,6 +56,8 @@ export interface InkBundleLeg {
   wallet: string;
   /** ETH, as typed */
   amountText: string;
+  /** a pool launch's airdrop: exactly so many tokens, raw (./drop.ts) */
+  tokens?: bigint;
 }
 
 export interface InkLaunchDraft {

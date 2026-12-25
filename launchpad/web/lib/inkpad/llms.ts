@@ -3,6 +3,7 @@
 import { withBase } from "@/lib/basePath";
 import { inkChain } from "@/components/inkpad/inkChain";
 import { inkAirdropAddress } from "./airdrop";
+import { INK_POOL_WALLETS_MAX } from "./pool";
 import { INKPAD, INKPAD_LINKS, inkOwnHost } from "./site";
 
 const WHAT: Record<string, string> = {
@@ -32,7 +33,7 @@ export function inkLlmsText(): string {
     "## How it works",
     "",
     "- One transaction creates a token with a fixed supply of 1,000,000,000 and opens its own Uniswap v4 pool. The creator adds no liquidity.",
-    "- The creator can buy in the same transaction, before anybody else, and can set a creator tax up to the pad's cap.",
+    `- The creator can buy in the same transaction, before anybody else, also for an airdrop to up to ${INK_POOL_WALLETS_MAX} wallets, and can set a creator tax up to the pad's cap.`,
     "- The pool's own fee is 0%. A trade pays the platform fee and the token's creator tax.",
     `- The current fees and limits are read from the contract and shown on ${at("/ink/docs")}`,
     "- Names, logos and descriptions are written by each token's creator and are not checked.",

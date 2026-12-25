@@ -24,13 +24,15 @@ import { dollars } from "@/lib/inkpad/dollars";
 import { openRow, type PackedRow } from "@/lib/inkpad/market";
 import { inkDoubts, inkWithout, type InkDoubt } from "@/lib/inkpad/receivers";
 import { INK_BUSY_TAB, INK_FAILED, INK_NOT_KNOWN, INK_OLDER, inkPartDone, inkSendList, inkSendLock } from "@/lib/inkpad/multisend";
-import { inkAfter, inkAskedOf, inkCompare, inkDropList, inkKeptSend, inkKeptSends, inkLanded, inkNamed, inkNotSent, inkOnKept, inkRowsOf, inkToldDone, inkUnpaid, type InkPaid, type InkSendKept } from "@/lib/inkpad/sendBook";
+import { inkAfter, inkAskedOf, inkCompare, inkDropList, inkFrom, inkKeptSend, inkKeptSends, inkLanded, inkNamed, inkNotSent, inkOnKept, inkRowsOf, inkToldDone, inkUnpaid, type InkPaid, type InkSendKept } from "@/lib/inkpad/sendBook";
 import { inkAlone, INK_GIVE_UP_MS, inkLookFor, inkRefused, inkUnnamed, type InkRead } from "@/lib/inkpad/sent";
 import { isNotSeenYet } from "@/lib/inkpad/swap/receipt";
 import { newTrade } from "@/lib/inkpad/tradeStep";
 import { tooSoon } from "@/lib/inkpad/twice";
 import { inkChain, inkTxUrl } from "./inkChain";
+import { InkDoubts } from "./InkDoubts";
 import { InkLate } from "./InkLate";
+import { InkWalletList } from "./InkWalletList";
 import { useInkLeft } from "./useInkLeft";
 import { useTradeStep } from "./useTradeStep";
 
@@ -101,6 +103,7 @@ export function InkAirdrop() {
     const goOn = () => { if (k?.text && untouched()) fill(owner, k); setRest(k?.text && copy.current?.k.id !== k.id ? inkRowsOf(k).length : 0); };
     if (k?.done) {
       if (Date.now() - k.at < INK_GIVE_UP_MS) setDone({ ...k.done, total: BigInt(k.done.total), symbol: k.symbol, decimals: k.decimals });
+      setError((e) => (e === INK_NOT_KNOWN ? "" : e));
       inkToldDone(owner, k.id);
     }
     if (k && inkNamed(q)) {
@@ -114,15 +117,20 @@ export function InkAirdrop() {
     } else goOn();
 
     // Some of it may have been paid since: by a request that was never answered (it can land as long as it stands open in the wallet),
-    // by one that no node said anything about, or from another tab.
+    // by one that no node said anything about, or from another tab. And a page of this tab that was left while it sent goes on waiting
+    // for the end: what it has learned first is said here. (The browser tells of other tabs only.)
     const reads = new Map<string, InkRead>();
     void (async () => {
       for (const began = Date.now(); live; await new Promise((r) => setTimeout(r, Date.now() - began < 120_000 ? 4_000 : 20_000))) {
-        const first = !reads.size, open = document.hidden && !first ? [] : inkKeptSends(owner).filter((x) => inkAskedOf(x).some((y) => !y.twice && (unsaid || !inkNamed(y))) || (first && x.text && !x.sent));
+        const first = !reads.size, kept = inkKeptSends(owner), here = copy.current && same(copy.current.owner, owner) ? copy.current.k : null;
+        const other = here && (kept.find((x) => x.id === here.id)?.text ?? "") !== here.text ? [here] : [];
+        if (!other.length && inkKeptSend(owner)?.done) return again();
+        const open = document.hidden && !first ? [] : [...kept.filter((x) => inkAskedOf(x).some((y) => !y.twice && (unsaid || !inkNamed(y))) || (first && x.text && !x.sent)), ...other];
         for (const x of new Map(open.map((y) => [y.token.toLowerCase(), y])).values()) {
           const read = reads.get(x.token.toLowerCase()) ?? { since: Infinity, to: 0, logs: [] };
           reads.set(x.token.toLowerCase(), read);
-          const p = await inkCompare(by(x), copy.current && same(copy.current.owner, owner) ? copy.current.k : null, { read, left: () => left.current }).catch(() => null);
+          const mine = copy.current && same(copy.current.owner, owner) && same(copy.current.k.token, x.token) ? copy.current : null;
+          const p = await inkCompare(by(x), mine?.k ?? null, { read, left: () => left.current }).then((was) => { if (mine && copy.current === mine) copy.current = { ...mine, k: inkFrom(mine.k, read.to) }; return was; }, () => null);
           if (p && live) { say(x, p); again(); return; }
         }
       }
@@ -272,10 +280,8 @@ export function InkAirdrop() {
       </section>
 
       <section className="card space-y-4 p-5" aria-label="Wallets">
-        <label className="block"><span className={LABEL}>Wallets and amounts</span>
-          <textarea className="input mt-1 !min-h-[180px] w-full font-mono text-[12.5px] leading-relaxed" spellCheck={false} placeholder={"0xWallet 1000\n0xWallet 250.5"} value={text} readOnly={busy} onChange={(e) => typeList(e.target.value)} data-ink-airdrop-list />
-          <span className={HINT}>One wallet per line, then the amount. Up to {INK_AIRDROP_MAX} wallets in one airdrop.</span>
-        </label>
+        <InkWalletList label="Wallets and amounts" hint={`One wallet per line, then the amount. Up to ${INK_AIRDROP_MAX} wallets in one airdrop.`} field={{ "data-ink-airdrop-list": "" }}
+          value={text} readOnly={busy} count={list.problem ? null : list.rows.length} problem={(typed && list.problem) || ""} onChange={typeList} />
         <label className="block sm:max-w-xs"><span className={LABEL}>Same amount for every wallet</span>
           <input className="input mt-1 w-full" inputMode="decimal" autoComplete="off" placeholder="Optional" value={each} readOnly={busy} onChange={(e) => setEach(e.target.value.replace(/[^\d.]/g, ""))} data-ink-airdrop-each />
           <span className={HINT}>Used for lines that have a wallet and no amount.</span>
@@ -288,15 +294,8 @@ export function InkAirdrop() {
           <div className="flex items-baseline justify-between gap-3"><dt className="text-mut">Total to send</dt><dd className="font-semibold text-fg" data-ink-airdrop-total>{tok && !list.problem ? `${show(list.total, tok.decimals)} ${tok.symbol}${Number(formatUnits(list.total, tok.decimals)) * usd >= 0.01 ? ` (about ${dollars(Number(formatUnits(list.total, tok.decimals)) * usd)})` : ""}` : "-"}</dd></div>
           <div className="flex items-baseline justify-between gap-3"><dt className="text-mut">Fee</dt><dd className="font-semibold text-fg">None, only network gas</dd></div>
         </dl>
-        {typed && blocker ? <p className="text-[12.5px] text-down" role="alert" data-ink-airdrop-problem>{blocker}</p> : null}
-        {doubt && !busy ? (
-          <div className="space-y-1 rounded-xl border border-warn/40 px-3 py-2.5 text-[12.5px] leading-relaxed text-warn" role="alert" data-ink-airdrop-doubt>
-            <p className="font-semibold">{doubt.of.length === 1 ? "One receiver is no wallet:" : `${doubt.of.length.toLocaleString("en-US")} receivers are no wallets:`}</p>
-            <ul className="space-y-1">{doubt.of.slice(0, 4).map((x) => <li key={x.line}>Line {x.line}: {x.why}</li>)}</ul>
-            {doubt.of.length > 4 ? <p>And {(doubt.of.length - 4).toLocaleString("en-US")} more.</p> : null}
-            {doubt.of.length < list.rows.length ? <button type="button" className="min-h-[32px] font-semibold underline underline-offset-2 [@media(pointer:coarse)]:min-h-[44px]" onClick={() => typeList(inkWithout(text, doubt.of.map((x) => x.line)))} data-ink-airdrop-without>Leave {doubt.of.length === 1 ? "it" : "them"} out</button> : null}
-          </div>
-        ) : null}
+        {typed && blocker && !list.problem ? <p className="text-[12.5px] text-down" role="alert" data-ink-airdrop-problem>{blocker}</p> : null}
+        {doubt && !busy ? <InkDoubts place="airdrop" who="receiver" of={doubt.of} onWithout={doubt.of.length < list.rows.length ? () => typeList(inkWithout(text, doubt.of.map((x) => x.line))) : null} /> : null}
         {error ? <p className="text-[12.5px] text-down" role="alert">{error}</p> : null}
         {twice ? <p className="text-[12.5px] text-mut" role="status" data-ink-airdrop-twice>Your wallet may show this request twice. Confirm one of them.</p> : null}
         <InkLate hash={late} />

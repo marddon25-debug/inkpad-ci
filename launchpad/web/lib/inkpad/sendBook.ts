@@ -1,14 +1,14 @@
 "use client";
 // The lists of wallets this browser has asked a wallet to pay (the Multisender's, and the shares of a launch), and what became of
-// them. A list is kept from the press on until everybody on it is paid. Who is paid is read off Ink itself: the airdrop contract
-// leaves an event at the end of each send, so it does not matter which tab asked for it, whether the wallet ever named it, or which
-// page is open by then. A request the wallet never answered may still stand open there: it is remembered until it is found, or for
+// them. A list is kept from the press on until everybody on it is paid, or for a week. Who is paid is read off Ink itself: the airdrop
+// contract leaves an event at the end of each send, so it does not matter which tab asked for it, whether the wallet ever named it, or
+// which page is open by then. A request the wallet never answered may still stand open there: it is remembered until it is found, or for
 // a day. Every change here is made to the list as it is kept at that moment, never written whole from a page's memory: another
 // tab may have been at it since. Tested in scripts/inkpad-sendbook.test.mjs.
 import { formatUnits, type Address, type Hex } from "viem";
 import { inkAirdropParse, type InkAirdropRow } from "./airdrop";
 import { PAD_TOPIC } from "./padBook";
-import { INK_GIVE_UP_MS, inkKeep, inkKept, inkKeptAs, inkLogs, inkWord, type InkRead } from "./sent";
+import { INK_FAR, INK_GIVE_UP_MS, inkKeep, inkKept, inkKeptAs, inkLogs, INK_WEEK_MS, inkWord, type InkRead } from "./sent";
 
 /** Some lines of a list that the wallet was asked to pay in one transaction. */
 export interface InkAsked {
@@ -16,7 +16,7 @@ export interface InkAsked {
   key: string; at: number;
   /** null: the wallet has not named it. `count`: how many transactions the wallet had sent before it */
   hash: Hex | null; count: number | null;
-  /** Ink's newest block before the wallet was asked: it is looked for from there on */
+  /** Ink's newest block before the wallet was asked, or the last one it was looked for in: it is looked for from there on */
   since: number | null;
   /** exactly what it pays: "0xwallet amount", a line for each */
   lines: string; wallets: number; total: string;
@@ -29,7 +29,8 @@ export interface InkSendKept {
   token: string; symbol: string; decimals: number;
   /** the lines still to be sent (with those on their way: whether they are paid is not known yet), and the amount of those that name none */
   text: string; each: string;
-  /** Ink's newest block when it was pressed: whatever of it was paid after that and is still on it is found by looking from there */
+  /** Ink's newest block when it was pressed, or the last one it was looked through for: whatever of it was paid after that and is still
+   *  on it is found by looking from there */
   from: number | null;
   /** the part on its way */
   sent?: InkAsked;
@@ -43,8 +44,11 @@ const WHAT = "multisend", DAY = 24 * 3_600_000;
 const low = (a: string) => a.toLowerCase();
 const whole = (k: Partial<InkSendKept> | null): k is InkSendKept => !!k && typeof k.id === "number" && typeof k.text === "string" && typeof k.each === "string" && /^0x[0-9a-fA-F]{40}$/.test(k.token ?? "") && Number.isInteger(k.decimals);
 
+/** Whether a request is so old that nobody waits for it any more. (What it paid is found by the list itself all the same.) */
+const old = (q: InkAsked | undefined): boolean => !!q && Date.now() - q.at >= DAY;
 /** The lists this browser is not through with, the newest last. */
-export const inkKeptSends = (owner: string): InkSendKept[] => (inkKept<{ all?: InkSendKept[] }>(WHAT, owner, DAY)?.all ?? []).filter((k) => whole(k) && Date.now() - k.at < DAY);
+export const inkKeptSends = (owner: string): InkSendKept[] => (inkKept<{ all?: InkSendKept[] }>(WHAT, owner, INK_WEEK_MS)?.all ?? []).filter((k) => whole(k) && Date.now() - k.at < INK_WEEK_MS)
+  .map((k) => (old(k.sent) || k.open?.some(old) ? { ...k, sent: old(k.sent) ? undefined : k.sent, open: k.open?.filter((q) => !old(q)) } : k));
 /** The one a page that is opened now goes on with: what is on its way comes first. (One without a line is only remembered for a request
  *  that may still stand open.) */
 export const inkKeptSend = (owner: string): InkSendKept | null => { const all = inkKeptSends(owner).filter((k) => k.text || k.sent || k.done).reverse(); return all.find((k) => k.sent) ?? all[0] ?? null; };
@@ -145,10 +149,16 @@ export function inkPaidBy(rows: readonly InkAirdropRow[], s: InkSendSeen): reado
   return on.length > 0 && on.length === s.wallets && add(on) === s.total ? on : [];
 }
 
+/** A list that was looked through up to that block: the next look begins there. (One that cannot be read was not looked through.) */
+export function inkFrom(k: InkSendKept, to: number): InkSendKept {
+  const far = (n: number | null) => n !== null && to - n > INK_FAR, late = (q: InkAsked) => (far(q.since) && !q.twice ? { ...q, since: to } : q);
+  const from = far(k.from) && inkRowsOf(k).length ? to : k.from;
+  return from === k.from && inkAskedOf(k).every((q) => late(q) === q) ? k : { ...k, from, sent: k.sent && late(k.sent), open: k.open?.map(late) };
+}
 /** Looks on Ink whether something of this token's lists has been paid: of those that are kept, and of `mine`, the list a page holds as it
  *  was when the page got it. What is found is taken off what is kept. null: nothing new. Throws when no node says. `left`: no page is
- *  there any more to say it. */
-export async function inkCompare(l: InkSender, mine: InkSendKept | null = null, { left, ...o }: { read?: InkRead; least?: number; left?: () => boolean } = {}): Promise<InkPaid | null> {
+ *  there any more to say it. `read`: how far it has looked stands there afterwards (for `mine`, see inkFrom). */
+export async function inkCompare(l: InkSender, mine: InkSendKept | null = null, { left, read = { since: Infinity, to: 0, logs: [] }, ...o }: { read?: InkRead; least?: number; left?: () => boolean } = {}): Promise<InkPaid | null> {
   const wants: { id: number; key: string; hash: Hex | null; since: number; rows: readonly InkAirdropRow[] }[] = [];
   for (const k of [...inkKeptSends(l.owner), ...(mine ? [mine] : [])]) {
     if (low(k.token) !== low(l.token)) continue;
@@ -159,7 +169,7 @@ export async function inkCompare(l: InkSender, mine: InkSendKept | null = null, 
   if (!wants.length) return null;
   const lines = new Set<string>(), ids = new Set<number>(), keys = new Set<string>(), hashes: Hex[] = [];
   let wallets = 0, total = 0n;
-  for (const s of await inkSendsSince(l, Math.min(...wants.map((w) => w.since)), o)) {
+  for (const s of await inkSendsSince(l, Math.min(...wants.map((w) => w.since)), { ...o, read })) {
     const by = wants.filter((w) => s.block >= w.since && !keys.has(w.key) && inkPaidBy(w.rows, s).length > 0);
     if (!by.length) continue;
     // (of two requests that are alike it was one: the other may still stand open)
@@ -168,6 +178,9 @@ export async function inkCompare(l: InkSender, mine: InkSendKept | null = null, 
     for (const w of by) { ids.add(w.id); for (const r of inkPaidBy(w.rows, s)) lines.add(inkLine(r)); }
     hashes.push(s.hash); wallets += s.wallets; total += s.total;
   }
+  // (what was asked for, or typed, while this looked has a later block of its own)
+  const seen = (k: InkSendKept) => (low(k.token) === low(l.token) ? inkFrom(k, read.to) : k);
+  if (inkKeptSends(l.owner).some((k) => seen(k) !== k)) change(l.owner, (all) => all.map(seen));
   if (!hashes.length) return null;
   const p: InkPaid = { hashes, wallets, total, lines, ids }, one = [...ids][0];
   off(l.owner, l.token, lines, ids, keys, left?.() ? (k) => (k.id === one ? toTell(k, p) : k) : undefined);

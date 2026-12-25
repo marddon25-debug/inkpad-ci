@@ -587,8 +587,9 @@ async function main() {
     await page.locator("label", { hasText: /^X$/ }).locator("input").fill("@inktestdrop");
     // pool only: no way to pick a bonding curve, and no curve wording on the form
     check((await page.locator("[data-ink-market]").count()) === 0 && !/bonding curve|graduat/i.test(await page.locator("main").innerText()), "Launch: pool is the only mode, with no curve wording");
-    // the simple form: token details and a first buy only; the pair, the cap, taxes and other wallets are not shown
-    check((await page.locator("[data-ink-pool-buy]").count()) === 1 && (await page.locator("[data-ink-pair], [data-ink-cap], [data-ink-bundle], [data-ink-advanced]").count()) === 0, "Launch: the form opens simple (token and first buy), the rest behind Advanced");
+    // the simple form: token details and a first buy only; the airdrop is folded, and the pair, the cap and taxes are not there
+    check((await page.locator("[data-ink-pool-buy]").count()) === 1 && (await page.locator("[data-ink-pair], [data-ink-cap], [data-ink-advanced]").count()) === 0 && (await page.locator("[data-ink-bundle] summary").count()) === 1 && !(await page.locator("[data-ink-drop-list]").isVisible()), "Launch: the form opens simple (token and first buy), the airdrop folded, the rest behind Advanced");
+    check((await page.locator("[data-ink-drop-make]").count()) === 0, "Launch: a visitor's wallet is not offered to have new wallets made");
     // one tap fills in the first buy for a share of the supply, and one tap empties it
     {
       const pick = (t) => page.getByRole("button", { name: `Share of the supply: ${t}`, exact: true });
@@ -620,16 +621,66 @@ async function main() {
     } else check(false, "Launch: the share-of-supply helper is not shown");
     await page.locator("[data-ink-pool-buy]").fill("0.05");
     if (await page.locator("[data-ink-share-pct]").count()) check((await page.locator("[data-ink-share-pct]").inputValue()) === "", "Launch: changing the buy by hand empties the share field, so it never contradicts the estimate");
-    await page.locator("[data-ink-bundle] summary").click();
-    await page.getByRole("button", { name: "Add a wallet" }).click();
-    await page.getByPlaceholder("0x wallet").first().fill(FRIEND); // the other wallet (the marketing wallet field comes later)
-    await page.locator("[data-ink-wallet-amount]").first().fill("0.02");
-    // with another wallet in the launch, a share still means the whole opening buy: your own part shrinks to fit
+    const btn = page.getByRole("button", { name: /^Launch on Ink$/ });
+    if (capUnit === "usd") {
+      // a market cap at which the opening buy gets next to nothing: the first press says so, and nothing is asked of the wallet. (The form
+      // takes up to 5,000 ETH. And nothing here may keep the launch below from happening: everything after it needs the token)
+      const cap = page.locator("[data-ink-cap]"), was = await cap.inputValue(), note = page.locator("[data-ink-opening]"), anyway = page.getByRole("button", { name: /^Launch it anyway$/ });
+      await zeroAsks(page);
+      await cap.fill("3000000");
+      const open = await waitFor(async () => (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the launch at another cap").then(() => btn.click()).then(() => true, () => false);
+      const said = !open ? "the button stayed off" : await note.waitFor({ timeout: 15_000 }).then(async () => (await note.innerText()).replace(/\s+/g, " ").trim(), () => "nothing"), second = await anyway.count();
+      await page.waitForTimeout(1_000);
+      check(/^The opening buy of 0\.05 ETH gets about 0\.\d+% of the supply: the market cap is far too high for it\.$/.test(said) && second === 1 && (await asksOf(page)) === 0, `Launch: opening at $3,000,000 with a buy of 0.05 ETH is asked about before the wallet is ("${said}")`);
+      await view(page, "launch-opening", "[data-ink-opening]", 420);
+      await cap.fill(was);
+      check(await waitFor(async () => (await note.count()) === 0 && (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the note is gone").then(() => true, () => false), "Launch: and with the cap from before, the button launches again");
+    }
+    // the airdrop: a piece of a spreadsheet is pasted and a file comes to it. Its wallets are to get exactly these tokens
+    const GUEST = "0x00000000000000000000000000000000000a1d01", SECOND = "0x00000000000000000000000000000000000a1d02", GIVEN = [[GUEST, 10_000_000n * 10n ** 18n], [SECOND, 25_000_005n * 10n ** 17n]];
+    {
+      const list = page.locator("[data-ink-drop-list]");
+      await page.locator("[data-ink-bundle] summary").click();
+      await list.fill(`Wallet\tAmount\n${GUEST}\t10,000,000\n`);
+      const pasted = (await list.inputValue()).trim(), left = (await page.locator("[data-ink-list-said]").innerText().catch(() => "")).trim();
+      await page.locator("[data-ink-bundle] [data-ink-list-file]").setInputFiles({ name: "wallets.csv", mimeType: "text/csv", buffer: Buffer.from(`address,amount\n${SECOND},2500000.5\n`) });
+      const both = await waitFor(async () => { const t = (await list.inputValue()).trim(); return t.includes(SECOND) ? t : null; }, 10_000, "the file is on the list").catch(() => "nothing");
+      check(pasted === `${GUEST} 10000000` && /^Left out: 1 line without a wallet\.$/.test(left) && both === `${GUEST} 10000000\n${SECOND} 2500000.5`, `Launch: the airdrop takes a pasted spreadsheet and a file ("${both.replace(/\n/g, " / ")}"; "${left}")`);
+      const says = await waitFor(async () => { const t = (await page.locator("[data-ink-drop-says]").innerText()).replace(/\s+/g, " ").trim(); return / for /.test(t) ? t : null; }, 20_000, "what the airdrop costs").catch(() => "nothing");
+      check(/^2 wallets get 12,500,000\.5, 1\.25% of the supply, for 0\.\d+ ETH( \(about \$[\d.,]+\))?\.$/.test(says), `Launch: the airdrop says what it gives and what that costs ("${says}")`);
+      check(/checkers such as Codex can flag the token/.test(await page.locator("[data-ink-group]").innerText().catch(() => "")), "Launch: and what follows if these wallets are one's own");
+      await view(page, "launch-airdrop", "[data-ink-bundle]", 120);
+    }
+    // a sheet whose thousands are written with a point: which number is meant is asked, and one press answers for the whole list. Then a burn
+    // address: the first press names it before anything is bought for it, and one tap leaves it out. (Nothing here may keep the launch
+    // below from happening)
+    {
+      const list = page.locator("[data-ink-drop-list]"), was = (await list.inputValue()).trim(), note = page.locator("[data-ink-drop-doubt]"), problem = page.locator("[data-ink-bundle] [data-ink-airdrop-problem]");
+      const value = async () => (await list.inputValue()).trim(), words = async (l) => (await l.first().innerText({ timeout: 10_000 }).catch(() => "nothing")).replace(/\s+/g, " ").trim();
+      try {
+        await page.locator("[data-ink-bundle] [data-ink-list-clear]").click({ timeout: 10_000 });
+        await page.locator("[data-ink-bundle] [data-ink-list-file]").setInputFiles({ name: "liste.csv", mimeType: "text/csv", buffer: Buffer.from(`Wallet;Menge\n${GUEST};500\n${SECOND};1.000\n`) });
+        const asks = await words(problem);
+        await page.getByRole("button", { name: "Read 1.000 as 1000", exact: true }).click({ timeout: 10_000 });
+        check(asks === "Line 2: 1.000 can mean 1000 or 1. Pick one." && (await value()) === `${GUEST} 500\n${SECOND} 1000` && (await problem.count()) === 0, `Launch: thousands with a point are asked about, and one press answers ("${asks}"; the list then: "${(await value()).replace(/\n/g, " / ")}")`);
+        await list.fill(`${was}\n0x000000000000000000000000000000000000dEaD 30000000`);
+        await zeroAsks(page);
+        const open = await waitFor(async () => (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the launch with a burn address").then(() => btn.click()).then(() => true, () => false);
+        const said = !open ? "the button stayed off" : await note.waitFor({ timeout: 30_000 }).then(() => words(note), () => "nothing"), second = await page.getByRole("button", { name: /^Launch it anyway$/ }).count();
+        await page.waitForTimeout(1_000);
+        check(/^One airdrop receiver is no wallet: ?Line 3: that is a zero \/ burn address: anything sent there is gone for good\. ?Leave it out$/.test(said) && second === 1 && (await asksOf(page)) === 0, `Launch: a burn address on the airdrop's list is named before anything is bought for it ("${said}")`);
+        await view(page, "launch-burn", "[data-ink-drop-doubt]", 420);
+        await page.locator("[data-ink-drop-without]").click({ timeout: 10_000 });
+        check((await value()) === was && (await waitFor(async () => (await note.count()) === 0 && (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the word about it is gone").then(() => true, () => false)), `Launch: and one tap leaves it out (the list then: "${(await value()).replace(/\n/g, " / ")}")`);
+      } catch (e) { check(false, `Launch: the look at such lists ran to the end (${String(e?.message ?? e).split("\n")[0].slice(0, 260)})`); }
+      finally { if ((await value().catch(() => "")) !== was) await list.fill(was); }
+    }
+    // a share of the supply that is picked is one's own, beside the airdrop
     if (await page.locator("[data-ink-share-pct]").count()) {
       await page.locator("[data-ink-share-pct]").fill("2");
       await page.waitForTimeout(400);
       const est = Number((/about ([\d.]+)%/i.exec((await page.locator("[data-ink-share]").innerText()).replace(/\s+/g, " ")) || [])[1]);
-      check(Math.abs(est - 2) < 0.05, `Launch: 2% with another wallet in the launch is 2% for all of it together (estimate ${est}%, own buy ${await page.locator("[data-ink-pool-buy]").inputValue()})`);
+      check(Math.abs(est - 2) < 0.05, `Launch: 2% beside an airdrop is 2% for oneself (estimate ${est}%, own buy ${await page.locator("[data-ink-pool-buy]").inputValue()})`);
       await page.locator("[data-ink-pool-buy]").fill("0.05");
     }
     {
@@ -640,9 +691,8 @@ async function main() {
     }
     check(!/Kept in your wallet/.test(await page.locator("main").innerText()), "Launch: no kept share is offered to a wallet that is not the dev's");
     await shot(page, "launch-filled");
-    // the form's estimate of the supply the whole opening buy (0.07 ETH) gets, to compare with what lands
+    // the form's estimate of the supply that the first buy of 0.05 ETH gets, to compare with what lands
     const estPct = await waitFor(async () => { const m = /about ([\d.]+)%/i.exec((await page.locator("[data-ink-share]").innerText().catch(() => "")).replace(/\s+/g, " ")); return m ? Number(m[1]) : null; }, 10_000, "estimate before launch").catch(() => null);
-    const btn = page.getByRole("button", { name: /^Launch on Ink$/ });
     await waitFor(async () => btn.isEnabled(), 30_000, "launch button enabled");
     {
       const had = await rpc("eth_getBalance", [ME, "latest"]), look = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -650,23 +700,10 @@ async function main() {
       await rpc("anvil_setBalance", [ME, `0x${(3n * 10n ** 16n).toString(16)}`]);
       const poor = page.getByRole("button", { name: /^Not enough ETH$/ });
       const said = await waitFor(async () => { await look(); return (await poor.count()) === 1; }, 30_000, "too little ETH is told").then(() => true, () => false);
-      check(said && !(await poor.isEnabled()) && (await asksOf(page)) === 0, `Launch: first buys of 0.07 ETH in a wallet with 0.03 ETH: the button says "Not enough ETH" and nothing is asked (it shows ${(await page.locator("[data-ink-has]").first().innerText().catch(() => "nothing")).trim()})`);
+      check(said && !(await poor.isEnabled()) && (await asksOf(page)) === 0, `Launch: a first buy of 0.05 ETH and an airdrop in a wallet with 0.03 ETH: the button says "Not enough ETH" and nothing is asked (it shows ${(await page.locator("[data-ink-has]").first().innerText().catch(() => "nothing")).trim()})`);
       await rpc("anvil_setBalance", [ME, had]);
       check(await waitFor(async () => { await look(); return (await btn.count()) === 1 && btn.isEnabled(); }, 30_000, "the launch is offered again").then(() => true, () => false), "Launch: and it is offered again once the wallet holds enough");
       check(/cannot be changed after the launch/.test(await page.locator("[data-ink-lp-line]").innerText()), "Launch: the form says before the launch what cannot be changed after it");
-    }
-    if (capUnit === "usd") {
-      // a market cap at which the opening buy gets next to nothing: the first press says so, and nothing is asked of the wallet. (The form
-      // takes up to 5,000 ETH. And nothing here may keep the launch below from happening: everything after it needs the token)
-      const cap = page.locator("[data-ink-cap]"), was = await cap.inputValue(), note = page.locator("[data-ink-opening]"), anyway = page.getByRole("button", { name: /^Launch it anyway$/ });
-      await cap.fill("3000000");
-      const open = await waitFor(async () => (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the launch at another cap").then(() => btn.click()).then(() => true, () => false);
-      const said = !open ? "the button stayed off" : await note.waitFor({ timeout: 15_000 }).then(async () => (await note.innerText()).replace(/\s+/g, " ").trim(), () => "nothing"), second = await anyway.count();
-      await page.waitForTimeout(1_000);
-      check(/^The opening buy of 0\.07 ETH gets about 0\.\d+% of the supply: the market cap is far too high for it\.$/.test(said) && second === 1 && (await asksOf(page)) === 0, `Launch: opening at $3,000,000 with a buy of 0.07 ETH is asked about before the wallet is ("${said}")`);
-      await view(page, "launch-opening", "[data-ink-opening]", 420);
-      await cap.fill(was);
-      check(await waitFor(async () => (await note.count()) === 0 && (await btn.count()) === 1 && btn.isEnabled(), 30_000, "the note is gone").then(() => true, () => false), "Launch: and with the cap from before, the button launches again");
     }
     const blockBefore = BigInt(await rpc("eth_blockNumber"));
     // somebody else has the home page open meanwhile: the launch has to turn up there by itself
@@ -699,7 +736,7 @@ async function main() {
     }
     const sent = (await page.locator("[data-ink-sent]").count()) > 0;
     const sendProblem = (await page.locator("[data-ink-send-problem]").count()) > 0 ? await page.locator("[data-ink-send-problem]").innerText() : "";
-    check(sent && !sendProblem, `Launch: the other wallet's tokens were sent after the launch landed${sendProblem ? ` (${sendProblem.slice(0, 160)})` : ""}`);
+    check(sent && !sendProblem, `Launch: the airdrop was sent after the launch landed${sendProblem ? ` (${sendProblem.slice(0, 160)})` : ""}`);
     const t = (await page.locator("[data-ink-launched] p.num").first().innerText()).trim();
     check(/^0x[0-9a-fA-F]{40}$/.test(t), `Launch: success shown with the token address ${t}`);
     await shot(page, "launched");
@@ -713,16 +750,12 @@ async function main() {
       await page.screenshot({ path: `${SHOTS}/launched-iphone.png` });
       await page.setViewportSize({ width: 1440, height: 900 });
     }
-    // on chain: both legs hold tokens, and the launch + both buys landed in one transaction
-    const meBal = await bal(t, ME);
-    const frBal = await bal(t, FRIEND);
+    // on chain: everybody holds tokens, and the launch with its whole opening buy landed in one transaction
+    const meBal = await bal(t, ME), given = await Promise.all(GIVEN.map(([w]) => bal(t, w)));
     check(meBal > 0n, `Launch: creator holds ${formatEther(meBal)} tokens`);
-    check(frBal > 0n, `Launch: the other wallet holds ${formatEther(frBal)} tokens`);
-    // 0.02 of the 0.07 paid in was for the other wallet: it holds that share of what the opening buy received
-    const share = Number((frBal * 10_000n) / (meBal + frBal || 1n)) / 100;
-    check(Math.abs(share - 28.57) < 0.05, `Launch: the other wallet holds its share of the opening buy (${share}% of it, 28.57% paid for)`);
-    const gotPct = Number(((meBal + frBal) * 1_000_000n) / (10n ** 27n)) / 10_000; // of the 1,000,000,000 supply
-    check(estPct !== null && Math.abs(gotPct - estPct) <= Math.max(0.02, estPct * 0.03), `Launch: the form's estimate of the supply bought matches what landed (estimated ${estPct}%, landed ${gotPct}%)`);
+    check(given.every((n, i) => n === GIVEN[i][1]), `Launch: every wallet of the airdrop holds exactly what the list says (${given.map((n) => formatEther(n)).join(", ")})`);
+    const gotPct = Number((meBal * 1_000_000n) / (10n ** 27n)) / 10_000; // of the 1,000,000,000 supply
+    check(estPct !== null && Math.abs(gotPct - estPct) <= Math.max(0.02, estPct * 0.03), `Launch: the form's estimate of the supply that the first buy gets matches what landed (estimated ${estPct}%, landed ${gotPct}%)`);
     const lv = await graduated(t);
     log(`NOTE launch state: ${JSON.stringify(lv, (k, v) => (typeof v === "bigint" ? v.toString() : v))}`);
     const blockAfter = BigInt(await rpc("eth_blockNumber"));
@@ -2960,6 +2993,10 @@ async function main() {
       check(barred.length === 0, `Keys: nothing the Bundler itself does is refused by its page's rule (${barred.slice(0, 3).join(" | ") || "nothing"})`);
       const ruleOf = async (path) => (await fetch(`${BASE}${path}`)).headers.get("content-security-policy") ?? "", rule = await ruleOf("/ink/bundle"), usual = await ruleOf("/ink/terminal");
       check(/(^|; )default-src 'self';/.test(rule) && /; connect-src 'self' /.test(rule) && !/connect-src/.test(usual) && !/[ ]\*|https?:[ ;]/.test(rule), `Keys: the Bundler's page comes with a rule of its own on where it may send (${rule.slice(0, 60)}...)`);
+      check(!!rule && (await ruleOf("/ink/wallets")) === rule, "Keys: the page that makes new wallets comes with the same rule");
+      await page.goto(`${BASE}/ink/wallets`, { waitUntil: "networkidle" });
+      const off = await page.locator("[data-ink-maker-off]").waitFor({ timeout: 30_000 }).then(async () => (await page.locator("[data-ink-maker-off]").innerText()).trim(), () => "nothing");
+      check(off === "This page works with INK Launcher's own wallet only." && (await page.locator("[data-ink-maker]").count()) === 0, `Keys: and it makes none for any other wallet ("${off}")`);
       await page.goto(`${BASE}/ink/bundle?token=${token}`, { waitUntil: "networkidle" });
       const tried = await page.evaluate(async () => {
         const seen = [], to = "https://example.com/", put = (e) => { document.body.append(e); return e; };
@@ -2980,7 +3017,7 @@ async function main() {
         ["the Bundler's token field", "/ink/bundle", "[data-ink-bundle-desk] input", null],
         ["the terminal's search", "/ink/terminal", "[data-ink-term-search]", null],
         ["the bridge's list of wallets", "/ink/bridge", "#ib-list", () => page.locator('[data-ink-bridge-who="many"]').click({ timeout: 30_000 })],
-        ["the launch form's wallets", "/ink/launch", '[data-ink-bundle] input[placeholder="0x wallet"]', async () => { await openAdvanced(page); await page.locator("[data-ink-bundle] summary").click(); await page.getByRole("button", { name: "Add a wallet" }).click(); }],
+        ["the launch form's airdrop", "/ink/launch", "[data-ink-drop-list]", () => page.locator("[data-ink-bundle] summary").click()],
       ]) {
         await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
         if (ready) await ready();
@@ -3147,6 +3184,8 @@ async function main() {
     await waitFor(async () => (await page.locator("[data-ink-airdrop-problem]").count()) > 0, 20_000, "the list's problem is shown");
     const problem = await page.locator("[data-ink-airdrop-problem]").innerText();
     check(/already on the list/i.test(problem) && await page.locator("[data-ink-airdrop-send]").isDisabled(), `Airdrop: a repeated wallet is refused in words and cannot be sent ("${problem.trim().slice(0, 60)}")`);
+    await page.getByRole("button", { name: "Add them up", exact: true }).click({ timeout: 10_000 }).catch(() => {});
+    check((await page.locator("[data-ink-airdrop-list]").inputValue()).trim() === `${W1} 3` && (await page.locator("[data-ink-airdrop-problem]").count()) === 0, `Airdrop: and one press adds its amounts up (the list now: "${(await page.locator("[data-ink-airdrop-list]").inputValue()).trim()}")`);
     // receivers that are no wallets, the token itself and a burn address: named before the wallet is asked for anything, and one tap
     // leaves them out
     {
@@ -3161,7 +3200,9 @@ async function main() {
       const gone = await waitFor(async () => (await doubt.count()) === 0, 5_000, "the word about them is gone").then(() => true, () => false);
       check((await list.inputValue()).trim() === `${W1} 1` && gone, `Airdrop: one tap leaves them out (the list now: "${(await list.inputValue()).trim()}")`);
     }
-    await page.locator("[data-ink-airdrop-list]").fill(`${W1} 1\n${W2} 2.5`);
+    await page.locator("[data-ink-list-clear]").click({ timeout: 10_000 });
+    await page.locator("[data-ink-list-file]").setInputFiles({ name: "wallets.csv", mimeType: "text/csv", buffer: Buffer.from(`wallet,amount\n${W1},1\n${W2},2.5\n`) });
+    await waitFor(async () => (await page.locator("[data-ink-airdrop-list]").inputValue()).trim() === `${W1} 1\n${W2} 2.5`, 10_000, "the file is on the list");
     await waitFor(async () => !(await page.locator("[data-ink-airdrop-send]").isDisabled()), 30_000, "the send button is ready");
     const count = (await page.locator("[data-ink-airdrop-count]").innerText().catch(() => "")).trim(), total = (await page.locator("[data-ink-airdrop-total]").innerText().catch(() => "")).trim();
     check(/2/.test(count) && /3\.5/.test(total), `Airdrop: summary shows the list (wallets "${count}", total "${total}")`);
@@ -3340,9 +3381,37 @@ async function main() {
       await fillCap(p);
       await p.locator("[data-ink-pool-buy]").fill("0.05");
       await p.locator("[data-ink-bundle] summary").click();
-      await p.getByRole("button", { name: "Add a wallet" }).click();
-      await p.getByPlaceholder("0x wallet").first().fill(FRIEND);
-      await p.locator("[data-ink-wallet-amount]").first().fill("0.02");
+      // three new wallets for the airdrop, made on a page of their own (owner 2026-12-23): the keys leave it as a file and in no other
+      // way, and the launch form has the addresses once they were saved
+      let made = [];
+      {
+        const MANY = 3, way = p.locator("[data-ink-drop-make]"), A = require("viem/accounts");
+        await way.waitFor({ timeout: 30_000 });
+        const [q] = await Promise.all([own.waitForEvent("page", { timeout: 60_000 }), way.click()]), ear = earOn(own, q);
+        await q.locator("[data-ink-maker]").waitFor({ timeout: 60_000 });
+        await q.locator("[data-ink-maker-many]").fill(String(MANY));
+        await q.locator("[data-ink-maker-make]").click();
+        await q.locator(`[data-ink-maker-made="${MANY}"]`).waitFor({ timeout: 60_000 });
+        const early = await q.locator("[data-ink-maker-give]").isDisabled();
+        const [dl] = await Promise.all([q.waitForEvent("download", { timeout: 30_000 }), q.locator("[data-ink-maker-save]").click()]), sheet = fs.readFileSync(await dl.path(), "utf8").trim().split("\n"), lines = sheet.slice(1).map((l) => l.split(","));
+        made = lines.map(([a]) => a);
+        const right = lines.filter(([a, k]) => /^0x[0-9a-f]{64}$/.test(k) && A.privateKeyToAddress(k) === a).length, secrets = lines.map(([, k]) => piecesOf(k));
+        check(sheet[0] === "address,private_key" && lines.length === MANY && right === MANY && early, `New wallets: ${MANY} are made and saved with their keys (${dl.suggestedFilename()}, ${right} of ${lines.length} keys belong to their address), and before that none can go to the airdrop (${early ? "shut" : "open"})`);
+        await shot(q, "wallet-maker");
+        const kept = secretsIn(await keptBy(q), secrets);
+        await q.locator("[data-ink-maker-give]").click();
+        const came = await waitFor(async () => (await p.locator("[data-ink-drop-list]").inputValue()).trim() === made.join("\n"), 20_000, "they are on the launch form's list").then(() => true, () => false);
+        const told = await waitFor(async () => (await q.locator('[data-ink-maker-given="taken"]').innerText()).trim(), 10_000, "the page says so").catch(() => "nothing");
+        check(came && /^3 wallets added to the airdrop in your other tab\.$/.test(told) && (await p.locator("[data-ink-drop-brought]").count()) === 1, `New wallets: one press puts them on the launch form's list in the other tab (${came ? "there" : `the list: "${(await p.locator("[data-ink-drop-list]").inputValue()).slice(0, 80)}"`}; "${told}")`);
+        check(kept === 0 && secretsIn(await keptBy(p), secrets) === 0 && ear.n > 0 && ear.with(secrets).length === 0, `New wallets: no key is kept, shown or sent (${kept} on the page or in a store, ${ear.with(secrets).length} of ${ear.n} requests)`);
+        ear.stop();
+        await q.close();
+        await p.bringToFront();
+        await p.locator("[data-ink-drop-pct]").fill("1");
+        const says = await waitFor(async () => { const t = (await p.locator("[data-ink-drop-says]").innerText()).replace(/\s+/g, " ").trim(); return / for /.test(t) ? t : null; }, 20_000, "what the airdrop costs").catch(() => "nothing");
+        check(/^3 wallets get 3,333,333 each, 1% of the supply, for 0\.\d+ ETH/.test(says), `New wallets: a list without amounts shares out what is picked ("${says}")`);
+        await view(p, "launch-made", "[data-ink-bundle]", 120);
+      }
       const said = async () => (await p.locator("main").innerText()).replace(/\s+/g, " ");
       if (live) {
         await p.waitForTimeout(3000);
@@ -3368,94 +3437,99 @@ async function main() {
       check(/^0x[0-9a-fA-F]{40}$/.test(t), `Dev's own launch: success shown with the token address ${t}`);
       const told = (await p.locator("[data-ink-kept]").innerText().catch(() => "")).replace(/\s+/g, " ").trim();
       check(/^300,000,000 \$DEVD \(30% of the supply\) stayed in your wallet/.test(told), `Dev's own launch: the result says what stayed in the wallet (${told || "not shown"})`);
-      check((await p.locator("[data-ink-sent]").count()) > 0 && (await p.locator("[data-ink-send-problem]").count()) === 0, "Dev's own launch: the other wallet's tokens were sent after the launch landed");
-      const dev = await bal(t, DEV), friend = await bal(t, FRIEND), bought = dev - KEPT + friend;
-      check(dev > KEPT && friend > 0n, `Dev's own launch: on chain the dev holds 300,000,000 and his own part of the buy (${formatEther(dev)}), the other wallet its part (${formatEther(friend)})`);
-      const part = Number((friend * 10_000n) / (bought > 0n ? bought : 1n)) / 100;
-      check(Math.abs(part - 28.57) < 0.05, `Dev's own launch: the other wallet gets its share of the bought tokens only, none of the kept ones (${part}% of the buy, 28.57% paid for)`);
+      check((await p.locator("[data-ink-sent]").count()) > 0 && (await p.locator("[data-ink-send-problem]").count()) === 0, "Dev's own launch: the airdrop was sent after the launch landed");
+      const dev = await bal(t, DEV), theirs = await Promise.all(made.map((w) => bal(t, w))), bought = dev - KEPT;
+      check(dev > KEPT && made.length === 3 && theirs.every((n) => n === 3_333_333n * 10n ** 18n), `Dev's own launch: on chain the dev holds 300,000,000 and the first buy (${formatEther(dev)}), and each of the new wallets exactly its 3,333,333 (${theirs.map((n) => formatEther(n)).join(", ")})`);
       const got = Number((bought * 1_000_000n) / 10n ** 27n) / 10_000;
-      check(est !== null && Math.abs(got - est) <= Math.max(0.02, est * 0.03), `Dev's own launch: the form's estimate of the supply bought matches what landed (estimated ${est}%, landed ${got}%)`);
+      check(est !== null && Math.abs(got - est) <= Math.max(0.02, est * 0.03), `Dev's own launch: the form's estimate of the supply that the first buy gets matches what landed (estimated ${est}%, landed ${got}%)`);
       await shot(p, "dev-launched");
     } finally {
       await own.close();
       await rpc("anvil_stopImpersonatingAccount", [DEV]).catch(() => {});
     }
   });
-  // The multi-wallet buy at its limits: the most wallets the form allows, uneven amounts, and the creator pressing
-  // Reject on the approval and then on the send. Run last, so the second token does not disturb the checks above.
-  if (connected && token) await section("Bundle limits", async () => {
+  // The airdrop with a long list from a file, uneven amounts, and the creator pressing Reject on the approval and then on the
+  // send. Run last, so the second token does not disturb the checks above. (Five hundred wallets, the most that it takes, are played
+  // through in web/scripts/inkpad-bulk.test.mjs: this chain reads every one of them from Ink first, one at a time)
+  if (connected && token) await section("Airdrop limits", async () => {
     await clockCaughtUp();
-    const N = 20;
+    const N = 60, E18 = 10n ** 18n;
     const wallets = Array.from({ length: N }, (_, i) => "0x00000000000000000000000000000000b0b0" + (i + 1).toString(16).padStart(4, "0"));
-    const amt = (i) => (0.001 * (i + 1)).toFixed(3); // 0.001 to 0.020 ETH, every one different
+    const due = (i) => 10_000n * BigInt(i + 1) * E18 + E18 / 2n; // 10,000.5 to 600,000.5 tokens, every one different
     const OWN = "0.03";
     await page.goto(`${BASE}/ink/launch`, { waitUntil: "networkidle" });
-    await page.getByPlaceholder("Token name").fill("Ink Bundle Max");
+    await page.getByPlaceholder("Token name").fill("Ink Airdrop Max");
     await page.getByPlaceholder("TICKER").fill("MAXB");
     await page.locator('input[type="file"]').first().setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(PIXEL, "base64") });
     await waitFor(async () => (await page.getByRole("button", { name: "Change the logo" }).count()) > 0, 15_000, "the logo is taken");
-    await page.locator("label", { hasText: /^X$/ }).locator("input").fill("@inkbundlemax");
+    await page.locator("label", { hasText: /^X$/ }).locator("input").fill("@inkairdropmax");
     await openAdvanced(page);
     await pairWithEth(page);
     await fillCap(page);
     await page.locator("[data-ink-pool-buy]").fill(OWN);
     await page.locator("[data-ink-bundle] summary").click();
-    for (let i = 0; i < N; i++) {
-      await page.getByRole("button", { name: "Add a wallet" }).click();
-      await page.getByPlaceholder("0x wallet").nth(i).fill(wallets[i]);
-      await page.locator("[data-ink-wallet-amount]").nth(i).fill(amt(i));
-    }
-    const addMore = page.getByRole("button", { name: "Add a wallet" });
-    check((await addMore.count()) === 0 || !(await addMore.isEnabled()), `Bundle limits: the form stops at ${N} other wallets`);
-    await shot(page, "bundle-20-filled");
-    const btn = page.getByRole("button", { name: /^Launch on Ink$/ });
-    await waitFor(async () => btn.isEnabled(), 30_000, "launch button enabled with 20 wallets");
+    const btn = page.getByRole("button", { name: /^Launch on Ink$/ }), list = page.locator("[data-ink-drop-list]");
+    await list.fill(Array.from({ length: 505 }, (_, i) => `0x00000000000000000000000000000000c0c0${(i + 1).toString(16).padStart(4, "0")} 1`).join("\n"));
+    const much = await waitFor(async () => (await page.locator("[data-ink-airdrop-problem]").innerText()).trim(), 10_000, "505 wallets are too many").catch(() => "nothing"), keep = await page.getByRole("button", { name: "Keep the first 500", exact: true }).count();
+    check(/500/.test(much) && keep === 1 && !(await btn.isEnabled()), `Airdrop limits: 505 wallets are refused in words, with one press that keeps the first 500 ("${much.slice(0, 90)}")`);
+    await page.locator("[data-ink-list-clear]").click({ timeout: 10_000 });
+    await page.locator("[data-ink-bundle] [data-ink-list-file]").setInputFiles({ name: "holders.csv", mimeType: "text/csv", buffer: Buffer.from(`HolderAddress,Balance\n${wallets.map((w, i) => `"${w}","${10 * (i + 1)},000.5"`).join("\n")}\n`) });
+    await waitFor(async () => /^60 wallets$/.test((await page.locator("[data-ink-list-count]").innerText()).trim()), 10_000, "the file with 60 wallets is on the list");
+    await shot(page, "airdrop-60-filled");
+    await waitFor(async () => btn.isEnabled(), 90_000, "launch button enabled with 60 wallets");
     // 1. the launch is confirmed, the hand-over's approval is rejected
     await page.evaluate(() => { window.__inkTxN = 0; window.__inkRejectAt = []; window.__inkRejectTokenApprove = true; });
     let t0 = Date.now();
     await btn.click();
     await page.locator("[data-ink-launched]").waitFor({ timeout: 240_000 });
-    speed("bundle of 20: launch with the whole opening buy (click to landed, approval rejected)", Date.now() - t0);
+    speed("airdrop of 60: launch with the whole opening buy (click to landed, approval rejected)", Date.now() - t0);
     // how many confirmations the launch itself asked for (a wallet with no wrapped ETH wraps and approves first)
-    log(`NOTE bundle of 20: the launch took ${(await page.evaluate(() => window.__inkTxAtReject || 0)) - 1} wallet confirmation(s) before the hand-over's approval`);
+    log(`NOTE airdrop of 60: the launch took ${(await page.evaluate(() => window.__inkTxAtReject || 0)) - 1} wallet confirmation(s) before the hand-over's approval`);
     const t = (await page.locator("[data-ink-launched] p.num").first().innerText()).trim();
-    check(/^0x[0-9a-fA-F]{40}$/.test(t), `Bundle limits: the launch landed (${t})`);
+    check(/^0x[0-9a-fA-F]{40}$/.test(t), `Airdrop limits: the launch landed (${t})`);
     const received = await bal(t, ME);
-    const outside = async () => { let s = 0n; for (const w of wallets) s += await bal(t, w); return s; };
-    check((await page.locator("[data-ink-send-problem]").count()) === 1 && (await page.locator("[data-ink-sent]").count()) === 0, "Bundle limits: rejecting the approval is reported, and nothing is shown as sent");
-    check(received > 0n && (await outside()) === 0n, `Bundle limits: after the rejected approval every token is still with the creator (${formatEther(received)})`);
+    const outside = async () => (await Promise.all(wallets.map((w) => bal(t, w)))).reduce((s, n) => s + n, 0n);
+    check((await page.locator("[data-ink-send-problem]").count()) === 1 && (await page.locator("[data-ink-sent]").count()) === 0, "Airdrop limits: rejecting the approval is reported, and nothing is shown as sent");
+    check(received > 0n && (await outside()) === 0n, `Airdrop limits: after the rejected approval every token is still with the creator (${formatEther(received)})`);
     const retry = page.locator("[data-ink-send-retry]");
-    check((await retry.count()) === 1, "Bundle limits: a button to send again is offered");
+    check((await retry.count()) === 1, "Airdrop limits: a button to send again is offered");
     // 2. try again: the approval is confirmed, the send is rejected
     await page.evaluate(() => { window.__inkTxN = 0; window.__inkRejectAt = [2]; });
     t0 = Date.now();
     await retry.click();
     await waitFor(async () => (await retry.count()) === 1 && (await retry.isEnabled()) && /reject|cancel|denied|declin/i.test(await page.locator("[data-ink-send-problem]").innerText()), 120_000, "second rejection reported");
-    speed("bundle of 20: approval landed, send rejected", Date.now() - t0);
-    check((await bal(t, ME)) === received && (await outside()) === 0n, "Bundle limits: after the rejected send every token is still with the creator");
+    speed("airdrop of 60: approval landed, send rejected", Date.now() - t0);
+    check((await bal(t, ME)) === received && (await outside()) === 0n, "Airdrop limits: after the rejected send every token is still with the creator");
     // 3. try again: no second approval is asked for, the send lands
     await page.evaluate(() => { window.__inkTxN = 0; window.__inkRejectAt = []; });
     t0 = Date.now();
     await retry.click();
     await page.locator("[data-ink-sent]").waitFor({ timeout: 180_000 });
-    speed("bundle of 20: send to 20 wallets (click to landed)", Date.now() - t0);
+    speed("airdrop of 60: send to 60 wallets (click to landed)", Date.now() - t0);
     const asked = await page.evaluate(() => window.__inkTxN);
-    check(asked === 1, `Bundle limits: the last try asked for one confirmation only, the send (${asked})`);
-    check((await page.locator("[data-ink-send-retry]").count()) === 0, "Bundle limits: no send button is left once it has landed (no second send)");
-    // each wallet holds exactly its share of what the opening buy received
-    const paid = BigInt(Math.round(Number(OWN) * 1000)) + BigInt((N * (N + 1)) / 2); // in 0.001 ETH: 30 + 210
-    let wrong = 0, sum = 0n, lines = [];
-    for (let i = 0; i < N; i++) {
-      const got = await bal(t, wallets[i]);
-      const want = (received * BigInt(i + 1)) / paid;
-      sum += got;
-      if (got !== want) wrong++;
-      if (i === 0 || i === N - 1 || got !== want) lines.push(`wallet ${i + 1}: got ${formatEther(got)}, expected ${formatEther(want)}`);
-    }
-    check(wrong === 0, `Bundle limits: all ${N} wallets hold exactly their share (${N - wrong} of ${N} exact; ${lines.join("; ")})`);
+    check(asked === 1, `Airdrop limits: the last try asked for one confirmation only, the send (${asked})`);
+    check((await page.locator("[data-ink-send-retry]").count()) === 0, "Airdrop limits: no send button is left once it has landed (no second send)");
+    // each wallet holds exactly what the file says
+    const held = await Promise.all(wallets.map((w) => bal(t, w))), wrong = held.flatMap((n, i) => (n === due(i) ? [] : [`wallet ${i + 1}: got ${formatEther(n)}, not ${formatEther(due(i))}`])), sum = held.reduce((s, n) => s + n, 0n);
+    check(wrong.length === 0, `Airdrop limits: all ${N} wallets hold exactly what the list says (${N - wrong.length} of ${N}${wrong.length ? `; ${wrong.slice(0, 3).join("; ")}` : ""})`);
     const kept = await bal(t, ME);
-    check(kept === received - sum, `Bundle limits: the creator keeps the rest (${formatEther(kept)} of ${formatEther(received)}; ${formatEther(sum)} sent)`);
-    await shot(page, "bundle-20-sent");
+    check(kept === received - sum, `Airdrop limits: the creator keeps the rest (${formatEther(kept)} of ${formatEther(received)}; ${formatEther(sum)} sent)`);
+    await shot(page, "airdrop-60-sent");
+    // The same ticker once more, as a second tab that had it filled in would ask for it: one question first, and nothing goes to the wallet
+    await page.goto(`${BASE}/ink/launch`, { waitUntil: "networkidle" });
+    const ticker = page.getByPlaceholder("TICKER"), twin = page.locator("[data-ink-twin]");
+    await page.getByPlaceholder("Token name").fill("Ink Airdrop Max"); await ticker.fill("MAXB");
+    await page.locator('input[type="file"]').first().setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(PIXEL, "base64") });
+    await waitFor(async () => (await page.getByRole("button", { name: "Change the logo" }).count()) > 0, 15_000, "the logo is taken again");
+    await page.locator("label", { hasText: /^X$/ }).locator("input").fill("@inkairdropmax");
+    await openAdvanced(page); await pairWithEth(page); await fillCap(page);
+    await waitFor(async () => btn.isEnabled(), 30_000, "launch button enabled with the same ticker");
+    await zeroAsks(page); await btn.click();
+    const said = await waitFor(async () => (await twin.innerText()).replace(/\s+/g, " ").trim() || null, 15_000, "the question about a second $MAXB").catch(() => "nothing"), see = (await twin.locator("a").getAttribute("href", { timeout: 2_000 }).catch(() => "")) ?? "";
+    await shot(page, "launch-twin");
+    check(/^You already launched \$MAXB from this wallet\./.test(said) && see.toLowerCase().endsWith(t.toLowerCase()) && (await page.getByRole("button", { name: /^Launch it anyway$/ }).count()) === 1 && (await asksOf(page)) === 0, `Airdrop limits: a second token with the ticker that was just launched is asked about, with the way to the first one, and the wallet is not ("${said}")`);
+    await ticker.fill("MAXC");
+    check((await twin.count()) === 0 && (await btn.count()) === 1, "Airdrop limits: another ticker is launched without that question");
   });
 
   // The creator tax of a buy waits in the pool's hook until somebody asks for it. Before 23 December 2026 no page did: it reached

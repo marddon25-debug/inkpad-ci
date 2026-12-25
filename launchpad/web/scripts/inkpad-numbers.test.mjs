@@ -529,10 +529,11 @@ test("every page of INK runs this site's scripts alone; the other sites' headers
   assert.deepEqual(hosts(rule("connect-src")), [...nodes].sort()); for (const u of JSON.stringify(CHAINS.find((c) => c.key === "ink-mainnet")).match(/https:\/\/[\w.-]*(?:rpc|gateway|drpc)[\w.-]*/g) ?? []) assert.ok(nodes.includes(u), `${u} is one of its nodes`);
   assert.deepEqual([hosts(rule("img-src")), hosts(rule("style-src")), hosts(rule("font-src")), hosts(rule("frame-src")), hosts(rule("worker-src"))], [["https://cdn.dexscreener.com"], [], [], [], []]);
   for (const k of ["default-src", "base-uri", "form-action"]) assert.deepEqual(rule(k), ["'self'"], k); for (const k of ["object-src", "frame-ancestors"]) assert.deepEqual(rule(k), ["'none'"], k);
+  assert.equal(await policy("ink-mainnet", "production", "/ink/wallets"), strict, "and so has the page that makes new wallets");
   assert.ok(strict.includes(scripts), "its scripts are those of every other page"); assert.doesNotMatch(strict, /\*| https?:[ ;]|'unsafe-eval'/, "no host in general");
   process.env.NEXT_PUBLIC_RPC_INK_MAINNET = "https://own-node.example/v2/some-name?x=1"; env.NEXT_PUBLIC_RPC_INK_MAINNET = process.env.NEXT_PUBLIC_RPC_INK_MAINNET;
   try { const t = await policy("ink-mainnet", "production", "/ink/bundle"); assert.ok(t.includes(" https://own-node.example ")); assert.ok(!t.includes("some-name"), "the rest of a node's address may be a password"); } finally { delete process.env.NEXT_PUBLIC_RPC_INK_MAINNET; delete env.NEXT_PUBLIC_RPC_INK_MAINNET; }
-  for (const [chains, mode] of [["ink-mainnet", "development"], ["ink-mainnet,base-mainnet", "production"]]) await assert.rejects(policy(chains, mode, "/ink/bundle"), TypeError, "no rule of its own there");
+  for (const [chains, mode] of [["ink-mainnet", "development"], ["ink-mainnet,base-mainnet", "production"]]) for (const p of ["/ink/bundle", "/ink/wallets"]) await assert.rejects(policy(chains, mode, p), TypeError, "no rule of its own there");
   for (const [chains, mode] of [["ink-mainnet", "development"], ["ink-mainnet,arc-mainnet", "production"], ["", "production"]]) assert.doesNotMatch(await policy(chains, mode, "/:path*"), /script-src/, `${chains} ${mode}`);
 });
 

@@ -12,6 +12,10 @@ import { withBase } from "@/lib/basePath";
 import { fmtPct } from "@/lib/format";
 
 export const INK_GROUP_NOTICE = "Checkers such as Codex can flag a token that one person buys with many wallets. pump.fun then hides it and stops buys there.";
+/** Under the airdrop of a launch: its wallets are other people's or the creator's own, and nobody but the creator knows which. */
+export const INK_DROP_NOTICE = "If these wallets are your own, checkers such as Codex can flag the token. pump.fun then hides it and stops buys there.";
+/** Where new wallets are made for one person. */
+export const INK_MADE_NOTICE = "Checkers such as Codex can flag a token that one person holds in many wallets. pump.fun then hides it and stops buys there.";
 
 /** What part of the supply one person's wallets would have after their buy, in percent. The price is that of this moment and the buy
  *  itself drives it up, so it is at most this much. null: the supply or the price is not known. */

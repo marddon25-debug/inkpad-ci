@@ -44,10 +44,10 @@ const inkOnlyBuild = (served) => served.length === 1 && served[0] === "ink-mainn
  *  Not in `next dev`, which runs its pages through eval. */
 const inkScripts = () => (process.env.NODE_ENV === "production" && inkOnlyBuild(String(process.env.NEXT_PUBLIC_CHAINS ?? "").split(",").map((k) => k.trim()).filter(Boolean))
   ? "; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: chrome-extension: moz-extension: safari-web-extension:" : "");
-/** INK Launcher's Bundler has the keys of many wallets in its page while it is open, imported ones among them. So on INK's own build
- *  this one page may also send only where it has to: to this site, to Ink's public nodes (lib/inkpad/nodes.ts, lib/chains.ts), to
+/** INK Launcher's Bundler has the keys of many wallets in its page while it is open, imported ones among them, and the page that makes
+ *  new wallets has theirs. So on INK's own build these two may also send only where they have to: to this site, to Ink's public nodes (lib/inkpad/nodes.ts, lib/chains.ts), to
  *  the node a build is given, and to WalletConnect where that is switched on. A script that got in all the same would have nowhere
- *  to send a key to. The page is opened and left as a document of its own (lib/inkpad/ownPage.ts), so this rule is always in force
+ *  to send a key to. Each is opened and left as a document of its own (lib/inkpad/ownPage.ts), so this rule is always in force
  *  there and never on the others. What a wallet's extension puts into a page stays allowed. Tested in scripts/inkpad-secrets.test.mjs. */
 const EXTENSIONS = "chrome-extension: moz-extension: safari-web-extension:";
 const inkKeyPage = () => {
@@ -56,8 +56,8 @@ const inkKeyPage = () => {
   let own = "";
   try { own = ` ${new URL(process.env.NEXT_PUBLIC_RPC_INK_MAINNET ?? "").origin}`; } catch { /* none given */ }
   const phone = (process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? "").trim() ? ["walletconnect.com", "walletconnect.org", "reown.com"].map((h) => ` https://*.${h} wss://*.${h}`).join("") : "";
-  return [{
-    source: "/ink/bundle",
+  return ["/ink/bundle", "/ink/wallets"].map((source) => ({
+    source,
     headers: [{
       key: "Content-Security-Policy",
       value: [
@@ -76,7 +76,7 @@ const inkKeyPage = () => {
         "upgrade-insecure-requests",
       ].join("; "),
     }],
-  }];
+  }));
 };
 /** The API that INK Launcher's pages use, beside its own routes (/api/ink-…) and /api/token/<address>/…. This code also
  *  serves other sites, and their routes (some open to anybody and heavy, some with another site's name in the answer) are

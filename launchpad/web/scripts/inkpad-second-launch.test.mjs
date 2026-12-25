@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, afterEach, beforeEach, test } from "node:test";
 import { encodeFunctionResult, keccak256, multicall3Abi } from "viem";
 import * as WORLD from "./inkpad-launchfix-world.mjs";
-const { all, app, at, button, calm, code, draw, E, end, files, GEL, leave, leaveAll, makeInk, MC3, ME, pause, press, refused, say, skip, store, text, toasts, TOKEN, type, until, VENUE, wallet, WETH } = WORLD;
+const { all, app, at, button, calm, code, draw, E, end, files, GEL, leave, leaveAll, makeInk, MC3, ME, pause, press, refused, say, setAccount, skip, store, text, toasts, TOKEN, type, until, VENUE, wallet, WETH } = WORLD;
 
 // (nearly all of a test is waiting; where many wallets trade the machine has to count, and a faster clock only makes the pages ask more)
 beforeEach((t) => WORLD.speed(/^Bundler/.test(t.name) ? 30 : 60)); // (with many wallets the work itself takes time)
@@ -423,24 +423,19 @@ test("Bundler: opened on another device, it finds the wallets behind a long stre
 // ── The launch ──────────────────────────────────────────────────────────────────────────────────────────────────────
 const LAUNCH = /^Launch on Ink$/;
 const alerts = (h) => all(h).filter((e) => e.props?.role === "alert").map(text).join(" | ");
-/** The launch form, filled in. `legs`: the other wallets it buys for. */
+/** The launch form, filled in. `legs`: the wallets of its airdrop, each with its tokens. */
 async function launchForm(C, { buy = "", legs = [], pair = "", tax = "", holders = "", symbol = "PROOF", how = "" } = {}) {
   C.api["/api/dev/price"] = { usd: 2500, live: true };
   const h = await draw(`components/inkpad/InkLaunchForm.tsx${how}`, "InkLaunchForm");
   await type(h, "data-ink-f", "Proof", "name"); await type(h, "data-ink-f", symbol, "symbol"); await type(h, "data-ink-f", "example.com", "link");
   all(h).find((e) => e.props?.type === "file").props.onChange({ target: { files: [{ type: "image/png", size: 9 }], value: "" } });
   await until(() => button(h, LAUNCH), () => `the form is complete: ${text(h).slice(-300)}`);
-  if (pair || legs.length || tax) await press(h, "data-ink-adv-toggle", 30);
+  if (pair || tax) await press(h, "data-ink-adv-toggle", 30);
   if (pair) { await pickPair(h, pair); await until(() => at(h, "data-ink-cap-note"), "the pair coin's cap"); }
   if (tax) await type(h, "data-ink-tax", tax);
   if (holders) { all(at(h, "data-ink-split")).find((e) => e.type === "input").props.onChange({ target: { value: holders } }); await pause(20); }
   if (buy) await type(h, "data-ink-pool-buy", buy);
-  for (const [i, [w, amount]] of legs.entries()) {
-    await press(h, "Add a wallet", 30);
-    all(h).filter((e) => e.props?.["data-ink-leg-wallet"] !== undefined)[i].props.onChange({ target: { value: w } });
-    all(h).filter((e) => e.props?.["data-ink-wallet-amount"] !== undefined)[i].props.onChange({ target: { value: amount } });
-    await pause(20);
-  }
+  if (legs.length) { await type(h, "data-ink-drop-list", legs.map((l) => l.join(" ")).join("\n")); await pause(20); }
   return h;
 }
 /** (On the code from before it was the browser's own list.) */
@@ -449,7 +444,7 @@ const live = (h) => !!at(h, "data-ink-launched");
 /** The launch is over: shown, with its shares handed over or not, or refused with a reason. */
 const over = (h) => until(() => (live(h) && (at(h, "data-ink-sent") || at(h, "data-ink-send-problem"))) || (!live(h) && alerts(h)), () => `the launch's end: ${text(h).slice(-500)}`, 90_000);
 for (const [name, dark] of Object.entries(DARK)) test(`Launch: the wallet sends it and answers with an error, and ${name}: it is found, and goes on like any other`, async () => {
-  const C = await makeInk(); C.setEth(ME, 10n * E); const h = await launchForm(C, { buy: "0.05", legs: [[who(1), "0.02"]] });
+  const C = await makeInk(); C.setEth(ME, 10n * E); const h = await launchForm(C, { buy: "0.05", legs: [[who(1), "8000000"]] });
   const f = dark(); let sent = false; C.fault = (method) => f(method, sent); wallet.takes = 600; // (a person looks at it first)
   wallet.says = (q, send) => { if (q.name === "launchAt") { send(); sent = true; throw new Error(NAMELESS); } };
   await press(h, LAUNCH); await over(h);
@@ -458,7 +453,7 @@ for (const [name, dark] of Object.entries(DARK)) test(`Launch: the wallet sends 
 });
 
 test("Launch: a wallet that signs at once, a node that is slower than that, and an answer that is an error: it is not told as not sent", async () => {
-  const C = await makeInk(); C.setEth(ME, 10n * E); const h = await launchForm(C, { buy: "0.05", legs: [[who(1), "0.02"]] });
+  const C = await makeInk(); C.setEth(ME, 10n * E); const h = await launchForm(C, { buy: "0.05", legs: [[who(1), "8000000"]] });
   let on = false; wallet.takes = 400; wallet.says = (q, send) => { if (q.name === "launchAt") { send(); throw new Error(NAMELESS); } };
   // (how many it had sent is asked when the wallet is, and answered once the launch is in a block)
   C.fault = (method) => { on ||= !!asked("launchAt").length; return on && method === "eth_getTransactionCount" && !C.launches().length ? until(() => (C.land(), C.launches().length)).then(() => undefined) : undefined; };
@@ -476,13 +471,16 @@ test("Launch: the wallet's answer is an error: whether it was sent is said only 
   C.fault = null; wallet.says = null; await press(h, LAUNCH); await until(() => live(h), () => text(h).slice(-300)); assert.equal(C.launches().length, 1);
 });
 
-for (const again of [false, true]) test(`Launch: sped up in the wallet, it lands under another name${again ? ", and the page was reloaded meanwhile" : ""}: shown as live, its shares handed over, and made once`, async () => {
-  const C = await makeInk(); C.setEth(ME, 10n * E); let h = await launchForm(C, { buy: "0.05", legs: [[who(1), "0.02"]] });
+/** How many the wallet has sent is answered only once `there()`: too late to tell what is new (a phone's page sleeps while the wallet is in front). */
+const countsLate = (C, there) => { C.fault = (m, host, P) => (m === "eth_getTransactionCount" && !/^0x/.test(P[1]) && C.log.some((x) => x.name === "approve") && !there() ? until(() => (C.land(), there()), "it has landed", 60_000).then(() => undefined) : undefined); };
+for (const late of [false, true]) for (const again of [false, true]) test(`Launch: sped up in the wallet${late ? ", which answered before the page knew how many it had sent" : ""}, it lands under another name${again ? ", and the page was reloaded meanwhile" : ""}: shown as live, its shares handed over, and made once`, async () => {
+  const C = await makeInk(); C.setEth(ME, 10n * E); let h = await launchForm(C, { buy: "0.05", legs: [[who(1), "8000000"]] });
+  if (late && !again) countsLate(C, () => C.launches().length > 0);
   const first = `0x${"ab".repeat(32)}`; wallet.says = (q, send) => { if (q.name === "launchAt") { send(); return again ? new Promise(() => {}) : first; } };
   await press(h, LAUNCH);
   if (again) { // (a page that is gone runs nothing any more: it had written down the name it was told, and its number)
     await until(() => asked("launchAt").length, "asked"); await pause(300); leave(h);
-    const key = [...store.keys()].find((k) => /^ink:launch/.test(k)), kept = JSON.parse(store.get(key)), one = kept.all?.[0] ?? kept; one.hash = first; one.count = 2; store.set(key, JSON.stringify(kept));
+    const key = [...store.keys()].find((k) => /^ink:launch/.test(k)), kept = JSON.parse(store.get(key)), one = kept.all?.[0] ?? kept; one.hash = first; one.count = late ? 3 : 2; store.set(key, JSON.stringify(kept));
     h = await draw("components/inkpad/InkLaunchForm.tsx", "InkLaunchForm");
   }
   await over(h); assert.ok(live(h), alerts(h)); assert.equal(C.launches().length, 1);
@@ -491,12 +489,24 @@ for (const again of [false, true]) test(`Launch: sped up in the wallet, it lands
 });
 
 test("Launch: two at once, in two tabs: the end of one is not the end of what is remembered of the other", async () => {
-  const C = await makeInk(); C.setEth(ME, 10n * E); const a = await launchForm(C, { buy: "0.05", legs: [[who(1), "0.02"]], symbol: "AAA" }), b = await launchForm(C, { symbol: "BBB" });
+  const C = await makeInk(); C.setEth(ME, 10n * E); const a = await launchForm(C, { buy: "0.05", legs: [[who(1), "8000000"]], symbol: "AAA" }), b = await launchForm(C, { symbol: "BBB" });
   let yes = null; wallet.says = (q, send) => (q.name === "launchAt" && !yes ? new Promise(() => { yes = send; }) : undefined);
   void press(a, LAUNCH); await until(() => yes, "the first tab's launch is in the wallet", 30_000);
   await press(b, LAUNCH); await until(() => live(b), () => text(b).slice(-300)); leave(a); yes(); await until(() => (C.land(), C.launches().length === 2), "the first one lands as well");
   leave(b); const n = await draw("components/inkpad/InkLaunchForm.tsx", "InkLaunchForm"); await until(() => live(n), () => `opened again: ${text(n).slice(-300)}`, 30_000);
   assert.match(text(at(n, "data-ink-launched")), /\$AAA is live/); assert.match(say(n, "data-ink-send-retry"), /Send to the 1 wallet now/);
+});
+
+test("Launch: a second tab has the same token filled in that was just launched in the first one: it asks before it makes another one; a new ticker and another wallet are not asked", async () => {
+  const C = await makeInk(); C.setEth(ME, 10n * E); const { inkLaunchedAs, inkLaunchShown } = await app("lib/inkpad/underway.ts"), b = await launchForm(C, { buy: "0.05" }), first = who(500);
+  const note = (h) => say(h, "data-ink-twin"), link = (h) => all(at(h, "data-ink-twin")).find((e) => e.props?.href).props.href.toLowerCase(), asks = "You already launched $PROOF from this wallet. This would make a second token with the same ticker. See the first one";
+  assert.equal(note(b), ""); inkLaunchShown(ME, "PROOF", first); // (what the first tab leaves once it has shown its launch)
+  await press(b, LAUNCH); assert.equal(note(b), asks); assert.ok(link(b).endsWith(first)); button(b, /^Launch it anyway$/).props.onClick({}); await pause(200); assert.equal(wallet.asked.length, 0, "the second half of a double tap agrees to nothing");
+  await type(b, "data-ink-f", "PROOFS", "symbol"); assert.equal(note(b), ""); assert.ok(button(b, LAUNCH), "another ticker is another token"); await type(b, "data-ink-f", "PROOF", "symbol"); assert.equal(note(b), asks);
+  setAccount(who(70)); await pause(50); assert.equal(note(b), "", "another wallet has launched nothing"); setAccount(ME); await pause(1_000);
+  await press(b, /^Launch it anyway$/); await until(() => live(b), () => text(b).slice(-300)); assert.equal(C.launches().length, 1); assert.equal(note(b), ""); const second = C.launches()[0].token.toLowerCase(); leave(b);
+  const h = await launchForm(C, { buy: "0.05" }), n = wallet.asked.length; await press(h, LAUNCH); assert.equal(note(h), asks); assert.ok(link(h).endsWith(second), "the newest one is named"); assert.equal(wallet.asked.length, n);
+  assert.equal(inkLaunchedAs(who(70), "PROOF"), null); await skip(25 * 3_600_000); assert.equal(inkLaunchedAs(ME, "PROOF"), null, "a day later nobody is asked");
 });
 
 test("Launch: \"Bundle it\", pressed a second after: the Bundler knows the token", async () => {
@@ -532,11 +542,11 @@ test("Launch: refused after its ETH was set aside, or made with less the next ti
 });
 
 for (const [name, o, says, n] of [
-  ["paired with ETH", {}, /^Up to 5 confirmations, two of them after the launch\./, 5],
-  ["paired with another coin", { pair: WORLD.USDC, buy: "5", legs: [[who(1), "2"]] }, /^Up to 4 confirmations, two of them after the launch\./, 4],
-  ["with its tax shared with holders", { tax: "2", holders: "50" }, /^Up to 6 confirmations, three of them after the launch\./, 6],
+  ["paired with ETH", {}, /^Up to 5 confirmations, 2 of them after the launch\./, 5],
+  ["paired with another coin", { pair: WORLD.USDC, buy: "5", legs: [[who(1), "400000"]] }, /^Up to 4 confirmations, 2 of them after the launch\./, 4],
+  ["with its tax shared with holders", { tax: "2", holders: "50" }, /^Up to 6 confirmations, 3 of them after the launch\./, 6],
 ]) test(`Launch: buying for another wallet, ${name}: the form says how many times the wallet will ask, and so often it asks`, async () => {
-  const C = await makeInk(); C.setEth(ME, 10n * E); C.setTok(ME, 100n * E, WORLD.USDC); const h = await launchForm(C, { buy: "0.05", legs: [[who(1), "0.02"]], ...o });
+  const C = await makeInk(); C.setEth(ME, 10n * E); C.setTok(ME, 100n * E, WORLD.USDC); const h = await launchForm(C, { buy: "0.05", legs: [[who(1), "8000000"]], ...o });
   assert.match(say(h, "data-ink-bundle-steps"), says); if (!o.pair) assert.match(text(h), /Your wallet first allows the ETH for the opening buys?/);
   await press(h, LAUNCH); await until(() => at(h, "data-ink-sent") && wallet.asked.length >= n, () => `${wallet.asked.map((q) => q.name)} ${text(h).slice(0, 300)}`, 60_000); await pause(1_500); assert.equal(wallet.asked.length, n);
 });
@@ -618,6 +628,13 @@ for (const again of [false, true]) test(`Multisender: a part is sped up in the w
   dark = false; wallet.says = null; if (!at(h, SEND).props.disabled) await press(h, SEND); // (else the page has found it by itself)
   await until(() => at(h, "data-ink-airdrop-done"), () => text(h).slice(-400)); assert.equal(alerts(h), "");
   assert.deepEqual([1, 2, 3].map((n) => got(C, n)), [1000n, 1000n, 1000n]); assert.equal(inField(h), 0);
+});
+
+test("Multisender: a part is sped up in the wallet, which answered before the page knew how many it had sent: found within the minute, and paid once", async () => {
+  const C = await makeInk(), h = await sender(C); countsLate(C, () => got(C, 1) > 0n);
+  wallet.says = (q, send) => { if (q.name === "send") { send(); return `0x${"ab".repeat(32)}`; } };
+  await press(h, SEND); await until(() => at(h, "data-ink-airdrop-done"), () => text(h).slice(-400), 60_000); assert.equal(alerts(h), ""); assert.equal(inField(h), 0);
+  assert.deepEqual([1, 2, 3].map((n) => got(C, n)), [1000n, 1000n, 1000n]); assert.equal(asked("send").length, 1); assert.equal([...store.keys()].filter((k) => /^ink:multisend/.test(k)).length, 0, "nothing is left to look for");
 });
 
 test("Multisender: two lists at once, in two tabs: the end of one is not the end of what is remembered of the other", async () => {

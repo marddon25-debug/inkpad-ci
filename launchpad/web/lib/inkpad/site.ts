@@ -88,6 +88,8 @@ export function inkActiveTab(path: string | null | undefined): string {
   const p = String(path ?? "").split(/[?#]/)[0].replace(/\/+$/, "") || "/ink";
   // the tools' own pages light the Tools tab
   if (/^\/ink\/(airdrop|bundle)(\/|$)/.test(p)) return "/ink/tools";
+  // (new wallets are made for a launch's airdrop)
+  if (/^\/ink\/wallets(\/|$)/.test(p)) return "/ink/launch";
   const hit = [...INKPAD_LINKS].sort((a, b) => b.href.length - a.href.length).find((l) => p === l.href || p.startsWith(`${l.href}/`));
   return hit && hit.href !== "/ink" ? hit.href : "/ink";
 }

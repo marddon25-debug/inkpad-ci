@@ -66,6 +66,7 @@ test("tabs and token links", () => {
   assert.equal(I.inkActiveTab("/ink/airdrop"), "/ink/tools");
   assert.equal(I.inkActiveTab("/ink/bundle?token=0x1"), "/ink/tools");
   assert.equal(I.inkActiveTab("/ink/tools"), "/ink/tools");
+  assert.equal(I.inkActiveTab("/ink/wallets"), "/ink/launch");
   assert.equal(I.inkTokenHref("0x" + "a".repeat(40)), `/ink/token/0x${"a".repeat(40)}`);
   assert.equal(I.inkTokenHref("0x12"), null);
   assert.match(I.INKPAD_PREPAINT, /data-inkpad/);
