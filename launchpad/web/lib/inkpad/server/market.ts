@@ -16,7 +16,7 @@ import { within } from "../../within";
 import { behind } from "../../server/behind";
 import { mapLimited } from "../../server/cache";
 import { rateLimit } from "../../server/comments";
-import { catalogue, namesOf, type Catalogue } from "./catalogue";
+import { catalogue, knowsMore, lookedAt, namesOf, type Catalogue } from "./catalogue";
 import { keepFor } from "./keep";
 import { headNow, manyAt, olderAt, rootsAt, standAt } from "./poolState";
 import { canBeReplaced } from "./program";
@@ -205,7 +205,9 @@ function compose(of: Stand): Board {
     for (const r of [...sortMarket(rows, "new").slice(0, NEW), ...sortMarket(rows, "top").slice(0, 60), ...sortMarket(rows, "volume")]) if (chosen.size < LIST) chosen.add(r.l);
     lines = lines.filter((l) => chosen.has(l));
   }
-  return { at: Date.now(), of, worth, lines, deep, thin: new Map([...deep].filter(([, d]) => d < THIN).map(([p, d]) => [idOf(p), d])), hot: [...pricedBy(worth, lines.map((l) => l.token.address))], several: inSeveral(of, deep), unheard: of.moved.filter((t) => { const h = heard.get(t); return !h || (!!h.d && aside(t, h.d, of)); }).length };
+  // (a pool that no list reads, because next to nothing was ever paid into it, is as good as empty, whatever DexScreener says of it)
+  const asleep = lines.flatMap(({ token: { address: t } }) => (hub.has(t) ? [] : cat.poolsOf(t).filter((p) => !deep.has(p))));
+  return { at: Date.now(), of, worth, lines, deep, thin: new Map([...asleep.map((p) => [idOf(p), 0] as const), ...[...deep].filter(([, d]) => d < THIN).map(([p, d]) => [idOf(p), d] as const)]), hot: [...pricedBy(worth, lines.map((l) => l.token.address))], several: inSeveral(of, deep), unheard: of.moved.filter((t) => { const h = heard.get(t); return !h || (!!h.d && aside(t, h.d, of)); }).length };
 }
 /** Those of the day's tokens that an ordinary answer tells too little of: the coins that others are paid with, what has money in two pools or more, and
  *  what was named with a pool on the side, which holds less than half of the token's deepest one. Each is a question of its own, so there is a limit:
@@ -269,10 +271,11 @@ const makeBoard = oneOf(90_000, async (): Promise<Board> => {
   return board;
 });
 let next = 0;
-/** The board as it stands. A new one is made behind the answer after ten minutes, or after one when something was missing. */
+/** The board as it stands. A new one is made behind the answer after ten minutes, or after one when something was missing (at once, when that has been
+ *  read since). */
 async function theBoard(): Promise<Board> {
   if (!board) return makeBoard();
-  const again = Date.now() - board.at > (board.of.cat.whole ? BOARD_MS : 60_000) ? makeBoard : board.unheard > 0 && Date.now() > deaf ? listen : null;
+  const again = Date.now() - board.at > (board.of.cat.whole ? BOARD_MS : knowsMore(board.of.cat) ? 0 : 60_000) ? makeBoard : board.unheard > 0 && Date.now() > deaf ? listen : null;
   if (again && Date.now() > next) { next = Date.now() + 15_000; behind(again().catch((e: unknown) => console.warn("[ink] list unread:", (e as Error)?.message))); }
   return board;
 }
@@ -389,9 +392,10 @@ export async function inkMarket(): Promise<{ at: number; eth: number | null; row
 /** These tokens' pools as they stand now, and what the coins on their other side are worth. */
 async function priced(cat: Catalogue, tokens: readonly TokenRow[], perToken: number): Promise<{ worth: Map<string, Worth>; here: Map<string, number>; state: Map<PoolRow, State>; pools: Map<string, PoolRow[]>; dec: (c: string) => number; board: Board }> {
   const b = await theBoard(), dec = decimalsBy(cat), pools = new Map<string, PoolRow[]>(), wanted = new Set(tokens.map((t) => t.address));
-  // (a famous token has hundreds of pools: the ones with money in them, and those opened since the board was made)
+  // (a famous token has hundreds of pools: the ones with money in them, and those opened since the board was made. Among those that nothing is
+  // known of the first ones first: a launch's own pool is the oldest, and anybody can open sixty empty ones after it)
   const seen = (p: PoolRow) => b.deep.get(p) ?? ((p.born ?? 0) > b.of.cat.head ? 1e9 : 0);
-  for (const t of tokens) pools.set(t.address, [...cat.poolsOf(t.address)].reverse().sort((x, y) => seen(y) - seen(x)).slice(0, perToken));
+  for (const t of tokens) pools.set(t.address, [...cat.poolsOf(t.address)].sort((x, y) => seen(y) - seen(x)).slice(0, perToken));
   const all = [...new Set([...pools.values()].flat())], others = new Set([ETH, WETH, ...all.flatMap((p) => [p.a, p.b])].filter((c) => !wanted.has(c))), hang = pricedBy(b.worth, others);
   for (const p of hang) for (const c of [p.a, p.b]) if (!wanted.has(c)) others.add(c);
   const [state] = await Promise.all([statesOf([...new Set([...all, ...hang])]), figuresOf([...wanted]), readSupplies(tokens, 60_000).catch(() => {})]), at = (p: PoolRow) => state.get(p);
@@ -434,8 +438,16 @@ const PLACES: Record<string, string> = { [POOL_MANAGER.toLowerCase()]: "Uniswap 
 const WRITES = { v4: "v4", v3: "v3", slip: "v3", v2: "v2", solid: "v2" } as const;
 /** All a token's page needs to begin with. null = there is no such token. */
 export async function inkTokenMarket(address: string): Promise<TokenMarket | null> {
-  const a = address.toLowerCase(), t = await tokenAt(a), cat = await catalogue();
+  const a = address.toLowerCase(), t = await tokenAt(a); let cat = await catalogue();
   if (!t) return null;
+  // (In no pool known here: launched a moment ago, or this server has just started and Ink's logs take their time. That it has none is said only
+  // when everything was read: the page would say that it cannot be traded anywhere, and the CDN hand that to everybody for a minute. A page waits
+  // fifteen seconds for its answer, and asks again five seconds after a no)
+  if (!cat.token(a)) {
+    const now = await lookedAt(4_000);
+    if (now) cat = now;
+    if (!now || (!cat.token(a) && !cat.all1)) throw new Error("its pools are not read yet");
+  }
   const asked = Math.floor(Date.now() / 1000), { worth, here, state, pools, dec, board: by } = await priced(cat, [t], 60), own = pools.get(a) ?? [], at = (p: PoolRow) => state.get(p), eth = worth.get(WETH)?.usd ?? null;
   const w = worth.get(a), d = dexOf(a), before = by.lines.find((l) => l.token.address === a)?.before;
   const row: MarketRow = { ...rowOf(t, w, here), line: line.of.get(a) ?? "" };

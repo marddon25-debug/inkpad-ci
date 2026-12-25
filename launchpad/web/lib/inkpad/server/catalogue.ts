@@ -22,6 +22,7 @@ export interface Catalogue {
   token(address: string): TokenRow | undefined; poolsOf(address: string): readonly PoolRow[]; /** pools that something stands in */ living: readonly PoolRow[];
   all(): Iterable<TokenRow>; /** dollars behind a token when the list was made: only to order a search */ rank(address: string): number;
   /** false = something that was opened since the site was built did not read: there is more than this */ whole: boolean;
+  /** everything that was opened up to `head` is in it (`whole` waits for the pools to be counted, too) */ all1: boolean;
 }
 /** What travels with the site: also its v4 pools in one row, the empty ones too, those of the older kinds that next to nothing stood in, and the
  *  pool managers they were opened at. */
@@ -51,7 +52,7 @@ export function atHome(): Home {
     if (kind[i] & 128) living.push(p); else if (k !== "v4") idle.push(p);
     if (k === "v4") four.push(p);
   }
-  return (home = { head: top.head, token: (t) => tokens.get(t), poolsOf: (t) => pools.get(t) ?? [], living, all: () => tokens.values(), rank: (t) => rank.get(t) ?? 0, whole: false, four, idle, managers: new Set(four.map((p) => p.maker)) });
+  return (home = { head: top.head, token: (t) => tokens.get(t), poolsOf: (t) => pools.get(t) ?? [], living, all: () => tokens.values(), rank: (t) => rank.get(t) ?? 0, whole: false, all1: false, four, idle, managers: new Set(four.map((p) => p.maker)) });
 }
 
 // ------------------------------------------------------------------------------------------------------ what came later
@@ -73,18 +74,17 @@ export function poolIn(l: OpenLog): PoolRow | null {
 
 const TOKEN = parseAbi(["function symbol() view returns (string)", "function name() view returns (string)", "function decimals() view returns (uint8)", "function totalSupply() view returns (uint256)"]);
 const clean = (v: unknown, most: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, most);
-/** Tokens by what they say of themselves. One that has no decimals is none and is left out. */
+/** Tokens by what they say of themselves. One that has no decimals is none and is left out. (Four parts at once: one after another took longer for a
+ *  day's launches than anybody waits for a server that has just started, and its first list came without them.) */
 export async function namesOf(tokens: readonly { address: string; born: number }[]): Promise<TokenRow[]> {
-  const out: TokenRow[] = [];
-  for (let i = 0; i < tokens.length; i += 150) {
-    const part = tokens.slice(i, i + 150);
+  const named = await mapLimited(Array.from({ length: Math.ceil(tokens.length / 150) }, (_, i) => tokens.slice(i * 150, (i + 1) * 150)), 4, async (part): Promise<TokenRow[]> => {
     const said = await node().multicall({ multicallAddress: MULTICALL3, allowFailure: true, batchSize: 0, contracts: part.flatMap(({ address }) => (["symbol", "name", "decimals", "totalSupply"] as const).map((functionName) => ({ address: address as Address, abi: TOKEN, functionName }))) });
     // (a line that broke is no "this is not a token")
     const broke = said.find((r) => r.status === "failure" && /fetch|timed? ?out|HTTP request|rate limit/i.test(String((r.error as Error)?.message)));
     if (broke) throw broke.error;
-    part.forEach((t, k) => { const [s, n, d, u] = said.slice(4 * k, 4 * k + 4).map((r) => (r.status === "success" ? r.result : null)); if (d !== null) out.push({ ...t, symbol: clean(s, 40), name: clean(n, 60) || clean(s, 40), decimals: Number(d), supply: u === null ? null : Number(u) / 10 ** Number(d) }); });
-  }
-  return out;
+    return part.flatMap((t, k): TokenRow[] => { const [s, n, d, u] = said.slice(4 * k, 4 * k + 4).map((r) => (r.status === "success" ? r.result : null)); return d === null ? [] : [{ ...t, symbol: clean(s, 40), name: clean(n, 60) || clean(s, 40), decimals: Number(d), supply: u === null ? null : Number(u) / 10 ** Number(d) }]; });
+  });
+  return named.flat();
 }
 
 /** Ten hours, a day, and how often the pools are counted. */
@@ -181,6 +181,11 @@ export function catalogue(maxAgeMs = 60_000): Promise<Catalogue> {
   const stands = () => later?.now ?? atHome(), given = () => { silent = Date.now() + 20_000; return stands(); };
   return Date.now() < silent ? Promise.resolve(stands()) : Promise.race([reading, new Promise<null>((r) => setTimeout(() => r(null), later ? 1_500 : 6_000))]).then((c) => c ?? given(), given);
 }
+/** The look that is going on, waited for so long; null when it has not come to its end by then. When none is: the last one, unless it is over a
+ *  minute old (then those after it have failed). */
+export const lookedAt = async (ms: number): Promise<Catalogue | null> => (reading ? within(reading, ms).catch(() => null) : later && Date.now() - later.at < 60_000 ? later.now : null);
+/** Whether more has been read by now than this one holds. */
+export const knowsMore = (than: Catalogue): boolean => !!later && ((later.now.all1 && !than.all1) || (later.now.whole && !than.whole));
 /** At most so many stretches are read for the first time in one go, the newest first: the next look finds them kept. */
 const NEW_AT_ONCE = 6;
 /** Pools of the older kinds are asked about one by one. A few come in a week; a flood of made-up ones must not stop the list. */
@@ -225,7 +230,7 @@ async function grow(): Promise<Catalogue> {
   for (const p of late.pools) file(fresher, p);
   const newer = late.pools.filter((p) => (p.kind === "v4" ? old.managers.has(p.maker) : true)).slice(-4_000);
   return {
-    head, whole, rank: old.rank, living: [...b.living, ...newer.filter((p) => p.kind === "v4"), ...newer.filter((p) => p.kind !== "v4").slice(-OLDER)],
+    head, whole, all1, rank: old.rank, living: [...b.living, ...newer.filter((p) => p.kind === "v4"), ...newer.filter((p) => p.kind !== "v4").slice(-OLDER)],
     token: (t) => old.token(t) ?? b.tokens.get(t) ?? young.get(t), all: function* () { for (const t of young.values()) if (!b.tokens.has(t.address)) yield t; yield* b.tokens.values(); yield* old.all(); },
     poolsOf: (t) => { const l = b.pools.get(t), m = fresher.get(t); return l || m ? [...old.poolsOf(t), ...(l ?? []), ...(m ?? [])] : old.poolsOf(t); },
   };
