@@ -1690,6 +1690,9 @@ async function main() {
     const copied = { WSTRAT: "0x334c5be51a4310dcc55436416edb7e643963f977", INKCELS: "0x856f113a919221191cd95fb684e938674ac48a10", KRAKHEAD: "0x647f0ef18a847cf9ae2084efc2ecb6fb8e41e588", SENTRY: "0x33fff28d963ecd1af7bfcffd271b688a137d46b8" };
     const there = Object.keys(copied).filter((k) => (api?.rows ?? []).some((r) => r[0].toLowerCase() === copied[k]));
     check(there.length >= 1, `All of Ink: tokens that trade in the second pool manager are in the list (${there.join(", ") || "none"})`);
+    // (Ink's most traded coins, which others are paid with: until 2026-12-25 the list lost them as soon as it knew what is traded in everything else)
+    const big = { kBTC: "0x73e0c0d45e048d25fc26fa3159b0aa04bfa4db98", USDC: "0x2d270e6886d130d724215a266106e6832161eaed", USDT0: "0x0200c29006150606b650577bbe7b6248f58470c1" }, bigRow = (k) => (api?.rows ?? []).find((r) => r[0].toLowerCase() === big[k]);
+    check(Object.keys(big).every(bigRow), `All of Ink: bitcoin and the dollars are in the list (${Object.keys(big).map((k) => `${k}: ${!bigRow(k) ? "not there" : bigRow(k)[5] === null ? "its trades are not known yet" : `$${Math.round(bigRow(k)[5]).toLocaleString("en-US")} traded today`}`).join(", ")})`);
     let t0 = Date.now();
     await page.goto(`${BASE}/ink/terminal`, { waitUntil: "commit" });
     const drawn = () => page.locator("[data-ink-term-row]").count();
