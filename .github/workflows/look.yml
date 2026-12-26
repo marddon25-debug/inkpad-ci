@@ -1,0 +1,23 @@
+name: look
+on:
+  push:
+    branches: [busy]
+permissions: { contents: read }
+concurrency: { group: "look-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: a browser
+        run: |
+          npm i --no-save --no-audit --no-fund --loglevel=error playwright@1
+          npx playwright install --with-deps chromium >/dev/null
+      - name: look at the live site (no wallet, nothing pressed that sends anything)
+        run: node ci/inkpad-live-look.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: look, path: shots, retention-days: 1, if-no-files-found: ignore }
